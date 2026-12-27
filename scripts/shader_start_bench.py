@@ -69,7 +69,7 @@ editor (median and min-max over the runs, with the wall time of a run) and the w
 
 --key-census makes one cold run with erhe.scene_renderer.startup at trace level and prints, from the
 "Shader_variant_cache miss key" blocks, how many distinct keys remain with the varying axes and each
-candidate axis, or each conversion group of the implementation plan, removed from the key.
+candidate axis, or each conversion group of the requirements ("Conversion group order"), removed from the key.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ PATHS = ("specialized_only", "generic_then_specialized", "generic_only")
 
 TRACE_LOGGER = "erhe.scene_renderer.startup"
 
-# The candidate run-time axes of requirements M1, by the conversion group (implementation plan steps 14 - 18).
+# The candidate run-time axes of requirements M1, by the conversion group (requirements "Conversion group order").
 CONVERSION_GROUPS = {
     "14 environment": [
         "LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED", "LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED",

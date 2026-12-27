@@ -9,9 +9,19 @@ Read first: `memory-bank/topics/performance.md`,
 
 ## An agent can close
 
-- **53.** Shader variant fast start (generic shaders at startup, specialized
-  variants built in the background): `doc/plans/shader_variant_fast_start_implementation.md`
-  "Next": rebase on main, the final pass (step 26), then the user's ff merge.
+- Shader variant edits that still stall (R18 of
+  `doc/plans/shader_variant_fast_start.md`): the shadow filter preset change
+  (114 ms Vulkan, 327 ms Metal 4) and a shader file edit on Metal 4 (3.9 s).
+- OpenGL startup: the scene-library prewarm builds its 228 specialized keys
+  serially on the main thread before frame 1 (31.5 s of a 43 s Debug start on
+  NVIDIA, 48 s of 76 s on AMD); a candidate for parallel builds on GL worker
+  contexts (`doc/editor/prewarm.md`; scope S3 kept OpenGL as it was).
+- Shader variant fast start leftovers from the reviews: with post-processing on
+  the overlay passes' pipelines fall to the per-draw batch; the frame's collect
+  pass runs every frame (`doc/erhe/shader_variants.md` "Collect modes").
+- Sanitizer runs for the shader variant fast start, assigned by the user to the
+  "erhe" session or CI: ASan of editor startup / shutdown and the sample
+  programs; TSan of the editor on `generic_then_specialized`, material preview open.
 - Threaded rendering against its design: capture the benchmark scenes with
   Tracy and compare what each phase does (thread, overlap, where the waits
   sit) with `doc/editor/render_thread.md` sections 2.1 - 2.7, 3.3 and 3.4;
@@ -48,8 +58,9 @@ Read first: `memory-bank/topics/performance.md`,
 
 ## Needs the user
 
-- Shader variant fast start (task 53): the rulings and decisions listed in
-  `doc/plans/shader_variant_fast_start_implementation.md` "Next".
+- Shader variant fast start: the orchestrator rulings marked "for the user's
+  review" and the statistics jobs' open decision ("Concurrency and default
+  path") in `doc/plans/shader_variant_fast_start.md`.
 - Render thread step 6: headset overlap verification and the windowed pacer
   check; then the user decides on merging (`doc/editor/render_thread.md`).
   `xrEndFrame` queue access stays outside the device queue mutex until then;

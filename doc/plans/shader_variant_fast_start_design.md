@@ -1,10 +1,10 @@
 # Shader variants fast start: design
 
-Status: proposed
+Status: in progress
 
 The design that meets `doc/plans/shader_variant_fast_start.md` (R-, S- and
-M-numbers; its "Terms" are used here). The build order is
-`doc/plans/shader_variant_fast_start_implementation.md`. It extends
+M-numbers; its "Terms" are used here). It is built on Vulkan and Metal 4;
+the follow-ups are in `doc/plans/open_items/performance.md`. It extends
 `doc/erhe/shader_variants.md` and `doc/editor/prewarm.md`. This document's
 sections are D-numbers.
 
@@ -582,8 +582,9 @@ owners of pending background work, before it waits for the executors.
   - Source check and counts, before any conversion:
     `get_shader_variants` of a `specialized_only` run of each scene gives
     the keys in use; the bench script computes, for each candidate axis
-    and for each conversion group of the implementation plan, the number
-    of generic keys that remain when the group is run-time. Each candidate is read against
+    and for each conversion group (requirements "Conversion group
+    order"), the number of generic keys that remain when the group is
+    run-time. Each candidate is read against
     the interface rule of R2 in the sources. The result is the
     classification table recorded in the requirements, and the order of
     the conversion groups (largest reduction first).

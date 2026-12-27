@@ -47,7 +47,7 @@ work.
 | `assets_io.md` | 12 | |
 | `terrain_navigation.md` | 14 | 29, 30, 31, 32, 33 |
 | `texture_graph.md` | 36 | 37, 38, 40, 48 |
-| `performance.md` | 53 | 13 |
+| `performance.md` | | 13 |
 | `editor_ui.md` | | |
 | `graphics_backends.md` | | 5, 6, 11, 39, 49 |
 | `quest.md` | | 1, 7, 8, 19 |

@@ -1,6 +1,6 @@
 # Shader variants: fast start with a generic shader, optimized variants in the background
 
-Status: proposed
+Status: in progress
 
 Requirements for starting the editor on a small set of generic shaders that
 choose their behavior with run-time branches, and for building the
@@ -8,8 +8,9 @@ preprocessor-specialized variants of the current variant system
 (`doc/erhe/shader_variants.md`) on throttled background threads, switching
 each draw to its specialized variant once that variant is ready. It extends
 `doc/erhe/shader_variants.md` and `doc/editor/prewarm.md`. The design that
-meets it is `doc/plans/shader_variant_fast_start_design.md`; the build order
-is `doc/plans/shader_variant_fast_start_implementation.md`.
+meets it is `doc/plans/shader_variant_fast_start_design.md`. Both are built
+on Vulkan and Metal 4 and verified in the final pass ("Measured"); the
+follow-ups are in `doc/plans/open_items/performance.md`.
 
 ## Why
 
@@ -225,6 +226,10 @@ compiles synchronously on the frame that needs it and stalls that frame.
   through a run that does not build them: a `generic_only` run and a run
   that ends before its queue drains leave the next start as warm as they
   found it. On Metal 4 this changes what the archive keeps.
+- User direction 2026-12-27: the shader and pipeline caches keep their own
+  storage (`spirv_cache/`, `pipeline_cache/`), not coupled with scenes;
+  editor and prepared assets may also carry compiled shaders and pipeline
+  data. A scene's library materials decide only which keys build early.
 - R13. With warm caches, startup takes the path that M2 measures as the
   fastest start: begin on the generic shaders and switch (R9), or build
   the cached specialized variants before the first frame. The choice is
@@ -303,7 +308,10 @@ compiles synchronously on the frame that needs it and stalls that frame.
   every value of every run-time axis (of a count axis: 0, 1 and more than
   1) and every shader debug mode; the test
   reads the axis lists (R2) and fails for a run-time axis value no scene
-  draws.
+  draws. Ruling (orchestrator, 2026-12-27, for the user's review): the
+  selection mask is not compared (no MCP tool reads the selection
+  stencil); the id-buffer and tint comparisons cover the alpha-test and
+  screen-door discards on both paths.
 - R21. A cold start and a warm start measurement report, per S1 backend
   and per path of R15, the start time and the time until the queue drains,
   in the default scene and in Bistro. The record names the machine, the
@@ -1052,7 +1060,10 @@ a draw, F: of a frame).
   clamp twin 2.2 ms, the two `Polygon Fill` 5.5 and 3.7 ms, against 0.1 -
   0.5 ms at step 3b). Built without the SPIR-V debug information (which
   embeds the preprocessed source with its defines) the total is 19 ms
-  against 26 ms; the rest of the rise is not attributed.
+  against 26 ms; the rest of the rise is not attributed. Ruling
+  (orchestrator, 2026-12-27, for the user's review): not fixed; the
+  options are no debug info in Release builds or only the defines a shader
+  uses.
 
 ### Concurrency and default path (implementation step 19)
 
@@ -1121,7 +1132,8 @@ drain 5.80 s, longest tick 3.3 ms; 8 workers, 8 builds, switch 64 start
   the drain falls to 3.0 s, with 24 to 2.3 s, but every width above four
   starts the default scene later (1.84 - 1.87 s against 1.78 - 1.80 s; on
   `specialized_only` 1.76 against 1.70 s, through the library walk's wider
-  batch), so the background executor keeps four workers.
+  batch), so the background executor keeps four workers. Open for the
+  user's decision: the statistics jobs at a lower priority, or one job.
 - The edit frames do not depend on the build count or the switch limit.
   They exceed R18 on both paths: a material edit's frame takes 329 ms on
   `generic_then_specialized` (the generic shader of the new key and its
