@@ -191,9 +191,11 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
     binary by settings where the change has a switch, adaptive rounds);
     a full grid only where the step's decision needs it.
   - Builds: the Release tree only inside a step; validation runs use it
-    with the layer on. The Debug, OpenGL and sample-program builds run
-    once per batch of commits, in the orchestrator's background build,
-    and in the final pass.
+    with the layer on. The Debug and sample-program builds run once per
+    batch of commits, in the orchestrator's background build, and in the
+    final pass. OpenGL is not built or checked until the user is
+    satisfied with Vulkan startup (user ruling of 2026-12-27); the final
+    pass then brings it back.
   - Verify: only the group of the behavior changed, on the Release tree.
   - Briefs: self-contained (numbers and file names given), no full read
     of the plan documents; a time box with a progress note at its middle.
