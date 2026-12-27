@@ -18,6 +18,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -142,6 +143,7 @@ public:
     // Messages (rule R20), to one player or to all (no_player), at any time. Returns the request of the answer, or no_request.
     auto send_message(int receiver, const std::string& text) -> uint32_t;
     void mark_messages_read(int number); // up to this one; a new session has none read
+    void set_read_handler  (std::function<void(int number)> handler); // called when more messages are read
     [[nodiscard]] auto get_messages            () const -> std::span<const Player_message>; // the oldest first
     [[nodiscard]] auto get_read_message_number () const -> int;
     [[nodiscard]] auto get_unread_message_count() const -> int; // of the others
@@ -254,6 +256,7 @@ private:
     Message_answer m_message_answer;
     uint32_t       m_pending_message    {0}; // 0 is none
     int            m_read_message_number{0};
+    std::function<void(int number)> m_read_handler;
 
     uint32_t  m_pending_request{0};          // 0 is none
     unit_id_t m_stepping_unit  {no_unit_id}; // the pending command is a step of its move-to order

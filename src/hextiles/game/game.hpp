@@ -24,6 +24,7 @@
 #include "internet_port.hpp"
 #include "lan_search.hpp"
 #include "player_control.hpp"
+#include "read_message_store.hpp"
 #include "rejoin_store.hpp"
 #include "resume_rejoin.hpp"
 #include "replay_control.hpp"
@@ -327,6 +328,8 @@ private:
     void update_lan_search(); // while Join Game is shown without a session
     [[nodiscard]] auto has_others_to_host() const -> bool; // a lobby is open, or a player other than the own bots has a seat
     void rejoin_after_resume();
+    void on_message         (const Player_message& message); // one that was read before the player came back is not new
+    void on_messages_read   (int number);
     [[nodiscard]] auto is_lost() const -> bool; // the connection of the client session, which can come back
     [[nodiscard]] auto is_computer_turn() const -> bool; // of a bot or an AI agent, while this player is in the game
     void start_play ();
@@ -383,6 +386,8 @@ private:
     double                    m_time_s       {0.0};  // of the last update()
     double                    m_time_behind_s{0.0};  // of the animation, after it stood still
     std::optional<double>     m_held_time_s;         // of the animation while it stands still
+    Read_message_store        m_read_message_store;
+    uint64_t                  m_read_mark    {0}; // of the session, in the store
     Rejoin_store              m_rejoin_store;
     Resume_rejoin             m_resume_rejoin;
     std::function<void()>     m_change_handler;

@@ -1122,7 +1122,12 @@ def play_rejoin_games(host, client, players):
     port = start_short_game(host, client)
     finish_turn(host, client)
     set_production(client, cities(client.view)[0], "Infantry")
-    before = client.view
+    write_message(host, "Read before the restart")
+    check(client.play({"wait": {"min_messages": 1}})["unread_message_count"] == 1, "a message of Ann is new")
+    write_message(client, "Read")
+    host.play({"wait": {"min_messages": 2}})
+    before = client.play({"wait": {"min_messages": 2}}, click("Units", "Game"))
+    check(before["unread_message_count"] == 0, "the message of Ann is read")
     tokens = [ticket["token"] for ticket in rejoin_tickets(client) if ticket["port"] == port]
     check(len(tokens) == 1, "the client has stored its place in the game")
 
@@ -1136,6 +1141,8 @@ def play_rejoin_games(host, client, players):
     players.append(client)
     view = rejoin(client)
     check(view["is_own_turn"] and view["player"] == 1, "a new process comes back to its own turn")
+    view = client.play({"wait": {"min_messages": 2}})
+    check(view["unread_message_count"] == 0, f"what was read before the restart is not new: {view['unread_message_count']}")
     check(known_units(view) == known_units(before), "with the units, and the production it had chosen")
     check(all(view[key] == before[key] for key in ("turn", "technology", "known_hex_count", "visible_hex_count", "free_cities")),
           "and the same turn and map")
@@ -1147,8 +1154,12 @@ def play_rejoin_games(host, client, players):
 
     client.play(click("Leave Game", "Game"), {"screenshot": client._path("22_leave.png")}, click("Leave"), {"wait": {"item": {"item": "Host Game"}}})
     host.play({"wait": {"away_players": 1}})
+    write_message(host, "Written while Bob is away")
+    host.play({"wait": {"min_messages": 3}})
     view = rejoin(client)
     check(view["is_own_turn"], "a player who left comes back through the menu")
+    view = client.play({"wait": {"min_messages": 3}})
+    check(view["unread_message_count"] == 1, f"only the message that came meanwhile is new: {view['unread_message_count']}")
 
     host.play({"wait": {"away_players": 0}})
     kill_client(host, client)
@@ -6815,6 +6826,9 @@ def play_continued_games(host, client, players):
     before = {player.name: known_units(player.view) for player in (host, client)}
     turn = host.view["turn"]
     messages = len(host.view["messages"])
+    host.play(click("Messages", "Game"), {"wait": {"item": {"item": "Message", "window": "Messages"}}}, click("Message", "Messages"), {"wait": {"updates": 5}})
+    unread = (host.view["unread_message_count"], client.view["unread_message_count"])
+    check(unread == (0, 0), f"both have read all: {unread}")
 
     # From the Replays window
     host, path = restart_host(host, players, 2)
@@ -6840,6 +6854,7 @@ def play_continued_games(host, client, players):
     client.play({"wait": {"own_turn": False, "min_messages": messages}})
     check(known_units(host.view) == before["host"] and known_units(client.view) == before["client"] and host.view["turn"] == turn, "both have their units as they were, and the turn begins where it was")
     check(len(host.view["messages"]) == messages and host.view["messages"][0]["text"] == HOSTILE_MESSAGE, "the messages are there too")
+    check((host.view["unread_message_count"], client.view["unread_message_count"]) == unread, f"and those that were read are not new: {unread}")
     finish_turn(host, client)
     finish_turn(client, host)
     check(host.view["turn"] == turn + 1, "and the game goes on")

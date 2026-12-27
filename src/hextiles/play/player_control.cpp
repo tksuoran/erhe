@@ -102,7 +102,18 @@ auto Player_control::send_message(const int receiver, const std::string& text) -
 
 void Player_control::mark_messages_read(const int number)
 {
-    m_read_message_number = std::max(m_read_message_number, number);
+    if (number <= m_read_message_number) {
+        return;
+    }
+    m_read_message_number = number;
+    if (m_read_handler) {
+        m_read_handler(number);
+    }
+}
+
+void Player_control::set_read_handler(std::function<void(int number)> handler)
+{
+    m_read_handler = std::move(handler);
 }
 
 auto Player_control::get_messages() const -> std::span<const Player_message>

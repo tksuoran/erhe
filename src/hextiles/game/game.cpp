@@ -35,6 +35,7 @@ namespace {
 constexpr float       game_start_zoom    = 3.0f;
 constexpr float       observer_zoom      = 2.0f; // the land map of the host window fits
 constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
+constexpr const char* c_read_message_path = "state/hextiles/read_messages.json";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
 constexpr const char* c_view_path        = "state/hextiles/view.json";
 constexpr const char* c_recording_path   = "state/hextiles/recordings"; // every game of this program is written here
@@ -86,6 +87,7 @@ Game::Game(
     , m_internet_port   {router_settings}
     , m_touch_ui        {touch_ui}
     , m_view_settings_store{c_view_path, settings_repair}
+    , m_read_message_store{c_read_message_path}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path, settings_repair}
     , m_recording_directory{c_recording_path}
@@ -109,6 +111,7 @@ Game::Game(
         m_touch_lists = std::make_unique<Touch_lists>(imgui_renderer, imgui_windows, *this, touch_ui);
         m_touch_end_turn = std::make_unique<Touch_end_turn>(imgui_renderer, imgui_windows, *m_touch_panel, touch_ui);
     }
+    m_control       .set_read_handler  ([this](const int number) -> void { on_messages_read(number); });
     m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
     m_recap         .set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -616,7 +619,30 @@ void Game::set_session(std::unique_ptr<Session> session)
     m_client_session = nullptr;
     m_session        = std::move(session);
     m_session->set_change_handler([this]() -> void { report_change(); });
+    m_session->set_message_handler([this](const Player_message& message) -> void { on_message(message); });
+    m_read_mark = 0;
     m_ticket.reset();
+}
+
+void Game::on_message(const Player_message& message)
+{
+    const Lobby_state& lobby            = m_session->get_lobby();
+    const bool         is_after_rejoin  = lobby.max_player_count == 0; // it has no lobby
+    const bool         is_game_going_on = is_after_rejoin || (lobby.turn > 0);
+    if (is_game_going_on && m_read_message_store.has(get_read_mark(lobby.player_names, m_session->get_player(), message))) {
+        m_control.mark_messages_read(message.number);
+    }
+}
+
+void Game::on_messages_read(const int number)
+{
+    for (const Player_message& message : m_session->get_messages()) {
+        if (message.number == number) {
+            const uint64_t mark = get_read_mark(m_session->get_lobby().player_names, m_session->get_player(), message);
+            m_read_message_store.replace(m_read_mark, mark);
+            m_read_mark = mark;
+        }
+    }
 }
 
 void Game::request_host(const Host_settings& settings)
@@ -836,10 +862,7 @@ void Game::carry_out(const Join_request& request)
 void Game::carry_out(const Rejoin_request& request)
 {
     const Rejoin_ticket& ticket = request.ticket;
-    const bool           is_same_game = m_ticket.has_value() && (m_ticket.value().token == ticket.token);
-    const int            read_number  = is_same_game ? m_control.get_read_message_number() : 0;
-    Client_session&      client       = make_client_session(get_program_definitions());
-    m_control.mark_messages_read(read_number);
+    Client_session&      client = make_client_session(get_program_definitions());
     m_ticket = ticket;
     m_join_window.set_ticket(ticket);
     m_join_window.show_window();

@@ -47,6 +47,7 @@ add_executable(${_target}
     test_oracle_explorer.cpp
     test_path_search.cpp
     test_player_control.cpp
+    test_read_message_store.cpp
     test_rejoin_store.cpp
     test_replay_control.cpp
     test_report.cpp

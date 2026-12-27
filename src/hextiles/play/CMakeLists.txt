@@ -81,6 +81,8 @@ erhe_target_sources_grouped(
     production_demands.hpp
     production_planner.cpp
     production_planner.hpp
+    read_message_store.cpp
+    read_message_store.hpp
     region_map.cpp
     region_map.hpp
     rejoin_store.cpp

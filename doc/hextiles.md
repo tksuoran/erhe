@@ -225,7 +225,8 @@ numbers in the Selection window, and the odds and the bot count with them. The l
 The button Messages in the Game window opens the window in which the players write to each other (rule R20 of [plans/hextiles_features.md](plans/hextiles_features.md)); beside it is the number of new ones. A message goes to
 all or to one player, has at most 200 characters, and can be written at any time, also in the turn of another player, by one who is out and after the game. Enter or Send sends it, and the line
 stays ready for the next one; no key acts on the game while it is edited. Who gets a message has it at once, and one who is away when it comes back. The newest stand on top, and those marked New count as read when the pointer
-or the keyboard is in the window. A player can send 10 in a turn, of anyone, and 1000 in a game; the window tells why one was not sent.
+or the keyboard is in the window. They stay read when the player comes back to the game, also with a new start of the program or when the host continues the game from its recording: `Read_message_store` keeps a hash of the last message read in each of the
+newest 16 games (`get_read_mark()`: the names of the players, the number, the sender, the receiver and the text) in `state/hextiles/read_messages.json`, and `Game::on_message()` looks for it in a game that goes on. A player can send 10 in a turn, of anyone, and 1000 in a game; the window tells why one was not sent.
 
 A message to one player is seen by the two, and by who observes the game or opens its recording. Bots ignore messages.
 
