@@ -199,6 +199,8 @@ public:
     std::size_t failed   {0};
     std::size_t generic  {0}; // generic shaders
     std::size_t stand_in {0}; // entries drawing their generic shader
+    std::size_t background_generic_queued  {0}; // generic shaders of specialized keys, waiting to build
+    std::size_t background_generic_building{0};
 };
 
 // One entry of for_each_variant(); the pointers are valid during the visit, variant while the cache lives.
@@ -274,6 +276,13 @@ public:
     // specialized request makes an entry without a generic shader, whatever the path.
     void build_request(const Shader_variant_request& request);
 
+    // Main thread, before a frame's pipelines: the generic shaders of the specialized requests' keys that are not
+    // built become background generics, which record the pipelines those keys' draws create.
+    void queue_background_generics(std::span<const Shader_variant_request> requests);
+    // Main thread, after the frame's pipelines: builds the background generics and their pipelines on the build
+    // executor (doc/erhe/shader_variants.md "Edit frames").
+    void start_background_generics();
+
     // Any thread: ends the currency of the need walk's tags (doc/erhe/shader_variants.md "Build queue").
     void reset_walk_needs();
 
@@ -324,6 +333,17 @@ private:
     {
     public:
         Shader_variant_generic* generic{nullptr};
+        Shader_variant*         variant{nullptr}; // an entry without a generic shader, with generic null
+    };
+
+    // A generic shader to build in the background, with the pipeline states its keys were drawn with.
+    class Background_generic
+    {
+    public:
+        const erhe::dataformat::Vertex_format*   vertex_format{nullptr};
+        std::vector<Shader_variant_pipeline_use> uses;
+        std::vector<Shader_variant_pipeline_use> created; // of uses, the pipelines its build created
+        bool                                     started{false};
     };
 
     class Built_stages
@@ -342,6 +362,9 @@ private:
     [[nodiscard]] auto resolve_generic    (const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
     // Returns the generic entry of generic_key, building its shader first when the entry is new.
     [[nodiscard]] auto ensure_generic     (const Shader_key& generic_key, const erhe::dataformat::Vertex_format* vertex_format) -> Shader_variant_generic*;
+    // Stores a built generic shader unless the key has one, with the pipelines of its background generic, which it
+    // ends; returns the key's entry and whether it stored.
+    [[nodiscard]] auto store_generic(const Shader_key& generic_key, const erhe::dataformat::Vertex_format* vertex_format, Built_stages built) -> std::pair<Shader_variant_generic*, bool>;
 
     // m_mutex held
     [[nodiscard]] auto uses_generic_locked(const Shader_key& key) const -> bool;
@@ -386,6 +409,10 @@ private:
     // Marks use.base in build when the use is still recorded, so its destruction waits; false: the base is gone.
     [[nodiscard]] auto begin_pipeline_use(const Shader_variant& variant, const Shader_variant_pipeline_use& use) -> bool;
     void end_pipeline_use(erhe::graphics::Base_render_pipeline* base);
+    void run_background_generics_task();
+    // Takes the next unstarted background generic; false: none, or the builds stop.
+    [[nodiscard]] auto take_background_generic_locked(Shader_key& generic_key, const erhe::dataformat::Vertex_format*& vertex_format) -> bool;
+    void build_background_generic(const Shader_key& generic_key, const erhe::dataformat::Vertex_format* vertex_format);
 
     erhe::graphics::Device& m_graphics_device;
     Program_interface&      m_program_interface;
@@ -401,6 +428,8 @@ private:
     std::map<std::vector<std::filesystem::path>, Shader_variant_watch>                       m_watches; // by sorted path set
     std::vector<Shader_variant*>                                                             m_stale;   // until the next frame_boundary()
     std::vector<Shader_variant_generic*>                                                     m_generic_rebuilds; // failed, sources changed
+    std::unordered_map<Shader_key, Background_generic, Shader_key_hash>                       m_background_generics; // by generic key
+    bool                                                                                     m_background_generics_running{false};
 
     Shader_variant_queue                                m_queue;
     std::vector<Shader_variant*>                        m_built;

@@ -1374,3 +1374,35 @@ binary before the change.
 - Start (`--quick`, cold, 7 rounds): `specialized_only` 1.68 s,
   generic default 1.79 s (+0.10 s, accepted by the ruling). Warm start and
   drain unchanged against the old generic binary (1.00 / 1.10 s).
+
+### Background generic shaders (implementation step 20h)
+
+After an edit frame builds keys specialized because their generic shaders
+are not built, those generic shaders and their pipelines (the states the
+keys' draws created) build in the background on one build executor task,
+and are stored only when their pipelines exist (`doc/erhe/shader_variants.md`
+"Edit frames"). Longest tick of the edit, ms, median of 3 warm rounds,
+Release NVIDIA, default scene, `--edit --edits material,preset,light,cluster,texture
+--until rest --path generic_then_specialized` (edits wait for the drain,
+which now includes the background generics; not undone); old: the binary
+before the change.
+
+| edit | old | new |
+|---|---|---|
+| material edit | 105.7 | 106.2 |
+| preset change | 113.9 | 116.9 |
+| texture assign | 96.4 | 122.5 |
+| light add (after the preset change) | 138.9 | 2.2 |
+| cluster up | 162.2 | 177.9 |
+
+- A background generic shader with its pipeline takes 360-450 ms on one
+  worker; the preset change queues 3 (about 1.2 s), the material edit 1.
+- While they build the longest tick after the edit frame is 2.9-3.4 ms
+  (rest median 1.28 ms; budget 10 ms over), measured over 1500 ticks.
+- Texture assign and cluster up run with the earlier edits' generic shaders
+  built; their first frames create more specialized pipelines (texture
+  1 in 96 vs 78 ms, cluster 5 in 148 vs 137 ms), within run-to-run spread of
+  the pipeline creation but not yet explained.
+- Start (`--quick`, cold, generic path): 1.79 s old, 1.78 s new; no
+  background generic builds at start.
+

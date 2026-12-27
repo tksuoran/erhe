@@ -252,4 +252,142 @@ void Shader_variant_cache::build_variant(
     }
 }
 
+void Shader_variant_cache::queue_background_generics(const std::span<const Shader_variant_request> requests)
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if ((m_path != Shader_variant_path::generic_then_specialized) || (m_executor == nullptr) || m_stopped) {
+        return;
+    }
+    for (const Shader_variant_request& request : requests) {
+        if ((request.kind != Shader_variant_request_kind::specialized) || !uses_generic_locked(request.key)) {
+            continue;
+        }
+        const Shader_key generic_key = make_generic_key(request.key, request.vertex_format);
+        if (m_generics.contains(generic_key)) {
+            continue;
+        }
+        m_background_generics.try_emplace(generic_key, Background_generic{.vertex_format = request.vertex_format});
+    }
+}
+
+void Shader_variant_cache::start_background_generics()
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    // A running task takes the generics queued meanwhile.
+    if (m_background_generics_running || m_stopped || (m_executor == nullptr) || m_background_generics.empty()) {
+        return;
+    }
+    m_background_generics_running = true;
+    erhe::task::spawn(*m_executor, [this]() { run_background_generics_task(); });
+}
+
+auto Shader_variant_cache::take_background_generic_locked(
+    Shader_key&                             generic_key,
+    const erhe::dataformat::Vertex_format*& vertex_format
+) -> bool
+{
+    if (m_stopped || (m_path != Shader_variant_path::generic_then_specialized)) {
+        m_background_generics.clear(); // the keys keep their specialized variants
+        return false;
+    }
+    for (auto& [key, background] : m_background_generics) {
+        if (!background.started) {
+            background.started = true;
+            generic_key        = key;
+            vertex_format      = background.vertex_format;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Background worker: one task at a time, so the generics take one worker beside the specialized builds.
+void Shader_variant_cache::run_background_generics_task()
+{
+    ERHE_PROFILE_FUNCTION();
+    for (;;) {
+        Shader_key                             generic_key{};
+        const erhe::dataformat::Vertex_format* vertex_format{nullptr};
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            if (!take_background_generic_locked(generic_key, vertex_format)) {
+                m_background_generics_running = false;
+                break;
+            }
+        }
+        build_background_generic(generic_key, vertex_format);
+    }
+    m_tasks_changed.notify_all();
+}
+
+// Its pipelines are created before the generic shader is stored, so no frame draws on it without them.
+void Shader_variant_cache::build_background_generic(const Shader_key& generic_key, const erhe::dataformat::Vertex_format* const vertex_format)
+{
+    ERHE_PROFILE_FUNCTION();
+    const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
+    log_startup->info("Shader_variant_cache: building background generic variant (key {:016x})", generic_key.get_hash());
+    Built_stages                          built;
+    std::size_t                           pipeline_count = 0;
+    erhe::graphics::Base_render_pipeline* base_in_build  = nullptr;
+    const std::optional<std::string> exception = erhe::task::run_caught(
+        [this, &generic_key, vertex_format, &built, &pipeline_count, &base_in_build]() {
+            const erhe::graphics::Scoped_worker_context worker_context{m_graphics_device};
+            built = build_stages(generic_key, vertex_format);
+            if (!built.stages) {
+                return;
+            }
+            // By index: the frames that run meanwhile may record more uses.
+            for (std::size_t index = 0; ; ++index) {
+                Shader_variant_pipeline_use use{};
+                {
+                    const std::lock_guard<std::mutex> lock{m_mutex};
+                    const auto it = m_background_generics.find(generic_key);
+                    if (
+                        m_stopped ||
+                        (m_path != Shader_variant_path::generic_then_specialized) ||
+                        (it == m_background_generics.end()) ||
+                        (index >= it->second.uses.size())
+                    ) {
+                        break;
+                    }
+                    use = it->second.uses[index];
+                    m_bases_in_build.push_back(use.base); // on_base_render_pipeline_destroyed() waits for it
+                }
+                base_in_build = use.base;
+                static_cast<void>(use.base->create_pipeline_like(use.create_info, &built.stages->shader_stages));
+                base_in_build = nullptr;
+                {
+                    const std::lock_guard<std::mutex> lock{m_mutex};
+                    const auto it = m_background_generics.find(generic_key);
+                    if (it != m_background_generics.end()) {
+                        it->second.created.push_back(use);
+                    }
+                }
+                end_pipeline_use(use.base);
+                ++pipeline_count;
+            }
+        }
+    );
+    if (base_in_build != nullptr) { // create_pipeline_like() threw
+        end_pipeline_use(base_in_build);
+    }
+    if (exception.has_value()) {
+        // Its keys keep building specialized; the stages stay unused, their pipelines may exist.
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_background_generics.erase(generic_key);
+        if (built.stages) {
+            m_retired.push_back(std::move(built.stages));
+        }
+        return;
+    }
+    const std::pair<Shader_variant_generic*, bool> stored = store_generic(generic_key, vertex_format, std::move(built));
+    log_startup->info(
+        "Shader_variant_cache: background generic variant (key {:016x}) and {} pipeline(s) built in {:.1f} ms{}",
+        generic_key.get_hash(),
+        pipeline_count,
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start_time).count(),
+        stored.second ? "" : " (the key had one meanwhile)"
+    );
+}
+
 } // namespace erhe::scene_renderer

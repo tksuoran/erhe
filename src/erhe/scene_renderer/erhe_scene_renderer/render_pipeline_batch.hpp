@@ -67,7 +67,8 @@ public:
     void create_frame_pipelines();
 
 private:
-    void build_frame_shader_variants();
+    // Returns whether it built shader variants; their keys' missing generic shaders then follow in the background.
+    [[nodiscard]] auto build_frame_shader_variants() -> bool;
 
     class Request
     {

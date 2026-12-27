@@ -423,6 +423,9 @@ auto Shader_variant_cache::resolve_specialized(
             variant.build_ms    = build_ms;
             set_state_locked(variant, Shader_variant_state::published);
             m_monitored.push_back(stages);
+            if (variant.generic == nullptr) { // its pipelines are uses of a background generic
+                m_stages_owners.insert_or_assign(&stages->shader_stages, Stages_owner{.variant = &variant});
+            }
             stored = true;
         }
         resolution = resolution_locked(variant, use, need);
@@ -497,22 +500,43 @@ auto Shader_variant_cache::ensure_generic(
         log_startup->trace("Shader_variant_cache miss key:\n{}", generic_key.describe());
     }
     Built_stages built = build_stages(generic_key, vertex_format);
+    return store_generic(generic_key, vertex_format, std::move(built)).first;
+}
 
+auto Shader_variant_cache::store_generic(
+    const Shader_key&                        generic_key,
+    const erhe::dataformat::Vertex_format*   vertex_format,
+    Built_stages                             built
+) -> std::pair<Shader_variant_generic*, bool>
+{
     erhe::graphics::Reloadable_shader_stages* monitor_stages = nullptr;
     Shader_variant_watch*                     read_watch     = nullptr; // of the paths this build read
     bool                                      new_watch      = false;
     bool                                      failed_here    = false;
+    bool                                      inserted       = false;
     Shader_variant_generic*                   generic        = nullptr;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        const auto [it, inserted] = m_generics.try_emplace(generic_key);
+        const auto [it, inserted_here] = m_generics.try_emplace(generic_key);
+        inserted = inserted_here;
+        std::vector<Shader_variant_pipeline_use> uses;
+        const auto background = m_background_generics.find(generic_key);
+        if (background != m_background_generics.end()) {
+            uses = std::move(background->second.created);
+            m_background_generics.erase(background); // its build, when it runs, finds it gone and stops
+        }
         if (inserted) {
             it->second = std::make_unique<Shader_variant_generic>(generic_key, vertex_format);
             monitor_stages = built.stages.get();
             failed_here    = (monitor_stages == nullptr);
+            if (!failed_here) {
+                it->second->uses = std::move(uses);
+            }
             store_generic_stages_locked(*it->second, std::move(built.stages));
             // Covers the builds of its entries from their start, before they know their own paths.
             std::tie(read_watch, new_watch) = add_generic_watch_locked(*it->second, built.dependency_paths);
+        } else if (built.stages) {
+            m_retired.push_back(std::move(built.stages)); // its pipelines may exist
         }
         generic = it->second.get();
     }
@@ -529,7 +553,7 @@ auto Shader_variant_cache::ensure_generic(
     } else if (read_watch != nullptr) {
         note_watch_reads(*read_watch, built.dependencies);
     }
-    return generic;
+    return {generic, inserted};
 }
 
 auto Shader_variant_cache::resolve_generic(
@@ -1017,7 +1041,7 @@ void Shader_variant_cache::apply_stale_locked()
 
 void Shader_variant_cache::wait_for_builds_locked(std::unique_lock<std::mutex>& lock)
 {
-    m_tasks_changed.wait(lock, [this]() -> bool { return m_running_task_count == 0; });
+    m_tasks_changed.wait(lock, [this]() -> bool { return (m_running_task_count == 0) && !m_background_generics_running; });
 }
 
 void Shader_variant_cache::wait_for_builds()
@@ -1060,7 +1084,15 @@ auto Shader_variant_cache::get_counts() const -> Shader_variant_counts
         .failed    = m_state_counts[static_cast<std::size_t>(Shader_variant_state::failed)],
         .generic   = m_generics.size(),
         // specialized_only draws no stand-in: an unpublished entry builds at its next resolution.
-        .stand_in  = (m_path == Shader_variant_path::specialized_only) ? 0 : (m_generic_variant_count - m_generic_published_count)
+        .stand_in  = (m_path == Shader_variant_path::specialized_only) ? 0 : (m_generic_variant_count - m_generic_published_count),
+        .background_generic_queued   = static_cast<std::size_t>(std::count_if(
+            m_background_generics.begin(), m_background_generics.end(),
+            [](const auto& entry) -> bool { return !entry.second.started; }
+        )),
+        .background_generic_building = static_cast<std::size_t>(std::count_if(
+            m_background_generics.begin(), m_background_generics.end(),
+            [](const auto& entry) -> bool { return entry.second.started; }
+        ))
     };
 }
 
@@ -1158,7 +1190,20 @@ void Shader_variant_cache::on_render_pipeline_created(
         static_cast<uint8_t>(use.blend),
         erhe::hash::hash(static_cast<uint64_t>(reinterpret_cast<std::uintptr_t>(&base)), use.create_info.get_hash())
     );
-    std::vector<Shader_variant_pipeline_use>& uses = owner.generic->uses;
+    std::vector<Shader_variant_pipeline_use>* uses_ptr = nullptr;
+    if (owner.generic != nullptr) {
+        uses_ptr = &owner.generic->uses;
+    } else {
+        if (m_background_generics.empty()) {
+            return;
+        }
+        const auto background = m_background_generics.find(make_generic_key(owner.variant->key, owner.variant->vertex_format));
+        if (background == m_background_generics.end()) {
+            return;
+        }
+        uses_ptr = &background->second.uses;
+    }
+    std::vector<Shader_variant_pipeline_use>& uses = *uses_ptr;
     const bool known = std::any_of(
         uses.begin(), uses.end(),
         [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
@@ -1180,6 +1225,10 @@ void Shader_variant_cache::on_base_render_pipeline_destroyed(erhe::graphics::Bas
     );
     for (auto& [key, generic] : m_generics) {
         std::erase_if(generic->uses, [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; });
+    }
+    for (auto& [key, background] : m_background_generics) {
+        std::erase_if(background.uses,    [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; });
+        std::erase_if(background.created, [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; });
     }
 }
 

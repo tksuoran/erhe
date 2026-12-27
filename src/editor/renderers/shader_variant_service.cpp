@@ -99,8 +99,8 @@ auto Shader_variant_service::get_counts() const -> Background_work_counts
     // generic_only keeps its built entries for a later path; they wait for nothing.
     const bool publishes = (m_shader_variant_cache.get_path() != Shader_variant_path::generic_only);
     return Background_work_counts{
-        .queued  = counts.queued,
-        .running = counts.building,
+        .queued  = counts.queued + counts.background_generic_queued,
+        .running = counts.building + counts.background_generic_building,
         .ready   = publishes ? counts.built : 0
     };
 }

@@ -910,14 +910,63 @@ TEST_F(Shader_variant_paths, frame_builds_missing_generic_key_specialized)
     use_generic_then_specialized();
     const std::array<uint8_t, 4> texel = draw_frame(1, Frame_pipelines::frame_shaders);
     EXPECT_NE(texel, c_clear_rgba8);
+    EXPECT_EQ(m_cache->get_counts().generic, 0u) << "no generic shader built in the frame";
     m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     const Shader_variant_counts counts = m_cache->get_counts();
-    EXPECT_EQ(counts.generic,   0u) << "no generic shader built in the frame";
+    EXPECT_EQ(counts.generic,   1u) << "the key's generic shader follows in the background";
     EXPECT_EQ(counts.published, 1u) << "the specialized variant drawn at once";
     EXPECT_EQ(counts.stand_in,  0u);
-    EXPECT_EQ(counts.queued + counts.building + counts.built, 0u) << "no background build";
+    EXPECT_EQ(counts.queued + counts.building + counts.built, 0u) << "no background build of a specialized variant";
     EXPECT_EQ(draw_frame(1, Frame_pipelines::frame_shaders), texel);
+}
+
+// The background generic shader of a frame's specialized key has the key's pipeline, and a later key that differs
+// in a run-time axis only draws on it as its stand-in.
+TEST_F(Shader_variant_paths, background_generic_serves_next_run_time_key)
+{
+    make_draw_list_scene(m_executor.get());
+    use_generic_then_specialized();
+    static_cast<void>(draw_frame(1, Frame_pipelines::frame_shaders));
+    m_cache->frame_boundary(1);
+    m_cache->wait_for_builds();
+
+    Shader_key                             drawn_key{};
+    const erhe::dataformat::Vertex_format* drawn_format = nullptr;
+    m_cache->for_each_variant(
+        Shader_variant_need_report::omit,
+        [&](const Shader_variant_info& info) {
+            drawn_key    = *info.key;
+            drawn_format = info.vertex_format;
+        }
+    );
+    ASSERT_NE(drawn_format, nullptr);
+    std::size_t generic_count = 0;
+    std::size_t use_count     = 0;
+    m_cache->for_each_generic(
+        [&](const Shader_variant_generic_info& info) {
+            ++generic_count;
+            EXPECT_TRUE(info.built);
+            for (const Shader_variant_pipeline_use& use : info.pipeline_uses) {
+                EXPECT_EQ(use.base, m_draw_pipeline.get());
+                ++use_count;
+            }
+        }
+    );
+    ASSERT_EQ(generic_count, 1u);
+    EXPECT_EQ(use_count, 1u) << "the pipeline the specialized key was drawn with, created for the generic shader";
+
+    // A light count edit: the key differs in a run-time axis only.
+    Shader_key edited_key = drawn_key;
+    edited_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, drawn_key.get(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED) + 1u);
+    ASSERT_TRUE(make_generic_key(drawn_key, drawn_format) == make_generic_key(edited_key, drawn_format));
+    ASSERT_TRUE(m_cache->try_begin_collect(Shader_variant_collect_mode::specialized_keys));
+    const Shader_variant_resolution resolution = m_cache->acquire(edited_key, drawn_format);
+    EXPECT_TRUE(m_cache->end_collect().empty()) << "nothing to build in the frame";
+    ASSERT_NE(resolution.stages, nullptr);
+    EXPECT_TRUE(resolution.stand_in);
+    m_cache->release(resolution.variant);
+    m_cache->stop_builds();
 }
 
 // A frame's collect resolves a new key under a built generic shader to its stand-in and queues its specialized variant.

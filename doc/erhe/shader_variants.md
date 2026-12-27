@@ -1210,8 +1210,22 @@ draws that stand-in at once, on its existing pipeline, and queues the
 specialized variant. An edit that needs a new generic key (a material,
 preset or texture edit, a cluster threshold crossing) builds the specialized
 variants, not the generic shader: a generic pipeline costs several times a
-specialized one (requirements R10, R11). Such keys have no stand-in, as the
-scene walk's keys.
+specialized one (requirements R10, R11).
+
+Those generic shaders follow in the background. The batch hands the
+frame's specialized requests to `queue_background_generics()` before it
+creates their pipelines; a specialized entry without a generic shader owns
+its stages, so the pipeline observer records each pipeline state its draws
+create under the pending generic key. After the batch,
+`start_background_generics()` starts one task on the build executor, beside
+the specialized builds, that builds each generic shader and creates its
+pipelines with `create_pipeline_like()` from the recorded states, and only
+then stores the generic shader: no frame stands in on it before its
+pipelines exist. The next run-time axis edit of those keys (a light count
+change) draws on the stand-in at once. The tasks count as queued and
+running work in `get_counts()` (`background_generic_queued`,
+`background_generic_building`); `wait_for_builds()` and `stop_builds()`
+wait for them.
 
 ### Build failures
 

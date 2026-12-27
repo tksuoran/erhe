@@ -84,16 +84,16 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-20h. **Generic shaders of new keys built in the background.** Step 20g
-    made `generic_then_specialized` the default and builds an edit's keys
-    without a built generic shader specialized in the edit frame (material
-    edit 372 -> 102 ms, preset 385 -> 115 ms, cluster 589 -> 166 ms), so
-    a light count edit after such an edit has no stand-in (2.4 -> 141 ms).
-    After an edit that keys new generic keys, their generic shaders and
-    pipelines (states as the draws use them) build in the background, so
-    the next run-time-axis edit draws on a stand-in. Longest tick while
-    they build within R18. Steps 17 and 18 are not done (orchestrator's
-    ruling of 2026-12-27, for user review). Model: opus.
+20i. **Edits on stand-ins.** Since steps 20g and 20h an edit draws at
+    once when its new key's generic key already has a built generic shader
+    (light add after a preset change 139 -> 2.2 ms); the other edits build
+    specialized variants in the edit frame (material 106 ms, preset 117,
+    texture 123, cluster 178). Probe which generic-key axes each edit
+    changes, then make run-time those whose generic shaders stay cheap
+    enough at startup (step 17's texture axes are back in scope: on the
+    generic path a run-time texture axis keeps the stand-in), and explain
+    the texture and cluster edits' 15 - 25 ms rise in step 20h. Model:
+    opus.
 
 19b. **Branching against pipeline cost after the frame batch.** The
     rulings that keep the scene walk's keys specialized (step 14b) and
@@ -107,7 +107,7 @@ a shader uses.
     of 2026-12-27 ("could we use more shader branching to reduce that
     number"). Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20h: R18 as measured, the
+**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20i: R18 as measured, the
 pipeline states of 20b against the draws, what the default flip changes
 for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
@@ -151,7 +151,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f, 20g, 20h), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f, 20g, 20h, 20i), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.

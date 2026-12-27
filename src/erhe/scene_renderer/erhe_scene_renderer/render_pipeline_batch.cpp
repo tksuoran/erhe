@@ -76,20 +76,20 @@ auto Render_pipeline_batch::create() -> Render_pipeline_batch_result
     };
 }
 
-void Render_pipeline_batch::build_frame_shader_variants()
+auto Render_pipeline_batch::build_frame_shader_variants() -> bool
 {
     ERHE_PROFILE_FUNCTION();
     if ((m_shader_variant_cache == nullptr) || m_requesters.empty() || !m_executor) {
-        return;
+        return false;
     }
     tf::Executor* const executor = m_executor();
     if (executor == nullptr) {
-        return; // the walk below builds its misses in turn, as a collect pass would
+        return false; // the walk below builds its misses in turn, as a collect pass would
     }
     // A collect of another thread (a scene's prewarm walk) leaves the misses to the walk below.
     // specialized_keys: an edit's new generic key costs more as a generic pipeline than as the specialized variant.
     if (!m_shader_variant_cache->try_begin_collect(Shader_variant_collect_mode::specialized_keys)) {
-        return;
+        return false;
     }
     // The collect pass: the requesters' walks record their misses; their hits add pipelines, which the walk below keeps.
     for (IRender_pipeline_requester* const requester : m_requesters) {
@@ -98,7 +98,7 @@ void Render_pipeline_batch::build_frame_shader_variants()
     const std::vector<Shader_variant_request> requests = m_shader_variant_cache->end_collect();
     const std::size_t count = requests.size();
     if (count == 0) {
-        return;
+        return false;
     }
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const auto build_one = [this, &requests](const std::size_t index) -> void {
@@ -115,12 +115,15 @@ void Render_pipeline_batch::build_frame_shader_variants()
         (count > 1) ? "together" : "alone",
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
     );
+    // Before the walk below creates the pipelines, which the background generics record.
+    m_shader_variant_cache->queue_background_generics(requests);
+    return true;
 }
 
 void Render_pipeline_batch::create_frame_pipelines()
 {
     ERHE_PROFILE_FUNCTION();
-    build_frame_shader_variants();
+    const bool built_variants = build_frame_shader_variants();
     for (IRender_pipeline_requester* const requester : m_requesters) {
         requester->request_render_pipelines(*this);
     }
@@ -133,6 +136,9 @@ void Render_pipeline_batch::create_frame_pipelines()
             result.together ? "together" : "in turn",
             result.ms
         );
+    }
+    if (built_variants) {
+        m_shader_variant_cache->start_background_generics();
     }
 }
 
