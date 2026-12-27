@@ -322,7 +322,9 @@ void Reports_window::report_shown(const Report& report, const bool is_clicked)
     }
     const Turn_recap& recap = m_game.get_recap();
     if (recap.is_open() && (report.position == recap.get_position())) { // what the map shows
-        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(new_color));
+        if (get_ui_mode() == Ui_mode::desktop) { // the rows of the panel are plain text: those still to come are gray
+            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(new_color));
+        }
         if (m_scrolls) {
             ImGui::SetScrollHereY();
             m_scrolls = false;
@@ -346,7 +348,7 @@ void Reports_window::go_to_clicked()
     m_clicked.reset();
 }
 
-// One row: the mark of the kind, the sentence, and below it the turn and the place; a new one is brighter and has a dot
+// One row: the mark of the kind, the sentence, and below it the turn and the place; a new one has a dot
 void Reports_window::touch_report_row(const Player_view& view, const Report& report, const Report_log::Player_turn& player_turn)
 {
     const Turn_recap& recap       = m_game.get_recap();
@@ -383,8 +385,6 @@ void Reports_window::touch_report_row(const Player_view& view, const Report& rep
     const ImVec2      corner{start.x + width, start.y + height};
     if (ImGui::IsItemActive()) {
         draw_list->AddRectFilled(start, corner, ImGui::GetColorU32(ImGuiCol_HeaderActive));
-    } else if (report.is_new) {
-        draw_list->AddRectFilled(start, corner, with_alpha(new_color, 0.10f));
     }
     draw_list->AddLine(ImVec2{start.x, corner.y}, corner, ImGui::GetColorU32(ImGuiCol_Separator), dp(1.0f));
     const float top = start.y + std::floor(0.5f * (height - text_size.y - meta_size.y));

@@ -1678,7 +1678,7 @@ While the recap is shown every button of an order only goes back to now, as a ke
 
 The Reports tab of an own turn has the recap on top ("The turn recap"): `|<`, `<`, Play or Pause, `>` and Now as buttons of one size in fixed places, the speed and the slider under them, and a line that says
 whether the map shows the past. Each report is a row of 56 dp or more, in the order of the desktop: the turns of the other players from the newest to the oldest, the events of a turn in the order they
-happened. A row has a mark for the kind of the event (`Report::event`), the text, and the turn, the player and the place; a new one is tinted and has a dot. A tap goes to the place on the map.
+happened. A row has a mark for the kind of the event (`Report::event`), the text, and the turn, the player and the place; a new one has a dot. A row has no background and no frame, but for a finger that holds it: in the recap those still to come are gray. A tap goes to the place on the map.
 
 While the recap is shown, also when it plays by itself at the start of a turn, the panel has the Reports tab (`Touch_panel::begin_recap()`), whose Now, in the color of a main button, ends it and brings the map to the selected unit when another tab was shown before (`Game::end_recap()`). Nothing about it covers
 the map. At its end the tab from before is there again, Unit or City as the selection says, unless the player has chosen another one meanwhile (`end_recap()`). With messages that are not read, a button at the top right of the map tells
@@ -1801,7 +1801,7 @@ A window without the focus (a call, the notification shade, the other half of a 
 
 On the own turn the top of the Reports window has controls to look back at what the player saw since its last turn: `|<` and `<` `>` for the start and for
 single steps, Play and Pause, the speed (1/4 to 4x), Now, and a slider. While the recap is shown the map, Selection and Reports show the units as they were; the reports
-of the step have a frame, and those still to come are gray. Nothing can be commanded then: a right click on the map, a key of the game and the buttons of the Game
+of the step have a frame on the desktop, and those still to come are gray. Nothing can be commanded then: a right click on the map, a key of the game and the buttons of the Game
 window go back to now, as Now and the end of Play do. Move-to orders go on meanwhile. Options > Play Recap When My Turn Starts plays it by itself; it is on at first.
 While a bot or an AI agent plays, the map, the lists and the reports stay as they were (`Game::hold_map()`): what it does is seen in the recap. A click selects and the map scrolls, but
 nothing goes to the present before the turn of a human. The turns of human opponents are shown as they play, at the pace of "Animation", and are in the recap too. A player who is out of the game

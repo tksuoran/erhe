@@ -3647,12 +3647,13 @@ def check_touch_play(host, player, setting):
     end = view["recap"]["end"]
     view = player.play(tap("<", window="Panel"))
     check(view["recap"]["is_shown"] and view["recap"]["position"] == end - 1, "a tap on < steps back")
-    view = player.play(tap("|<", window="Panel"), tap("Play", window="Panel"), {"wait": {"recap_playing": True}})
+    # The time of the recap stands still, else it can be over before the tap on Pause
+    view = player.play(tap("|<", window="Panel"), {"presentation_time": 0.0}, tap("Play", window="Panel"), {"wait": {"recap_playing": True}})
     moved = places(view)
     check(moved["Pause"] == before["Play"] and all(moved[label] == before[label] for label in moved if label != "Pause"), "Play is Pause now, and the buttons keep their places")
     check(not [window for window in view["windows"] if "Recap" in window], f"nothing about the recap covers the map at {setting}: {view['windows']}")
     player.screenshot("90_touch_recap")
-    view = player.play(tap("Pause", window="Panel"))
+    view = player.play(tap("Pause", window="Panel"), {"presentation_time": "run"})
     position = view["recap"]["position"]
     view = player.play({"wait": {"updates": 200}})
     check(not view["recap"]["is_playing"] and view["recap"]["position"] == position, f"Pause stops it at step {position}")

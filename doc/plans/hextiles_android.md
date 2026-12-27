@@ -94,6 +94,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U29 (user, 2026-12-27, after trying both devices): End Turn "needs more consistent location": it is "right of the hamburger menu button in all layouts". This replaces the places of U11 and U25. The corner buttons, the vibration, Next / Skip / Prev and hosting in the background are "ok".
 - U30 (user, 2026-12-27): Join Game "has confusing ui, 3 buttons: Connect, Join, Rejoin". The user approved one list of games with Join for all, and the fields behind Enter Address.
 - U31 (user, 2026-12-27): the notice of the recap "covers map area with a message box. Instead show the reports page in side/bottom panel".
+- U32 (user, 2026-12-27): "The report message texts should not have background nor rectangle."
 
 ## Floor
 
