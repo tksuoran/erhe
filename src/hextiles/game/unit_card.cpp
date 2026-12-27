@@ -122,7 +122,6 @@ auto unit_row_imgui(
     const unit_tile_t image,
     const char* const name,
     const char* const detail,
-    const bool        is_selected,
     const float       indent_dp
 ) -> bool
 {
@@ -136,7 +135,7 @@ auto unit_row_imgui(
     const Touch_place   row     = make_place(corner.x, corner.y, ImGui::GetContentRegionAvail().x - dp(indent_dp), height);
     ImGui::SetCursorScreenPos(corner);
     const bool        is_pressed = ImGui::InvisibleButton(name, row.get_size());
-    const bool        is_lit     = is_selected || ImGui::IsItemActive();
+    const bool        is_lit     = ImGui::IsItemActive();
     ImDrawList* const draw_list  = ImGui::GetWindowDrawList();
     draw_list->AddRectFilled(row.min, row.max, ImGui::GetColorU32(colors[is_lit ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg]), ImGui::GetStyle().FrameRounding);
     draw_list->AddRect      (row.min, row.max, ImGui::GetColorU32(colors[ImGuiCol_Border]), ImGui::GetStyle().FrameRounding, dp(1.0f));

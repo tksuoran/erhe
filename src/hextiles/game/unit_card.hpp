@@ -47,6 +47,6 @@ public:
 void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, float room_dp = 0.0f); // free at the right end
 
 // 52 dp high, with an image, the name and a second line. True when it is tapped.
-[[nodiscard]] auto unit_row_imgui(Tile_renderer& tile_renderer, unit_tile_t image, const char* name, const char* detail, bool is_selected, float indent_dp) -> bool;
+[[nodiscard]] auto unit_row_imgui(Tile_renderer& tile_renderer, unit_tile_t image, const char* name, const char* detail, float indent_dp) -> bool;
 
 } // namespace hextiles

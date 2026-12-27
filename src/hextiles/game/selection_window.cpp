@@ -435,7 +435,6 @@ void Selection_window::own_card_row(const Unit& unit)
 {
     const Unit_type&         type   = get_tiles().get_unit_type(unit.type);
     const bool               city   = type.city_size > 0;
-    const Unit* const        picked = m_source->get_selected_unit();
     const Unit_orders* const orders = (m_control != nullptr) ? &m_control->get_orders() : nullptr;
     const char* const        state  =
         (orders == nullptr)                      ? ""          :
@@ -454,35 +453,40 @@ void Selection_window::own_card_row(const Unit& unit)
     const unit_tile_t image        = m_tile_renderer.get_single_unit_tile(get_tiles(), unit.player, unit.type, unit.mode);
     const char* const name         = (city && !unit.name.empty()) ? unit.name.c_str() : type.name.c_str();
     ImGui::PushID(static_cast<int>(unit.id));
-    if (unit_row_imgui(m_tile_renderer, image, name, detail.data(), (picked != nullptr) && (picked->id == unit.id), (unit.carrier != no_unit_id) ? cargo_indent : 0.0f)) {
+    if (unit_row_imgui(m_tile_renderer, image, name, detail.data(), (unit.carrier != no_unit_id) ? cargo_indent : 0.0f)) {
         m_source->select_unit(unit.id);
     }
     ImGui::PopID();
 }
 
-// Only for a stack: a unit that is alone is in the card
+// The other units of the hex: the card has the selected one, or the enemy that is shown
 void Selection_window::card_rows_imgui(const Player_view& view, const Tile_coordinate position)
 {
     const auto is_here = [position](const auto& unit) -> bool { return unit.location == position; }; // cargo too
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{dp(8.0f), dp(4.0f)});
-    if (std::count_if(view.own_units.begin(), view.own_units.end(), is_here) > 1) {
-        for (const Unit& unit : view.own_units) {
-            if (!is_here(unit) || (unit.carrier != no_unit_id)) {
-                continue;
+    const Unit* const selected    = m_source->get_selected_unit();
+    const unit_id_t   selected_id = (selected != nullptr) ? selected->id : no_unit_id;
+    const auto        cargo_rows  = [this, &view, selected_id](const unit_id_t carrier) -> void {
+        for (const Unit& cargo : view.own_units) {
+            if ((cargo.carrier == carrier) && (cargo.id != selected_id)) {
+                own_card_row(cargo);
             }
+        }
+    };
+    if (selected_id != no_unit_id) {
+        cargo_rows(selected_id); // right below the card of its carrier
+    }
+    for (const Unit& unit : view.own_units) {
+        if (is_here(unit) && (unit.carrier == no_unit_id) && (unit.id != selected_id)) {
             own_card_row(unit);
-            for (const Unit& cargo : view.own_units) {
-                if (cargo.carrier == unit.id) {
-                    own_card_row(cargo);
-                }
-            }
+            cargo_rows(unit.id);
         }
     }
     if (std::count_if(view.enemy_units.begin(), view.enemy_units.end(), is_here) > 1) {
         const Enemy_unit* const shown  = find_shown_enemy(view, position);
         unit_id_t               tapped = no_unit_id;
         for (const Enemy_unit& enemy : view.enemy_units) {
-            if (!is_here(enemy)) {
+            if (!is_here(enemy) || (&enemy == shown)) {
                 continue;
             }
             const Unit_type& type = get_tiles().get_unit_type(enemy.type);
@@ -496,7 +500,7 @@ void Selection_window::card_rows_imgui(const Player_view& view, const Tile_coord
             ImGui::PushID(static_cast<int>(enemy.id));
             const std::string& city_name = view.get_city_name(position);
             const char* const  name      = ((type.city_size > 0) && !city_name.empty()) ? city_name.c_str() : type.name.c_str();
-            if (unit_row_imgui(m_tile_renderer, image, name, detail.data(), &enemy == shown, 0.0f)) {
+            if (unit_row_imgui(m_tile_renderer, image, name, detail.data(), 0.0f)) {
                 tapped = enemy.id;
             }
             ImGui::PopID();
@@ -556,7 +560,7 @@ void Selection_window::load_choice_imgui()
         }
         ImGui::PushID(static_cast<int>(unit->id));
         ImGui::BeginDisabled(option.result != Command_result::ok); // its second line tells why
-        if (unit_row_imgui(m_tile_renderer, m_tile_renderer.get_single_unit_tile(get_tiles(), unit->player, unit->type, unit->mode), type.name.c_str(), detail.data(), false, 0.0f)) {
+        if (unit_row_imgui(m_tile_renderer, m_tile_renderer.get_single_unit_tile(get_tiles(), unit->player, unit->type, unit->mode), type.name.c_str(), detail.data(), 0.0f)) {
             loaded = unit->id;
         }
         ImGui::EndDisabled();

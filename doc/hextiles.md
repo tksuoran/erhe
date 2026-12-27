@@ -1562,7 +1562,7 @@ its group, with the border and the symbol in the color; it is filled with the co
 the count of units that can still act, and a line with the state (building, on its way, on sentry, skipped, hidden, besieged). A value of a quarter or less has numbers in the warning color. `Selection_window::on_change()` makes it.
 For an enemy it has what the player knows: hit points only with Enemy_health::shown, and whose it is; for a hex without a unit the terrain or the city.
 
-Below it are the units of the hex, when there are several, in rows of 52 dp: a tap selects the unit, the cargo is indented under its carrier, and a row of an enemy stack shows that unit in the card. Then come the other values.
+Below it are the other units of the hex in rows of 52 dp, without the one in the card: a tap selects the unit, the cargo is indented under its carrier (that of the selected unit comes first, below the card), and a row of an enemy stack shows that unit in the card. Then come the other values.
 The attack and defense values of the type are not there; the odds of an attack tell what they lead to, and the Selection window of the desktop has them.
 The bars and two rows are in sight without scrolling on a screen of 1280 x 800 dp, one row for a type with fuel or ammunition; a drag reaches the others.
 

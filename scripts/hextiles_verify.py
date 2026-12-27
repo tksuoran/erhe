@@ -3745,7 +3745,7 @@ def check_card(view, title, bars, row_count):
     x, y, width, height = (value * view["touch"]["scale"] for value in view["touch"]["regions"]["info"])
     rows = [item for item in view["item_rects"] if item["window"] == "Panel" and item["id"] != 0 and y < item["position"][1] < y + height and 51 < item["size_dp"][1] < 54 and item["size_dp"][0] > 300]
     in_sight = [row["label"] for row in rows if row["position"][1] + row["size_dp"][1] * view["touch"]["scale"] <= y + height + 1]
-    check(len(in_sight) >= row_count, f"and {row_count} rows of the stack in sight: {in_sight}")
+    check(len(in_sight) >= row_count and title not in in_sight, f"and {row_count} rows of the others in the hex in sight, without the unit itself: {in_sight}")
 
 
 def check_drop(player, text, *steps):
@@ -3944,7 +3944,7 @@ def check_touch_engineers(player):
     engineers = view["selected_unit"]
     start = own_unit(view, engineers)["location"]
     check_order_buttons(view, "Engineers in the city")
-    check_card(view, "Engineers", ["HP", "Moves"], 2)
+    check_card(view, "Engineers", ["HP", "Moves"], 1)
     check_corners(player)
     for index, state in enumerate(view["touch"]["commands"]):
         if state["reason"] != "":
@@ -4020,12 +4020,17 @@ def check_touch_enemy_stack(player, enemy):
         tap_panel(player, "Unit")
     view = player.play(map_view(6.0, center=target), tap({"hex": {"x": target[0], "y": target[1]}}))
     names = list(dict.fromkeys(other["type"] for other in view["enemy_units"] if other["location"] == target and not other["type"].startswith("City")))
-    check_item_sizes(view, "Panel", names, "Unit tab with a stack of the enemy")
+    shown = view["touch"]["card"]["title"]
+    check_item_sizes(view, "Panel", [name for name in names if name != shown], "Unit tab with a stack of the enemy")
+    check(shown not in item_labels(view, "Panel"), f"the {shown} in the card has no row")
     x, y, width, height = (value * view["touch"]["scale"] for value in view["touch"]["regions"]["info"])
-    for index, name in enumerate(names):
-        if index > 0:  # its row is below the two that are in sight
-            player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.8 * height, "by": [0, -0.35 * height]}})
-        view = tap_panel(player, name)
+    for name in names:
+        if player.view["touch"]["card"]["title"] != name:
+            item = next(item for item in player.view["item_rects"] if item["window"] == "Panel" and item["label"] == name)
+            if item["position"][1] + item["size_dp"][1] * player.view["touch"]["scale"] > y + height:
+                player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.8 * height, "by": [0, -0.35 * height]}})
+            tap_panel(player, name)
+        view = player.view
         check("of Bob" in view["touch"]["card"]["state"] and view["touch"]["card"]["bars"]["HP"]["value"] > 0 and view["selected_unit"] == 0, f"a tap on the row of the enemy's {name} shows it: {view['touch']['card']}")
     player.screenshot("83_touch_enemy_stack")
 
