@@ -110,18 +110,6 @@ enum class Shader_variant_need_report : uint8_t {
     evaluate = 1
 };
 
-// Whether the frame just joined exceeded its budget (the owner's measure).
-enum class Shader_variant_pace : uint8_t {
-    within_budget = 0,
-    over_budget   = 1
-};
-
-// enabled: frame_boundary() starts no build on an over_budget frame.
-enum class Shader_variant_pace_rule : uint8_t {
-    disabled = 0,
-    enabled  = 1
-};
-
 // The keys a pipeline use applies to, by its color blend state (doc/erhe/shader_variants.md "Background builds").
 enum class Shader_variant_use_blend : uint8_t {
     any       = 0, // the base pipeline fixes the blend state: every key
@@ -243,7 +231,7 @@ public:
 class Shader_variant_cache final : public erhe::graphics::IRender_pipeline_observer
 {
 public:
-    static constexpr std::size_t default_switch_limit = 8;
+    static constexpr std::size_t default_switch_limit = 64;
 
     Shader_variant_cache(
         erhe::graphics::Device& graphics_device,
@@ -294,14 +282,13 @@ public:
     // keeps no executor, and without an executor nothing is queued.
     void set_build_executor(tf::Executor& executor, std::size_t concurrency);
     void set_switch_limit  (std::size_t switch_limit);
-    void set_pace_rule     (Shader_variant_pace_rule pace_rule);
 
     // Any thread; the next frame_boundary() applies it.
     void set_path(Shader_variant_path path);
     [[nodiscard]] auto get_path() const -> Shader_variant_path; // in effect
 
     // Main thread, where no thread resolves or draws: publishes built entries, tells listeners, starts builds.
-    void frame_boundary(uint64_t frame_index, Shader_variant_pace pace);
+    void frame_boundary(uint64_t frame_index);
 
     // Main thread. Empties the queue, waits for the running builds and starts no build after.
     void stop_builds();
@@ -363,7 +350,7 @@ private:
     void publish_locked        (Shader_variant& variant);
     void apply_path_locked     (std::unique_lock<std::mutex>& lock, Shader_variant_path path);
     void publish_built_locked  ();
-    void start_builds_locked   (uint64_t frame_index, Shader_variant_pace pace);
+    void start_builds_locked   (uint64_t frame_index);
     void check_drain_locked    ();
     void wait_for_builds_locked(std::unique_lock<std::mutex>& lock);
     void register_observer     ();
@@ -423,7 +410,6 @@ private:
     tf::Executor*                                       m_executor        {nullptr};
     std::size_t                                         m_concurrency     {0};
     std::size_t                                         m_switch_limit    {default_switch_limit};
-    Shader_variant_pace_rule                            m_pace_rule       {Shader_variant_pace_rule::enabled};
     std::size_t                                         m_running_task_count{0};
     bool                                                m_stopped         {false};
     uint64_t                                            m_frame_index     {0};

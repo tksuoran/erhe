@@ -3357,7 +3357,9 @@ public:
                     *m_background_executor.get(),
                     *m_executor_status.get(),
                     *m_app_message_bus.get(),
-                    static_cast<erhe::scene_renderer::Shader_variant_path>(m_editor_settings.shader_variant_path)
+                    static_cast<erhe::scene_renderer::Shader_variant_path>(m_editor_settings.shader_variant_path),
+                    m_editor_settings.threading.shader_variant_build_count,
+                    m_editor_settings.threading.shader_variant_switch_limit
                 );
                 m_shader_analytics = std::make_unique<Shader_analytics>(*m_shader_variant_cache.get());
                 if (m_startup_shader_analytics.has_value()) {

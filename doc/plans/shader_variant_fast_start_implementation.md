@@ -84,21 +84,14 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-19. **Concurrency, switch limit and the default path (measures M3).**
-    The sweep of D21.5; sets `shader_variant_build_count`,
-    `shader_variant_switch_limit`, keeps or removes the pace rule, and
-    makes `generic_then_specialized` the default on Vulkan if it is
-    faster than `specialized_only` against the step 3b baseline. Also
-    brings down the 5.2 s drain. Step 11 left the pace measure (D20.3)
-    unbuilt (every frame passes `within_budget`) and the build
-    concurrency at half the background executor's workers; this step
-    builds the measure if the rule stays. The bench's
-    `--draw-lists on|off` selects the renderer. Verify:
-    `shader_variant_verify.py --only-switch --only-edit --only-reload`
-    on the default configuration. Model: opus.
-19a. **Edit hitch, deciding steps 17 and 18.** One `--edit` bench run
-    measures the frame that assigns a texture (a new generic key built
-    synchronously). Step 17 (material texture axes: the bound sampler
+19a. **Edit hitch, deciding steps 17 and 18.** `--edit` bench runs on
+    both paths measure the frame that assigns a texture (a new generic key
+    built synchronously) and the frame that changes the light count (new
+    specialized keys built synchronously on `specialized_only`; step 19:
+    a material edit 48 ms on `specialized_only`, 329 ms on the generic
+    path). If the light count frame exceeds R18 on the default path, the
+    step measures a hybrid: specialized keys at startup, a generic stand-in
+    for keys first needed by an edit. Step 17 (material texture axes: the bound sampler
     axes, their texgen modes, `IDENTITY_TEXTURE_TRANSFORM`,
     `NORMAL_TEXTURE_ENCODING`) is done only if that frame exceeds the R18
     budget, and step 18 (material surface axes: detail blend, its
@@ -108,7 +101,19 @@ a shader uses.
     (D21.3), `--only-images`, `Shader_axis.*`,
     `Layer_height_blend_gpu_test.*` for 18. Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19a: R18 as measured, the
+19b. **Branching against pipeline cost after the frame batch.** The
+    rulings that keep the scene walk's keys specialized (step 14b) and
+    the light shading and shadow axes compile-time (step 14) were
+    measured before pipelines were created in one parallel batch. (1) A
+    phase breakdown of Bistro's cold start over its warm start (about
+    1.0 s). (2) On `generic_then_specialized`, the scene walk with
+    `generic_keys` against `specialized_keys`, interleaved. (3)
+    `LIGHT_SHADING_CLUSTERED` run-time again (filter, technique and bias
+    kept compile-time). Each kept only if it starts faster; user request
+    of 2026-12-27 ("could we use more shader branching to reduce that
+    number"). Model: opus.
+
+**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20d: R18 as measured, the
 pipeline states of 20b against the draws, what the default flip changes
 for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
@@ -117,8 +122,10 @@ for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 21. **Vulkan bringup techniques (measures M4).** (d) The format survey
     (D23.5) first; then (a) extended dynamic state (D23.2) only if the
     survey shows pipelines differing by dynamic state alone; (b)
-    graphics pipeline libraries (D23.3) only if more than about 0.2 s of
-    pipeline creation remains after 20b. Each adopted or reverted by
+    graphics pipeline libraries (D23.3), measured whatever remains of
+    pipeline creation (orchestrator's ruling of 2026-12-27: the first-draw
+    batch is about 0.23 s on Bistro, and libraries also cheapen generic
+    shaders' pipelines, step 19b). Each adopted or reverted by
     D21.6. Verify per part: `erhe_graphics_gpu_tests` cases of the
     changed pipeline state, `shader_variant_verify.py --only-images
     --only-switch`, the bench table. Model: opus.
@@ -153,7 +160,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 20b, 20c, 20d), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.

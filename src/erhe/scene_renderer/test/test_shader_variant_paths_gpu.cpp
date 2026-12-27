@@ -409,7 +409,7 @@ protected:
     {
         m_cache->set_build_executor(*m_executor, 1);
         m_cache->set_path(Shader_variant_path::generic_then_specialized);
-        m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+        m_cache->frame_boundary(0);
         ASSERT_EQ(m_cache->get_path(), Shader_variant_path::generic_then_specialized);
     }
 
@@ -610,7 +610,7 @@ protected:
     // The frame boundary of the frame just drawn, numbered as the draws stamp.
     void frame_boundary()
     {
-        m_cache->frame_boundary(device().get_frame_index(), Shader_variant_pace::within_budget);
+        m_cache->frame_boundary(device().get_frame_index());
     }
 
     std::filesystem::path                                 m_shader_copy;
@@ -667,13 +667,13 @@ TEST_F(Shader_variant_paths, stand_in_then_specialized)
     EXPECT_EQ(m_cache->get_counts().generic, 1u);
     ASSERT_NE(draw_pipeline(resolution.stages), nullptr);
 
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
     EXPECT_TRUE(listener.changes_seen.empty());
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages) << "built, not yet published";
 
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(2);
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
     ASSERT_EQ(listener.changes_seen.size(), 1u);
     const Shader_variant_change& change = listener.changes_seen.front();
@@ -697,34 +697,18 @@ TEST_F(Shader_variant_paths, generic_only_builds_nothing)
 {
     m_cache->set_build_executor(*m_executor, 1);
     m_cache->set_path(Shader_variant_path::generic_only);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
 
     const erhe::graphics::Reloadable_shader_stages* const stages = m_cache->get(make_key(), &vertex_input().vertex_format);
     ASSERT_NE(stages, nullptr);
     for (uint64_t frame = 1; frame < 4; ++frame) {
-        m_cache->frame_boundary(frame, Shader_variant_pace::within_budget);
+        m_cache->frame_boundary(frame);
     }
     m_cache->wait_for_builds();
     const Shader_variant_counts counts = m_cache->get_counts();
     EXPECT_EQ(counts.queued + counts.building + counts.built + counts.published, 0u);
     EXPECT_EQ(counts.stand_in, 1u);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), stages);
-}
-
-TEST_F(Shader_variant_paths, over_budget_frame_starts_no_build)
-{
-    use_generic_then_specialized();
-    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
-    ASSERT_NE(resolution.variant, nullptr);
-
-    m_cache->frame_boundary(1, Shader_variant_pace::over_budget);
-    m_cache->wait_for_builds();
-    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::queued);
-
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
-    m_cache->wait_for_builds();
-    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
-    m_cache->release(resolution.variant);
 }
 
 TEST_F(Shader_variant_paths, stop_builds_empties_the_queue)
@@ -736,7 +720,7 @@ TEST_F(Shader_variant_paths, stop_builds_empties_the_queue)
 
     m_cache->stop_builds();
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::unbuilt);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     const Shader_variant_counts counts = m_cache->get_counts();
     EXPECT_EQ(counts.queued + counts.building + counts.built, 0u);
@@ -755,7 +739,7 @@ TEST_F(Shader_variant_paths, unheld_entry_of_need_none_returns_to_unbuilt)
         m_cache->release(variant);
     }
     // Never drawn, no holder, no walk tag: the next choice drops it.
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     EXPECT_EQ(m_cache->get_state(*variant), Shader_variant_state::unbuilt);
 
@@ -863,7 +847,7 @@ TEST_F(Shader_variant_paths, draw_list_resolves_again_on_specialized_only)
 {
     m_cache->set_build_executor(*m_executor, 1);
     m_cache->set_path(Shader_variant_path::generic_only);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     make_draw_list_scene();
 
     const std::array<uint8_t, 4> stand_in_texel = draw_frame();
@@ -897,9 +881,9 @@ TEST_F(Shader_variant_paths, stale_published_entry_returns_to_its_stand_in)
     ASSERT_NE(resolution.stages, nullptr);
     ASSERT_TRUE(resolution.stand_in);
     ASSERT_NE(draw_pipeline(resolution.stages), nullptr);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(2);
     ASSERT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
     ASSERT_EQ(listener.changes_seen.size(), 1u);
     erhe::graphics::Reloadable_shader_stages* const old_specialized = listener.changes_seen.front().stages;
@@ -911,7 +895,7 @@ TEST_F(Shader_variant_paths, stale_published_entry_returns_to_its_stand_in)
     ASSERT_TRUE(update_until_reloaded(resolution.stages, generic_serial)) << "the generic shader reloads in place";
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published) << "until the frame boundary";
 
-    m_cache->frame_boundary(3, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(3);
     ASSERT_EQ(listener.changes_seen.size(), 1u);
     const Shader_variant_change change = listener.changes_seen.front();
     EXPECT_EQ(change.variant, resolution.variant);
@@ -924,7 +908,7 @@ TEST_F(Shader_variant_paths, stale_published_entry_returns_to_its_stand_in)
     listener.changes_seen.clear();
 
     m_cache->wait_for_builds();
-    m_cache->frame_boundary(4, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(4);
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
     ASSERT_EQ(listener.changes_seen.size(), 1u);
     erhe::graphics::Reloadable_shader_stages* const new_specialized = listener.changes_seen.front().stages;
@@ -952,7 +936,7 @@ TEST_F(Shader_variant_paths, stale_build_in_flight_is_discarded)
 
     Blocking_observer observer{&resolution.stages->shader_stages};
     device().add_render_pipeline_observer(observer);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     const bool blocked = observer.wait_blocked();
     if (blocked) {
         EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::building);
@@ -967,11 +951,11 @@ TEST_F(Shader_variant_paths, stale_build_in_flight_is_discarded)
     const erhe::graphics::Shader_stages* const discarded = observer.blocked_stages;
 
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::queued) << "discarded, queued again";
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(2);
     EXPECT_TRUE(listener.changes_seen.empty()) << "its draws kept the stand-in";
     m_cache->wait_for_builds();
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
-    m_cache->frame_boundary(3, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(3);
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
     ASSERT_EQ(listener.changes_seen.size(), 1u);
     ASSERT_NE(listener.changes_seen.front().stages, nullptr);
@@ -993,7 +977,7 @@ TEST_F(Shader_variant_paths, stale_built_entry_dropped_on_specialized_only)
     const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
     ASSERT_NE(resolution.stages, nullptr);
     ASSERT_TRUE(resolution.stand_in);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     ASSERT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
 
@@ -1001,7 +985,7 @@ TEST_F(Shader_variant_paths, stale_built_entry_dropped_on_specialized_only)
     touch_standard_frag();
     ASSERT_TRUE(update_until_reloaded(resolution.stages, generic_serial));
     m_cache->set_path(Shader_variant_path::specialized_only);
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(2);
 
     ASSERT_EQ(listener.changes_seen.size(), 1u);
     EXPECT_EQ(listener.changes_seen.front().variant, resolution.variant);
@@ -1025,7 +1009,7 @@ TEST_F(Shader_variant_paths, destroyed_base_does_not_wait_for_a_build)
 
     Blocking_observer observer{&resolution.stages->shader_stages};
     device().add_render_pipeline_observer(observer);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     const bool blocked = observer.wait_blocked();
 
     std::mutex              mutex;
@@ -1076,7 +1060,7 @@ TEST_F(Shader_variant_paths, failed_generic_rebuilds_after_a_fix)
     const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
     while ((rebuilt == nullptr) && (std::chrono::steady_clock::now() < deadline)) {
         monitor.update_once_per_frame();
-        m_cache->frame_boundary(frame++, Shader_variant_pace::within_budget);
+        m_cache->frame_boundary(frame++);
         for (const Shader_variant_change& change : listener.changes_seen) {
             if ((change.variant == resolution.variant) && change.stand_in && (change.stages != nullptr)) {
                 rebuilt = change.stages;
@@ -1108,9 +1092,9 @@ TEST_F(Shader_variant_paths, failed_specialized_variant_is_captured)
     ASSERT_NE(resolution.stages, nullptr) << "the generic shader builds";
     ASSERT_TRUE(resolution.stand_in);
     ASSERT_NE(draw_pipeline(resolution.stages), nullptr);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(2);
     m_cache->wait_for_builds();
 
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::failed);
@@ -1179,7 +1163,7 @@ TEST_F(Shader_variant_paths, failed_generic_is_captured)
     const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
     ASSERT_NE(resolution.variant, nullptr);
     EXPECT_EQ(resolution.stages, nullptr) << "the generic shader failed";
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     EXPECT_EQ(m_cache->get_counts().generic, 1u);
     EXPECT_EQ(callback_counter.get_count(), 0);
@@ -1222,14 +1206,14 @@ TEST_F(Shader_variant_paths, broken_edit_of_generic_is_captured)
 TEST_F(Shader_variant_paths, executor_set_later_queues_held_entries)
 {
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
     ASSERT_NE(resolution.stages, nullptr);
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::unbuilt) << "no executor";
 
     m_cache->set_build_executor(*m_executor, 1);
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::queued);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
     m_cache->release(resolution.variant);
@@ -1240,12 +1224,12 @@ TEST_F(Shader_variant_paths, collect_records_unbuilt_entry_on_specialized_only)
 {
     m_cache->set_build_executor(*m_executor, 1);
     m_cache->set_path(Shader_variant_path::generic_only);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
     ASSERT_NE(resolution.variant, nullptr);
     m_cache->release(resolution.variant);
     m_cache->set_path(Shader_variant_path::specialized_only);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
 
     m_cache->begin_collect();
     const erhe::graphics::Reloadable_shader_stages* const stages = m_cache->get(make_key(), &vertex_input().vertex_format);
@@ -1260,7 +1244,7 @@ TEST_F(Shader_variant_paths, specialized_keys_entry_stays_specialized)
 {
     m_cache->set_build_executor(*m_executor, 1);
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
 
     m_cache->begin_collect(Shader_variant_collect_mode::specialized_keys);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
@@ -1275,7 +1259,7 @@ TEST_F(Shader_variant_paths, specialized_keys_entry_stays_specialized)
     EXPECT_FALSE(resolution.stand_in);
     EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages) << "a later resolution creates no generic";
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
     const Shader_variant_counts counts = m_cache->get_counts();
     EXPECT_EQ(counts.generic, 0u);
@@ -1292,10 +1276,10 @@ TEST_F(Shader_variant_paths, specialized_keys_entry_stays_specialized)
 
     // A path switch leaves the entry on its specialized variant, as for an entry made under specialized_only.
     m_cache->set_path(Shader_variant_path::generic_only);
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(2);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages);
     m_cache->set_path(Shader_variant_path::specialized_only);
-    m_cache->frame_boundary(3, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(3);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages);
 }
 
@@ -1303,7 +1287,7 @@ TEST_F(Shader_variant_paths, specialized_keys_entry_stays_specialized)
 TEST_F(Shader_variant_paths, shared_generic_key_is_one_request)
 {
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     Shader_key other_key = make_key();
     other_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
     ASSERT_TRUE(make_generic_key(make_key(), &vertex_input().vertex_format) == make_generic_key(other_key, &vertex_input().vertex_format));
@@ -1320,7 +1304,7 @@ TEST_F(Shader_variant_paths, shared_generic_key_is_one_request)
 TEST_F(Shader_variant_paths, collect_resolves_key_under_built_generic)
 {
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     Shader_key other_key = make_key();
     other_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
 
@@ -1348,7 +1332,7 @@ TEST_F(Shader_variant_paths, collect_resolves_key_under_built_generic)
 TEST_F(Shader_variant_paths, specialized_keys_collect_builds_no_generic)
 {
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     Shader_key other_key = make_key();
     other_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
 
@@ -1374,7 +1358,7 @@ TEST_F(Shader_variant_paths, specialized_keys_collect_builds_no_generic)
 TEST_F(Shader_variant_paths, collect_leaves_other_threads_alone)
 {
     m_cache->set_path(Shader_variant_path::specialized_only);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     m_cache->begin_collect();
     const erhe::graphics::Reloadable_shader_stages* other_thread_stages = nullptr;
     std::thread other_thread{
@@ -1394,7 +1378,7 @@ TEST_F(Shader_variant_paths, generic_key_of_one_key_stays_generic)
 {
     for (const Shader_variant_path path : {Shader_variant_path::generic_then_specialized, Shader_variant_path::generic_only}) {
         m_cache->set_path(path);
-        m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+        m_cache->frame_boundary(0);
         m_cache->begin_collect();
         EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
         const std::vector<Shader_variant_request> requests = m_cache->end_collect();
@@ -1408,7 +1392,7 @@ TEST_F(Shader_variant_paths, failed_specialized_keys_variant_is_captured)
 {
     use_shader_copy();
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(0);
     m_cache->begin_collect(Shader_variant_collect_mode::specialized_keys);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
     const std::vector<Shader_variant_request> requests = m_cache->end_collect();
@@ -1471,9 +1455,9 @@ TEST_F(Shader_variant_paths, translucent_key_builds_the_blended_uses)
 
     Pipeline_recording_observer observer;
     device().add_render_pipeline_observer(observer);
-    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
-    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->frame_boundary(2);
     device().remove_render_pipeline_observer(observer);
     ASSERT_EQ(m_cache->get_state(*opaque.variant),      Shader_variant_state::published);
     ASSERT_EQ(m_cache->get_state(*translucent.variant), Shader_variant_state::published);

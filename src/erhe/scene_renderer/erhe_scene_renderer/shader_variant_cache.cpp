@@ -640,12 +640,6 @@ void Shader_variant_cache::set_switch_limit(const std::size_t switch_limit)
     m_switch_limit = switch_limit;
 }
 
-void Shader_variant_cache::set_pace_rule(const Shader_variant_pace_rule pace_rule)
-{
-    const std::lock_guard<std::mutex> lock{m_mutex};
-    m_pace_rule = pace_rule;
-}
-
 void Shader_variant_cache::set_path(const Shader_variant_path path)
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
@@ -735,7 +729,7 @@ void Shader_variant_cache::publish_built_locked()
     m_built.erase(m_built.begin(), m_built.begin() + static_cast<std::ptrdiff_t>(count));
 }
 
-void Shader_variant_cache::start_builds_locked(const uint64_t frame_index, const Shader_variant_pace pace)
+void Shader_variant_cache::start_builds_locked(const uint64_t frame_index)
 {
     if (
         (m_path != Shader_variant_path::generic_then_specialized) ||
@@ -745,14 +739,12 @@ void Shader_variant_cache::start_builds_locked(const uint64_t frame_index, const
     ) {
         return;
     }
-    const bool        paced       = (m_pace_rule == Shader_variant_pace_rule::enabled) && (pace == Shader_variant_pace::over_budget);
-    const std::size_t concurrency = paced ? 0 : m_concurrency;
-    m_queue.choose_start_list(frame_index, concurrency, m_state_counts[static_cast<std::size_t>(Shader_variant_state::building)]);
+    m_queue.choose_start_list(frame_index, m_concurrency, m_state_counts[static_cast<std::size_t>(Shader_variant_state::building)]);
     for (Shader_variant_queue_entry* const entry : m_queue.get_dropped()) {
         set_state_locked(*static_cast<Shader_variant*>(entry), Shader_variant_state::unbuilt);
     }
     std::size_t start_count = m_queue.get_start_list().size();
-    while ((m_running_task_count < concurrency) && (start_count > 0)) {
+    while ((m_running_task_count < m_concurrency) && (start_count > 0)) {
         ++m_running_task_count;
         --start_count;
         erhe::task::spawn(*m_executor, [this]() { run_build_task(); });
@@ -791,7 +783,7 @@ void Shader_variant_cache::register_observer()
     m_observer_registered = true;
 }
 
-void Shader_variant_cache::frame_boundary(const uint64_t frame_index, const Shader_variant_pace pace)
+void Shader_variant_cache::frame_boundary(const uint64_t frame_index)
 {
     ERHE_PROFILE_FUNCTION();
     m_changes.clear();
@@ -816,7 +808,7 @@ void Shader_variant_cache::frame_boundary(const uint64_t frame_index, const Shad
             }
             apply_stale_locked();
             publish_built_locked();
-            start_builds_locked(frame_index, pace);
+            start_builds_locked(frame_index);
             check_drain_locked();
         }
     }

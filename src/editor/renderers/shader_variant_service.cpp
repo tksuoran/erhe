@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
+#include <string>
 
 namespace editor {
 
@@ -21,22 +23,32 @@ Shader_variant_service::Shader_variant_service(
     tf::Executor&                               background_executor,
     Executor_status&                            executor_status,
     App_message_bus&                            app_message_bus,
-    const Shader_variant_path                   path
+    const Shader_variant_path                   path,
+    const int                                   build_count_setting,
+    const int                                   switch_limit_setting
 )
     : m_shader_variant_cache{shader_variant_cache}
     , m_graphics_device     {graphics_device}
     , m_path                {path}
     , m_background_work     {executor_status, "shader_variants", [this]() { return get_counts(); }}
 {
-    // Half the background executor, which other owners share; the M3 sweep sets the default
-    // (doc/plans/shader_variant_fast_start_design.md D15.3).
-    const std::size_t concurrency = std::max<std::size_t>(1, background_executor.num_workers() / 2);
+    const std::size_t workers     = std::max<std::size_t>(1, background_executor.num_workers());
+    const std::size_t concurrency = ((build_count_setting <= 0) || (static_cast<std::size_t>(build_count_setting) > workers))
+        ? workers
+        : static_cast<std::size_t>(build_count_setting);
+    const std::size_t switch_limit = (switch_limit_setting <= 0)
+        ? std::numeric_limits<std::size_t>::max()
+        : static_cast<std::size_t>(switch_limit_setting);
     // The executor before the path: entries resolved after the path is applied are queued at once.
     m_shader_variant_cache.set_build_executor(background_executor, concurrency);
+    m_shader_variant_cache.set_switch_limit(switch_limit);
     m_shader_variant_cache.set_path(path);
     // Applies the path before the prewarm walk resolves, so the walk builds for it.
-    m_shader_variant_cache.frame_boundary(m_graphics_device.get_frame_index(), erhe::scene_renderer::Shader_variant_pace::within_budget);
-    log_startup->info("Shader variants: path {}, at most {} background builds", erhe::scene_renderer::c_str(path), concurrency);
+    m_shader_variant_cache.frame_boundary(m_graphics_device.get_frame_index());
+    log_startup->info(
+        "Shader variants: path {}, at most {} background builds, at most {} switches a frame",
+        erhe::scene_renderer::c_str(path), concurrency, (switch_limit_setting <= 0) ? std::string{"unlimited"} : std::to_string(switch_limit)
+    );
 
     // The need walk's inputs change (doc/editor/prewarm.md "Need walk").
     m_close_scene_subscription = app_message_bus.close_scene.subscribe(
@@ -73,8 +85,7 @@ auto Shader_variant_service::get_path() const -> Shader_variant_path
 
 void Shader_variant_service::frame_boundary()
 {
-    // The frame pace measure (design D20.3) is not built: every frame counts as within budget.
-    m_shader_variant_cache.frame_boundary(m_graphics_device.get_frame_index(), erhe::scene_renderer::Shader_variant_pace::within_budget);
+    m_shader_variant_cache.frame_boundary(m_graphics_device.get_frame_index());
 }
 
 void Shader_variant_service::stop_builds()

@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Threading_config",
-    version=6,
+    version=7,
     short_desc="",
     long_desc="",
     developer=False,
@@ -25,6 +25,28 @@ struct("Threading_config",
             default="4",
             short_desc="Background Thread Count",
             long_desc="Worker threads of the background executor, which runs the work nobody waits for; its workers run at lowered priority. Read at startup; 0 or less is one worker per hardware thread.",
+            visible=True,
+            developer=False
+        ),
+        # doc/erhe/shader_variants.md "Editor wiring"
+        field(
+            "shader_variant_build_count",
+            Int,
+            added_in=7,
+            default="0",
+            short_desc="Shader Variant Builds",
+            long_desc="Specialized shader variants built at the same time on the background executor on the generic_then_specialized path. Read at startup; 0 or less, or more than the background workers, is one per background worker.",
+            visible=True,
+            developer=False
+        ),
+        # doc/erhe/shader_variants.md "Editor wiring"
+        field(
+            "shader_variant_switch_limit",
+            Int,
+            added_in=7,
+            default="64",
+            short_desc="Shader Variant Switches",
+            long_desc="Specialized shader variants that replace their generic shader in one frame on the generic_then_specialized path. Read at startup; 0 or less is no limit.",
             visible=True,
             developer=False
         ),

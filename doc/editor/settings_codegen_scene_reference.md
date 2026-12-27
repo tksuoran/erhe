@@ -69,7 +69,7 @@ editor.
 | `graphics_preset_name` | string | active graphics quality preset name | Global |
 | `imgui` | Imgui_settings_config | UI font paths + sizes | Global |
 | `icons` | Icon_settings_config | UI icon sizes | Global |
-| `threading` | Threading_config | async worker thread count; render thread mode (`render_thread`: `inline_main_thread` / `dedicated_thread`); `imgui_overlap`; `frame_pipelining` (`doc/editor/editor.md` "Frame phases and the render thread") | Global |
+| `threading` | Threading_config | async worker thread count; render thread mode (`render_thread`: `inline_main_thread` / `dedicated_thread`); `imgui_overlap`; `frame_pipelining` (`doc/editor/editor.md` "Frame phases and the render thread"); `shader_variant_build_count`, `shader_variant_switch_limit` (`doc/erhe/shader_variants.md` "Editor wiring") | Global |
 | `post_processing` | bool | enable post-processing | Scene |
 | `shader_variant_path` | Shader_variant_path_setting (enum) | how the standard shader's keys resolve: `specialized_only`, `generic_then_specialized`, `generic_only` (`doc/erhe/shader_variants.md` "Resolution paths") | Global |
 | `geometry_edit_mode` | Geometry_edit_mode (enum) | edit shared geometry vs fork-on-edit | Global |

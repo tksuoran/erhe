@@ -28,6 +28,8 @@ material edit, a graphics preset change and a shader file edit (--edit turns the
 editor_settings.json copy, and --draw-lists sets use_draw_lists there (on: the draw-list renderer, off: the bucket
 path); the copy's
 _version is raised to the editor's, which reads a field only from a file of the field's version or later.
+--build-count, --switch-limit and --background-threads set threading.shader_variant_build_count,
+shader_variant_switch_limit and background_thread_count there.
 --validation sets vulkan_validation_layers in the run's config/ copy (the layer must be installed and found by
 the loader); its messages land in the editor log, and its cost is in every time measured.
 Writes one JSON and the editor log per run to logs/shader_start_bench/ and prints one table line per case
@@ -163,12 +165,28 @@ def editor_settings_version():
     return int(match.group(1))
 
 
+def threading_config_version():
+    path = os.path.join(REPO_ROOT, "src", "editor", "config", "definitions", "threading_config.py")
+    match = re.search(r"version=(\d+)", read_text(path))
+    if match is None:
+        raise RuntimeError(f"no version in {path}")
+    return int(match.group(1))
+
+
 def configure(args, *, trace_keys):
     def edit_settings(d):
         d["_version"] = max(d.get("_version", 0), editor_settings_version())
         d["shader_variant_path"] = args.path
         if args.draw_lists is not None:
             d["use_draw_lists"] = (args.draw_lists == "on")
+        threading = d.setdefault("threading", {})
+        threading["_version"] = max(threading.get("_version", 0), threading_config_version())
+        if args.build_count is not None:
+            threading["shader_variant_build_count"] = args.build_count
+        if args.switch_limit is not None:
+            threading["shader_variant_switch_limit"] = args.switch_limit
+        if args.background_threads is not None:
+            threading["background_thread_count"] = args.background_threads
     edit_json(os.path.join("config", "editor", "editor_settings.json"), edit_settings)
     if args.edit:
         edit_json(os.path.join("config", "editor", "erhe_graphics.json"), lambda d: d.update(shader_monitor_enabled=True))
@@ -448,6 +466,9 @@ def measure_run(args, case):
             "case":          case,
             "scene":         scene_name(args),
             "path":          args.path,
+            "build_count":   args.build_count,
+            "switch_limit":  args.switch_limit,
+            "background_threads": args.background_threads,
             "draw_lists":    args.draw_lists,
             "start_s":       start_s,
             "start_tick":    start_tick,
@@ -654,6 +675,12 @@ def main():
     parser.add_argument("--path", choices=PATHS, default="specialized_only", help="the editor's shader_variant_path")
     parser.add_argument("--draw-lists", choices=("on", "off"), default=None,
                         help="use_draw_lists: render through the draw lists or the bucket path (default: as config/ has it)")
+    parser.add_argument("--build-count", type=int, default=None,
+                        help="threading.shader_variant_build_count (default: as config/ has it)")
+    parser.add_argument("--switch-limit", type=int, default=None,
+                        help="threading.shader_variant_switch_limit (default: as config/ has it)")
+    parser.add_argument("--background-threads", type=int, default=None,
+                        help="threading.background_thread_count (default: as config/ has it)")
     parser.add_argument("--validation", action="store_true", help="enable the Vulkan validation layer in the run's config")
     parser.add_argument("--vk-driver-files", default=None, help="VK_DRIVER_FILES of the editor")
     parser.add_argument("--vk-layers-disable", default=None, help="VK_LOADER_LAYERS_DISABLE of the editor")

@@ -48,7 +48,7 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
 | `erhe_scene_renderer/shader_key.{hpp,cpp}` | the axis table (D2), `make_generic_key()` (D3), the packing of run-time axes (D5) |
 | `erhe_scene_renderer/shader_variant_queue.{hpp,cpp}` | `Shader_variant_queue`: the pending list and its order (D10); no device, unit tested |
 | `erhe_scene_renderer/shader_variant_cache.{hpp,cpp}` | entries, resolution, the frame boundary step, listeners (D8, D9) |
-| `erhe_scene_renderer/shader_variant_build.cpp` | the build task, pipeline uses, pacing (D11, D12) |
+| `erhe_scene_renderer/shader_variant_build.cpp` | the build task, pipeline uses (D11, D12) |
 | `erhe_graphics/render_pipeline.{hpp,cpp}`, `device.{hpp,cpp}` | the pipeline creation observer and `create_pipeline_like()` (D12), the build statistics (D21) |
 | `erhe_graphics/shader_monitor.{hpp,cpp}` | change watches (D14) |
 | `erhe_graphics/metal4/metal4_pipeline_compiler.cpp`, `metal4_pipeline_archive_file.{hpp,cpp}` | archive generations (D17) |
@@ -258,7 +258,7 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
 
 ## D9 The frame boundary step (R9)
 
-- D9.1 `Shader_variant_cache::frame_boundary(frame_index, pace)` runs on
+- D9.1 `Shader_variant_cache::frame_boundary(frame_index)` runs on
   the main thread in `Editor::kick_frame()`, beside
   `Shader_monitor::update_once_per_frame()`: the previous render phase is
   joined and the previews of this frame are recorded, so no thread reads
@@ -329,11 +329,10 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   (D10.4) and ends when it is empty. The tasks go through a
   `Background_task_counter`-style count the owner reads (D20.2).
 - D11.4 Pacing (R18). The workers run at the background executor's
-  lowered priority, `concurrency` and `switch_limit` are the static
-  limits, and the frame boundary step starts no new build on a frame
-  whose `pace` says the previous frame exceeded its budget. `pace` is
-  computed by the owner from the phase times it already records
-  (D20.3). M3 decides whether the last rule stays (D21.5).
+  lowered priority, and `concurrency` and `switch_limit` are the static
+  limits. M3 (D21.5) removed the rule that started no build on a frame
+  over its budget, and its frame measure: every build count met R18
+  without it.
 
 ## D12 Pipelines of a build (R6, R9, R12)
 
@@ -435,14 +434,15 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
     drop the resolutions of the remaining stand-ins; their next
     resolution builds synchronously, which builds the keys in use.
 - D15.2 The editor setting is `shader_variant_path` of the graphics
-  settings (`Graphics_settings`), default `generic_then_specialized` on
-  Vulkan and Metal 4 desktop builds and `specialized_only` elsewhere
-  (S3). The settings UI and MCP `set_graphics_settings` (which returns
+  settings (`Graphics_settings`), default `specialized_only` on every
+  backend: M3 (D21.5) measured `generic_then_specialized` slower to start
+  on Vulkan, and Metal 4 keeps `specialized_only` until it is measured. The settings UI and MCP `set_graphics_settings` (which returns
   the settings in effect) write it by calling
   `Shader_variant_service::set_path()` at the edit.
-- D15.3 `threading.shader_variant_build_count` (default from M3, at most
-  the background executor's width) and
-  `threading.shader_variant_switch_limit` are read at startup.
+- D15.3 `threading.shader_variant_build_count` (default 0: one per
+  background worker, the M3 default; at most the background executor's
+  width) and `threading.shader_variant_switch_limit` (default 64, the M3
+  default; 0 or less is no limit) are read at startup.
 
 ## D16 Startup (R1, R13, R23)
 
@@ -557,12 +557,7 @@ owners of pending background work, before it waits for the executors.
   `stop_builds()` at shutdown, and calls `reset_walk_needs()` (D16.4).
 - D20.2 It owns a `Background_work_owner` named `shader_variants` whose
   counts are `queued`, `building` and `built` of D19.1.
-- D20.3 `pace` of D11.4: the service passes whether the frame just joined
-  took more than the median of its last 60 frames without a running
-  build plus half the R18 budget, on the main thread or in the render
-  phase. It reads the per-frame phase terms `Editor::frame()` already
-  accumulates; before 60 such frames exist the reference is the display
-  refresh period.
+- D20.3 No frame measure: M3 removed the pace rule of D11.4 (D21.5).
 - D20.4 The example programs construct a `Shader_variant_cache` and give
   it no executor and no path: they stay `specialized_only` (S5).
 
@@ -630,6 +625,27 @@ owners of pending background work, before it waits for the executors.
   with the rule off. When no count of at least 2 meets R18 with the rule
   off and one does with it on, the rule stays and the default is that
   count; otherwise the rule and `pace` are removed.
+
+  Result (implementation step 19, requirements "Concurrency and default
+  path"): with the rule off every build count of 1 to 4 and every switch
+  limit of 1 to 64 meets R18 on the cold start (the longest tick from the
+  start to the drain 2.2 - 3.1 ms against a 1.4 ms rest median), so the
+  rule, `Shader_variant_pace`, `Shader_variant_pace_rule` and
+  `set_pace_rule()` are removed and the measure of D20.3 is not built.
+  The defaults are the largest values swept: a build count of one per
+  background worker and a switch limit of 64; a switch limit of 1 starts
+  0.3 s later (its first-draw frame takes 0.4 s) and no other value
+  changes the start or the drain beyond the spread. The `--edit` frames
+  do not depend on either value. The drain stops falling above two
+  builds: the two `shader_session_programs` statistics jobs
+  (`shader_analytics.max_jobs`) hold two of the four background workers;
+  eight background workers drain in 3.0 s against 5.2 s but start the
+  default scene 0.05 s later on both paths, so the executor keeps four.
+  `generic_then_specialized` starts later than `specialized_only`
+  measured interleaved (cold: default 1.78 against 1.67 s, Bistro 3.62
+  against 3.44 s; warm equal) and its edit frames are longer (a material edit 329
+  against 48 ms), so the default path stays `specialized_only` on Vulkan
+  (D15.2).
 - D21.6 M4. Each technique of D23 is measured with the bench script,
   cold and warm, both scenes, on the path `generic_then_specialized`,
   against the commit before it. One that lowers the start time by more

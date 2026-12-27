@@ -176,8 +176,8 @@ compiles synchronously on the frame that needs it and stalls that frame.
   count the key is drawn with.
 - R7. The background build runs on the background executor
   (`doc/editor/editor.md` "Worker executors") with at most a configured
-  number of concurrent builds (setting; default from M3; at most the
-  executor's worker count). The queue is a `Background_work_owner`. At
+  number of concurrent builds (setting; default from M3: one per
+  background worker; at most the executor's worker count). The queue is a `Background_work_owner`. At
   shutdown the queued builds are dropped and the running ones are awaited.
 - R8. The queue is the owner's own pending list, ordered by need: keys
   drawn in a visible view first, then the other keys of the loaded scenes,
@@ -240,10 +240,12 @@ compiles synchronously on the frame that needs it and stalls that frame.
 ### Control and observation
 
 - R15. A setting of the editor's graphics settings selects the path:
-  `generic_then_specialized` (default on the S1 backends),
-  `generic_only`, `specialized_only` (today's behavior: synchronous build
-  before use, prewarm before the first frame; the S3 default and the
-  default of `Shader_variant_cache` itself). The setting is readable and
+  `generic_then_specialized`, `generic_only`, `specialized_only`
+  (synchronous build before use, prewarm before the first frame; the
+  default on every backend and of `Shader_variant_cache` itself). M3
+  measured `generic_then_specialized` slower to start than
+  `specialized_only` on Vulkan ("Concurrency and default path"), so the
+  generic path is not the default there; Metal 4 is not measured yet. The setting is readable and
   writable over MCP, and a change takes effect on the next frame:
   `generic_only` empties the queue, `specialized_only` builds the keys in
   use synchronously.
@@ -272,8 +274,9 @@ compiles synchronously on the frame that needs it and stalls that frame.
   build, wall-clock run, over the frames from the first
   frame to the drain and over the frames that follow a material edit, a
   preset change and a hot reload. The frames that switch variants (R9) are
-  among them. The queue's concurrency (R7) and its pacing keep the build
-  inside this budget.
+  among them. The queue's concurrency (R7), the lowered priority of the
+  background workers and the switch limit keep the build inside this
+  budget; M3 measured no need for a per-frame pace rule.
 - R19. The editor runs fluently on the generic shaders: with
   `generic_only`, at rest, the GPU time of the viewport and of the shadow
   passes stays within 1.5 times that of the same view with
@@ -1043,3 +1046,111 @@ a draw, F: of a frame).
   0.5 ms at step 3b). Built without the SPIR-V debug information (which
   embeds the preprocessed source with its defines) the total is 19 ms
   against 26 ms; the rest of the rise is not attributed.
+
+### Concurrency and default path (implementation step 19)
+
+The setup and command lines of step 3, the step 19 editor; the bench's
+`--build-count`, `--switch-limit` and `--background-threads` set
+`threading.shader_variant_build_count`, `shader_variant_switch_limit` and
+`background_thread_count` in the run's settings. One run per
+configuration in turn, the order reversed every round (three rounds for
+the sweeps, five for the path comparison); a cell is the median with the
+range. The pace rule was off in every run: no frame measure is built, so
+every frame passed `within_budget`. Longest tick: the longest main loop tick
+from the start to the drain of the queue; the R18 reference is the rest
+median of 1.4 ms (budget 11.4 ms).
+
+Sweep, default scene, cold, `generic_then_specialized`, four background
+workers, draw lists on (start s / drain s / longest tick ms):
+
+| build count | switch 1 | switch 2 | switch 4 | switch 8 | switch 16 | switch 64 |
+|---|---|---|---|---|---|---|
+| 1 | 2.07 / 9.22 / 3.0 | 1.77 / 8.71 / 2.8 | 1.78 / 8.72 / 3.0 | 1.78 / 8.64 / 2.6 | 1.78 / 8.54 / 2.8 | 1.77 / 8.88 / 2.8 |
+| 2 | 2.07 / 5.43 / 2.7 | 1.80 / 5.58 / 2.7 | 1.79 / 5.15 / 2.7 | 1.81 / 5.79 / 2.7 | 1.79 / 5.21 / 2.8 | 1.82 / 5.85 / 2.5 |
+| 3 | 2.14 / 5.47 / 3.1 | 1.85 / 5.67 / 3.0 | 1.78 / 5.21 / 2.7 | 1.83 / 5.68 / 2.8 | 1.81 / 5.15 / 2.6 | 1.80 / 5.76 / 2.7 |
+| 4 | 2.13 / 5.44 / 3.0 | 1.79 / 5.73 / 3.1 | 1.79 / 5.12 / 2.8 | 1.78 / 5.58 / 2.7 | 1.79 / 5.20 / 2.9 | 1.77 / 5.15 / 2.9 |
+
+Wider background executor, switch limit 16 (build count 0: one per worker):
+
+| background workers | build count | start s | drain s | longest tick ms | first-draw render ms |
+|---|---|---|---|---|---|
+| 4 | 4 | 1.79 (1.77-1.83) | 5.14 (5.02-5.63) | 2.7 | 192 |
+| 8 | 4 | 1.81 (1.80-1.85) | 3.63 (3.58-4.18) | 2.8 | 192 |
+| 8 | 6 | 1.78 (1.76-1.83) | 3.04 (3.03-3.08) | 3.1 | 192 |
+| 8 | 8 (0) | 1.81 - 1.84 | 3.00 - 3.06 | 2.8 | 189 - 199 |
+| 12 | 0 | 1.85 (1.84-1.92) | 2.65 (2.62-2.71) | 2.7 | 213 |
+| 16 | 0 | 1.86 (1.85-1.88) | 2.44 (2.44-2.44) | 3.2 | 215 |
+| 24 | 0 | 1.87 (1.87-1.88) | 2.27 (2.27-2.29) | 4.6 | 227 |
+
+`--edit` (longest tick ms of the material edit / preset change / shader
+edit windows), start s:
+
+| scene | path | settings | start s | edit longest ticks ms |
+|---|---|---|---|---|
+| default | generic_then_specialized | 4 workers, 2 builds, switch 8 | 1.80 (1.76-1.82) | 329 / 420 / 1633 |
+| default | generic_then_specialized | 8 workers, 8 builds, switch 64 | 1.86 (1.84-1.87) | 329 / 422 / 1684 |
+| default | specialized_only | 4 workers | 1.70 (1.70-1.71) | 48 / 139 / 3320 |
+| default | specialized_only | 8 workers | 1.76 (1.73-1.77) | 49 / 139 / 3268 |
+| Bistro | generic_then_specialized | 4 workers, 2 builds, switch 8 | 3.67 (3.41-3.95) | 372 / 584 / 640 |
+| Bistro | generic_then_specialized | 8 workers, 8 builds, switch 64 | 3.58 (3.55-3.59) | 375 / 588 / 679 |
+| Bistro | specialized_only | 4 workers | 3.56 (3.44-3.57) | 60 / 326 / 635 |
+| Bistro | specialized_only | 8 workers | 3.53 (3.53-3.55) | 59 / 324 / 580 |
+
+With the bucket path (draw lists off), default scene cold on
+`generic_then_specialized`: 4 workers, 2 builds, switch 8 start 2.48 s,
+drain 5.80 s, longest tick 3.3 ms; 8 workers, 8 builds, switch 64 start
+2.04 s, drain 3.33 s, longest tick 3.5 ms.
+
+- R18 holds with the pace rule off at every build count and switch limit
+  (longest tick 2.2 - 4.7 ms), on both renderers: the rule and its frame
+  measure are removed (design D21.5). The defaults are the largest values
+  swept: one build per background worker and a switch limit of 64.
+- A switch limit of 1 starts 0.3 s later: the frame of the first draw
+  takes about 0.4 s against 0.19 s. No other switch limit changes the
+  start or the drain beyond the spread.
+- The drain stops falling above two builds. The two statistics jobs of
+  `shader_session_programs` (`shader_analytics.max_jobs` 2, busy until 16
+  - 28 s cold) hold two of the four background workers; with eight workers
+  the drain falls to 3.0 s, with 24 to 2.3 s, but every width above four
+  starts the default scene later (1.84 - 1.87 s against 1.78 - 1.80 s; on
+  `specialized_only` 1.76 against 1.70 s, through the library walk's wider
+  batch), so the background executor keeps four workers.
+- The edit frames do not depend on the build count or the switch limit.
+  They exceed R18 on both paths: a material edit's frame takes 329 ms on
+  `generic_then_specialized` (the generic shader of the new key and its
+  pipelines, synchronously) against 48 ms on `specialized_only`, a preset
+  change 420 against 139 ms, a shader edit 1.6 - 3.3 s (step 19a).
+
+Default path, the step 19 defaults (four background workers, one build per
+worker, switch limit 64), five rounds, against the step 3b baseline
+(`specialized_only`; the step 3b record, and in parentheses the step 3b
+editor run interleaved in step 15b):
+
+| scene | case | path | start s | drain s | step 3b start s | step 3b drain s | longest tick ms | SPIR-V compiles (ms) | render pipelines (ms) |
+|---|---|---|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 1.67 (1.67-1.72) | 1.70 (1.70-1.80) | 2.30 (2.31) | 2.40 | 1.4 | 294 (3197) | 20 (450) |
+| default | cold | generic_then_specialized | 1.78 (1.77-1.82) | 5.03 (4.89-5.68) | | | 3.7 | 331 (4776) | 21 (469) |
+| default | warm | specialized_only | 0.91 (0.90-0.94) | 1.00 (1.00-1.00) | 0.92 (0.95) | 1.00 | 1.5 | 0 | 20 (21) |
+| default | warm | generic_then_specialized | 0.93 (0.91-0.94) | 1.02 (1.00-1.04) | | | 1.7 | 0 | 25 (28) |
+| Bistro | cold | specialized_only | 3.44 (3.32-3.58) | 3.43 (3.30-3.57) | 4.23 (4.35 - 4.47) | 4.22 | - | 157 (1595) | 24 (1512) |
+| Bistro | cold | generic_then_specialized | 3.62 (3.55-3.73) | 3.60 (3.54-3.72) | | | - | 173 (1960) | 24 (1785) |
+| Bistro | warm | specialized_only | 2.46 (2.40-2.51) | 2.44 (2.39-2.50) | 2.38 (2.49 - 2.51) | 2.37 | - | 0 | 24 (107) |
+| Bistro | warm | generic_then_specialized | 2.46 (2.44-2.52) | 2.45 (2.43-2.50) | | | - | 0 | 24 (110) |
+
+- `generic_then_specialized` is not faster than `specialized_only` in any
+  case: 0.11 s later cold on the default scene, 0.18 s later cold on
+  Bistro, equal warm. The default path stays `specialized_only` (design
+  D15.2).
+- The generic path builds every specialized key either way: the default
+  scene's 281 specialized variants plus 103 generic shaders (the
+  specialized ones in the background, done at 5.0 s), Bistro's 31
+  specialized variants plus 8 generic shaders. In Bistro the scene walk
+  builds the scene's keys specialized before its first draw (R10), so the
+  generic shaders are only those of the init walk's library and preview
+  keys, built in addition. Bistro's cold start is mostly the scene load and
+  its 24 pipelines (1.5 - 1.8 s summed), not the shaders.
+- Against step 3b, `specialized_only` starts the default scene 0.63 s
+  sooner cold (2.30 to 1.67 s) and its drain ends 0.70 s sooner (2.40 to
+  1.70 s); Bistro cold 0.8 - 1.0 s sooner (4.23 - 4.47 to 3.44 s). Warm
+  starts are within the drift of step 15b (default 0.91 against 0.92 -
+  0.95 s, Bistro 2.46 against 2.38 - 2.51 s).

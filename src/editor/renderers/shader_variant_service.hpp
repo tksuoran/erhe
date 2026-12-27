@@ -31,7 +31,9 @@ public:
         tf::Executor&                               background_executor,
         Executor_status&                            executor_status,
         App_message_bus&                            app_message_bus,
-        erhe::scene_renderer::Shader_variant_path   path
+        erhe::scene_renderer::Shader_variant_path   path,
+        int                                         build_count_setting,
+        int                                         switch_limit_setting
     );
     ~Shader_variant_service() noexcept;
     Shader_variant_service(const Shader_variant_service&) = delete;

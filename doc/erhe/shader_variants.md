@@ -1242,7 +1242,7 @@ The entry points, each callable from any thread:
 `IShader_variant_listener` are in `shader_variant_resolution.hpp`, which
 names no device type, so `draw_list.hpp` holds resolutions by value.
 
-`frame_boundary(frame_index, pace)` runs on the main thread where no thread
+`frame_boundary(frame_index)` runs on the main thread where no thread
 resolves or draws. With no pending path, nothing built, nothing queued and
 no drain to report it takes the mutex once and returns. Otherwise, in
 order: it builds again the failed generic shaders whose sources changed;
@@ -1283,9 +1283,10 @@ resolved before it build too. At most `concurrency` build tasks run, spawned on 
 `frame_boundary()` while the start list is not empty. A task takes the head
 of the start list under the mutex, builds outside it, and takes the next
 until the start list is empty, so a free slot does not wait for a frame
-boundary. With `set_pace_rule(Shader_variant_pace_rule::enabled)` (the
-default) a frame whose `pace` is `over_budget` chooses an empty start list:
-no build starts, running builds finish.
+boundary. No per-frame rule holds a build back: the workers' lowered
+priority, the concurrency and the switch limit (default 64) keep the main
+loop tick within the R18 budget at every concurrency measured
+([plans/shader_variant_fast_start.md](../plans/shader_variant_fast_start.md) "Concurrency and default path").
 
 A build of an entry, on a worker holding a `Scoped_worker_context`:
 
@@ -1380,10 +1381,11 @@ the editor's cache. `Editor` constructs it right after the cache, before
 cache. The constructor, on the main thread:
 
 1. gives the cache the background executor with `set_build_executor()`, at
-   a concurrency of half the executor's workers, at least 1. The setting
-   `threading.shader_variant_build_count` and its measured default are not
-   built yet ([plans/shader_variant_fast_start_design.md](../plans/shader_variant_fast_start_design.md)
-   D15.3); the switch limit stays the cache's default;
+   the concurrency of `threading.shader_variant_build_count` (0 or less, or
+   more than the executor's workers, is one per worker; the default 0), and
+   the switch limit of `threading.shader_variant_switch_limit` with
+   `set_switch_limit()` (0 or less is no limit; the default 64). Both are
+   read at startup and logged in its `Shader variants: path ...` line;
 2. sets the path of `Editor_settings_config::shader_variant_path` (default
    `specialized_only`), after the executor, so the entries the prewarm
    resolves are queued as they are made;
@@ -1408,8 +1410,7 @@ the main thread after the join of the previous frame and after
 phase runs, the watch callbacks of a reload are already applied, and the
 switched variants are in place for the frame kicked next. It passes the
 device frame index (`Device::get_frame_index()`, the index the draw stamps
-use) and `within_budget`: the frame pace measure of design D20.3 is not
-built, so the pace rule never holds a build back. A frame with nothing to
+use). A frame with nothing to
 do costs the cache's early-out.
 
 `set_path()` stores the path; the next frame boundary applies it. The
