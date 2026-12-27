@@ -17,7 +17,8 @@ with config/editor/ and src/editor/. It runs on the wall clock: wall time is wha
 ERHE_DETERMINISTIC_CLOCK is removed from its environment.
 
 Cases. cold: no spirv_cache/ or pipeline_cache/, and the driver's own disk cache off through both
-__GL_SHADER_DISK_CACHE=0 (NVIDIA) and MESA_SHADER_CACHE_DISABLE=true (Mesa). warm: one priming run per editor
+__GL_SHADER_DISK_CACHE=0 (NVIDIA) and MESA_SHADER_CACHE_DISABLE=true (Mesa); AMD's driver has no such switch, so
+AMD_SHADER_DISK_CACHE_PATH gives it an empty <work>/driver_cache/ in each run. warm: one priming run per editor
 waits until every background work owner is idle (the statistics jobs store into spirv_cache/ too) and its
 caches are kept in <work>/primed/; each measured run starts with hard links of them, driver cache on, so every
 warm run starts from the same complete caches whatever the run before it wrote or left unfinished.
@@ -99,6 +100,7 @@ LOG_FILE  = os.path.join("logs", "log.txt")
 CACHES    = ("spirv_cache", "pipeline_cache")
 
 DRIVER_CACHE_SWITCHES = {"__GL_SHADER_DISK_CACHE": "0", "MESA_SHADER_CACHE_DISABLE": "true"}
+AMD_CACHE_PATH = "AMD_SHADER_DISK_CACHE_PATH"
 
 PATHS = ("specialized_only", "generic_then_specialized", "generic_only")
 
@@ -303,6 +305,12 @@ def make_environment(args, case):
     env["ERHE_DISABLE_POWER_SAVE"] = "1"
     env["ERHE_FRAME_PACING_ENFORCE"] = "0"
     env.pop("ERHE_DETERMINISTIC_CLOCK", None)  # wall clock: wall time is measured
+    env.pop(AMD_CACHE_PATH, None)
+    if case == "cold":
+        driver_cache = os.path.join(WORK_DIR, "driver_cache")
+        shutil.rmtree(driver_cache, ignore_errors=True)
+        os.makedirs(driver_cache)
+        env[AMD_CACHE_PATH] = driver_cache
     for name, value in DRIVER_CACHE_SWITCHES.items():
         env.pop(name, None)
         if case == "cold":
