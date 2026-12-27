@@ -101,6 +101,20 @@ a shader uses.
     (D21.3), `--only-images`, `Shader_axis.*`,
     `Layer_height_blend_gpu_test.*` for 18. Model: opus.
 
+20e. **Graphics pipeline libraries (D23.3; measures M4), next after
+    19a** (user request of 2026-12-27). Behind
+    `Device_info::use_graphics_pipeline_library`, set from
+    `VK_EXT_graphics_pipeline_library` at device init: pipelines are
+    linked from per-stage libraries (vertex input, pre-rasterization,
+    fragment, fragment output) without link-time optimization, so they are
+    usable at once, and the optimized pipeline builds in the background
+    and replaces the linked one. Measured on the first-draw batch (about
+    0.23 s on Bistro), on generic shaders' pipelines (input to 19b) and on
+    warm starts; adopted or reverted by D21.6. Verify:
+    `erhe_graphics_gpu_tests` cases of the pipeline path,
+    `shader_variant_verify.py --only-images --only-switch`, the bench
+    table. Model: opus.
+
 19b. **Branching against pipeline cost after the frame batch.** The
     rulings that keep the scene walk's keys specialized (step 14b) and
     the light shading and shadow axes compile-time (step 14) were
@@ -113,7 +127,7 @@ a shader uses.
     of 2026-12-27 ("could we use more shader branching to reduce that
     number"). Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20d: R18 as measured, the
+**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20e: R18 as measured, the
 pipeline states of 20b against the draws, what the default flip changes
 for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
@@ -122,10 +136,7 @@ for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 21. **Vulkan bringup techniques (measures M4).** (d) The format survey
     (D23.5) first; then (a) extended dynamic state (D23.2) only if the
     survey shows pipelines differing by dynamic state alone; (b)
-    graphics pipeline libraries (D23.3), measured whatever remains of
-    pipeline creation (orchestrator's ruling of 2026-12-27: the first-draw
-    batch is about 0.23 s on Bistro, and libraries also cheapen generic
-    shaders' pipelines, step 19b). Each adopted or reverted by
+    graphics pipeline libraries are step 20e. Each adopted or reverted by
     D21.6. Verify per part: `erhe_graphics_gpu_tests` cases of the
     changed pipeline state, `shader_variant_verify.py --only-images
     --only-switch`, the bench table. Model: opus.
@@ -160,7 +171,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.
