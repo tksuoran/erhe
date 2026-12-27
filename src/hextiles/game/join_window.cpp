@@ -362,9 +362,10 @@ void Join_window::page_imgui()
         if (state == Session_state::lobby) {
             lobby_imgui(client->get_lobby(), client->get_player());
         } else if (!is_open) {
+            open_lobbies_imgui();
             rejoin_imgui();
             if (m_game.get_rejoin_store().get_tickets().empty()) {
-                ImGui::TextWrapped("Ask the host for the address and the port, or for the invitation. A game that you were in and can come back to is listed here.");
+                ImGui::TextWrapped("For a game that is not listed, ask the host for the invitation, or for the address and the port. A game that you were in and can come back to is listed here too.");
             }
         }
     }
@@ -431,7 +432,52 @@ void Join_window::content_imgui()
         if (client != nullptr) {
             end_imgui(*client);
         }
+        open_lobbies_imgui();
         rejoin_imgui();
+    }
+}
+
+void Join_window::open_lobbies_imgui()
+{
+    const Lan_search& search = m_game.get_lan_search();
+    if (!search.is_active()) {
+        return;
+    }
+    ImGui::SeparatorText("Open Games in Your Network");
+    if (!search.has_network()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
+        ImGui::TextWrapped("This device has no network connection. Check its Wi-Fi.");
+        ImGui::PopStyleColor();
+    } else if (search.get_lobbies().empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, waiting_color);
+        ImGui::TextWrapped("Searching... A game that requires an invitation is not found.");
+        ImGui::PopStyleColor();
+    }
+    for (const Found_lobby& lobby : search.get_lobbies()) {
+        const Lobby_notice& notice           = lobby.notice;
+        const bool          is_full          = notice.player_count >= notice.player_limit;
+        const bool          is_other_version = notice.version != protocol_version;
+        std::array<char, 160> text{};
+        fmt::format_to_n(
+            text.data(), text.size() - 1, "{}{}{} of {} players{}",
+            notice.name, notice.name.empty() ? "" : ": ", notice.player_count, notice.player_limit,
+            is_other_version ? ", another version of the program" : is_full ? ", full" : (notice.turn > 0) ? ", goes on" : ""
+        );
+        ImGui::PushID(&lobby);
+        ImGui::BeginDisabled(is_full || is_other_version || !m_is_name_valid);
+        const bool is_pressed = push_button("Join", is_page() ? ImVec2{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())} : ImVec2{0.0f, 0.0f});
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        ImGui::SameLine();
+        align_text_to_row();
+        ImGui::TextUnformatted(text.data());
+        if (is_pressed) {
+            m_address = lobby.address;
+            m_port    = notice.port;
+            m_invitation_text.clear();
+            set_key(std::nullopt);
+            connect();
+        }
     }
 }
 

@@ -10,6 +10,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::net`: `Datagram_socket` and `get_broadcast_addresses()` (`doc/erhe/net.md` "Datagrams").
 - `erhe::net`: `get_network_state()` tells whether this computer has a network and is in that of a host (`doc/erhe/net.md`).
 - `erhe::log`: `initialize_log_sinks()` takes a `Log_file`; `always` writes `logs/log.txt` on Android too (`doc/erhe/log.md`).
 - `erhe::file`: on Android `enter_program_directories()` copies the program files of the package to the internal storage, when it has them (`doc/android.md` "Program files").

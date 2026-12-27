@@ -101,7 +101,8 @@ enum class Socket_option : unsigned int {
     ReuseAddress      = 4,
     ReceiveTimeout    = 5, // milliseconds
     SendTimeout       = 6, // milliseconds
-    NoDelay           = 8
+    NoDelay           = 8,
+    Broadcast         = 9
 };
 
 auto c_str(Socket_option) -> const char*;

@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
@@ -18,6 +19,8 @@ public class HextilesActivity extends ErheActivity {
 
     private boolean               isHosting = false; // of the UI thread, as the next one
     private PowerManager.WakeLock wakeLock  = null;  // held while the host is in the background, so that the game goes on with the screen off
+
+    private WifiManager.MulticastLock multicastLock = null; // held while hosting, for the broadcasts of those who search for a lobby
 
     @Override
     protected SDLSurface createSDLSurface(Context context) {
@@ -50,6 +53,11 @@ public class HextilesActivity extends ErheActivity {
         if ((Build.VERSION.SDK_INT >= 33) && (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_REQUEST);
         }
+        if (multicastLock == null) {
+            multicastLock = ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).createMulticastLock("hextiles:lobby");
+            multicastLock.setReferenceCounted(false);
+        }
+        multicastLock.acquire();
         try {
             startService(new Intent(this, HostService.class));
         } catch (IllegalStateException exception) { // the program has left the front since
@@ -59,6 +67,9 @@ public class HextilesActivity extends ErheActivity {
 
     private void stopHostService() {
         releaseWakeLock();
+        if (multicastLock != null) {
+            multicastLock.release();
+        }
         stopService(new Intent(this, HostService.class));
     }
 

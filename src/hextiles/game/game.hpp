@@ -22,6 +22,7 @@
 #include "coordinate.hpp"
 #include "host_session.hpp"
 #include "internet_port.hpp"
+#include "lan_search.hpp"
 #include "player_control.hpp"
 #include "rejoin_store.hpp"
 #include "resume_rejoin.hpp"
@@ -165,6 +166,7 @@ public:
 
     [[nodiscard]] auto get_session       () -> Session*;        // nullptr before the first one
     [[nodiscard]] auto get_background_hosting() const -> Background_hosting;
+    [[nodiscard]] auto get_lan_search    () const -> const Lan_search&;
     [[nodiscard]] auto get_host_session  () -> Host_session*;   // nullptr when this computer does not host
     [[nodiscard]] auto get_client_session() -> Client_session*;
     [[nodiscard]] auto get_control       () -> Player_control&;
@@ -320,6 +322,7 @@ private:
     void show_present     (); // closes the recap or the hold
     void report_change();
     void update_background_hosting(); // after a request and when the hosted game starts
+    void update_lan_search(); // while Join Game is shown without a session
     [[nodiscard]] auto has_others_to_host() const -> bool; // a lobby is open, or a player other than the own bots has a seat
     void rejoin_after_resume();
     [[nodiscard]] auto is_lost() const -> bool; // the connection of the client session, which can come back
@@ -360,6 +363,7 @@ private:
     Client_session*           m_client_session{nullptr};
     std::vector<std::unique_ptr<Bot_player>> m_bots; // clients of the own host session; gone when it is left
     std::string               m_listen_address; // of every own host session; the bots use it too
+    int                       m_search_port  {0}; // 0: no lobby is searched for, and the own one does not answer
     Internet_port             m_internet_port; // of the own host session
     Player_control            m_control;      // after the session, which it uses
     Replay_control            m_replay_control;
@@ -367,6 +371,8 @@ private:
     Map_view_source*          m_source       {&m_control};
     int                       m_bot_count    {0}; // joined so far, for their seeds
     Background_hosting        m_background_hosting{Background_hosting::off};
+    Lan_beacon                m_lan_beacon;
+    Lan_search                m_lan_search;
     int                       m_host_port    {0}; // of the own host session; the bots use it too
     std::optional<Public_address> m_public_address; // of the own host session, while its port is forwarded by hand
     Start_policy              m_start_policy {Start_policy::by_hand};

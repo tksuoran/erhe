@@ -360,6 +360,15 @@ game is meant to be. For a person who can only hear it, each field can be filled
 - Continue Game requires an invitation when the last hosted game did. A game that starts by itself (`--headless --continue`) is open, since it has no window to copy an invitation from.
 - `hextiles_agent` joins only games without a key.
 
+### Open games in the local network
+
+Join Game lists the open lobbies of the local network (`net/lan_search.hpp`). While the page is shown without a session, `Lan_search` sends a question every 2 s to the broadcast address of each own network and to the own computer, by UDP port
+34567, and forgets a lobby that was silent for 7 s. `Lan_beacon` of a host answers while its lobby is open and requires no invitation: protocol version, TCP port, name of the first player, seats and the turn of a game that goes on. It answers
+private addresses only. A full lobby and one of another version are listed and can not be joined. The list says when this computer is in no network.
+
+- A second host on one computer is not found, since the first one has the UDP port. A network that keeps its devices apart (a guest network) lets nothing be found.
+- `ERHE_HEXTILES_SEARCH_PORT` names another UDP port, and 0 turns the search off; the verify scripts do that. With `ERHE_HEXTILES_LISTEN_ADDRESS` at the loopback address only the own computer is asked, and at any other single address the lobby is not found.
+
 ## Players elsewhere
 
 Host Game has one choice for who can reach the game, stored like Require Invitation (`Host_reach`):

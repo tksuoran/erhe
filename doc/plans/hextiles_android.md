@@ -82,6 +82,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U19 (user, 2026-12-27, after the tablet had lost its Wi-Fi): "Game should probably show a dialog or message
   when there is no network connection": Join Game and the Disconnected question say it.
 - U20 (approved by the user, 2026-12-27): hosting goes on in the background, with a notification.
+- U21 (user, 2026-12-27): "Can we add scan for hosts in lan?": Join Game lists the open lobbies of the network.
 
 ## Floor
 

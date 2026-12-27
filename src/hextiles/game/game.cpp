@@ -82,6 +82,7 @@ Game::Game(
     , m_map_window      {map_window}
     , m_program_tiles   {tiles}
     , m_listen_address  {make_listen_address()}
+    , m_search_port     {make_search_port()}
     , m_internet_port   {router_settings}
     , m_view_settings_store{c_view_path, settings_repair}
     , m_rejoin_store    {c_rejoin_directory}
@@ -363,6 +364,7 @@ void Game::update(const double time_s)
         m_session->poll(0); // calls on_change()
         poll_bots();
     }
+    update_lan_search();
     rejoin_after_resume(); // before a frame shows the loss
     m_replay_control.update(time_s); // calls on_change()
     update_recap();
@@ -391,6 +393,34 @@ void Game::update_background_hosting()
         m_background_hosting = hosting;
         set_background_hosting(hosting);
     }
+    // A lobby that requires an invitation is not shown to those without one
+    const bool is_open_lobby = (m_host_session != nullptr) && (m_host_session->get_session_state() == Session_state::lobby) && !m_host_session->get_key().has_value();
+    if (!is_open_lobby) {
+        m_lan_beacon.close();
+    } else if (!m_lan_beacon.is_open()) {
+        m_lan_beacon.open(m_listen_address, m_search_port);
+    }
+}
+
+void Game::update_lan_search()
+{
+    if (m_host_session != nullptr) {
+        m_lan_beacon.poll(*m_host_session, m_host_port);
+    }
+    const bool is_wanted = m_join_window.is_window_visible() && (!m_session || (m_session->get_session_state() == Session_state::closed));
+    if (is_wanted && !m_lan_search.is_active() && (m_search_port != 0)) {
+        m_lan_search.start(m_listen_address, m_search_port);
+    } else if (!is_wanted && m_lan_search.is_active()) {
+        m_lan_search.stop();
+    }
+    if (m_lan_search.poll(std::chrono::steady_clock::now())) {
+        report_change();
+    }
+}
+
+auto Game::get_lan_search() const -> const Lan_search&
+{
+    return m_lan_search;
 }
 
 auto Game::get_background_hosting() const -> Background_hosting
@@ -461,7 +491,7 @@ auto Game::get_time_to_change() const -> std::optional<double>
 
 auto Game::needs_updates() const -> bool
 {
-    return (m_session && (m_session->get_session_state() != Session_state::closed)) || m_replay_control.is_open() || m_request.has_value();
+    return (m_session && (m_session->get_session_state() != Session_state::closed)) || m_replay_control.is_open() || m_request.has_value() || m_lan_search.is_active();
 }
 
 void Game::update_definitions()

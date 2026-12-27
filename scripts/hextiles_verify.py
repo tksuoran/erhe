@@ -258,6 +258,7 @@ PORTS = range(20000, 32000)  # below what the systems give to outgoing connectio
 port_reservations = []
 
 
+SEARCH_PORT_VARIABLE = "ERHE_HEXTILES_SEARCH_PORT"  # of the search for open lobbies; 0 turns it off
 LISTEN_ADDRESS_VARIABLE = "ERHE_HEXTILES_LISTEN_ADDRESS"  # where the lobby of hextiles listens (doc/hextiles.md "Network play")
 LOOPBACK = "127.0.0.1"  # the lobbies of the tests listen there: no other computer reaches them, and no firewall asks about them
 ALL_INTERFACES = "0.0.0.0"
@@ -266,7 +267,7 @@ ALL_INTERFACES = "0.0.0.0"
 def find_free_port(address=LOOPBACK):
     """A TCP port that is free, and that no other caller, in this process or another, gets while this process runs.
 
-    The UDP port of the same number, which nothing here uses, is held as the sign of it. The address is where the
+    The UDP port of the same number, which nothing but find_free_search_port() uses, is held as the sign of it. The address is where the
     host of the port listens; "" is all interfaces."""
     start = os.getpid() * 16 % len(PORTS)
     for port in (*PORTS[start:], *PORTS[:start]):
@@ -284,6 +285,17 @@ def find_free_port(address=LOOPBACK):
         port_reservations.append(reservation)
         return port
     raise RuntimeError(f"no port of {PORTS} is free")
+
+
+def find_free_search_port():
+    """A UDP port for the search for open lobbies: the reservation is given up, and the TCP port of the number is held in its place."""
+    port = find_free_port()
+    reservation = port_reservations.pop()
+    holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    holder.bind((LOOPBACK, port))
+    reservation.close()
+    port_reservations.append(holder)
+    return port
 
 
 def get_listen_addresses(pid, port):
@@ -335,7 +347,7 @@ class Player:
         self._write("steps_0.json", [self._next_steps(1)])
         self.log = os.path.join(self.directory, "log.txt")
         environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_USER_DIRECTORY=working_directory, ERHE_AUTOMATED_TEST="1",
-                           **{LISTEN_ADDRESS_VARIABLE: LOOPBACK, **(environment or {})})
+                           **{LISTEN_ADDRESS_VARIABLE: LOOPBACK, SEARCH_PORT_VARIABLE: "0", **(environment or {})})
         environment = {name: value for name, value in environment.items() if value is not None}  # None takes a variable away
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
@@ -2763,7 +2775,7 @@ def check_touch_scrolling(player):
     drag("New Seed", [0, -2000])
 
 
-def start_touch_player(executable, base_directory, name, tablet, font_size=None):
+def start_touch_player(executable, base_directory, name, tablet, font_size=None, environment=None):
     """The program with --touch on the screen of the tablet, with a working directory of its own; every step is a finger."""
     directory = f"{base_directory}_{name}"
     make_working_directory(directory)
@@ -2775,7 +2787,7 @@ def start_touch_player(executable, base_directory, name, tablet, font_size=None)
     if font_size is not None:
         with open(os.path.join(state, "view.json"), "w", encoding="utf-8") as file:
             json.dump({"ui_font_size": font_size, "play_recap_at_turn_start": False}, file)
-    return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet, *(("--draw-on-demand",) if draws_on_demand else ())), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet, *(("--draw-on-demand",) if draws_on_demand else ())), environment={"ERHE_DETERMINISTIC_CLOCK": "1", **(environment or {})})
 
 
 def go_back(player, page):
@@ -3165,6 +3177,43 @@ def check_touch_join(player):
     player.screenshot("110_touch_join_other_network")
 
 
+def check_touch_search(executable, base_directory):
+    """Join Game finds the open lobby of another program of this computer, and joins it with one tap."""
+    environment = {SEARCH_PORT_VARIABLE: str(find_free_search_port())}
+    player = start_touch_player(executable, base_directory, "touch_search", "1280x800@1.5", environment=environment)
+    directory = f"{base_directory}_touch_search_host"
+    make_working_directory(directory)
+    host = Player("Bob", executable, directory, "hextiles_verify_touch_search_host", environment={"ERHE_DETERMINISTIC_CLOCK": "1", **environment})
+
+    def wait_for_lobbies(count):
+        deadline = time.monotonic() + 30
+        view = player.play()
+        while len(view["open_lobbies"]) != count and time.monotonic() < deadline:
+            view = player.play({"wait": {"updates": 5}})
+        return view["open_lobbies"]
+
+    try:
+        view = player.play(tap("Join Game", window="Menu"))
+        check(view["open_lobbies"] == [], "without a host no open game is listed")
+        player.screenshot("111_touch_search_empty")
+        port = find_free_port()
+        host.play({"host": {"name": "Bob", "port": port, "player_limit": 3, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+        lobbies = wait_for_lobbies(1)
+        check(lobbies == [{"name": "Bob", "address": LOOPBACK, "port": port, "player_count": 1, "player_limit": 3}], f"the open lobby is found: {lobbies}")
+        view = player.play()
+        check_item_sizes(view, "Join Game", ["Join"], "Join Game page with an open game")
+        player.screenshot("112_touch_search_found")
+        view = player.play(tap("Join", window="Join Game"), {"wait": {"state": "lobby"}})
+        check(view["lobby"] == ["Bob", "Player 2"] and view["open_lobbies"] == [], f"a tap on Join joins it: {view['lobby']}")
+        player.play(tap("Cancel", window="Join Game"))
+        check(len(wait_for_lobbies(1)) == 1, "after Cancel it is found again")
+        check(host.quit() == 0 and wait_for_lobbies(0) == [], "a host that is gone is taken from the list")
+        check(player.quit() == 0, "the script of touch_search ends without a failure")
+    finally:
+        player.stop()
+        host.stop()
+
+
 def check_touch_sizes(player):
     """Every page on a small screen with a large font."""
     def look(page, name):
@@ -3538,6 +3587,7 @@ def check_touch(executable, base_directory):
     jobs = [(part[0], (run, *part)) for part in parts]
     for name, tablet, font_size in (("touch_lists", "1280x800@1.5", None), ("touch_lists_small", "1024x600@1", None), ("touch_lists_large", "1024x600@1", 24.0)):
         jobs.append((name, (run_lists, name, tablet, font_size)))
+    jobs.append(("touch_search",  (check_touch_search, executable, base_directory)))
     jobs.append(("touch_tiles",   (run_prepared, "touch_tiles",   make_touch_tiles_directory,   check_touch_tiles)))
     jobs.append(("touch_unknown", (run_prepared, "touch_unknown", make_touch_unknown_directory, check_touch_unknown)))
     for name, tablet, font_size in (("touch_play", "1280x800@1.5", None), ("touch_play_large", "1024x600@1", 24.0)):

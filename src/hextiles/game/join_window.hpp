@@ -59,6 +59,7 @@ private:
     void lobby_imgui(const Lobby_state& lobby, int own_player);
     void end_imgui  (const Client_session& client);
     void rejoin_imgui();
+    void open_lobbies_imgui(); // of the local network
     void check_name  (); // after a change of the name
     void invitation_imgui();
     void take_invitation (Invitation_input input);

@@ -275,6 +275,10 @@ auto set_socket_option(const SOCKET socket, const Socket_option option, int valu
             result = setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, optval, optlen);
             break;
         }
+        case Socket_option::Broadcast: {
+            result = setsockopt(socket, SOL_SOCKET, SO_BROADCAST, optval, optlen);
+            break;
+        }
         default: break;
     }
     if (result == SOCKET_ERROR) {

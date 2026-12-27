@@ -334,6 +334,12 @@ auto make_view_summary(Game& game) -> nlohmann::json
         summary["fuel_question"] = nlohmann::json{{"unit", game.get_fuel_question().value().unit}, {"target", to_json(game.get_fuel_question().value().target)}};
     }
     summary["fuel_warning"] = (game.get_view_settings().fuel_warning == Fuel_warning::on);
+    summary["open_lobbies"] = nlohmann::json::array();
+    for (const Found_lobby& lobby : game.get_lan_search().get_lobbies()) {
+        summary["open_lobbies"].push_back({
+            {"name", lobby.notice.name}, {"address", lobby.address}, {"port", lobby.notice.port}, {"player_count", lobby.notice.player_count}, {"player_limit", lobby.notice.player_limit}
+        });
+    }
     summary["is_background_hosting"] = (game.get_background_hosting() == Background_hosting::on);
     summary["away_players"] = nlohmann::json::array();
     if (session != nullptr) {

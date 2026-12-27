@@ -81,6 +81,15 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
   side: no network at all, or a private IPv4 address of the host that is in no
   network of this computer. A host behind a VPN can look like the second.
 
+## Datagrams
+
+`Datagram_socket` is a UDP socket for IPv4 that never waits: `receive()` is
+called until it returns false. It sends to one address or to those of
+`get_broadcast_addresses()`, one for each network that this computer is in.
+Anyone in the network can send to it, under any address, and a datagram can
+be lost. The Wi-Fi of Android drops broadcasts unless the program holds a
+`MulticastLock`.
+
 ## Encryption
 
 `listen()` with a `Tls_certificate` and `connect()` with a `Tls_client_config`

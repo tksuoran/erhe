@@ -550,7 +550,8 @@ computer.
 
 1. The host chooses **Host Game**, sets **Player Limit**, and clicks **Open Lobby**. The lobby shows one or more
    addresses, such as 192.168.1.5, and a port.
-2. Each of the other players chooses **Join Game**, enters a name, one of these addresses, and the port, and clicks
+2. Each of the other players chooses **Join Game**. When the game is under **Open Games in Your Network**, they enter a
+   name and click **Join** beside it. Otherwise each enters a name, one of these addresses, and the port, and clicks
    **Connect**.
 3. When everybody is in the lobby, the host clicks **Start**. After that, no new player can join.
 
