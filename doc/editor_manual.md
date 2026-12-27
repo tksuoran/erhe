@@ -182,7 +182,8 @@ The picture of [step 4](#4-select-a-solid) shows all the windows that are open a
   that change them.
 - **Physics** starts and stops physics.
 
-At the top of the screen is the menu bar. **File** has only one item, **Exit**. The commands that save and open scenes
+At the top of the screen is the menu bar. **File** has only one item, **Exit**, which ends the editor. If a scene has
+changes that are not saved, the editor first asks whether to save them. The commands that save and open scenes
 are in **Commands > File**. **Commands** has all other commands too, ordered by subject. **Window** lists all windows,
 and **Help** has this manual.
 
@@ -283,8 +284,8 @@ change applies to all of them.
   that you clicked, such as the floor. <kbd>Ctrl+V</kbd> also pastes, but it puts the copy below the item that you
   selected last, where it can be hidden inside the original.
 - <kbd>Delete</kbd> deletes the selected items.
-- <kbd>Ctrl+Z</kbd> takes back the last change, and <kbd>Ctrl+Y</kbd> does it again. **Add Default Scene** counts as two
-  changes: the solids and the floor.
+- <kbd>Ctrl+Z</kbd> takes back the last change, and <kbd>Ctrl+Y</kbd> does it again. **Add Default Scene** counts as three
+  changes: the lights, the solids, and the floor.
 
 A right-click on an item, in the viewport or in **Scene Hierarchy**, opens a menu with these and other commands. In
 **Scene Hierarchy** it also has **Rename**.
@@ -295,8 +296,10 @@ A right-click on an item, in the viewport or in **Scene Hierarchy**, opens a men
 **Scene Hierarchy** window and a viewport of its own. They lie on top of one another, and you change between them with
 their tabs. A command applies to the scene that you used last.
 
-To close a scene, right-click its row, the first one in **Scene Hierarchy**, and choose **Close**. The editor does not
-ask, and undo does not bring the scene back, so save it first.
+To close a scene, right-click its row, the first one in **Scene Hierarchy**, and choose **Close**. Undo does not bring
+the scene back. If it has changes that are not saved, the editor asks first: "Save" saves the scene and closes it,
+"Don't Save" closes it without the changes, and "Cancel" keeps it open. With several scenes open, the editor may also ask
+about a scene that you have not changed.
 
 ## Moving, turning, and scaling
 
@@ -331,8 +334,8 @@ uses the same sizes.
 
 ### Ready-made solids
 
-**Add Default Scene** in **Operations** adds a floor and six solids, and also lights if the scene has none. The buttons
-below it, such as **Platonic Solids** and **Toruses**, each add a set of shapes. The buttons whose names begin with
+**Add Default Scene** in **Operations** adds a floor and six solids. It also adds lights, unless the scene has lights
+besides the one of the first start. The buttons below it, such as **Platonic Solids** and **Toruses**, each add a set of shapes. The buttons whose names begin with
 "Fetch" download large scenes that others have made. Read the line about the license below each button first.
 
 ### Brushes
