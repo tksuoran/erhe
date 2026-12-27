@@ -108,6 +108,10 @@ test the HTTP side and the token file of the server without an editor.
 - Run one `ctest` at a time in a build tree. Two write the generated test list
   at once, which can list cases twice without their fixture, each waiting about
   30 s. Delete the generated `mcp_server_tests[*]_tests.cmake` to repair it.
+- Run one `ctest` with `editor` tests at a time on a machine, also in other
+  clones and worktrees: the fixture ports are fixed, so the end of one run
+  shuts down the editor of the other ("the editor is closing"), and each later
+  case of that run then starts an editor of its own, about 40 s each.
 - Each fixture's start test runs `mcp_server_tests --start-editor`, which
   spawns `editor` detached from the repo root with its standard streams on the
   null device (a fixture setup test must exit before its dependents run, CMake

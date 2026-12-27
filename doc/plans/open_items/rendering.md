@@ -28,6 +28,16 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
   editor.
 - Metal: `scripts/rc_texel_verify.py` fails (779, 184, 7695 and 2491 texels
   differ) where Vulkan passes: radiance cascades or their readback.
+- `--headless` with OpenGL (the user, 2026-12-27): an editor that runs, renders
+  and answers `capture_screenshot` and `render_scene_image` without a window or
+  a display, as with Vulkan and Metal. `Context_window::open()` refuses it
+  (`sdl_window.cpp`), since the context comes from a window. Linux: the
+  `offscreen` video driver of SDL, which is in our build, makes a context
+  through EGL; an own framebuffer takes the place of the default one
+  (`gl_swapchain.cpp`), and the shared contexts of the worker threads need the
+  same driver. Windows: SDL has no such driver there; a hidden window is the
+  candidate. Done when `ctest -L editor` and a verify script pass headless on
+  OpenGL, and the CI job runs the GPU tests with it on Mesa.
 - OpenGL, NVIDIA on Linux: `erhe_scene_renderer_gpu_tests` ends in SIGSEGV in
   about one of eight runs, on the main thread in code that the driver
   generated, in the first case of `Lights/Shadow_light_gpu_test`. Run the whole
