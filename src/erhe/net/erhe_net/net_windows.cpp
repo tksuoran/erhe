@@ -205,7 +205,7 @@ auto prepare_socket(const SOCKET socket) -> bool
         set_socket_option(socket, Socket_option::NoDelay,     1);
 }
 
-void for_each_interface_address(const std::function<void(const sockaddr& address)>& callback)
+void for_each_interface_address(const std::function<void(const sockaddr& address, int prefix_length)>& callback)
 {
     constexpr ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_FRIENDLY_NAME;
 
@@ -231,7 +231,8 @@ void for_each_interface_address(const std::function<void(const sockaddr& address
             continue;
         }
         for (const IP_ADAPTER_UNICAST_ADDRESS* entry = adapter->FirstUnicastAddress; entry != nullptr; entry = entry->Next) {
-            callback(*entry->Address.lpSockaddr);
+            const bool is_ipv4 = entry->Address.lpSockaddr->sa_family == AF_INET;
+            callback(*entry->Address.lpSockaddr, is_ipv4 ? static_cast<int>(entry->OnLinkPrefixLength) : 0);
         }
     }
 }

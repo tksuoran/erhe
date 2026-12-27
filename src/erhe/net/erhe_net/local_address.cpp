@@ -84,7 +84,7 @@ auto get_local_addresses() -> std::vector<Local_address>
 {
     std::vector<Local_address> addresses;
     for_each_interface_address(
-        [&addresses](const sockaddr& interface_address) -> void {
+        [&addresses](const sockaddr& interface_address, int) -> void {
             std::optional<Local_address> address = get_reachable_address(interface_address);
             if (address.has_value() && (std::find(addresses.begin(), addresses.end(), address.value()) == addresses.end())) {
                 addresses.push_back(std::move(address.value()));
@@ -97,6 +97,49 @@ auto get_local_addresses() -> std::vector<Local_address>
         [](const Local_address& lhs, const Local_address& rhs) -> bool { return lhs.family < rhs.family; }
     );
     return addresses;
+}
+
+auto get_network_state(const std::string& host_address, const std::span<const Ipv4_network> networks, const bool has_ipv6) -> Network_state
+{
+    in_addr    host{};
+    const bool is_ipv4 = inet_pton(AF_INET, host_address.c_str(), &host) == 1;
+    const uint32_t value = ntohl(host.s_addr);
+    if ((is_ipv4 && ((value >> 24u) == 127u)) || (host_address == "::1") || (host_address == "localhost")) {
+        return Network_state::possible;
+    }
+    if (networks.empty() && !has_ipv6) {
+        return Network_state::no_network;
+    }
+    if (!is_ipv4 || is_public_address(host)) {
+        return Network_state::possible;
+    }
+    const bool is_in_network = std::any_of(
+        networks.begin(),
+        networks.end(),
+        [value](const Ipv4_network& network) -> bool {
+            return (network.prefix_length > 0) && (((value ^ network.address) >> (32 - network.prefix_length)) == 0);
+        }
+    );
+    return is_in_network ? Network_state::possible : Network_state::other_network;
+}
+
+auto get_network_state(const std::string& host_address) -> Network_state
+{
+    std::vector<Ipv4_network> networks;
+    bool                      has_ipv6 = false;
+    for_each_interface_address(
+        [&networks, &has_ipv6](const sockaddr& address, const int prefix_length) -> void {
+            if (!get_reachable_address(address).has_value()) {
+                return;
+            }
+            if (address.sa_family == AF_INET) {
+                networks.push_back(Ipv4_network{.address = ntohl(reinterpret_cast<const sockaddr_in&>(address).sin_addr.s_addr), .prefix_length = prefix_length});
+            } else {
+                has_ipv6 = true;
+            }
+        }
+    );
+    return get_network_state(host_address, networks, has_ipv6);
 }
 
 } // namespace erhe::net

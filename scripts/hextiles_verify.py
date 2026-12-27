@@ -3156,6 +3156,11 @@ def check_touch_join(player):
         remembered = json.dumps(json.load(file))
     check(str(port) in remembered, "Paste takes the invitation of an open game too, which has no key")
     player.screenshot("75_touch_join_refused")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(f"hextiles 240.0.0.1:{port}\n")  # reserved: no computer has it
+    view = player.play({"load_clipboard": path}, tap("Paste", window="Join Game"), tap("Connect", window="Join Game"), {"wait": {"state": "closed"}})
+    check(view["end"] == "The host was not found" and "Check its Wi-Fi" in view["end_text"], f"for a host in another network the page says so: {view['end_text']}")
+    player.screenshot("110_touch_join_other_network")
 
 
 def check_touch_sizes(player):

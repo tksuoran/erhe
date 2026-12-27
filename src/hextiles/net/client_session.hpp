@@ -3,6 +3,7 @@
 #include "session.hpp"
 
 #include "erhe_net/client.hpp"
+#include "erhe_net/local_address.hpp"
 #include "erhe_net/shared_key.hpp"
 
 #include <chrono>
@@ -137,6 +138,8 @@ private:
     std::vector<uint32_t> m_pending_messages;
     Entry                 m_entry  {Entry::join};
     Session_end           m_end    {Session_end::none};
+    std::string           m_address; // of the host
+    erhe::net::Network_state m_network_state{erhe::net::Network_state::possible}; // when the connection failed or was lost
     Refusal_reason        m_refusal{Refusal_reason::unknown};
     std::vector<std::string> m_free_names;
     std::string           m_definition_error;

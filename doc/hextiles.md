@@ -48,7 +48,7 @@ leave (`Game::request_join()` and the like), and the next `update()` carries the
    recording ("Continuing a game").
 
 The connection is encrypted only when the host requires an invitation ("Invitations"): without one, play in a network you trust. When Connect says that the host was not found, the
-address, the port or the firewall of the host is wrong. The computer of the host carries the game: it ends for all
+computer of the player is in no network or in another one than the host, which the text then says (`Client_session::get_end_text()`, also for a lost connection), or the address, the port or the firewall of the host is wrong. The computer of the host carries the game: it ends for all
 when the host leaves, so a host who is out of the game stays until it is over.
 
 | Window | For |

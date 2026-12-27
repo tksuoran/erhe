@@ -16,7 +16,8 @@ use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
   used again.
 - `connection.hpp`: `Connection_state`, `Connection_id`, `Send_result`,
   `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
-- `local_address.hpp`: `get_local_addresses()`, `get_ipv4_scope()`.
+- `local_address.hpp`: `get_local_addresses()`, `get_ipv4_scope()`,
+  `get_network_state()`.
 - `port_mapping.hpp`: `Port_mapping`, which asks the router to let others
   connect from the Internet ("Port mapping"). On Android it asks nobody.
 - `shared_key.hpp`: `Shared_key`, a secret that both ends have.
@@ -76,6 +77,9 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
 - `get_ipv4_scope()` tells whether a numeric IPv4 address can be one of the
   Internet, by the same table as "Port mapping". It asks nobody; a name is
   `not_ipv4`.
+- `get_network_state()` tells after a failed connection what is wrong on this
+  side: no network at all, or a private IPv4 address of the host that is in no
+  network of this computer. A host behind a VPN can look like the second.
 
 ## Encryption
 

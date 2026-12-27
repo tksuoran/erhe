@@ -49,13 +49,24 @@ inline auto poll_descriptors(pollfd* const entries, const size_t count, const in
 }
 #endif
 
+#include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace erhe::net {
 
 class Local_address;
+enum class Network_state : unsigned int;
+
+// Of an interface; in host byte order
+class Ipv4_network
+{
+public:
+    uint32_t address      {0};
+    int      prefix_length{0};
+};
 
 auto get_net_last_error          () -> int;
 auto get_net_error_code_string   (const int error_code) -> std::string;
@@ -72,10 +83,11 @@ auto is_socket_good              (SOCKET socket) -> bool;
 auto prepare_socket              (SOCKET socket) -> bool;
 
 // Every address of the interfaces that are up, loopback included
-void for_each_interface_address  (const std::function<void(const sockaddr& address)>& callback);
+void for_each_interface_address  (const std::function<void(const sockaddr& address, int prefix_length)>& callback); // the length is 0 when it is not IPv4
 
 // Empty when other computers can not use the address: loopback, link-local, or neither IPv4 nor IPv6
 auto get_reachable_address       (const sockaddr& address) -> std::optional<Local_address>;
+auto get_network_state           (const std::string& host_address, std::span<const Ipv4_network> networks, bool has_ipv6) -> Network_state; // networks without loopback
 
 // Whether the address can be one of the Internet: not private (also 100.64.0.0/10, which providers share), loopback,
 // link-local, multicast or reserved

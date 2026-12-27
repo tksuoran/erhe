@@ -51,12 +51,38 @@ TEST(Local_address, the_system_lists_the_loopback_interface)
 {
     bool has_loopback = false;
     for_each_interface_address(
-        [&has_loopback](const sockaddr& address) -> void {
+        [&has_loopback](const sockaddr& address, const int prefix_length) -> void {
             const bool is_ipv4 = address.sa_family == AF_INET;
-            has_loopback = has_loopback || (is_ipv4 && (reinterpret_cast<const sockaddr_in&>(address).sin_addr.s_addr == htonl(INADDR_LOOPBACK)));
+            has_loopback = has_loopback || (is_ipv4 && (prefix_length == 8) && (reinterpret_cast<const sockaddr_in&>(address).sin_addr.s_addr == htonl(INADDR_LOOPBACK)));
         }
     );
     EXPECT_TRUE(has_loopback);
+}
+
+TEST(Local_address, the_network_state_tells_what_is_wrong_on_this_side)
+{
+    const std::vector<Ipv4_network> wifi  {{.address = 0xc0a80114u, .prefix_length = 24}}; // 192.168.1.20
+    const std::vector<Ipv4_network> mobile{{.address = 0x0a2a0007u, .prefix_length = 30}}; // 10.42.0.7
+    const std::vector<Ipv4_network> none;
+    EXPECT_EQ(get_network_state("192.168.1.197", wifi,   false), Network_state::possible);
+    EXPECT_EQ(get_network_state("192.168.2.197", wifi,   false), Network_state::other_network);
+    EXPECT_EQ(get_network_state("192.168.1.197", mobile, true),  Network_state::other_network);
+    EXPECT_EQ(get_network_state("192.168.1.197", none,   true),  Network_state::other_network);
+    EXPECT_EQ(get_network_state("192.168.1.197", none,   false), Network_state::no_network);
+    for (const char* const elsewhere : {"8.8.8.8", "2001:db8::1", "host.example"}) {
+        EXPECT_EQ(get_network_state(elsewhere, mobile, false), Network_state::possible)   << elsewhere;
+        EXPECT_EQ(get_network_state(elsewhere, none,   false), Network_state::no_network) << elsewhere;
+    }
+    for (const char* const own : {"127.0.0.1", "127.1.2.3", "::1", "localhost"}) {
+        EXPECT_EQ(get_network_state(own, none, false), Network_state::possible) << own;
+    }
+}
+
+TEST(Local_address, an_own_address_is_in_an_own_network)
+{
+    for (const Local_address& address : get_local_addresses()) {
+        EXPECT_EQ(get_network_state(address.address), Network_state::possible) << address.address;
+    }
 }
 
 // Says nothing about how many there are: the machine can be without a network

@@ -1,6 +1,7 @@
 #include "erhe_net/connection.hpp"
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/net_log.hpp"
+#include <bit>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <string.h>
@@ -172,7 +173,15 @@ auto prepare_socket(const SOCKET socket) -> bool
         set_socket_option(socket, Socket_option::NoDelay,     1);
 }
 
-void for_each_interface_address(const std::function<void(const sockaddr& address)>& callback)
+[[nodiscard]] static auto get_ipv4_prefix_length(const ifaddrs& entry) -> int
+{
+    if ((entry.ifa_addr->sa_family != AF_INET) || (entry.ifa_netmask == nullptr)) {
+        return 0;
+    }
+    return std::popcount(reinterpret_cast<const sockaddr_in*>(entry.ifa_netmask)->sin_addr.s_addr);
+}
+
+void for_each_interface_address(const std::function<void(const sockaddr& address, int prefix_length)>& callback)
 {
     ifaddrs* interfaces = nullptr;
     if (getifaddrs(&interfaces) != 0) {
@@ -182,7 +191,7 @@ void for_each_interface_address(const std::function<void(const sockaddr& address
     constexpr unsigned int required_flags = IFF_UP | IFF_RUNNING;
     for (const ifaddrs* entry = interfaces; entry != nullptr; entry = entry->ifa_next) {
         if ((entry->ifa_addr != nullptr) && ((entry->ifa_flags & required_flags) == required_flags)) {
-            callback(*entry->ifa_addr);
+            callback(*entry->ifa_addr, get_ipv4_prefix_length(*entry));
         }
     }
     freeifaddrs(interfaces);

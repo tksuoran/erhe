@@ -88,6 +88,8 @@ auto Client_session::open(const std::string& address, const int port, const Entr
     m_view          = Player_view{};
     m_turn_seconds_left = no_turn_limit;
     m_end           = Session_end::none;
+    m_address       = address;
+    m_network_state = erhe::net::Network_state::possible;
     m_refusal       = Refusal_reason::unknown;
     m_free_names.clear();
     m_definition_error.clear();
@@ -199,6 +201,14 @@ auto Client_session::get_end_text() const -> const char*
     if (m_end == Session_end::bad_definitions) {
         return m_definition_error.c_str();
     }
+    if (m_network_state == erhe::net::Network_state::no_network) {
+        return "This device has no network connection. Check its Wi-Fi, then try again.";
+    }
+    if (m_network_state == erhe::net::Network_state::other_network) {
+        return (m_end == Session_end::connection_lost)
+            ? "The connection to the host was lost: this device is no longer in the same network. Check its Wi-Fi."
+            : "The host was not found: this device is not in the same network. Check its Wi-Fi.";
+    }
     if (m_has_key && (m_end == Session_end::connect_failed)) {
         return "No connection to the host: the address, the port or the key can be wrong, or the host has no game open";
     }
@@ -281,6 +291,9 @@ void Client_session::end(const Session_end end)
     }
     m_session_state = Session_state::closed;
     m_end           = end;
+    if ((end == Session_end::connect_failed) || (end == Session_end::connection_lost)) {
+        m_network_state = erhe::net::get_network_state(m_address);
+    }
     m_pending_requests.clear();
     m_pending_messages.clear();
     m_client.disconnect();
