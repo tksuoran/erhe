@@ -853,8 +853,9 @@ read; a generic shader has it from `ERHE_MATERIAL_ALPHA_TESTED_CLASS`,
 "Generic key") and `ERHE_VARIANT_LIT_COLOR` (the variant writes the lit
 color: not a position pass, an alpha-tested id, PVS or depth-only form or the
 shadow tint caster), which gates the code only the lit color reads, so a
-generic shader of those passes reads no light block they do not bind (design
-D4.6). The BxDF dispatch (`BXDF_CALL`) and the specular anti-aliasing kernel
+generic shader of those passes reads none of the light block's environment
+words, which their passes bind with other values (zero in the PVS bake;
+design D4.6). The BxDF dispatch (`BXDF_CALL`) and the specular anti-aliasing kernel
 (`ERHE_SPECULAR_AA_KERNEL`) are the call of the key's model and mode in a
 specialized variant and a selection among the models and modes in a generic
 shader. The
@@ -867,13 +868,11 @@ rounding varying (`ERHE_USE_VARYING_POSITION_ROUNDING`) everywhere but where
 ## Environment words
 
 A generic shader reads its run-time environment axes from the light block,
-which every pass that draws the standard shader binds. The block's last
-four members are the pass's `Environment_axis_words`:
-
-| Member | Holds |
-|---|---|
-| `variant_axes_0`, `variant_axes_1` | `pack_environment_axes()` of the environment the pass's draws are keyed with, its force masks applied |
-| `variant_force_enable`, `variant_force_disable` | the pass's force masks as bits of primitive word 0 (zero while no bool axis is `primitive`) |
+which every pass that draws the standard shader binds. The block's members
+`variant_axes_0` and `variant_axes_1` hold the pass's `Environment_axis_words`:
+`pack_environment_axes()` of the environment the pass's draws are keyed
+with, its force masks applied. A `uvec2` of padding (`variant_padding`)
+after them keeps the block a multiple of 16 bytes.
 
 `make_environment_axis_words(environment_key, force_enable, force_disable)`
 builds them, and `Light_buffer::update()` writes them with the rest of the
@@ -917,8 +916,7 @@ On the generic shader of a color key:
 A generic shader reads its run-time primitive axes from the draw's primitive
 record (design D5.1, D5.2): `variant_axes_0` and `variant_axes_1` hold
 `pack_primitive_axes()` of the key the draw resolves, with the pass's force
-masks already applied (the light block's `variant_force_enable` /
-`variant_force_disable` are not read):
+masks already applied:
 
 - the bucket paths (`Primitive_buffer::write_primitive()`: the forward,
   shadow and id passes) write the bucket's key, which `bucket_primitives()`
@@ -947,11 +945,14 @@ The primitive bits fit word 0: `BXDF_MODEL` bits 0 - 2,
   turns the normal and tangent frame varyings on where the format has them.
   `FP16_PATHS`, set on lit keys alone, still keeps unlit keys apart where
   fp16 paths are on;
-- the alpha-test and screen-door discards are compiled and branch on the
-  mode, after every derivative of the material inputs, so such a shader has
-  no early depth test: Bistro's viewport on `generic_only` took 1.61 ms of
-  GPU time against 0.96 ms with the blending mode literal (0.83 ms with
-  both axes literal);
+- the alpha-test and screen-door discards are compiled in the generic
+  shaders of the alpha-tested class alone ("Generic key") and branch on the
+  mode, after every derivative of the material inputs; the generic shaders
+  of opaque and translucent keys have no discard and keep the early depth
+  test. With the discard in every generic color shader Bistro's viewport on
+  `generic_only` took 1.36 ms of GPU time against 0.68 ms on
+  `specialized_only`; with the class it takes 0.82 ms (requirements
+  "Measured", step 15a);
 - the premultiplied output branches on `alpha_blend`, and the shadow tint
   caster's transmittance on the mode (`erhe_shadow_tint.glsl`).
 
@@ -965,12 +966,14 @@ that draws `key`:
 - every compile-time axis is as in `key`, every run-time axis is 0;
 - `blending_mode` is kept while `MATERIAL_BLENDING_MODE` is compile-time.
   Under a run-time blending mode it is `alpha_test` or `opaque`, the
-  alpha-tested class of `key`, on the ID render, PVS, depth-only and overdraw
-  keys, and empty on every other key. `get_defines()` of such a generic key
-  emits `ERHE_MATERIAL_ALPHA_TESTED_CLASS` 1 or 0 in place of
-  `ERHE_MATERIAL_BLENDING_MODE`, so the two classes compile their pass gates
-  apart and the mode within the class (`alpha_test`, `screen_door`) is read
-  from the record;
+  alpha-tested class of `key`, on every key. `get_defines()` of such a
+  generic key emits `ERHE_MATERIAL_ALPHA_TESTED_CLASS` 1 or 0 in place of
+  `ERHE_MATERIAL_BLENDING_MODE`, and `ERHE_HAS_MATERIAL_BLENDING_MODE(value)`
+  admits the modes of the class alone (`alpha_test` and `screen_door`, or
+  the other five). The two classes compile their pass gates and their
+  discards apart: the generic shaders of opaque and translucent keys have no
+  discard and keep the early depth test, and the mode within the class is
+  read from the record;
 - a varying axis whose `derive()` condition reads a run-time axis is on where
   the vertex format can supply it.
 
@@ -1160,31 +1163,31 @@ return null stages (the error shader) and one error line names the generic
 key ("Build failures"). A change of its sources builds it again ("Hot
 reload + invalidation").
 
-### Singleton generic keys
+### Collect modes
 
-On `generic_then_specialized` a generic shader that stands in for one key
-costs a build and its pipelines beside the key's own specialized variant,
-and saves nothing. The need walk's collect pass (`doc/editor/prewarm.md`
-"Two passes") counts the distinct specialized keys it asks under each
-generic key; `end_collect()` turns the request of a generic key with one
-specialized key into a `specialized` request of that key. Its build
-(`build_request()`) resolves the key as `specialized_only` does, whatever
-the path: the entry has no generic entry, is published at the build and
-is never queued. Its later resolutions find that entry, so no generic
-shader is made for it; a key first needed after the walk resolves on the
-path as usual, also one under the same generic key. A key under a
-generic shader that is already built is never collected: it resolves on
-that shader during the collect pass. A collect begun with
-`Shader_variant_collect_mode::specialized_keys` (the scene walk of
-`doc/editor/prewarm.md`) requests every other key `specialized` on
-`generic_then_specialized`, whatever the count under its generic key. A singleton key whose
-specialized variant fails has no stand-in and fails as under
-`specialized_only` ("Build failures"). Path switches treat such an entry
-as one made under `specialized_only`: it keeps its specialized variant on
-`generic_only` too. On `generic_only` every collected generic key stays a
-generic request, since that path exists to measure the generic shaders.
-Each `end_collect()` with generic keys logs one line with the count of
-generic keys and of those built specialized.
+The need walk's collect pass (`doc/editor/prewarm.md` "Two passes")
+records the keys it would build; what it records on
+`generic_then_specialized` is its `Shader_variant_collect_mode`:
+
+- `generic_keys` (the init walk): each generic key once, as a `generic`
+  request, whatever the count of specialized keys under it. Every key the
+  walk asks for then draws its generic shader at the first frame and is
+  queued for its specialized variant.
+- `specialized_keys` (the scene walk): every key as a `specialized`
+  request. Its build (`build_request()`) resolves the key as
+  `specialized_only` does, whatever the path: the entry has no generic
+  entry, is published at the build and is never queued. Its later
+  resolutions find that entry, so no generic shader is made for it. Path
+  switches treat it as an entry made under `specialized_only`: it keeps its
+  specialized variant on `generic_only` too. Such a key has no stand-in, so
+  a failed build draws the error shader as under `specialized_only` ("Build
+  failures"); this is the trade of the scene walk (requirements R11).
+
+In both modes a key under a generic shader that is already built is never
+collected: it resolves on that shader during the collect pass. A key first
+needed after the walk resolves on the path as usual. On `generic_only`
+every collected key is a `generic` request, since that path exists to
+measure the generic shaders.
 
 ### Build failures
 
@@ -1201,8 +1204,11 @@ one log line, after `Shader_key::describe()`:
   warning. A background build that fails, or whose pipeline creation
   reports an error, keeps the stand-in; a failed synchronous build (on
   `specialized_only`, and for the keys that skip the generic shaders)
-  resolves to null stages and is not built again at later resolutions.
-  Only a stale mark ("Hot reload + invalidation") builds it again.
+  resolves to the entry with null stages and is not built again at later
+  resolutions. Only a stale mark ("Hot reload + invalidation") builds it
+  again; the frame boundary that applies the mark sends a `dropped` change
+  for an entry without a stand-in, so a holder such as a draw list resolves
+  it again.
 
 Programs outside the cache keep the device's callback.
 
@@ -1468,7 +1474,9 @@ A specialized variant built in the background is rebuilt, not reloaded:
   change, and the next resolution builds it synchronously), a `built`
   entry leaves the publish list (on `specialized_only` with a `dropped`
   change, since its holders are on the stand-in), a `failed` entry returns
-  to `unbuilt`; each is then queued again. A `queued` entry stays queued and its build reads
+  to `unbuilt` (with a `dropped` change when it has no generic shader or on
+  `specialized_only`, since its holders draw nothing); each is then queued
+  again. A `queued` entry stays queued and its build reads
   the new sources. A `building` entry ends by "Background builds" step 4:
   its raised generation discards the result and queues it again.
 - The replaced specialized object is invalidated (its shader modules are

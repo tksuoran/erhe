@@ -133,8 +133,6 @@ void Shader_variant_cache::begin_collect(const Shader_variant_collect_mode mode)
     m_collect_mode   = mode;
     m_collected.clear();
     m_collected_keys.clear();
-    m_collected_generics.clear();
-    m_collected_generic_members.clear();
 }
 
 auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
@@ -142,26 +140,7 @@ auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
     const std::lock_guard<std::mutex> lock{m_mutex};
     ERHE_VERIFY(m_collect_thread == std::this_thread::get_id());
     m_collect_thread = std::thread::id{};
-    // A generic shader standing in for one key costs a build and its pipelines more than the key's own variant.
-    std::size_t singleton_count = 0;
-    if (m_path == Shader_variant_path::generic_then_specialized) {
-        for (const auto& [generic_key, collected] : m_collected_generics) {
-            if (collected.key_count == 1) {
-                m_collected[collected.request_index].kind = Shader_variant_request_kind::specialized;
-                ++singleton_count;
-            }
-        }
-    }
-    if (!m_collected_generics.empty()) {
-        log_startup->info(
-            "Shader_variant_cache: collected {} generic key(s), {} of one specialized key built specialized",
-            m_collected_generics.size(),
-            singleton_count
-        );
-    }
     m_collected_keys.clear();
-    m_collected_generics.clear();
-    m_collected_generic_members.clear();
     return std::move(m_collected);
 }
 
@@ -178,7 +157,7 @@ void Shader_variant_cache::build_request(const Shader_variant_request& request)
             return;
         }
     }
-    // Not through resolve(): on a generic path a singleton key would build its generic shader there.
+    // Not through resolve(): on a generic path a specialized_keys request would build its generic shader there.
     static_cast<void>(resolve_specialized(request.key, request.vertex_format, Resolve_use::get, Shader_variant_need::none));
 }
 
@@ -310,7 +289,7 @@ auto Shader_variant_cache::resolve(
                 return resolution_locked(variant, use, need);
             }
             if (variant.state == Shader_variant_state::failed) {
-                return {}; // built again after a stale mark (D13.2)
+                return failed_resolution_locked(variant, use, need); // built again after a stale mark (D13.2)
             }
             // An entry of a generic path that specialized_only has not built yet: built below.
         } else {
@@ -328,13 +307,7 @@ auto Shader_variant_cache::resolve(
             // A generic path builds one generic shader per generic key; its entries are made by the resolve walk.
             const Shader_variant_request_kind kind = generic ? Shader_variant_request_kind::generic : Shader_variant_request_kind::specialized;
             if (m_collected_keys.insert(collect_key).second) {
-                if (generic) {
-                    m_collected_generics.emplace(collect_key, Collected_generic{.request_index = m_collected.size(), .key_count = 0});
-                }
                 m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = kind});
-            }
-            if (generic && m_collected_generic_members.insert(key).second) {
-                ++m_collected_generics.at(collect_key).key_count;
             }
             return {};
         }
@@ -374,6 +347,21 @@ auto Shader_variant_cache::resolution_locked(
     };
 }
 
+auto Shader_variant_cache::failed_resolution_locked(
+    Shader_variant&           variant,
+    const Resolve_use         use,
+    const Shader_variant_need need
+) -> Shader_variant_resolution
+{
+    // Held as any resolution, so the `dropped` change of a fixing edit finds its holders.
+    if (use == Resolve_use::acquire) {
+        variant.add_holder();
+    } else if (use == Resolve_use::request) {
+        m_queue.tag_walk_need(variant, need);
+    }
+    return Shader_variant_resolution{.stages = nullptr, .variant = &variant, .stand_in = false};
+}
+
 auto Shader_variant_cache::resolve_specialized(
     const Shader_key&                      key,
     const erhe::dataformat::Vertex_format* vertex_format,
@@ -395,7 +383,7 @@ auto Shader_variant_cache::resolve_specialized(
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
     Built_stages built = build_stages(key, vertex_format);
     if (!built.stages) {
-        return fail_specialized(key, vertex_format, built);
+        return fail_specialized(key, vertex_format, use, need, built);
     }
     const float build_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start_time).count();
 
@@ -432,12 +420,15 @@ auto Shader_variant_cache::resolve_specialized(
 auto Shader_variant_cache::fail_specialized(
     const Shader_key&                      key,
     const erhe::dataformat::Vertex_format* vertex_format,
+    const Resolve_use                      use,
+    const Shader_variant_need              need,
     const Built_stages&                    built
 ) -> Shader_variant_resolution
 {
-    Shader_variant_watch* read_watch = nullptr; // of the paths this build read
-    bool                  new_watch  = false;
-    bool                  failed     = false;
+    Shader_variant_watch*     read_watch = nullptr; // of the paths this build read
+    bool                      new_watch  = false;
+    bool                      failed     = false;
+    Shader_variant_resolution resolution{};
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         const auto [it, inserted] = m_variants.try_emplace(key);
@@ -451,6 +442,10 @@ auto Shader_variant_cache::fail_specialized(
             std::tie(read_watch, new_watch) = set_variant_watch_locked(variant, built.dependency_paths);
             failed = true;
         }
+        // Another thread's build of the key may have succeeded meanwhile.
+        resolution = (variant.state == Shader_variant_state::failed)
+            ? failed_resolution_locked(variant, use, need)
+            : resolution_locked(variant, use, need);
     }
     if (new_watch) {
         register_watch(*read_watch, built.dependencies);
@@ -460,7 +455,7 @@ auto Shader_variant_cache::fail_specialized(
     if (failed) {
         log_startup->warn("Shader_variant_cache: specialized variant failed to build; its draws use the error shader:\n{}{}", key.describe(), built.errors);
     }
-    return {};
+    return resolution;
 }
 
 auto Shader_variant_cache::ensure_generic(
@@ -800,10 +795,10 @@ void Shader_variant_cache::frame_boundary(const uint64_t frame_index, const Shad
 {
     ERHE_PROFILE_FUNCTION();
     m_changes.clear();
-    rebuild_failed_generics();
     bool observe = false;
     {
         std::unique_lock<std::mutex> lock{m_mutex};
+        rebuild_failed_generics(lock);
         m_frame_index = frame_index;
         const bool publish_pending = !m_built.empty() && (m_path != Shader_variant_path::generic_only);
         const bool idle =
@@ -898,15 +893,13 @@ void Shader_variant_cache::on_sources_changed(Shader_variant_watch& watch)
     log_startup->info("Shader_variant_cache: sources changed, {} specialized variants stale", m_stale.size() - old_stale_count);
 }
 
-void Shader_variant_cache::rebuild_failed_generics()
+void Shader_variant_cache::rebuild_failed_generics(std::unique_lock<std::mutex>& frame_lock)
 {
-    {
-        const std::lock_guard<std::mutex> lock{m_mutex};
-        if (m_generic_rebuilds.empty()) {
-            return;
-        }
-        std::swap(m_generic_rebuilds, m_generic_rebuild_scratch);
+    if (m_generic_rebuilds.empty()) {
+        return;
     }
+    std::swap(m_generic_rebuilds, m_generic_rebuild_scratch);
+    frame_lock.unlock(); // the builds take the lock themselves
     for (Shader_variant_generic* const generic : m_generic_rebuild_scratch) {
         log_startup->info("Shader_variant_cache: sources changed, building failed generic variant again");
         Built_stages built = build_stages(generic->key, generic->vertex_format);
@@ -940,6 +933,7 @@ void Shader_variant_cache::rebuild_failed_generics()
         }
     }
     m_generic_rebuild_scratch.clear();
+    frame_lock.lock();
 }
 
 void Shader_variant_cache::mark_stale_locked(Shader_variant& variant)
@@ -994,6 +988,10 @@ void Shader_variant_cache::apply_stale_locked()
             }
             case Shader_variant_state::failed: {
                 set_state_locked(*variant, Shader_variant_state::unbuilt);
+                if ((variant->generic == nullptr) || (m_path == Shader_variant_path::specialized_only)) {
+                    // Its holders draw nothing: built synchronously at its next resolution.
+                    m_changes.push_back(Shader_variant_change{.variant = variant, .kind = Shader_variant_change_kind::dropped});
+                }
                 queue_locked(*variant);
                 break;
             }
@@ -1097,7 +1095,8 @@ void Shader_variant_cache::for_each_variant(
             info.generic_key_hash = variant->generic->key.get_hash();
         }
         if (need_report == Shader_variant_need_report::evaluate) {
-            info.need = m_queue.evaluate_need(*variant, m_frame_index);
+            info.need       = m_queue.evaluate_need(*variant, m_frame_index);
+            info.used_frame = variant->get_used_frame();
         }
         visitor(info);
     }

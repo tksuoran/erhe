@@ -120,8 +120,11 @@ compiles synchronously on the frame that needs it and stalls that frame.
 ### Generic path
 
 - R1. Before its first frame the editor builds, of the standard shader,
-  only generic shaders: those of the generic keys of the prewarm walk
-  (`doc/editor/prewarm.md`). The specialized variants are built by R6.
+  only generic shaders: those of the generic keys of the init walk
+  (`doc/editor/prewarm.md`), apart from the keys that resolve as under
+  `specialized_only` on every path (the measurement modes and the SDF
+  raymarch, design D0.8). The specialized variants are built by R6, those
+  of a scene opened after init by its scene walk (R10).
 - R2. Each `Shader_key` axis is classified as run-time or compile-time, and
   the classification is part of the axis definition (the
   `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` X-macro lists). An axis is
@@ -192,13 +195,23 @@ compiles synchronously on the frame that needs it and stalls that frame.
   persistent pipeline cache (R12). The number of keys switched in one
   frame is bounded so that R18 holds.
 - R10. A key first needed after startup (material edit, preset change,
-  debug mode, newly loaded content) draws with its generic shader on that
-  frame and is queued for its specialized variant in the class R8 gives
-  it; the frame that first needs it builds at most the generic shader of
-  its generic key.
+  debug mode) draws with its generic shader on that frame and is queued
+  for its specialized variant in the class R8 gives it; the frame that
+  first needs it builds at most the generic shader of its generic key.
+  The keys of a scene opened after init are the exception: its scene walk
+  builds their specialized variants in parallel before the scene's first
+  draw, and they draw no generic shader (step 14b, measured in "Need walk
+  at scene open": a generic stand-in costs each key its own pipelines at
+  the first draw).
 - R11. A specialized variant whose build fails keeps its draws on the
   generic shader, and the failure is logged once with the key. A hot
-  reload (R14) queues it again.
+  reload (R14) queues it again. A key without a generic shader - a key of
+  a scene walk (R10) or one that resolves as under `specialized_only`
+  (R1) - has no stand-in: a failed build draws the error shader, as on
+  `specialized_only`, until an edit that fixes the source builds it again.
+  Ruling (orchestrator, 2026-12-27, for the user's review): the scene
+  walk's keys keep no stand-in, since a stand-in would cost each of them
+  the generic shader and pipelines the scene walk exists to avoid.
 
 ### Persistent caches
 
@@ -262,10 +275,15 @@ compiles synchronously on the frame that needs it and stalls that frame.
   among them. The queue's concurrency (R7) and its pacing keep the build
   inside this budget.
 - R19. The editor runs fluently on the generic shaders: with
-  `generic_only`, every frame's time stays within 10 ms of the median
+  `generic_only`, at rest, the GPU time of the viewport and of the shadow
+  passes stays within 1.5 times that of the same view with
+  `specialized_only`, and every frame's time within 10 ms of the median
   frame time of the same view with `specialized_only`, in the default
   scene and in Bistro, Release build. The generic shaders' GPU frame time
-  is part of M1 and enters the classification of R2.
+  is part of M1 and enters the classification of R2. Ruling (orchestrator,
+  2026-12-27, for the user's review): the 1.5 bound; step 15a measured
+  1.09 (default) and 1.22 (Bistro) for the viewport, where step 15's
+  discard in every generic color shader had reached 2.0 in Bistro.
 
 ### Verification
 
@@ -523,7 +541,7 @@ the format (R2's varying rule).
 | `USE_LIGHTMAP` | environment | run-time | atlas sampler in the layout; its varyings follow the `texcoord_2` attribute |
 | `SOLID_WIREFRAME` | environment | compile-time | its varyings read `a_custom_4`, which no key axis named: run-time, its generic key shared one shader between the fill and the expanded fill formats and the wireframe draws lost their edges (step 14: 3221 pixels above 4/256, largest 222). The new compile-time `USE_WIREFRAME_STREAM` names the attribute; only the solid wireframe passes draw that format, so the axis removes no generic key |
 | `BXDF_MODEL` | material model | run-time | a dispatch among functions; `FP16_PATHS` (compile-time, lit keys only) still splits unlit from lit where fp16 paths are on. Step 15: removes 80 startup keys of the default scene; its generic shaders' pipelines take about 30 % longer each ("M1 part two, material model group") |
-| `MATERIAL_BLENDING_MODE` | material model | run-time in the color pass | output policy and discard are code; it selects the `*_ALPHA_TEST` pass gates (ID, PVS, depth-only: the varying set) and `early_fragment_tests` of the overdraw variants, so the alpha-tested class stays compile-time there (`ERHE_MATERIAL_ALPHA_TESTED_CLASS`). Step 15: removes 7 Bistro keys and merges generic shaders (fewer pipelines); the discard costs the generic shaders their early depth test |
+| `MATERIAL_BLENDING_MODE` | material model | run-time within its alpha-tested class | output policy and discard are code; it selects the `*_ALPHA_TEST` pass gates (ID, PVS, depth-only: the varying set), `early_fragment_tests` of the overdraw variants and the color pass's discard, so the alpha-tested class stays compile-time in every pass (`ERHE_MATERIAL_ALPHA_TESTED_CLASS`). Step 15: removes 7 Bistro keys and merges generic shaders (fewer pipelines); the discard cost the generic shaders their early depth test, which step 15a's class in color keys gives back |
 | `USE_CIRCULAR_BRUSHED_METAL`, its texgen mode | material model | compile-time | reads the tangent frame varyings, which the varying axes carry; kept in the key by step 15 with `SPECULAR_ANTI_ALIASING`: run-time they removed no startup key and raised the generic shaders' pipeline time ("M1 part two, material model group") |
 | `SPECULAR_ANTI_ALIASING` | material model | compile-time | its derivatives are taken in uniform control flow (R25), the mode being the pass's (class token `environment`); kept in the key by step 15 (see `USE_CIRCULAR_BRUSHED_METAL`) |
 | `WORLD_SPACE_VERTICES` | mesh | run-time | the identity node transform path; R26 by D7 |
@@ -607,7 +625,8 @@ where step 3 counted 277.
 
 The setup and command lines of step 14. On `generic_then_specialized` the
 need walk builds the specialized variant of a generic key it asks for one
-specialized key (doc/erhe/shader_variants.md "Singleton generic keys").
+specialized key. Step 15a removed the rule: it gained nothing measurable
+and took the stand-in from 37 default scene keys.
 
 | scene | generic keys collected | of one specialized key | generic shaders at the drain |
 |---|---|---|---|
@@ -751,3 +770,42 @@ the default scene on `generic_then_specialized`, and Bistro on
   the start and the drain is 3.0 - 3.5 ms cold and 1.6 - 2.5 ms warm
   (default scene), against a rest median of 1.3 - 1.4 ms; Bistro has no
   frame between its start and its drain.
+
+### Review 2 fixes (implementation step 15a)
+
+The setup and command lines of step 14. The init walk requests every
+generic key generic again (the singleton rule of step 14a is removed), and
+the alpha-tested class of `MATERIAL_BLENDING_MODE` is compile-time in the
+color keys too: only the generic shaders of alpha-tested keys discard.
+
+| scene | case | path | start s | drain s | render pipelines ms (count) | SPIR-V compiles | GPU ms viewport / shadows at rest |
+|---|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.32 (2.29-2.33) | 2.40 (2.30-2.40) | 418 (25) | 657 | 0.795 / 0.290 |
+| default | cold | generic_then_specialized | 2.03 (2.00-2.05) | 5.95 (5.16-6.10) | 430 (26) | 317 | 0.793 / 0.299 |
+| default | warm | specialized_only | 0.98 (0.96-0.98) | 1.00 (0.99-1.00) | 17 (25) | 0 | 0.729 / 0.183 |
+| default | warm | generic_only | 0.95 (0.94-0.97) | 1.00 (0.99-1.00) | 22 (25) | 0 | 0.797 / 0.220 |
+| Bistro | cold | specialized_only | 4.50 (4.40-4.59) | 4.49 (4.39-4.57) | 1237 (29) | 223 | 0.789 / 1.940 |
+| Bistro | cold | generic_then_specialized | 4.60 (4.49-4.65) | 4.58 (4.48-4.63) | 1244 (29) | 239 | 0.801 / 1.959 |
+| Bistro | warm | specialized_only | 2.50 (2.48-2.52) | 2.49 (2.47-2.51) | 36 (29) | 0 | 0.673 / 1.477 |
+| Bistro | warm | generic_only | 2.50 (2.47-2.56) | 2.49 (2.46-2.54) | 50 (29) | 0 | 0.823 / 1.481 |
+
+- The default scene's cold start on `generic_then_specialized` is 2.03 s
+  against 2.06 s in step 15: neither the 37 keys that draw their generic
+  shader again nor the class split in the color keys makes it slower. Its
+  drain is 0.8 s later (5.95 against 5.17 s), the 37 keys' specialized
+  variants now being background builds.
+- `generic_only` at rest: the viewport's GPU time drops from 1.363 to
+  0.823 ms in Bistro (1.22 times `specialized_only`; step 15: 2.0 times)
+  and from 0.843 to 0.797 ms in the default scene (1.09 times); the shadow
+  passes stay within the spread. Bistro on `generic_only` has 29
+  pipelines again (step 15: 26), the class splitting the generic shaders
+  its alpha-tested and opaque materials shared.
+- Bistro cold, `generic_then_specialized` against `specialized_only`:
+  4.60 against 4.50 s, overlapping spreads, its scene walk building every
+  key specialized on both paths (step 15: 4.54 against 4.52 s).
+- Images (`shader_variant_verify.py --only-images`, Debug, validation on):
+  every render within 4/256 (largest difference 1, `ddgi`), the id pass of
+  the materials scene identical on both paths, generic tint casters of the
+  blended, screen-door and alpha-test modes in the shadow tint render, and
+  every value of the 12 run-time axes drawn through a generic shader, now
+  counted from the entries each `generic_only` render stamps.

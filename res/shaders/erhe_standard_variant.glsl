@@ -157,10 +157,9 @@
 #  define ERHE_VARIANT_POSITION_PASS 1
 #endif
 
-// ERHE_VARIANT_LIT_COLOR is a derived gate: the variant writes the lit color.
-// The alpha-tested id, PVS and depth-only forms and the shadow tint caster
-// stop after the discard; code that only the lit color reads (and the light
-// block, which only the color passes bind) is gated on this.
+// ERHE_VARIANT_LIT_COLOR: the variant writes the lit color. The alpha-tested
+// id, PVS and depth-only forms and the tint caster stop after the discard and
+// read no light block word (zero in the PVS bake).
 #if !defined(ERHE_VARIANT_POSITION_PASS) && !defined(ERHE_VARIANT_ID_RENDER) && !defined(ERHE_VARIANT_PVS) && !defined(ERHE_VARIANT_DEPTH_ONLY) && !defined(ERHE_VARIANT_SHADOW_TINT)
 #  define ERHE_VARIANT_LIT_COLOR 1
 #endif
@@ -315,27 +314,6 @@
 #  define ERHE_HAS_LIT_BXDF 1
 #endif
 #define ERHE_IS_LIT_BXDF (ERHE_VALUE_BXDF_MODEL != ERHE_BXDF_MODEL_UNLIT)
-
-// Material_blending_mode enum values. Keep in sync with
-// erhe::primitive::Material_blending_mode. The fragment shader branches
-// on ERHE_MATERIAL_BLENDING_MODE to pick the per-fragment output policy:
-//   OPAQUE      -> straight color, alpha = 1.
-//   ALPHA_BLEND -> premultiplied color + opacity in alpha (blend state
-//                  must enable premultiplied alpha).
-//   MULTIPLY    -> lit color (clamped); blend state does dst * src.
-//   ADD         -> lit color; blend state adds onto framebuffer.
-//   SUBTRACT    -> lit color; blend state does reverse subtract.
-//   SCREEN_DOOR -> Bayer 4x4 dithered discard against sampled alpha;
-//                  blend stays disabled.
-//   ALPHA_TEST  -> hard discard when sampled alpha < material.alpha_cutoff;
-//                  blend stays disabled.
-#define ERHE_MATERIAL_BLENDING_MODE_OPAQUE       0
-#define ERHE_MATERIAL_BLENDING_MODE_ALPHA_BLEND  1
-#define ERHE_MATERIAL_BLENDING_MODE_MULTIPLY     2
-#define ERHE_MATERIAL_BLENDING_MODE_ADD          3
-#define ERHE_MATERIAL_BLENDING_MODE_SUBTRACT     4
-#define ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR  5
-#define ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST   6
 
 // Overdraw_count enum values. Keep in sync with
 // erhe::scene_renderer::Overdraw_count. The ERHE_OVERDRAW axis selects the

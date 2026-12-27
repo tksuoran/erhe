@@ -76,6 +76,12 @@ LOG_SPECIALIZED_ERROR = "specialized variant failed to build"
 LOG_GENERIC_ERROR     = "generic variant failed to build"
 
 DEFAULT_CAMERA   = {"eye": [0.0, 2.5, 6.0], "target": [0.0, 0.4, 0.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 100.0}
+# erhe::primitive::Material_blending_mode values.
+BLENDING_ALPHA_BLEND = 1
+BLENDING_MULTIPLY    = 2
+BLENDING_SCREEN_DOOR = 5
+BLENDING_ALPHA_TEST  = 6
+
 MATERIALS_CAMERA = {"eye": [0.0, 6.0, 9.0], "target": [0.0, 0.3, 0.0], "fov_y_degrees": 45.0, "near": 0.1, "far": 100.0}
 TERRAIN_CAMERA   = {"eye": [132.0, 26.0, 90.0], "target": [132.0, -8.0, 32.0], "fov_y_degrees": 45.0, "near": 0.5,
                     "far": 500.0, "shadow_range": 80.0}
@@ -446,21 +452,38 @@ class Image_checks:
             for name, value in parse_describe(entry["describe"]).items():
                 self.drawn_values.setdefault(name, set()).add(value)
 
-    def drawn(self):
-        return [entry for entry in self.s.variants(describe=True)["entries"] if entry["need"] == "visible"]
+    def used_frames(self):
+        return {entry["key_hash"]: entry["used_frame"] for entry in self.s.variants()["entries"]}
+
+    def drawn_since(self, before):
+        """The entries a draw or resolution stamped since the used_frames() snapshot before."""
+        return [entry for entry in self.s.variants(describe=True)["entries"]
+                if (entry["used_frame"] is not None) and (entry["used_frame"] != before.get(entry["key_hash"]))]
+
+    def generic_render(self, label, render):
+        """Runs render on generic_only; returns its result and the entries it drew. Coverage counts the entries
+        drawn through their generic shader alone (the viewports are hidden, so nothing else stamps meanwhile)."""
+        s = self.s
+        s.set_path(GENERIC_ONLY)
+        before = self.used_frames()
+        result = render()
+        drawn = self.drawn_since(before)
+        generic = [e for e in drawn if (e["generic_key_hash"] is not None) and (e["path"] == "generic")]
+        other = [e for e in drawn if (e["generic_key_hash"] is not None) and (e["path"] != "generic")]
+        if other:
+            check(f"{label}: generic_only draws the generic shaders", False,
+                  f"{len(other)} of {len(drawn)} drawn entries on another path")
+        self.record_drawn(generic)
+        return result, generic
 
     def compare(self, scene, camera, label, expected_debug=None, generic_expected=True, **render_arguments):
         # Generic first: an entry that specialized_only creates has no generic shader for later renders.
         s = self.s
-        s.set_path(GENERIC_ONLY)
-        generic_image = s.render(scene, camera, f"{label}_generic", **render_arguments)
-        drawn = self.drawn()
-        keys = {e["key_hash"] for e in drawn if e["generic_key_hash"] is not None}
-        other = [e for e in drawn if (e["generic_key_hash"] is not None) and (e["path"] != "generic")]
-        if other or (generic_expected and not keys):
-            check(f"images {label}: generic_only draws the generic shaders", False,
-                  f"{len(other)} of {len(keys)} drawn entries on another path")
-        self.record_drawn(drawn)
+        generic_image, drawn = self.generic_render(
+            f"images {label}", lambda: s.render(scene, camera, f"{label}_generic", **render_arguments))
+        keys = {e["key_hash"] for e in drawn}
+        if generic_expected and not keys:
+            check(f"images {label}: generic_only draws the generic shaders", False, "no entry drawn generic")
         if expected_debug is not None:
             values = {parse_describe(e["describe"]).get("SHADER_DEBUG") for e in drawn}
             check(f"images {label}: a key with SHADER_DEBUG = {expected_debug} is drawn", expected_debug in values)
@@ -481,6 +504,45 @@ class Image_checks:
               f"largest difference {largest}, {over} pixels above")
         if expected_debug is None:
             check(f"images {label}: the image is not blank", not is_blank(specialized_image))
+        return drawn
+
+    def compare_ids(self, scene, camera, label):
+        """The id pass (get_visible_entries) of both paths: every primitive's pixel count is the same."""
+        s = self.s
+        arguments = {"scene_name": scene, "position": camera["eye"], "target": camera["target"],
+                     "fov_y_degrees": camera["fov_y_degrees"], "near": camera["near"], "far": camera["far"],
+                     "width": IMAGE_SIZE[0], "height": IMAGE_SIZE[1]}
+        generic, drawn = self.generic_render(f"ids {label}", lambda: s.call("get_visible_entries", arguments))
+        s.set_path(SPECIALIZED_ONLY)
+        specialized = s.call("get_visible_entries", arguments)
+        s.set_path(GENERIC_ONLY)
+
+        def counts(reply):
+            return {(e["node_name"], e["primitive_index"]): e["pixels"] for e in reply["entries"]}
+        generic_counts, specialized_counts = counts(generic), counts(specialized)
+        differing = sorted(key for key in set(generic_counts) | set(specialized_counts)
+                           if generic_counts.get(key) != specialized_counts.get(key))
+        check(f"ids {label}: generic and specialized id passes cover the same pixels", not differing,
+              "; ".join(f"{name}[{index}]: {generic_counts.get((name, index))} / {specialized_counts.get((name, index))}"
+                        for name, index in differing[:8]))
+        return drawn
+
+
+def drawn_modes(drawn, variant):
+    """The MATERIAL_BLENDING_MODE values of the drawn entries whose key sets the bool axis variant."""
+    modes = set()
+    for entry in drawn:
+        values = parse_describe(entry["describe"])
+        if values.get(variant) == 1:
+            modes.add(values.get("MATERIAL_BLENDING_MODE"))
+    return modes
+
+
+def check_drawn_modes(label, drawn, variant, wanted):
+    """The generic render drew a key of variant for every blending mode of wanted (Material_blending_mode values)."""
+    missing = set(wanted) - drawn_modes(drawn, variant)
+    check(f"{label}: {variant} drawn generic for blending modes {sorted(wanted)}", not missing,
+          f"modes {sorted(missing)} not drawn")
 
 
 def preset_variants():
@@ -527,6 +589,11 @@ def group_images(args):
     try:
         s.call("advance_time", {"mode": "manual"})
         s.wait_idle()
+        # Hidden viewports stamp no entry: a render's coverage is its own draws.
+        for viewport in s.call("get_viewports")["viewports"]:
+            if viewport["kind"] == "window":
+                s.call("set_window_visibility", {"title": viewport["title"], "visible": False})
+        s.wait_idle()
         checks = Image_checks(s)
         checks.compare(DEFAULT_SCENE, DEFAULT_CAMERA, "default")
 
@@ -543,6 +610,9 @@ def group_images(args):
 
         materials = build_materials_scene(s)
         checks.compare(materials, MATERIALS_CAMERA, "materials")
+        # The id pass of the alpha-tested materials discards with the mode their records name.
+        id_drawn = checks.compare_ids(materials, MATERIALS_CAMERA, "materials")
+        check_drawn_modes("ids materials", id_drawn, "VARIANT_ID_RENDER", {BLENDING_SCREEN_DOOR, BLENDING_ALPHA_TEST})
         # SOLID_WIREFRAME: the solid wireframe style over the fill of the shapes.
         checks.compare(materials, MATERIALS_CAMERA, "solid_wireframe", solid_wireframe=True)
 
@@ -551,7 +621,11 @@ def group_images(args):
             s.call("set_graphics_preset", fields)
             s.wait_idle()
             # A flat draw color variant has no generic shader (Shader_variant_cache::uses_generic_locked()).
-            checks.compare(materials, MATERIALS_CAMERA, label, generic_expected="flat_draw_color" not in fields)
+            drawn = checks.compare(materials, MATERIALS_CAMERA, label, generic_expected="flat_draw_color" not in fields)
+            if label == "shadow_tint":
+                # The tint map of the blended casters, read by the lit color the image compares.
+                check_drawn_modes(f"images {label}", drawn, "VARIANT_SHADOW_TINT",
+                                  {BLENDING_ALPHA_BLEND, BLENDING_MULTIPLY, BLENDING_SCREEN_DOOR, BLENDING_ALPHA_TEST})
             restore = {name: current[name] for name in fields if name in current}
             missing = sorted(set(fields) - set(restore))
             if missing:

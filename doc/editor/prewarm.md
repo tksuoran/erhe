@@ -91,10 +91,7 @@ scene root ("Scene walk").
    `Shader_variant_request` and returns null instead of compiling: under
    `specialized_only` each distinct key once, on a generic path each
    distinct generic key once (`doc/erhe/shader_variants.md` "Resolution
-   paths"). On `generic_then_specialized`, `end_collect()` turns the
-   request of a generic key the pass asked for one specialized key into a
-   specialized request of that key ("Singleton generic keys" there); on
-   `generic_only` every generic key stays generic. A key whose generic
+   paths", "Collect modes"). A key whose generic
    shader an earlier walk built is not recorded: it resolves as outside a
    collect, which makes its entry and builds nothing. The walk's callers
    already skip a null result, so this pass builds nothing: no shader, no
@@ -104,9 +101,8 @@ scene root ("Scene walk").
 2. Build: `erhe::task::for_each_index()` on the foreground executor calls
    `Shader_variant_cache::build_request()` once per request; the main
    thread takes indices beside the workers. A specialized request builds
-   the key's specialized variant (every key under `specialized_only`, the
-   singleton keys on `generic_then_specialized`), a generic request the
-   generic shader alone. A build runs outside the cache's lock and the first entry
+   the key's specialized variant (every key under `specialized_only`), a
+   generic request the generic shader alone. A build runs outside the cache's lock and the first entry
    stored is kept when two threads build one key. On OpenGL the driver
    compiles on the thread with the current context, so the loop runs on the
    calling thread there.
@@ -115,8 +111,7 @@ scene root ("Scene walk").
    nodes) run on the built stages: on a generic path on the generic
    shaders, whose pipelines the background builds then make for the
    specialized variants. On a generic path this pass makes each key's
-   entry, tags it and, on `generic_then_specialized`, queues it; a
-   singleton key's entry is already published and is only tagged. When
+   entry, tags it and, on `generic_then_specialized`, queues it. When
    the collect pass recorded nothing it has resolved every key already,
    and this pass is skipped.
 
@@ -186,7 +181,7 @@ over the scene's draws alone:
 - It collects with `Shader_variant_collect_mode::specialized_keys`: on
   `generic_then_specialized` every key is built specialized, a key under
   a generic shader that an earlier walk built excepted
-  (`doc/erhe/shader_variants.md` "Singleton generic keys"). A scene's batch
+  (`doc/erhe/shader_variants.md` "Collect modes"). A scene's batch
   is short (Bistro: 55 keys in about 80 ms on 24 threads), while each
   generic stand-in costs its own pipelines at the first draw (Bistro: 5
   generic shaders added about 1.4 s of pipeline builds and 0.45 s to the

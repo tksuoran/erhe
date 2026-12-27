@@ -34,6 +34,20 @@ void Shader_variant_queue::push(Shader_variant_queue_entry& entry)
     m_dropped.reserve(m_entries.capacity()); // choose_start_list() never allocates
 }
 
+auto Shader_variant_queue_entry::get_used_frame() const -> std::optional<uint64_t>
+{
+    if ((m_drawn_frame == never_drawn) && (m_resolved_frame == never_drawn)) {
+        return std::nullopt;
+    }
+    if (m_drawn_frame == never_drawn) {
+        return m_resolved_frame;
+    }
+    if (m_resolved_frame == never_drawn) {
+        return m_drawn_frame;
+    }
+    return std::max(m_drawn_frame, m_resolved_frame);
+}
+
 void Shader_variant_queue::tag_walk_need(Shader_variant_queue_entry& entry, const Shader_variant_need need)
 {
     ERHE_VERIFY((need == Shader_variant_need::scene) || (need == Shader_variant_need::library));

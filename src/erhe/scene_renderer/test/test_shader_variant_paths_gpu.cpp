@@ -503,7 +503,7 @@ protected:
     }
 
     // One frame: publishes the lists and draws them; returns the center texel.
-    [[nodiscard]] auto draw_frame() -> std::array<uint8_t, 4>
+    [[nodiscard]] auto draw_frame(const std::size_t expected_entry_count = 1) -> std::array<uint8_t, 4>
     {
         erhe::graphics::Device& graphics_device = device();
         const bool reverse_depth = graphics_device.get_reverse_depth();
@@ -578,7 +578,7 @@ protected:
                             .blending              = Draw_blending_selection::opaque_only
                         }
                     );
-                    EXPECT_EQ(statistics.entry_count, 1u);
+                    EXPECT_EQ(statistics.entry_count, expected_entry_count);
                 }
                 m_cull_frame_registry->release_frame_records();
             }
@@ -1070,6 +1070,36 @@ TEST_F(Shader_variant_paths, failed_synchronous_specialized_variant_is_captured)
     EXPECT_EQ(log_capture.count(c_specialized_failed_log), 1u) << "built once";
 }
 
+// A draw list holds a failed synchronous build; the edit that fixes the source drops it and the next draw builds it.
+TEST_F(Shader_variant_paths, draw_list_resolves_again_after_a_fixed_synchronous_failure)
+{
+    use_shader_copy();
+    const std::string good_source = read_standard_frag();
+    ASSERT_FALSE(good_source.empty());
+    write_standard_frag(good_source + std::string{c_broken_line});
+    make_draw_list_scene();
+
+    EXPECT_EQ(draw_frame(0), c_clear_rgba8) << "the failed key draws nothing";
+    EXPECT_EQ(m_draw_list_scene->get_resolution_counts().held, 1u) << "the failure is held";
+    EXPECT_EQ(m_cache->get_counts().failed, 1u);
+
+    write_standard_frag(good_source);
+    erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    while ((m_draw_list_scene->get_resolution_counts().held != 0) && (std::chrono::steady_clock::now() < deadline)) {
+        monitor.update_once_per_frame();
+        frame_boundary();
+        std::this_thread::yield();
+    }
+    ASSERT_EQ(m_draw_list_scene->get_resolution_counts().held, 0u) << "the fix drops the failed resolution";
+    EXPECT_NE(draw_frame(), c_clear_rgba8) << "the next draw builds the fixed source";
+    const Draw_list_resolution_counts counts = m_draw_list_scene->get_resolution_counts();
+    EXPECT_EQ(counts.held,     1u);
+    EXPECT_EQ(counts.stand_in, 0u);
+    EXPECT_EQ(m_cache->get_counts().failed,    0u);
+    EXPECT_EQ(m_cache->get_counts().published, 1u);
+}
+
 // A generic shader that fails to build logs one error and draws with the error shader; the callback is not called.
 TEST_F(Shader_variant_paths, failed_generic_is_captured)
 {
@@ -1158,14 +1188,14 @@ TEST_F(Shader_variant_paths, collect_records_unbuilt_entry_on_specialized_only)
     EXPECT_EQ(m_cache->get_counts().published, 0u) << "nothing compiled while collecting";
 }
 
-// A generic key the collect pass asks for one specialized key builds that key's variant, not the generic shader.
-TEST_F(Shader_variant_paths, singleton_generic_key_builds_specialized)
+// A key a specialized_keys collect requests builds its variant, not the generic shader, and stays on it.
+TEST_F(Shader_variant_paths, specialized_keys_entry_stays_specialized)
 {
     m_cache->set_build_executor(*m_executor, 1);
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
     m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
 
-    m_cache->begin_collect();
+    m_cache->begin_collect(Shader_variant_collect_mode::specialized_keys);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
     const std::vector<Shader_variant_request> requests = m_cache->end_collect();
@@ -1191,7 +1221,7 @@ TEST_F(Shader_variant_paths, singleton_generic_key_builds_specialized)
     const Shader_variant_resolution other = m_cache->request(other_key, &vertex_input().vertex_format, Shader_variant_need::scene);
     EXPECT_TRUE(other.stand_in);
     EXPECT_EQ(m_cache->get_counts().generic, 1u);
-    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages) << "the singleton entry stays specialized";
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages) << "the specialized entry stays specialized";
 
     // A path switch leaves the entry on its specialized variant, as for an entry made under specialized_only.
     m_cache->set_path(Shader_variant_path::generic_only);
@@ -1203,7 +1233,7 @@ TEST_F(Shader_variant_paths, singleton_generic_key_builds_specialized)
 }
 
 // A generic key asked for two specialized keys stays one generic request.
-TEST_F(Shader_variant_paths, shared_generic_key_builds_generic)
+TEST_F(Shader_variant_paths, shared_generic_key_is_one_request)
 {
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
     m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
@@ -1241,7 +1271,7 @@ TEST_F(Shader_variant_paths, collect_resolves_key_under_built_generic)
     m_cache->begin_collect();
     const Shader_variant_resolution resolution = m_cache->request(third_key, &vertex_input().vertex_format, Shader_variant_need::scene);
     const std::vector<Shader_variant_request> later_requests = m_cache->end_collect();
-    EXPECT_TRUE(later_requests.empty()) << "a singleton under a built generic is not built specialized";
+    EXPECT_TRUE(later_requests.empty()) << "a key under a built generic is not built";
     ASSERT_NE(resolution.stages, nullptr);
     EXPECT_TRUE(resolution.stand_in);
     EXPECT_EQ(m_cache->get_counts().generic, 1u);
@@ -1292,25 +1322,27 @@ TEST_F(Shader_variant_paths, collect_leaves_other_threads_alone)
     EXPECT_EQ(m_cache->get_counts().published, 1u);
 }
 
-// generic_only measures generic shaders: a singleton generic key stays generic there.
-TEST_F(Shader_variant_paths, singleton_generic_key_stays_generic_on_generic_only)
+// The init walk's collect requests a generic key of one specialized key generic, as any other, on both generic paths.
+TEST_F(Shader_variant_paths, generic_key_of_one_key_stays_generic)
 {
-    m_cache->set_path(Shader_variant_path::generic_only);
-    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
-    m_cache->begin_collect();
-    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
-    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
-    ASSERT_EQ(requests.size(), 1u);
-    EXPECT_EQ(requests[0].kind, Shader_variant_request_kind::generic);
+    for (const Shader_variant_path path : {Shader_variant_path::generic_then_specialized, Shader_variant_path::generic_only}) {
+        m_cache->set_path(path);
+        m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+        m_cache->begin_collect();
+        EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+        const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+        ASSERT_EQ(requests.size(), 1u);
+        EXPECT_EQ(requests[0].kind, Shader_variant_request_kind::generic) << c_str(path);
+    }
 }
 
-// A singleton key whose specialized variant fails has no stand-in: it fails as under specialized_only.
-TEST_F(Shader_variant_paths, failed_singleton_specialized_variant_is_captured)
+// A specialized_keys request whose variant fails has no stand-in: it fails as under specialized_only.
+TEST_F(Shader_variant_paths, failed_specialized_keys_variant_is_captured)
 {
     use_shader_copy();
     m_cache->set_path(Shader_variant_path::generic_then_specialized);
     m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
-    m_cache->begin_collect();
+    m_cache->begin_collect(Shader_variant_collect_mode::specialized_keys);
     EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
     const std::vector<Shader_variant_request> requests = m_cache->end_collect();
     ASSERT_EQ(requests.size(), 1u);

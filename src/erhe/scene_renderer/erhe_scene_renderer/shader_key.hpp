@@ -732,9 +732,7 @@ class Environment_axis_words
 public:
     [[nodiscard]] auto operator==(const Environment_axis_words& other) const -> bool = default;
 
-    Shader_axis_words environment  {}; // the environment axes the pass's draws are keyed with
-    uint32_t          force_enable {0}; // the pass's force masks as bits of primitive word 0
-    uint32_t          force_disable{0};
+    Shader_axis_words environment{}; // the environment axes the pass's draws are keyed with
 };
 
 // The words of a pass whose draws derive their keys over environment_key with the force masks applied.

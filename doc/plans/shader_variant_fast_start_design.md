@@ -24,8 +24,9 @@ sections are D-numbers.
   completed (D9).
 - D0.4 Need is read from three cheap sources: a frame stamp written by the
   draws that still use a generic shader, the count of cached resolutions
-  of a key, and the tag the startup walk leaves (D10). The walk runs at
-  init alone.
+  of a key, and the tag the need walks leave (D10). The init walk runs
+  before the first frame; a scene opened after init gets a scene walk of
+  its own before its first draw (D16.4, D16.6).
 - D0.5 A specialized variant's pipelines are built for the pipeline states
   its generic shader has been drawn with. A state first used after the
   build (a new render target format, a changed sample count) creates its
@@ -83,13 +84,16 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   the bool axis `GENERIC` set, every compile-time axis as in `key`, every
   run-time axis 0, `blending_mode` kept when `MATERIAL_BLENDING_MODE` is
   compile-time and otherwise reduced to its alpha-tested class
-  (`alpha_test` / `screen_door` against the rest) on keys whose pass
-  derives an `*_ALPHA_TEST` gate (ID render, PVS, depth-only) or the
-  overdraw `early_fragment_tests` choice, and cleared on every other key
-  (the generic shader of such a key gets the compile-time define
+  (`alpha_test` / `screen_door` against the rest) on every key (the
+  generic shader gets the compile-time define
   `ERHE_MATERIAL_ALPHA_TESTED_CLASS` 0 or 1 in place of
-  `ERHE_MATERIAL_BLENDING_MODE`, so the two classes compile different
-  sources), and each varying axis whose
+  `ERHE_MATERIAL_BLENDING_MODE`, and `ERHE_HAS_MATERIAL_BLENDING_MODE()`
+  admits the modes of its class alone, so the two classes compile
+  different sources: the `*_ALPHA_TEST` pass gates and the overdraw
+  `early_fragment_tests` choice follow the class, and only the
+  alpha-tested class has the color pass's discard, so the generic shaders
+  of opaque and translucent keys keep the early depth test; step 15a), and
+  each varying axis whose
   condition in `derive()` reads a run-time axis set by
   `apply_shader_debug_varyings()`'s rule: on where the vertex format has
   the attribute.
@@ -154,20 +158,24 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   `pack_primitive_axes(primitive_key)` into them where it writes the
   record's other key-derived fields; a material edit that changes the key
   rewrites the record through the path that rewrites `material_index`.
-  The key is the draw's primitive key: the bucket's key before the pass's
-  environment, the draw list's `key.primitive_key`.
+  The key is the draw's primitive key with the pass's force masks applied:
+  the bucket's key, which `bucket_primitives()` derives with the pass's
+  force masks, and the draw list's `key.primitive_key` (a draw-list key
+  takes no force mask).
 - D5.2 A generic shader's vertex stage passes the two words to the
   fragment stage as one `flat` `uvec2` varying. The varying is declared
   under `ERHE_GENERIC`; the generic key has its own shader interface, so
   R5 holds (the buffers and their layouts are those of the specialized
   variants).
-- D5.3 Environment axes. The light block gains `variant_axes_0`,
-  `variant_axes_1` (the packed environment axes of the pass's environment
-  key) and `variant_force_enable`, `variant_force_disable` (the pass's
-  force masks restricted to the run-time bool axes, 0 in a pass that
-  forces none). `Light_buffer::update()` writes them from the key
+- D5.3 Environment axes. The light block gains `variant_axes_0` and
+  `variant_axes_1`, the packed environment axes of the pass's environment
+  key with its force masks applied (`make_environment_axis_words()`), and
+  a `uvec2` of padding that keeps the block a multiple of 16 bytes.
+  `Light_buffer::update()` writes them from the key
   `make_environment_key()` returns for the pass. A generic shader's
-  effective primitive bits are `(record | force_enable) & ~force_disable`.
+  primitive bits are the record's: the records carry the masked keys
+  (D5.1), so the block carries no force words (ruling 2026-12-27,
+  step 15a: the two force words were unused and are removed).
 - D5.4 Count axes read the light block's existing counts
   (`directional_light_count`, `directional_shadow_count` and the spot and
   point pairs).
@@ -220,7 +228,11 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   entry's stand-in. A first resolution of a key creates its entry,
   builds its generic shader synchronously when that is missing (R1, R10;
   failure: D13), and under `generic_then_specialized` queues the entry
-  (`unbuilt` to `queued`). Entry points:
+  (`unbuilt` to `queued`). An entry without a generic shader - a key a
+  scene walk requested specialized (D16.6), a key of D8.5, an entry made
+  under `specialized_only` - resolves as under `specialized_only`: its
+  specialized variant, built synchronously when `unbuilt`; a failed build
+  resolves to the entry with null stages (D13.2). Entry points:
   - `get(key, vertex_format)`: for callers that resolve every frame (the
     bucket path, the shadow and ID renderers). One map lookup under the
     cache mutex, as today; it stamps the entry's frame (D10.1) under that
@@ -360,7 +372,11 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   publish.
 - D13.2 A specialized entry whose build fails becomes `failed`, keeps its
   stand-in, and logs one warning with `Shader_key::describe()`. Only a
-  stale mark (D14) queues it again.
+  stale mark (D14) queues it again. An entry without a stand-in (D8.4)
+  draws the error shader; its resolutions return the entry with null
+  stages, so a holder holds it, and the frame boundary that applies its
+  stale mark sends a `dropped` change, after which the holder resolves it
+  again and builds the fixed source (step 15a).
 - D13.3 The cache builds every entry, generic and specialized, under an
   `erhe::graphics::Shader_error_capture`, so the editor's shader error
   callback (which ends the editor) does not run for them; the captured
@@ -417,8 +433,9 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
 
 - D16.1 `prewarm_all()` becomes the need walk under the generic paths: it
   walks what it walks today and calls `request()` in place of `get()`,
-  in two passes. The collect pass gathers the distinct generic keys (and,
-  under D16.5, the cached specialized keys) into a list; the build pass
+  in two passes. The collect pass gathers the distinct generic keys
+  (`Shader_variant_collect_mode::generic_keys`, D16.6; and, under D16.5,
+  the cached specialized keys) into a list; the build pass
   builds them with `erhe::task::for_each_index()` on the foreground
   executor; then the requests run and find every generic shader built.
   Under `specialized_only` it is today's prewarm.
@@ -428,11 +445,16 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   each generic shader's pipelines for the walk's warmup targets through
   `get_pipeline_for()` with the target's `Render_pass_format`, in the
   same parallel loop.
-- D16.4 The walk runs at init alone. Its tags stay current until
-  `reset_walk_needs()`, which the service calls where the walk's inputs
-  change: a graphics preset edit that enters `Color_pass_environment`,
-  and a closed scene (`Editor::on_close_scene()`). Keys needed after
-  that are queued by their draws (R10).
+- D16.4 The init walk runs before the first frame. A scene opened after
+  init gets a scene walk before its first draw (`prewarm_scene()`,
+  `doc/editor/prewarm.md` "Scene walk"): the collect pass over the scene's
+  enabled passes and filtered meshes with
+  `Shader_variant_collect_mode::specialized_keys`, and the parallel build;
+  no resolve pass and no pipeline warmup (step 14b). The tags stay current
+  until `reset_walk_needs()`, which the service calls where the walk's
+  inputs change: a graphics preset edit that enters
+  `Color_pass_environment`, and a closed scene (`Editor::on_close_scene()`).
+  Keys needed after that are queued by their draws (R10).
 - D16.5 Warm start (R13). `Shader_variant_cache::is_cached(key,
   vertex_format)` is true when `Spirv_cache` holds both stages of the
   specialized variant and the device loaded a persistent pipeline cache
@@ -443,6 +465,22 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   starts on its generic shader. The strategy is the developer setting
   `shader_variants.warm_start`, whose default per backend M2 sets
   (D21.4).
+
+- D16.6 Collect modes (`Shader_variant_collect_mode`, given to
+  `begin_collect()`), on `generic_then_specialized`: `generic_keys`
+  records each generic key once as a `generic` request (the init walk);
+  `specialized_keys` records every key as a `specialized` request (the
+  scene walk), which `build_request()` builds as `specialized_only` does:
+  the entry has no generic shader, is published at the build and is never
+  queued (D8.4). In both modes a key under a generic shader that is
+  already built is not recorded: it resolves on that shader. A scene's
+  batch is short while each generic stand-in costs its own pipelines at
+  the first draw (Bistro: 5 generic shaders added about 1.4 s of pipeline
+  builds), so the scene walk's keys get no stand-in, failure included
+  (R11). On `generic_only` every key is a `generic` request. The init walk
+  converts no key: requesting a generic key that covers one specialized
+  key specialized (step 14a) gained nothing measurable and was removed in
+  step 15a.
 
 ## D17 Persistent caches (R12, R28)
 

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -43,6 +44,8 @@ public:
     [[nodiscard]] auto get_holder_count() const -> uint32_t { return m_holder_count; }
     [[nodiscard]] auto is_queued       () const -> bool     { return m_queued; }
     [[nodiscard]] auto get_queue_order () const -> uint64_t { return m_queue_order; } // of the latest push()
+    // Under the cache mutex, at the frame boundary or with the render phase joined: the latest draw or resolution stamp.
+    [[nodiscard]] auto get_used_frame() const -> std::optional<uint64_t>;
 
 private:
     friend class Shader_variant_queue;

@@ -132,6 +132,7 @@ auto Mcp_server::query_shader_variants(const json& args) -> std::string
                 {"state",            erhe::scene_renderer::c_str(info.status.state)},
                 {"path",             erhe::scene_renderer::c_str(info.status.draw)},
                 {"need",             erhe::scene_renderer::c_str(info.need.value_or(erhe::scene_renderer::Shader_variant_need::none))},
+                {"used_frame",       info.used_frame.has_value() ? json(info.used_frame.value()) : json(nullptr)},
                 {"build_ms",         info.build_ms}
             };
             if (describe) {

@@ -54,10 +54,10 @@ enum class Shader_variant_request_kind : uint8_t {
     generic     = 1  // the generic shader of the key (a generic path)
 };
 
-// What a collect records on generic_then_specialized (doc/erhe/shader_variants.md "Singleton generic keys").
+// What a collect records on generic_then_specialized (doc/erhe/shader_variants.md "Collect modes").
 enum class Shader_variant_collect_mode : uint8_t {
-    generic_keys     = 0, // each generic key once; a generic key of one specialized key is requested specialized
-    specialized_keys = 1  // every key specialized, except a key whose generic shader is built
+    generic_keys     = 0, // each generic key once (the init walk)
+    specialized_keys = 1  // every key specialized, except a key whose generic shader is built (the scene walk)
 };
 
 // A key a resolution would build, with the vertex format it was asked with.
@@ -224,6 +224,7 @@ public:
     std::optional<uint64_t>                generic_key_hash{};
     Shader_variant_status                  status          {};
     std::optional<Shader_variant_need>     need            {};
+    std::optional<uint64_t>                used_frame      {}; // the latest frame a draw or resolution stamped; with need
     float                                  build_ms        {0.0f}; // of the specialized variant; 0: not built
 };
 
@@ -275,8 +276,7 @@ public:
     // Until end_collect(), a resolution on the calling thread that would build records its key and returns null
     // (doc/editor/prewarm.md); on a generic path each generic key is recorded once, unless mode says otherwise.
     void begin_collect(Shader_variant_collect_mode mode = Shader_variant_collect_mode::generic_keys);
-    // The distinct requests recorded since begin_collect(), in the order first asked; on generic_then_specialized a
-    // generic key of one specialized key is requested specialized (doc/erhe/shader_variants.md "Resolution paths").
+    // The distinct requests recorded since begin_collect(), in the order first asked.
     [[nodiscard]] auto end_collect() -> std::vector<Shader_variant_request>;
     // Any thread: builds what the request names; a generic shader is built without an entry for its key, a
     // specialized request makes an entry without a generic shader, whatever the path.
@@ -355,6 +355,7 @@ private:
     // m_mutex held
     [[nodiscard]] auto uses_generic_locked(const Shader_key& key) const -> bool;
     [[nodiscard]] auto resolution_locked  (Shader_variant& variant, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
+    [[nodiscard]] auto failed_resolution_locked(Shader_variant& variant, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
     [[nodiscard]] auto status_locked(const Shader_variant& variant) const -> Shader_variant_status;
     void set_state_locked      (Shader_variant& variant, Shader_variant_state state);
     void queue_locked          (Shader_variant& variant);
@@ -382,12 +383,12 @@ private:
     // For a build that attached to a watch another build inserted.
     void note_watch_reads  (Shader_variant_watch& watch, std::span<const erhe::graphics::Shader_dependency> dependencies);
     void on_sources_changed(Shader_variant_watch& watch); // a Shader_monitor watch callback (update_once_per_frame())
-    void rebuild_failed_generics(); // frame_boundary()
+    void rebuild_failed_generics(std::unique_lock<std::mutex>& frame_lock); // frame_boundary(), unlocks while it builds
 
     // shader_variant_build.cpp
     [[nodiscard]] auto make_create_info(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) const -> erhe::graphics::Shader_stages_create_info;
     // Marks an unbuilt entry of key failed after its synchronous build, logs D13.2, and returns no stages.
-    [[nodiscard]] auto fail_specialized(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, const Built_stages& built) -> Shader_variant_resolution;
+    [[nodiscard]] auto fail_specialized(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, Resolve_use use, Shader_variant_need need, const Built_stages& built) -> Shader_variant_resolution;
     [[nodiscard]] auto build_stages    (const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) -> Built_stages;
     void run_build_task();
     void build_variant (Shader_variant& variant, uint64_t source_generation, std::vector<Shader_variant_pipeline_use>& uses);
@@ -432,19 +433,10 @@ private:
     std::size_t                                           m_drain_built {0};
     std::size_t                                           m_drain_failed{0};
 
-    class Collected_generic
-    {
-    public:
-        std::size_t request_index{0}; // in m_collected
-        std::size_t key_count    {0}; // distinct specialized keys asked
-    };
-
     std::thread::id                                       m_collect_thread{}; // default id: not collecting
     Shader_variant_collect_mode                           m_collect_mode{Shader_variant_collect_mode::generic_keys};
     std::vector<Shader_variant_request>                   m_collected;
     std::unordered_set<Shader_key, Shader_key_hash>       m_collected_keys;
-    std::unordered_map<Shader_key, Collected_generic, Shader_key_hash> m_collected_generics; // by generic key
-    std::unordered_set<Shader_key, Shader_key_hash>       m_collected_generic_members; // full keys of generic requests
 
     Overdraw_weight_provider                                  m_overdraw_weight_provider;
     uint64_t                                                  m_overdraw_weight_serial{0};

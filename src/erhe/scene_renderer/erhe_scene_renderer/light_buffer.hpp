@@ -159,8 +159,7 @@ public:
     // The pass's Environment_axis_words (doc/erhe/shader_variants.md "Environment words").
     std::size_t  variant_axes_0;                     // uint
     std::size_t  variant_axes_1;                     // uint
-    std::size_t  variant_force_enable;               // uint
-    std::size_t  variant_force_disable;              // uint
+    std::size_t  variant_padding;                    // uvec2, keeps the block a multiple of 16 bytes
 
     Light_struct              light;
     Light_shadowed_struct     shadowed;

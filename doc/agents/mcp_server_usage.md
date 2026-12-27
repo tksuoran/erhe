@@ -1723,10 +1723,13 @@ generics, axes}`:
 
 - `counts`: `{queued, building, built, published, failed, generic, stand_in}`.
 - `entries`, sorted by `key_hash`: `{key_hash, generic_key_hash, state, path,
-  need, build_ms}`. `generic_key_hash` is null for an entry without a generic
-  shader, `path` the shader its draws use (`specialized`, `generic`, `error`,
-  `none`), `need` `visible`, `scene`, `library` or `none`. `entry_count`
-  counts the entries matching `state`, before `limit`.
+  need, used_frame, build_ms}`. `generic_key_hash` is null for an entry
+  without a generic shader, `path` the shader its draws use (`specialized`,
+  `generic`, `error`, `none`), `need` `visible`, `scene`, `library` or `none`,
+  `used_frame` the latest frame a draw of its generic shader or a per-frame
+  resolution stamped (null: never; `specialized_only` stamps nothing): two
+  calls around a render name the entries it drew. `entry_count` counts the
+  entries matching `state`, before `limit`.
 - `generics`, sorted by `key_hash`: `{key_hash, built, variant_count,
   pipeline_uses}`, a pipeline use being `{pipeline, blend, hash}`: `blend`
   `any` (the base pipeline fixes the blend state), `unblended` (opaque and

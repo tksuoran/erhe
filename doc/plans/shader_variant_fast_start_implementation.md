@@ -69,26 +69,13 @@ costs. The orchestrator's ruling (2026-12-27, for user review): pipeline
 work comes first; axis conversion continues only where a measurement
 shows a gain; steps 16 (mesh axes), 20a (warm start strategy; the warm
 paths are equal) and 21c (shader objects) are cut.
+The Review 2 fixes (step 15a) left the selection-mask comparison out: no
+MCP tool reads the selection stencil, and a `render_scene_image`
+`selection_outline` option reaches into the composer and the wide-line
+feed. Orchestrator's ruling (2026-12-27, for user review): not scheduled;
+the id-buffer and tint comparisons cover the alpha-test and screen-door
+discards on both paths.
 
-15a. **Review 2 fixes.** (1) A draw list keeps the error shader after a
-    failed synchronous build is fixed: `fail_specialized()` and the
-    `failed` early-out return the entry with null stages, and the stale
-    `failed` case of an entry without a generic shader sends `dropped`;
-    a `Shader_variant_paths` case holds a draw-list resolution across the
-    fix. (3) The requirements and design describe what is built: R1, R10,
-    R11 (scene-walk and singleton keys have no stand-in, stated as a
-    choice), D0.4, D5.1, D5.3, D8.4, D16 (the scene walk,
-    `Shader_variant_collect_mode`). (4) The verify script's coverage
-    counts only entries drawn through a generic shader by the compared
-    render. (5) Id-buffer, selection-mask and tint-map comparisons of
-    alpha-test, screen-door and blended materials on both paths. (6) The
-    alpha-tested class stays compile-time in color keys too, if the bench
-    shows no start time lost (opaque and translucent generic shaders keep
-    early depth); R19 becomes a bound relative to `specialized_only`. (7)
-    The singleton conversion leaves the init walk (no measured gain; it
-    removes the stand-in of 37 keys); the scene walk keeps
-    `specialized_keys`. (8) The nits. Question 1: the light block's two
-    force words become padding. Model: opus.
 15b. **Attribute the `specialized_only` drift.** Bistro warm went from
     2.38 s (step 3b) to 2.54 s (step 15) with ranges apart. One
     interleaved bench invocation of the step 3b commit against HEAD,

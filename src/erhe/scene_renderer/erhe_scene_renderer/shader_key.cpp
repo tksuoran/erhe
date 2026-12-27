@@ -135,10 +135,22 @@ auto Shader_key::get_defines(const Shader_axis_table& table) const -> std::vecto
     ERHE_SHADER_INT(ERHE_X)
 #undef ERHE_X
 
-    // The alpha-tested class make_generic_key() keeps on the keys whose pass gates read it (doc/erhe/shader_variants.md "Generic key").
+    // The alpha-tested class make_generic_key() keeps (doc/erhe/shader_variants.md "Generic key"): the modes it
+    // has are the only ones ERHE_HAS_MATERIAL_BLENDING_MODE() admits.
     if (generic && table.is_run_time(Shader_int::MATERIAL_BLENDING_MODE) && blending_mode.has_value()) {
         const bool alpha_tested = (blending_mode.value() == erhe::primitive::Material_blending_mode::alpha_test);
         defines.emplace_back(std::string{"ERHE_MATERIAL_ALPHA_TESTED_CLASS"}, alpha_tested ? std::string{"1"} : std::string{"0"});
+        const auto has_form = std::find_if(
+            defines.begin(),
+            defines.end(),
+            [](const std::pair<std::string, std::string>& define) -> bool { return define.first == "ERHE_HAS_MATERIAL_BLENDING_MODE(value)"; }
+        );
+        ERHE_VERIFY(has_form != defines.end());
+        const uint32_t alpha_test  = static_cast<uint32_t>(erhe::primitive::Material_blending_mode::alpha_test);
+        const uint32_t screen_door = static_cast<uint32_t>(erhe::primitive::Material_blending_mode::screen_door);
+        has_form->second = alpha_tested
+            ? fmt::format("(((value) == {}) || ((value) == {}))", alpha_test, screen_door)
+            : fmt::format("(((value) != {}) && ((value) != {}))", alpha_test, screen_door);
     }
 
     return defines;
@@ -1244,20 +1256,7 @@ auto make_environment_axis_words(
 {
     Shader_key effective = environment_key;
     apply_shader_bool_force_masks(effective, force_enable, force_disable);
-
-    Shader_key enable_key{};
-    enable_key.bool_mask = force_enable;
-    Shader_key disable_key{};
-    disable_key.bool_mask = force_disable;
-    const Shader_axis_words enable_words  = pack_primitive_axes(enable_key,  table);
-    const Shader_axis_words disable_words = pack_primitive_axes(disable_key, table);
-    // The shader applies the masks to primitive word 0 alone.
-    ERHE_VERIFY((enable_words[1] == 0u) && (disable_words[1] == 0u));
-    return Environment_axis_words{
-        .environment   = pack_environment_axes(effective, table),
-        .force_enable  = enable_words[0],
-        .force_disable = disable_words[0]
-    };
+    return Environment_axis_words{.environment = pack_environment_axes(effective, table)};
 }
 
 auto make_generic_key(
@@ -1281,24 +1280,15 @@ auto make_generic_key(
     }
     generic.set(Shader_bool::GENERIC, true);
 
-    // A run-time blending mode leaves the key the class its pass's preprocessor gates depend on.
+    // A run-time blending mode leaves the key its alpha-tested class: only that class's shaders discard.
     if (table.is_run_time(Shader_int::MATERIAL_BLENDING_MODE)) {
-        const bool gated_pass =
-            key.get(Shader_bool::VARIANT_ID_RENDER) ||
-            key.get(Shader_bool::VARIANT_PVS_DEPTH) ||
-            key.get(Shader_bool::VARIANT_PVS_ID) ||
-            key.get(Shader_bool::VARIANT_DEPTH_ONLY) ||
-            (key.get(Shader_int::OVERDRAW) != static_cast<uint32_t>(Overdraw_count::off));
         const uint32_t mode         = key.get(Shader_int::MATERIAL_BLENDING_MODE);
         const bool     alpha_tested =
             (mode == static_cast<uint32_t>(erhe::primitive::Material_blending_mode::alpha_test)) ||
             (mode == static_cast<uint32_t>(erhe::primitive::Material_blending_mode::screen_door));
-        generic.blending_mode.reset();
-        if (gated_pass) {
-            generic.blending_mode = alpha_tested
-                ? erhe::primitive::Material_blending_mode::alpha_test
-                : erhe::primitive::Material_blending_mode::opaque;
-        }
+        generic.blending_mode = alpha_tested
+            ? erhe::primitive::Material_blending_mode::alpha_test
+            : erhe::primitive::Material_blending_mode::opaque;
     }
 
     // A varying whose derive() condition reads a run-time axis is on wherever the format can supply it.

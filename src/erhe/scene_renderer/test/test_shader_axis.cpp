@@ -238,43 +238,46 @@ TEST(Shader_axis, generic_key_turns_on_the_varyings_of_run_time_inputs)
     EXPECT_FALSE(generic.get(Shader_bool::USE_VERTEX_VARYING_ANISO_CONTROL));
 }
 
-TEST(Shader_axis, run_time_blending_mode_keeps_the_alpha_tested_class_of_gated_passes)
+TEST(Shader_axis, run_time_blending_mode_keeps_the_alpha_tested_class)
 {
     const Vertex_format     format = make_format();
     const Shader_axis_table table  = make_test_table();
     Shader_key key{};
     key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::screen_door));
     key.blending_mode = Material_blending_mode::screen_door;
-    EXPECT_FALSE(make_generic_key(key, &format, table).blending_mode.has_value());
     EXPECT_EQ(make_generic_key(key, &format, make_compile_time_table()).blending_mode, key.blending_mode); // compile-time: kept
-    for (const Shader_bool pass : {Shader_bool::VARIANT_ID_RENDER, Shader_bool::VARIANT_PVS_DEPTH, Shader_bool::VARIANT_PVS_ID, Shader_bool::VARIANT_DEPTH_ONLY}) {
+    for (const std::optional<Shader_bool> pass : {std::optional<Shader_bool>{}, std::optional<Shader_bool>{Shader_bool::VARIANT_ID_RENDER}, std::optional<Shader_bool>{Shader_bool::VARIANT_PVS_ID}, std::optional<Shader_bool>{Shader_bool::VARIANT_DEPTH_ONLY}, std::optional<Shader_bool>{Shader_bool::VARIANT_SHADOW_TINT}}) {
         Shader_key pass_key = key;
-        pass_key.set(pass, true);
+        if (pass.has_value()) {
+            pass_key.set(pass.value(), true);
+        }
         EXPECT_EQ(make_generic_key(pass_key, &format, table).blending_mode, Material_blending_mode::alpha_test);
         pass_key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::add));
+        pass_key.blending_mode = Material_blending_mode::add;
         EXPECT_EQ(make_generic_key(pass_key, &format, table).blending_mode, Material_blending_mode::opaque);
     }
 }
 
-// The generic shader of a gated pass compiles its pass gates from the class its key keeps (erhe_standard_variant.glsl).
-TEST(Shader_axis, gated_generic_key_defines_its_alpha_tested_class)
+// A generic shader compiles the discard and the pass gates of the class its key keeps (erhe_standard_variant.glsl).
+TEST(Shader_axis, generic_key_defines_its_alpha_tested_class)
 {
     const Vertex_format     format = make_format();
     const Shader_axis_table table  = make_test_table();
     Shader_key key{};
     key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::alpha_test));
     key.blending_mode = Material_blending_mode::alpha_test;
-    EXPECT_EQ(find_define(make_generic_key(key, &format, table).get_defines(table), "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), std::nullopt);
-    Shader_key id_key = key;
-    id_key.set(Shader_bool::VARIANT_ID_RENDER, true);
-    const std::vector<std::pair<std::string, std::string>> defines = make_generic_key(id_key, &format, table).get_defines(table);
-    EXPECT_EQ(find_define(defines, "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), "1");
-    EXPECT_EQ(find_define(defines, "ERHE_MATERIAL_BLENDING_MODE"),      std::nullopt);
-    id_key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::opaque));
-    id_key.blending_mode = Material_blending_mode::opaque;
-    EXPECT_EQ(find_define(make_generic_key(id_key, &format, table).get_defines(table), "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), "0");
+    const std::vector<std::pair<std::string, std::string>> defines = make_generic_key(key, &format, table).get_defines(table);
+    EXPECT_EQ(find_define(defines, "ERHE_MATERIAL_ALPHA_TESTED_CLASS"),          "1");
+    EXPECT_EQ(find_define(defines, "ERHE_MATERIAL_BLENDING_MODE"),               std::nullopt);
+    EXPECT_EQ(find_define(defines, "ERHE_HAS_MATERIAL_BLENDING_MODE(value)"),    "(((value) == 6) || ((value) == 5))");
+    Shader_key opaque_key = key;
+    opaque_key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::alpha_blend));
+    opaque_key.blending_mode = Material_blending_mode::alpha_blend;
+    const std::vector<std::pair<std::string, std::string>> opaque_defines = make_generic_key(opaque_key, &format, table).get_defines(table);
+    EXPECT_EQ(find_define(opaque_defines, "ERHE_MATERIAL_ALPHA_TESTED_CLASS"),       "0");
+    EXPECT_EQ(find_define(opaque_defines, "ERHE_HAS_MATERIAL_BLENDING_MODE(value)"), "(((value) != 6) && ((value) != 5))");
     // A specialized key names its mode.
-    EXPECT_EQ(find_define(id_key.get_defines(table), "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), std::nullopt);
+    EXPECT_EQ(find_define(opaque_key.get_defines(table), "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), std::nullopt);
 }
 
 TEST(Shader_axis, packing_the_empty_run_time_set_gives_zero_words)
@@ -440,11 +443,8 @@ TEST(Shader_axis, environment_words_apply_the_force_masks)
     expected.set(Shader_bool::USE_LIGHTMAP, true);
     expected.set(Shader_int::SHADOW_DEPTH_BITS, 16u);
     EXPECT_EQ(words.environment, pack_environment_axes(expected));
-    // No bool axis is primitive yet: the masks have no primitive bits.
-    EXPECT_EQ(words.force_enable,  0u);
-    EXPECT_EQ(words.force_disable, 0u);
 
-    // With a primitive classification the masks keep the primitive axes alone, at their bits.
+    // With a primitive classification the environment word holds the environment axes alone.
     const Shader_axis_table      table       = make_test_table();
     const Environment_axis_words test_words  = make_environment_axis_words(
         Shader_key{},
@@ -452,7 +452,5 @@ TEST(Shader_axis, environment_words_apply_the_force_masks)
         make_shader_bool_mask(Shader_bool::USE_BASE_COLOR_TEXTURE),
         table
     );
-    EXPECT_EQ(test_words.force_enable,  1u << table.get(Shader_bool::USE_NORMAL_TEXTURE).shift);
-    EXPECT_EQ(test_words.force_disable, 1u << table.get(Shader_bool::USE_BASE_COLOR_TEXTURE).shift);
     EXPECT_EQ(test_words.environment[0], 1u << table.get(Shader_bool::USE_DDGI).shift);
 }
