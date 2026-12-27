@@ -781,7 +781,7 @@ void Touch_panel::commands_imgui(const Touch_layout& layout)
         const Command_state& state    = commands[i];
         const bool           is_shown = (layout.command_display == Command_display::all) || (state.reason == nullptr);
         if ((state.command != Unit_command::none) && is_shown) {
-            places[i] = (state.command == Unit_command::field) ? layout.field : layout.commands[i];
+            places[i] = layout.commands[i];
         }
     }
     if (layout.command_display == Command_display::possible) {

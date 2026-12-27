@@ -1554,8 +1554,7 @@ End Turn is there on every tab; its question about idle cities is a popup of the
 directions are the large ones, about 78 dp from side to side on 1280 x 800 dp: a command is 0.74 of their pitch and 48 dp or more. The gap between the rings is 12 dp and the one between two directions 4 dp.
 
 The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, Cancel, the answers of a question) have the same points at their ends.
-Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. Prev, Skip and Next, 40 dp high, are three columns of a
-honeycomb: Skip is half a hexagon higher (22 dp), the points reach between each other, and the gap is 4 dp on all sides. So Skip stands on the northern hexagon of `honeycomb`, and Prev and Next go down beside it, which costs `info` no height.
+Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. Prev and Next, 40 dp high, go down beside the northern hexagon of `honeycomb`. Skip is in the lower left corner of the panel, as large as Disband in the right one.
 The products of the City tab have the same pattern with hexagons of 48 dp (`get_product_place()`). The tabs and the rows of units and lists are rectangles.
 
 The buttons of the pages, the Game tab, the recap, the notices and the questions are hexagons too: `push_button()` (`game/ui_style.hpp`) is `ImGui::Button()` in desktop mode and in touch mode a
@@ -1563,7 +1562,7 @@ hexagon 48 dp high or higher, as wide as its text and the two points need unless
 A stepper has a hexagon for minus and plus and its value between them. Switches, fields, lists that open, table rows and headers and tabs are no buttons and keep their shape.
 
 The honeycomb is as wide as the panel. The directions are as close to the middle of the panel as `info` allows, which keeps 216 dp for the card and two units.
-On a lower panel the lowest command (Field) touches the lower edge and `info` gives height, down to 96 dp; then the honeycomb gets smaller, down to commands of 48 dp from side to side, which it has below
+On a lower panel the lowest command (Unload) touches the lower edge and `info` gives height, down to 96 dp; then the honeycomb gets smaller, down to commands of 48 dp from side to side, which it has below
 the least supported height of 546 dp. A region does not grow with the font: the text of
 a button gets smaller until it fits (`fitted_text()`), and `info`, `products` and `list` wrap their text and scroll.
 
@@ -1598,7 +1597,7 @@ or a pause is reached by a tap on the map or on the Cities page. When nothing el
 
 `products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button
 has the name, the image and the turns from now (`get_product_state()`, which the desktop list of products uses too), or why it can not be made: the technology that is needed, or no way out of the
-city. The product of the city is filled; a tap on a grey one tells the reason in the notice. None stands between Prev and Next, in the place that Skip has on the Unit tab, and does not
+city. The product of the city is filled; a tap on a grey one tells the reason in the notice. None stands between Prev and Next, half a hexagon higher, and does not
 scroll. The others are read below them from left to right, with the middle column half a hexagon higher (`get_product_place()`): 23 buttons are in sight on 1280 x 800 dp, and a drag reaches the others. The three buttons on top are up to 20 dp
 higher than on the Unit tab when that shows one more whole row. `Touch_panel::products_imgui()` is one child window for all of it; Prev and Next get the finger first and are drawn last, since a product that scrolls goes under their points.
 
@@ -1623,14 +1622,18 @@ button goes to the first own city that makes nothing, when there is one.
 
 | Place, clockwise from the north | Command |
 | --- | --- |
-| 0 | Capture; the city keeps its name, and the City tab shows it |
-| 1 to 5 | Fortress, Bridge, Road, Plain, Demolish |
-| 6 | Field, or Fire At: no type of the usual rules has both |
-| 7 (`disband_place`) | Disband, which asks first, in the lower right corner of the panel; this place of the ring is empty |
+| 0 | Field |
+| 1 to 3 | Bridge, Road, Fortress |
+| 4 | Capture; the city keeps its name, and the City tab shows it |
+| 5 | Demolish, or Fire At: no type of the usual rules has both |
+| 6 | Unload |
+| 7 | Hide or Dive or Come Up, or Load: no carrier has a low mode |
 | 8 | Go To, beyond the direction south west |
-| 9 | Hide or Dive or Come Up, or Load: no carrier has a low mode |
+| 9 | Plain |
 | 10 | Sentry or Wake Up, beyond the direction north west |
-| 11 | Unload |
+| 11 (`disband_place`) | Disband, which asks first, in the lower right corner of the panel; this place of the ring is empty |
+
+Each is at the same side and height as on an upright screen, as far as the ring allows.
 
 Engineers have twelve, which is the most. With other rules a type can have both commands of a shared place; the second one then takes a free place, and a type with more than twelve would lack one.
 

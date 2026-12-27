@@ -23,7 +23,7 @@ public:
 constexpr std::size_t touch_tab_count     = 4;
 constexpr std::size_t touch_list_count    = 2;
 constexpr std::size_t touch_command_count = 12;
-constexpr std::size_t disband_place       = 7; // of the commands: in the lower right corner of the panel, not in the ring
+constexpr std::size_t disband_place       = 11; // of the commands: in the lower right corner of the panel, not in the ring
 constexpr std::size_t upright_slot_count      = 6;
 constexpr std::size_t upright_near_slot_count = 4; // the first ones touch a direction
 constexpr int         product_column_count = 3;
@@ -62,13 +62,12 @@ public:
     Dp_rectangle info;         // of the unit
     Info_density info_density{Info_density::usual}; // of info and city_info
     Dp_rectangle previous;
-    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on an upright screen in the lower left corner
+    Dp_rectangle skip;         // in the lower left corner, as Disband in the right one
     Dp_rectangle next;
     Dp_rectangle honeycomb;    // around the directions and the commands, hexagons whose rectangles overlap
     Dp_rectangle center;       // the hexagon in the middle, for the image of the unit
     std::array<Dp_rectangle, direction_count>     direction_buttons; // by direction_t
     std::array<Dp_rectangle, touch_command_count> commands;          // the ring around them, clockwise from the north; on an upright screen beside them (place_upright_honeycomb())
-    Dp_rectangle field;        // of the command Field, which has the place of Fire At in the ring
     std::array<Dp_rectangle, upright_slot_count> command_slots; // on an upright screen, for fill_command_slots(); without those of Go To, Sentry and Disband
     Command_display command_display{Command_display::all};
     Dp_rectangle city_info;    // on the City tab, in place of info

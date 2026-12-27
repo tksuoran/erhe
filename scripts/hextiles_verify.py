@@ -2884,7 +2884,7 @@ DRAFT_REGIONS = {
 }
 DIRECTIONS = ("North", "North East", "South East", "South", "South West", "North West")
 # Of the Engineers, who have one at each place, clockwise from the north; Disband is in the lower right corner of the panel
-COMMANDS = ("Capture", "Fortress", "Bridge", "Road", "Plain", "Demolish", "Field", "Disband", "Go To", "Hide", "Sentry", "Unload")
+COMMANDS = ("Field", "Bridge", "Road", "Fortress", "Capture", "Demolish", "Unload", "Hide", "Go To", "Plain", "Sentry", "Disband")
 DRAFT_ITEMS = {
     "Menu": "menu", "Prev": "previous", "Next": "next", "End Turn": "end_turn", "Skip": "skip",
     **{label: ("tabs", index) for index, label in enumerate(("Unit", "City", "Reports", "Game"))},
@@ -2915,7 +2915,7 @@ def check_honeycomb(view, name):
     between = min(hexagon_gap(a, b) for a in inner for b in outer)
     everything = [*inner, *outer, regions["center"], *(regions[key] for key in ("previous", "skip", "next"))]
     least = min(hexagon_gap(a, b) for i, a in enumerate(everything) for b in everything[i + 1:])
-    compact = [regions[key] for key in ("previous", "skip", "next")]
+    compact = [regions[key] for key in ("previous", "next")]
     height = min(region[3] for region in everything if region not in compact)
     check(least > 0 and height >= TOUCH_SIZE_DP - 0.01 and all(abs(region[3] - COMPACT_SIZE_DP) < 0.1 for region in compact) and inner[0][3] > 1.2 * outer[0][3],
           f"{name}: no two buttons overlap, a direction is {inner[0][3]:.1f} dp from side to side and the smallest of the others {height:.1f} dp")
@@ -4251,16 +4251,16 @@ def check_corners(player):
 
 
 def check_skip_points(player):
-    """Prev, Skip and Next interlock, and a tap at a point goes to the button that has it."""
+    """Skip is in the lower left corner as Disband in the right one, and a tap at a point of Prev, Next and Skip goes to the button."""
     regions, scale = player.view["touch"]["regions"], player.view["touch"]["scale"]
     ends = {name: hexagon_ends(regions[name], scale) for name in ("previous", "skip", "next")}
-    gaps = [hexagon_gap(regions["skip"], regions[name]) for name in ("previous", "next")]
-    check(max(abs(gap - 4) for gap in gaps) < 0.1 and abs(regions["previous"][1] - regions["skip"][1] - 22) < 0.1, f"Skip is half a hexagon higher than Prev and Next, {gaps[0]:.1f} dp from both")
+    panel, skip, disband = regions["panel"], regions["skip"], regions["commands"][COMMANDS.index("Disband")]
+    sides = (skip[0] - panel[0], panel[0] + panel[2] - disband[0] - disband[2])
+    check(abs(sides[0] - sides[1]) < 0.1 and abs(skip[1] - disband[1]) < 0.1, f"Skip and Disband are in the lower corners of the panel, {sides[0]:.1f} dp from its sides")
     first = player.view["selected_unit"]
     other = player.play(tap(dict(zip("xy", ends["previous"][1]))))["selected_unit"]
     again = player.play(tap(dict(zip("xy", ends["next"][0]))))["selected_unit"]
     check(other != first and again == first, f"a tap at the point of Prev and of Next goes to it: {first}, {other}, {again}")
-    # In the rectangles of Prev and of Next, but in the hexagon of Skip
     waiting = player.view["waiting_count"]
     view = player.play(tap(dict(zip("xy", ends["skip"][0]))))
     check(view["selected_unit"] != first and view["waiting_count"] == waiting - 1, f"and at the point of Skip to Skip: {waiting} -> {view['waiting_count']} units can act")

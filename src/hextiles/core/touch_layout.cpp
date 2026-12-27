@@ -12,10 +12,9 @@ constexpr float narrow_margin = 4.0f;  // of the hexagons at the edges of the pa
 constexpr float tab_height    = 40.0f;
 
 constexpr float menu_button_size   = 56.0f; // over the map
-constexpr float disband_height     = 56.0f;
+constexpr float corner_height     = 56.0f; // and of Skip in the other corner
 
-constexpr float info_gap          = 6.0f;   // to Skip below it
-constexpr float skip_gap          = 4.0f;   // to the honeycomb below it
+constexpr float info_gap          = 6.0f;   // to the buttons below it
 constexpr float usual_info_height = 216.0f; // the card and two units of the hex; a higher honeycomb stops here
 
 // The honeycomb: six large hexagons around the middle, and the commands around these
@@ -25,7 +24,7 @@ constexpr float ring_gap            = 12.0f; // from the directions to the comma
 constexpr float command_share       = 0.74f; // of the height of a command in the pitch of the directions
 constexpr float least_command_height = 48.0f;
 
-constexpr float choose_height = 40.0f; // of Previous, Skip and Next
+constexpr float choose_height = 40.0f; // of Previous and Next
 
 // Three columns of wide hexagons with a flat top, the middle one half a hexagon higher, with hexagon_gap on all sides:
 // Previous, Skip and Next, and larger ones for the products of a city
@@ -108,7 +107,6 @@ void place_honeycomb(Touch_layout& layout, const float x, const float width, con
     for (std::size_t i = 0; i < layout.commands.size(); ++i) {
         layout.commands[i] = make_hexagon(center + ((((i % 2) == 0) ? even_distance : odd_distance) * get_ring_offset(i)), command_height);
     }
-    layout.field = layout.commands[6];
 }
 
 // The top is that of the outer columns
@@ -137,24 +135,24 @@ void place_panel(Touch_layout& layout)
     }
     const float tab_bottom = bottom - margin;
 
-    // Skip stands on the northern hexagon of the honeycomb, and Previous and Next go down beside it
-    const float info_rest = info_gap + choose_height + skip_gap;
+    // Previous and Next go down beside the northern hexagon of the honeycomb
+    const float choose_rise = 0.5f * (choose_height + hexagon_gap);
+    const float info_rest = info_gap + choose_rise;
     const float middle    = layout.panel.position.y + (0.5f * layout.panel.size.y);
     place_honeycomb(
         layout, left + narrow_margin, layout.panel.size.x - (2.0f * narrow_margin),
         top + touch_least_info_height + info_rest, top + usual_info_height + info_rest, bottom, middle
     );
-    const float disband_width = disband_height / sine_60;
-    layout.commands[disband_place] = make_rectangle(layout.panel.right() - narrow_margin - disband_width, bottom - narrow_margin - disband_height, disband_width, disband_height);
-    const float skip_y     = layout.honeycomb.position.y - skip_gap - choose_height;
-    const float previous_y = skip_y + (0.5f * (choose_height + hexagon_gap));
+    const float corner_width = corner_height / sine_60;
+    layout.commands[disband_place] = make_rectangle(layout.panel.right() - narrow_margin - corner_width, bottom - narrow_margin - corner_height, corner_width, corner_height);
+    layout.skip                    = make_rectangle(layout.panel.position.x + narrow_margin, bottom - narrow_margin - corner_height, corner_width, corner_height);
+    const float previous_y = layout.honeycomb.position.y - choose_rise;
     layout.previous = make_column_hexagon(x, width, choose_height, previous_y, 0);
-    layout.skip     = make_column_hexagon(x, width, choose_height, previous_y, 1);
     layout.next     = make_column_hexagon(x, width, choose_height, previous_y, 2);
-    layout.info     = make_rectangle(x, top, width, skip_y - info_gap - top);
+    layout.info     = make_rectangle(x, top, width, previous_y - info_gap - top);
 
     // The products go on below Previous and Next in the same pattern; all of it is a bit higher when that shows one more whole row
-    const float usual_city_y  = skip_y + (0.5f * column_hexagon_pitch);
+    const float usual_city_y  = previous_y + (0.5f * (column_hexagon_pitch - choose_height - hexagon_gap));
     const float products_room = tab_bottom - (usual_city_y + column_hexagon_pitch);
     const float row_count     = std::ceil((products_room + hexagon_gap) / column_hexagon_pitch);
     const float missing       = (row_count * column_hexagon_pitch) - hexagon_gap - products_room;
@@ -191,18 +189,18 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     constexpr glm::vec2 upper {106.23f, -66.0f}; // side at the top
     constexpr glm::vec2 above {149.0f,  -44.0f}; // from the outer corner of upper, over Previous or Next, which leave it less height
     constexpr std::array<glm::vec2, touch_command_count> command_offsets{{
-        { side  .x, side  .y}, // Capture
-        { side  .x, side  .y}, // Fortress: not on a city, where a unit captures
+        { above .x, above .y}, // Field
         { upper .x, upper .y}, // Bridge: on water, where no road is built
         { upper .x, upper .y}, // Road
-        {-above .x, above .y}, // Plain
-        { notch .x, notch .y}, // Demolish
-        { notch .x, notch .y}, // Fire At: who builds does not fire
-        { corner.x, corner.y}, // Disband
-        {-side  .x, side  .y}, // Go To
+        { side  .x, side  .y}, // Fortress: not on a city, where a unit captures
+        { side  .x, side  .y}, // Capture
+        { notch .x, notch .y}, // Demolish, Fire At: who builds does not fire
+        { side  .x, side  .y}, // Unload: a carried unit captures and builds nothing
         {-notch .x, notch .y}, // Hide, Load
+        {-side  .x, side  .y}, // Go To
+        {-above .x, above .y}, // Plain
         {-upper .x, upper .y}, // Sentry
-        { side  .x, side  .y}  // Unload: a carried unit captures and builds nothing
+        { corner.x, corner.y}  // Disband
     }};
     const float     scale     = std::min(width, largest_upright_width) / upright_honeycomb_width;
     const glm::vec2 center    {x + (0.5f * width), bottom - (scale * upright_honeycomb_bottom)};
@@ -215,10 +213,9 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
         layout.direction_buttons[i] = make_hexagon(center + (scale * upright_direction_pitch * get_ring_offset(2 * i)), direction);
     }
     for (std::size_t i = 0; i < layout.commands.size(); ++i) {
-        layout.commands[i] = make_hexagon(center + (scale * command_offsets[i]), command);
+        const bool is_above = command_offsets[i].y == above.y;
+        layout.commands[i] = make_hexagon(center + (scale * command_offsets[i]), is_above ? (scale * upright_above_height) : command);
     }
-    layout.commands[4] = make_hexagon(center + (scale * command_offsets[4]), scale * upright_above_height);
-    layout.field    = make_hexagon(center + (scale * above), scale * upright_above_height);
     constexpr std::array<glm::vec2, upright_slot_count> slot_offsets{{ // those that touch a direction first
         {side.x, side.y}, {upper.x, upper.y}, {-notch.x, notch.y}, {notch.x, notch.y}, {-above.x, above.y}, {above.x, above.y}
     }};
