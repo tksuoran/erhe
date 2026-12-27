@@ -274,7 +274,7 @@ life every 5 seconds and give up a connection that was silent for 30 (`Alive_tim
 the connection of the player, also when the host still takes the old one for open; every token that gives no place in a
 running game gets the same refusal. The token is a secret and is in no log. The program keeps it with the address, the port,
 the name and the key of an invitation in `state/hextiles/rejoin/` of its working directory (`Rejoin_store`) as soon as the game starts, also with
-`--headless`: one file for each address, port and name, removed when the game is over or the host has ended it. On Linux
+`--headless`: one file for each address, port and name, removed when the game is over or the host has ended it. Who joins with the address, the port and the name of such a file is taken for the one who comes back, and joins as new when the host does not know the token (`Game::Ticket_use`). On Linux
 and macOS only the user can read the directory. On Windows the program sets no access rights: the directory has those of
 the one it is in, so anyone who can read the working directory can read the tokens.
 
@@ -351,14 +351,14 @@ Without it the line is `hextiles 192.168.1.5:34567`, which only saves the typing
 key (`parse_open_invitation()`). Send one with a key to the players by a way that others can not read. Join Game takes it in the field Invitation, which fills in the address, the port and the key. Who has the invitation can join, so it is as secret as the
 game is meant to be. For a person who can only hear it, each field can be filled in by hand: capitals, spaces and hyphens do not matter, the letters I and L count as 1 and O as 0, and the key has no U.
 
-- `Host_session::open()` makes a key of 128 random bits for each lobby (`Host_settings::access`, `get_key()`), and a game that goes on gets a new one. Every connection to it is encrypted and needs the key
+- `Host_session::open()` makes a key of 128 random bits for each lobby (`Host_settings::access`, `get_key()`). `Host_key_store` keeps that of each of the newest 16 games in `state/hextiles/host_keys/`, by the name of the recording, with the access rights of the rejoin files; Continue Game takes it from there, so the invitations and the stored places of the players are good again. Who had an invitation can use it then too. Every connection to it is encrypted and needs the key
   ("Shared key" in [erhe/net.md](erhe/net.md)), also those of the bots of the host and of a player who comes back, whose key is in the rejoin file beside the token.
 - The key is a secret like the token: it is in no log, recording, message or view, the lobby does not show it, and Join Game shows it as dots. `connection.json` has no key, only whether an invitation is required.
 - `parse_invitation()` (`net/invitation.hpp`) takes any text, and refuses what is longer than 400 bytes, has a port outside 1 to 65535, an address with other characters than those of a name or an IPv4 address, or a key that is
   not complete. An IPv6 address stands in brackets.
 - A wrong key looks the same to a client as a wrong address or port, and the message names all three. A client without a key is disconnected before the host sends anything; its message says
   that the host can require an invitation.
-- Continue Game requires an invitation when the last hosted game did. A game that starts by itself (`--headless --continue`) is open, since it has no window to copy an invitation from.
+- Continue Game requires an invitation when the game has a stored key, else when the last hosted game did. A game without one that starts by itself (`--headless --continue`) is open, since it has no window to copy an invitation from.
 - `hextiles_agent` joins only games without a key.
 
 ### Open games in the local network

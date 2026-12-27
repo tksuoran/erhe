@@ -35,6 +35,7 @@ namespace {
 constexpr float       game_start_zoom    = 3.0f;
 constexpr float       observer_zoom      = 2.0f; // the land map of the host window fits
 constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
+constexpr const char* c_host_key_directory = "state/hextiles/host_keys";
 constexpr const char* c_read_message_path = "state/hextiles/read_messages.json";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
 constexpr const char* c_view_path        = "state/hextiles/view.json";
@@ -87,6 +88,7 @@ Game::Game(
     , m_internet_port   {router_settings}
     , m_touch_ui        {touch_ui}
     , m_view_settings_store{c_view_path, settings_repair}
+    , m_host_key_store  {c_host_key_directory}
     , m_read_message_store{c_read_message_path}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path, settings_repair}
@@ -621,6 +623,7 @@ void Game::set_session(std::unique_ptr<Session> session)
     m_session->set_change_handler([this]() -> void { report_change(); });
     m_session->set_message_handler([this](const Player_message& message) -> void { on_message(message); });
     m_read_mark = 0;
+    m_next_join.reset();
     m_ticket.reset();
 }
 
@@ -711,6 +714,9 @@ auto Game::get_listen_address() const -> const std::string&
 void Game::on_hosted_game_started()
 {
     update_background_hosting();
+    if (m_host_session->get_key().has_value() && !m_host_session->get_recording_path().empty()) {
+        m_host_key_store.save(m_host_session->get_recording_path(), m_host_session->get_key().value());
+    }
     if (is_observer()) {
         m_request = Observe_request{};
     }
@@ -810,9 +816,11 @@ void Game::carry_out(const Continue_request& request)
     settings.port           = request.port.value_or(m_connection_store.get_settings().host_port.value_or(default_port));
     settings.turn_limit     = std::chrono::seconds{request.turn_limit_seconds.value_or(static_cast<int>(settings.turn_limit.count()))};
     settings.continued_game = game;
-    const Host_access default_access = (request.start_policy == Start_policy::when_complete)
-        ? Host_access::open
-        : m_connection_store.get_settings().host_access.value_or(Host_access::open);
+    settings.key            = m_host_key_store.find(request.path);
+    const Host_access default_access =
+        settings.key.has_value()                               ? Host_access::by_invitation : // the players have it already
+        (request.start_policy == Start_policy::when_complete) ? Host_access::open :
+        m_connection_store.get_settings().host_access.value_or(Host_access::open);
     settings.access = request.access.value_or(default_access);
     const Connection_settings& stored = m_connection_store.get_settings();
     if ((settings.access == Host_access::by_invitation) && (stored.host_reach == Host_reach::forwarded_by_hand) && stored.public_address.has_value()) {
@@ -856,6 +864,21 @@ void Game::carry_out(const Join_request& request)
     Client_session& client = make_client_session(get_program_definitions());
     m_connection_store.remember_join(request.player_name, request.address, request.port);
     m_ticket = Rejoin_ticket{.address = request.address, .port = request.port, .player_name = request.player_name, .token = {}, .key = request.key}; // the host gives the token
+    m_rejoin_store.load();
+    const std::span<const Rejoin_ticket> tickets = m_rejoin_store.get_tickets();
+    const auto stored = std::find_if(
+        tickets.begin(), tickets.end(),
+        [&request](const Rejoin_ticket& ticket) -> bool {
+            return (ticket.address == request.address) && (ticket.port == request.port) && (ticket.player_name == request.player_name);
+        }
+    );
+    if ((request.ticket_use == Ticket_use::first) && (stored != tickets.end())) {
+        m_ticket.value().token = stored->token;
+        m_next_join = request;
+        m_next_join.value().ticket_use = Ticket_use::none;
+        static_cast<void>(client.rejoin(request.address, request.port, stored->token, request.key));
+        return;
+    }
     static_cast<void>(client.connect(request.address, request.port, request.player_name, Seat_kind::human, request.key)); // the session has the reason when it fails
 }
 
@@ -984,6 +1007,8 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
             if ((end == Session_end::refused) && (refusal == Refusal_reason::bad_token) && has_free_seat) {
                 log_new_game->info("The game goes on from its recording: joining with the name");
                 m_request = Take_seat_request{.ticket = m_ticket.value()};
+            } else if ((end == Session_end::refused) && (refusal == Refusal_reason::bad_token) && m_next_join.has_value()) {
+                m_request = m_next_join.value(); // another game than that of the ticket, which the new one replaces
             } else if ((end == Session_end::refused) && ((refusal == Refusal_reason::bad_token) || (refusal == Refusal_reason::game_ended))) {
                 drop_ticket();
             }

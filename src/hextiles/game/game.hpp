@@ -24,6 +24,7 @@
 #include "internet_port.hpp"
 #include "lan_search.hpp"
 #include "player_control.hpp"
+#include "host_key_store.hpp"
 #include "read_message_store.hpp"
 #include "rejoin_store.hpp"
 #include "resume_rejoin.hpp"
@@ -239,6 +240,10 @@ private:
         Host_settings settings;
     };
 
+    enum class Ticket_use : unsigned int {
+        first, // a stored place with the same address, port and name; without one in the game it joins as new
+        none
+    };
     class Join_request
     {
     public:
@@ -246,6 +251,7 @@ private:
         int         port{0};
         std::string player_name;
         std::optional<erhe::net::Shared_key> key;
+        Ticket_use                           ticket_use{Ticket_use::first};
     };
 
     class Rejoin_request
@@ -392,12 +398,14 @@ private:
     double                    m_time_s       {0.0};  // of the last update()
     double                    m_time_behind_s{0.0};  // of the animation, after it stood still
     std::optional<double>     m_held_time_s;         // of the animation while it stands still
+    Host_key_store            m_host_key_store;
     Read_message_store        m_read_message_store;
     uint64_t                  m_read_mark    {0}; // of the session, in the store
     Rejoin_store              m_rejoin_store;
     Resume_rejoin             m_resume_rejoin;
     std::function<void()>     m_change_handler;
     Connection_store          m_connection_store; // the windows fill in what was used last
+    std::optional<Join_request> m_next_join;       // when the host does not know the token of the ticket
     std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game starts
     bool                      m_is_playing{false}; // the map window shows the view
     bool                      m_is_reviewing{false}; // the replay is a file, with no session

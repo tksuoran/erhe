@@ -1160,6 +1160,10 @@ def play_rejoin_games(host, client, players):
     check(view["is_own_turn"], "a player who left comes back through the menu")
     view = client.play({"wait": {"min_messages": 3}})
     check(view["unread_message_count"] == 1, f"only the message that came meanwhile is new: {view['unread_message_count']}")
+    leave_game(client)
+    host.play({"wait": {"away_players": 1}})
+    view = join_again(client, "Bob", port, {"wait": {"state": "playing", "min_turn": 1}})
+    check(view["is_own_turn"] and view["player"] == 1, "one who joins with the address and the name comes back to the place too")
 
     host.play({"wait": {"away_players": 0}})
     kill_client(host, client)
@@ -1180,9 +1184,12 @@ def play_rejoin_games(host, client, players):
     host.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
     client.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
 
+    # A stored place of another game at the same address, which this host does not know
+    with open(os.path.join(client.working_directory, "state", "hextiles", "rejoin", "old_game.json"), "w", encoding="utf-8") as file:
+        json.dump({"address": "127.0.0.1", "port": port, "name": "Bob", "token": "0" * 32}, file)
     start_short_game_at(host, port, client, click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Address"}}},
                         {"screenshot": client._path("24_remembered.png")}, click("Join Address", "Join Game"))
-    check(client.view["lobby"] == ["Ann", "Bob"], "a new process joins with the name, the address and the port of the last time")
+    check(client.view["lobby"] == ["Ann", "Bob"], "a new process joins with the name, the address and the port of the last time, as new since its stored place is of another game")
     view = client.play(click("Resign", "Game"), {"screenshot": client._path("24_resign.png")}, click("Give Up"), {"wait": {"game_over": True}})
     check(view["winner"] == 0 and view["own_units"] == [], "a player resigns on the turn of another")
     view = host.play({"wait": {"game_over": True}}, click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
@@ -7045,6 +7052,7 @@ def find_key(directories, key):
 def play_invited_games(host, client, players):
     connect = click("Join Address", "Join Game")
     rejoin_directory = os.path.join("state", "hextiles", "rejoin")
+    key_directory = os.path.join("state", "hextiles", "host_keys")
     port = find_free_port()
     stored_path = os.path.join(host.working_directory, "state", "hextiles", "connection.json")
     is_on = os.path.isfile(stored_path) and last_connection(host).get("require_invitation", False)  # by an earlier run in this directory
@@ -7097,7 +7105,7 @@ def play_invited_games(host, client, players):
     check(view["is_own_turn"] and view["player"] == 2, "a new process comes back with the stored key")
     directories = (host.working_directory, client.working_directory)
     found = find_key(directories, key)
-    check(len(found) == 1 and os.path.dirname(found[0]) == rejoin_directory, f"no other file has the key, no log, recording, view or setting: {found}")
+    check(sorted(os.path.dirname(name) for name in found) == sorted([rejoin_directory, key_directory]), f"no other file has the key, no log, recording, view or setting: {found}")
 
     # The game goes on from its recording with the stored setting
     host.stop()
@@ -7108,13 +7116,14 @@ def play_invited_games(host, client, players):
     host.play(click("Continue", "Replays"), {"wait": {"state": "lobby", "open_seats": 1, "item": {"item": "Copy Invitation"}}})
     host.screenshot("05_continued")
     invitation = copy_invitation(host, "continued")
-    check(invitation.split()[-1] != key, "a game that goes on has a key of its own")
-    client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Address"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
-    view = paste_invitation(client, invitation, connect, {"wait": {"state": "lobby"}})
+    check(invitation.split()[-1] == key, "a game that goes on keeps its key, so the invitations are still good")
+    view = client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Your Game"}}}, click("Join Your Game", "Join Game"), {"wait": {"state": "lobby"}})
+    check(view["lobby_turn"] == 2, "Bob needs no new invitation: the own game in the list is enough")
     host.play({"wait": {"open_seats": 0}}, click("Start", "Host Game"), {"wait": {"min_turn": 2}})
     view = client.play({"wait": {"own_turn": True}})
     check(view["turn"] == 2 and view["player"] == 2, "Bob goes on in it where he was")
-    check(all(os.path.dirname(name) == rejoin_directory for name in find_key(directories, invitation.split()[-1])), "and its key is in no other file either")
+    found = {os.path.dirname(name) for name in find_key(directories, key)}
+    check(found == {rejoin_directory, key_directory}, f"and its key is in no other file either: {found}")
     check(client.quit() == 0 and host.quit() == 0, "both quit")
 
 

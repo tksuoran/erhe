@@ -55,6 +55,8 @@ erhe_target_sources_grouped(
     fuel_range.cpp
     fuel_range.hpp
     goal_costs.hpp
+    host_key_store.cpp
+    host_key_store.hpp
     known_state.cpp
     known_state.hpp
     land_regions.cpp

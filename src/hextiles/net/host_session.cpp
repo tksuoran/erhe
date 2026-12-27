@@ -129,7 +129,7 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_next_alive = now() + settings.alive_timing.interval;
     m_key.reset();
     if (settings.access == Host_access::by_invitation) {
-        m_key = erhe::net::Shared_key::make_random();
+        m_key = settings.key.has_value() ? settings.key : erhe::net::Shared_key::make_random();
         if (!m_key.has_value()) {
             return Host_result::no_key;
         }

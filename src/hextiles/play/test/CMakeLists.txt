@@ -40,6 +40,7 @@ add_executable(${_target}
     test_frame_demand.cpp
     test_fuel_range.cpp
     test_generated_map.cpp
+    test_host_key_store.cpp
     test_known_state.cpp
     test_map_animation.cpp
     test_map_sounds.cpp
