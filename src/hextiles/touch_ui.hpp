@@ -30,6 +30,7 @@ public:
 
     // At the end of the windows of a frame, in the context of ImGui: the device answers a finger that has pressed a button, not one that scrolls or edits a text
     void answer_press();
+    void vibrate(); // also for a tap on the map that an order waits for
     void set_press_vibration(int strength_percent); // 0: none
     [[nodiscard]] auto get_press_vibration() const -> int;
     [[nodiscard]] auto get_press_count() const -> int;

@@ -240,6 +240,7 @@ auto Game::tap_hex(const Tile_coordinate position, const int tap_count) -> Tap_u
         m_control.cancel_aim();
     }
     if (is_commanding() && (aim.mode != Order_mode::none) && (aim.mode != Order_mode::attack)) {
+        m_touch_ui.vibrate();
         m_map_presenter.get_animation().finish();
         const Order_preview* const preview = m_control.get_preview();
         if ((aim.target == position) && (preview != nullptr) && preview->is_possible) {

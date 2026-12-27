@@ -142,10 +142,15 @@ void Touch_ui::answer_press()
     const bool          is_window  = (context.ActiveIdWindow != nullptr) && (context.ActiveId == context.ActiveIdWindow->MoveId);
     m_held_item = is_window ? 0 : context.ActiveId;
     if (is_pressed) {
-        ++m_press_count;
-        if (m_press_vibration > 0) {
-            vibrate_for_press(m_press_vibration);
-        }
+        vibrate();
+    }
+}
+
+void Touch_ui::vibrate()
+{
+    ++m_press_count;
+    if (m_press_vibration > 0) {
+        vibrate_for_press(m_press_vibration);
     }
 }
 

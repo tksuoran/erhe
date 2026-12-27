@@ -3259,11 +3259,14 @@ def check_touch_upright(player, setting):
     view = tap_panel(player, "Go To")
     check_info_fits(view, "waiting Go To")
     player.screenshot("117_touch_upright_go_to")
+    waiting = view
     size = view["map_window"]["size"]
     view = player.play(tap({"x": 0.5 * size[0], "y": 0.75 * size[1]}))
     check_info_fits(view, "Go To with a target")
     player.screenshot("118_touch_upright_go_to_target")
+    presses = view["touch"]["press_count"]
     view = player.play(tap({"x": 0.5 * size[0], "y": 0.75 * size[1]}))
+    check((waiting["touch"]["press_count"], presses, view["touch"]["press_count"]) == (presses - 1, presses, presses + 1), "the device answers both taps on the map for Go To")
     check_info_fits(view, "unit on its way")
     player.screenshot("119_touch_upright_on_its_way")
     if regions["panel"][2] < 640:
