@@ -127,11 +127,16 @@ def check_markers(text, pictures, tables, errors):
 # The page
 # ------------------------------------------------------------------------------------------------------------------------
 
-def make_figure(name, caption, pictures):
-    data, (width, height) = pictures[name]
+def make_caption(caption):
+    """The caption of a picture as (HTML, plain text for an attribute)."""
     shown = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(caption))
     shown = re.sub(r"&lt;(/?kbd)&gt;", r"<\1>", shown)
-    plain = html.escape(re.sub(r"\*\*|</?kbd>", "", caption), quote=True)
+    return shown, html.escape(re.sub(r"\*\*|</?kbd>", "", caption), quote=True)
+
+
+def make_figure(name, caption, pictures):
+    data, (width, height) = pictures[name]
+    shown, plain = make_caption(caption)
     return (f'<figure><img width="{width}" height="{height}" alt="{plain}" src="data:{get_media_type(data)};base64,{base64.b64encode(data).decode("ascii")}">'
             f"<figcaption>{shown}</figcaption></figure>")
 
@@ -241,12 +246,10 @@ def move_contents(page):
     return page.replace("<h2", f'<nav aria-label="Contents"><p>Contents</p>\n{toc[1]}\n</nav>\n<h2', 1)
 
 
-def convert(text, version_line, pictures, tables, work):
-    """The Markdown as one HTML file, titled by its first heading. version_line is what the program prints with --version."""
-    version = version_line.split()[1]
-    text  = re.sub(r"^Stability: .*\n", "", text, flags=re.MULTILINE)
-    title = re.search(r"^# (.*)$", text, re.MULTILINE)[1]
-    text  = text.replace("<!-- version -->", f" {version}")
+def resolve_markers(text, version_line):
+    """The Markdown with its comments gone but for <!--table NAME--> and <!--picture NAME-->, and the captions by picture."""
+    text = re.sub(r"^Stability: .*\n", "", text, flags=re.MULTILINE)
+    text = text.replace("<!-- version -->", f" {version_line.split()[1]}")
     text  = re.sub(r"<!-- keys: .*? -->", "", text)
     text  = re.sub(r"<!-- table: ([\w-]+) -->.*?<!-- end of table -->", r"<!--table \1-->", text, flags=re.DOTALL)
     captions = {}
@@ -255,8 +258,13 @@ def convert(text, version_line, pictures, tables, work):
         captions[match[1]] = " ".join(match[2].split())
         return f"<!--picture {match[1]}-->"
     text = re.sub(r"<!-- picture: ([\w-]+): (.*?) -->", take_caption, text, flags=re.DOTALL)
-    text = re.sub(r"<!-- .*?-->\n?", "", text, flags=re.DOTALL) # for who edits the text
+    return re.sub(r"<!-- .*?-->\n?", "", text, flags=re.DOTALL), captions # the others are for who edits the text
 
+
+def convert(text, version_line, pictures, tables, work):
+    """The Markdown as one HTML file, titled by its first heading. version_line is what the program prints with --version."""
+    text, captions = resolve_markers(text, version_line)
+    title = re.search(r"^# (.*)$", text, re.MULTILINE)[1]
     template = work / "template.html"
     template.write_text(TEMPLATE.replace("%VERSION_LINE%", version_line).replace("%STYLE%", STYLE.replace("$", "$$")).replace("%SCRIPT%", SCRIPT.replace("$", "$$")), encoding="utf-8")
     command = ["pandoc", "--from=gfm", "--to=html5", "--standalone", "--toc", "--toc-depth=3", "--wrap=none", "--metadata", f"pagetitle={title}", f"--template={template}"]
@@ -276,13 +284,66 @@ def convert(text, version_line, pictures, tables, work):
     return page
 
 
+def get_github_ids(text):
+    """The ids that GitHub gives to the headings of a Markdown text."""
+    ids = []
+    for heading in re.findall(r"^#{1,6} (.*)$", text, re.MULTILINE):
+        name  = re.sub(r"[^\w\- ]", "", re.sub(r"<[^>]*>", "", heading).strip().lower()).replace(" ", "-")
+        count = sum(1 for used in ids if re.fullmatch(rf"{re.escape(name)}(-\d+)?", used))
+        ids.append(f"{name}-{count}" if count else name)
+    return set(ids)
+
+
+def write_wiki(text, page_name, version_line, pictures, tables, directory):
+    """Writes the manual into a clone of the GitHub wiki: <page_name>.md and its pictures in images/<page_name in lower case>/.
+    Pictures there that the manual no longer has are removed. Commit and push are for who runs the script."""
+    if not (directory / ".git").exists():
+        raise Manual_error(f"{directory} is no clone of the wiki")
+    text, captions = resolve_markers(text, version_line)
+    missing = sorted(set(re.findall(r"\]\(#([^)]+)\)", text)) - get_github_ids(text))
+    if missing:
+        raise Manual_error(f"links lead to no heading on GitHub: {', '.join(missing)}")
+    place = f"images/{page_name.lower()}"
+    files = {}
+
+    def make_wiki_figure(match):
+        data, (width, _) = pictures[match[1]]
+        shown, plain = make_caption(captions[match[1]])
+        file = f"{match[1]}.{'webp' if get_media_type(data) == 'image/webp' else 'png'}"
+        files[file] = data
+        return f'<p align="center"><img src="{place}/{file}" width="{width}" alt="{plain}"><br><sub>{shown}</sub></p>'
+
+    def make_icon(match):
+        file = f"icon-{re.sub(r'[^a-z0-9]+', '-', html.unescape(match[2]).lower()).strip('-')}.svg"
+        files[file] = base64.b64decode(match[1])
+        return f'<img src="{place}/{file}" width="28" height="24" alt=""> {match[2]}'
+
+    def make_wiki_table(match):
+        return re.sub(r'<img class="icon" src="data:image/svg\+xml;base64,([^"]+)" alt=""> ([^<]+)', make_icon, tables[match[1]]())
+    text = re.sub(r"<!--table ([\w-]+)-->", make_wiki_table, text)
+    text = re.sub(r"<!--picture ([\w-]+)-->", make_wiki_figure, text)
+    if "<!--" in text or "data:" in text or re.search(r"\]\((?!#|https://)", text):
+        raise Manual_error("a marker, a picture or a link to another file is left in the wiki page")
+    images = directory / place
+    images.mkdir(parents=True, exist_ok=True)
+    for old in images.iterdir():
+        if old.is_file() and old.name not in files:
+            old.unlink()
+    for file, data in files.items():
+        (images / file).write_bytes(data)
+    page = directory / f"{page_name}.md"
+    page.write_text(text, encoding="utf-8", newline="\n")
+    print(f"{page}  {len(files)} pictures in {images}, {sum(len(data) for data in files.values()) / (1024 * 1024):.1f} MiB")
+
+
 def check_pandoc():
     if not shutil.which("pandoc"):
         raise Manual_error("pandoc is missing: install it (https://pandoc.org), on Ubuntu with 'apt install pandoc'")
 
 
-def write_manual(text, source, output, version_line, pictures, tables, names, keys, work, modifiers=frozenset(), unlisted=frozenset(), max_size=None):
-    """Checks the text of the file source against what the program has shown and writes the HTML file, of at most max_size bytes."""
+def write_manual(text, source, output, version_line, pictures, tables, names, keys, work, modifiers=frozenset(), unlisted=frozenset(), max_size=None, wiki=None):
+    """Checks the text of the file source against what the program has shown and writes the HTML file, of at most max_size bytes.
+    wiki is (name of the page, directory of the clone) of write_wiki()."""
     errors = []
     check_markers(text, pictures, tables, errors)
     check_names(text, names, errors)
@@ -297,3 +358,5 @@ def write_manual(text, source, output, version_line, pictures, tables, names, ke
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
     print(f"{output}  {output.stat().st_size / (1024 * 1024):.1f} MiB, {len(pictures)} pictures")
+    if wiki:
+        write_wiki(text, wiki[0], version_line, pictures, tables, wiki[1].resolve())

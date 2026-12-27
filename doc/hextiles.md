@@ -1543,12 +1543,17 @@ a key needs a row there. The six groups have colors that stay apart for red-gree
 looked for once, at the start. Without the file, as in a build tree, the three are disabled and a text says why: an item that is
 missing would leave a player who reads "Manual" somewhere without an answer. An automated run counts the openings and logs the URL, and starts no browser.
 
-`python3 scripts/hextiles_manual.py [--hextiles <program>] [--output <file>] [--work <directory>]` (with `scripts/manual_common.py`, which
+`python3 scripts/hextiles_manual.py [--hextiles <program>] [--output <file>] [--work <directory>] [--wiki <clone>]` (with `scripts/manual_common.py`, which
 checks and converts the text of any program's manual) makes it in about half a minute, by default as
 `build/hextiles_manual/manual.html`. It needs pandoc and Pillow. It plays five short games with the script steps below and takes the
 pictures from them, with `ERHE_DETERMINISTIC_CLOCK=1`, a held animation, and fixed seeds, start times and addresses: the same program and text make the same bytes on the
 same machine. Pandoc converts the text, since it knows the Markdown of GitHub with its tables and heading links, makes the
 table of contents, and only one machine needs it: the others get the finished file (`scripts/package.py --manual hextiles=<file>`).
+
+`--wiki <clone>`, of the editor's script too, also writes the manual as a page of the GitHub wiki into a clone of `erhe.wiki`:
+`Hextiles-Manual.md` or `Editor-Manual.md`, with the pictures and the icons of the tables as files in `images/hextiles-manual/` or
+`images/editor-manual/`. Files that the manual no longer has are removed from that directory. The script commits and pushes
+nothing: a page of the wiki is public as soon as it is pushed.
 
 What the source of the manual may hold, and what the script checks:
 
