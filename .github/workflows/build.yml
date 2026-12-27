@@ -212,6 +212,14 @@ jobs:
       - name: Configure
         run: ${{ matrix.configure }} -DERHE_BUILD_TESTS=ON
 
+      # A wrapper that does not pass the graphics API builds the default one.
+      - name: Check the graphics API
+        if: matrix.api
+        shell: bash
+        run: |
+          grep "^ERHE_GRAPHICS_API:" "${{ matrix.build_dir }}/CMakeCache.txt"
+          tr -d '\r' < "${{ matrix.build_dir }}/CMakeCache.txt" | grep -q "^ERHE_GRAPHICS_API:[A-Z]*=${{ matrix.api }}$"
+
       - name: Build editor
         run: cmake --build "${{ matrix.build_dir }}" --target editor --config "${{ matrix.config }}" --parallel
 
