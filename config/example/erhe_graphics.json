@@ -1,6 +1,6 @@
 {
     "initial_clear": true,
-    "renderdoc_capture_support": true,
+    "renderdoc_capture_support": false,
     "shader_monitor_enabled": false,
     "force_disable_vsync": false,
     "force_disable_reverse_depth": false,

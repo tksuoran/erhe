@@ -1358,8 +1358,15 @@ void close_scene_with_an_assigning_graph(const char* const output_type)
         {"parameters", {{"name", "assigned bake"}, {"assign", true}, {"material", "Titanium"}}}
     });
     ASSERT_TRUE(wait_until_idle(client, 30000));
-    const std::string users = call("query_asset_manager", json::object()).dump();
+    // The bake resolves the material, in a frame after the editor is first idle.
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{30};
+    std::string users;
+    do {
+        ASSERT_FALSE(client.call_tool("wait_frames", json{{"frames", 1}}).is_error);
+        users = call("query_asset_manager", json::object()).dump();
+    } while ((users.find("output material") == std::string::npos) && (std::chrono::steady_clock::now() < deadline));
     ASSERT_NE(users.find("output material"), std::string::npos) << users;
+    ASSERT_TRUE(wait_until_idle(client, 30000));
     ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
 
     const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
