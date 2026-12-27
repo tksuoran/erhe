@@ -1184,7 +1184,10 @@ def main():
         if args.record:
             write_references(references, recorded, listed_by_stem)
     finally:
-        editor.stop()
+        try:
+            editor.stop_or_raise()
+        except RuntimeError as error:
+            results.record("exit", 1, [str(error)])
         if not args.keep:
             shutil.rmtree(work_dir, ignore_errors=True)
 

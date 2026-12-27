@@ -78,7 +78,7 @@ def capture(out_path, mesh_memory, scene_path=DEFAULT_SCENE, editor_exe=None, ex
         print(f"{out_path}: {', '.join(overrides)}; {saturated_percent(out_path):.1f} % saturated")
         return inspect(editor, scene) if inspect else None
     finally:
-        editor.stop()
+        editor.stop_or_raise()
 
 
 def main():

@@ -1207,13 +1207,8 @@ def main():
             for scene in reversed(opened):
                 e.close_scene(scene)
         finally:
-            if (process is not None) and (process.poll() is None):
-                try:
-                    client.call("request_exit")
-                    process.wait(timeout=60)
-                except Exception:
-                    process.kill()
-                    process.wait()
+            if process is not None:
+                editor_build.stop_editor(process, port)
     return report()
 
 

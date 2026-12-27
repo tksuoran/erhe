@@ -9,7 +9,7 @@ leaves the editor running:
 
     python3 scripts/editor_build.py [--editor <path>] [-- <editor arguments>]
 
-prints {"pid": ..., "port": ..., "log": ...}; stop the editor by that pid.
+prints {"pid": ..., "port": ..., "log": ...}; stop the editor by that pid. stop_editor() ends one of launch_editor().
 """
 
 import argparse
@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -270,6 +271,29 @@ def wait_for_editor_ready(process, log, timeout_s, *, editor_pid=None):
         return None
 
     return wait_for_process_condition(process, ready_port, timeout_s, f"editor readiness in {log}")
+
+
+def stop_editor(process, port, timeout_s=120.0):
+    """Ends an editor as closing its window does, without a question about unsaved changes, and returns once it is gone.
+    RuntimeError when its exit code is not 0, also that of one that had ended before, or when it had to be killed."""
+    refusal = ""
+    if process.poll() is None:
+        if sys.platform == "win32":  # SIGTERM is TerminateProcess() there: no shutdown, and an exit code of its own
+            from erhe_mcp import McpClient
+            try:
+                McpClient(port).call("request_exit")
+            except (OSError, RuntimeError, ValueError) as error:  # an editor that crashes now tells more with its exit code
+                refusal = f"; request_exit: {type(error).__name__}: {error}"
+        else:
+            process.send_signal(signal.SIGTERM)
+        try:
+            process.wait(timeout_s)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise RuntimeError(f"the editor (pid {process.pid}) did not end in {timeout_s:g} s and was killed{refusal}") from None
+    if process.returncode != 0:
+        raise RuntimeError(f"the editor (pid {process.pid}) ended with exit code {process.returncode}{refusal}")
 
 
 def main():

@@ -721,7 +721,7 @@ def main():
         print(f"{TITLE} complete.")
     finally:
         if editor is not None:
-            editor.stop()
+            editor.stop_or_raise()
 
 
 if __name__ == "__main__":

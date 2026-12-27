@@ -675,6 +675,7 @@ class Editor:
         self.process = None
         self.mcp = None  # start()
         self.launches = 0
+        self.bad_ends = []  # of editors that answered until they were stopped
         self.baseline_scenes = set()
 
     def start(self, ready_timeout: float) -> None:
@@ -691,13 +692,12 @@ class Editor:
     def stop(self) -> None:
         if self.process is None:
             return
-        if self.process.poll() is None:
-            self.process.terminate()
+        if self.alive():  # one that crashed is in the record of its entry
             try:
-                self.process.wait(timeout=20)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait(timeout=20)
+                editor_build.stop_editor(self.process, self.port)
+            except RuntimeError as error:
+                self.bad_ends.append(str(error))
+                print(f"FAIL: {error}", flush=True)
         self.process = None
 
     def alive(self) -> bool:
@@ -2121,7 +2121,8 @@ def run_self_test(args, usd_tools: Usd_tools = None) -> int:
         (framing.get("meshes", 0) > 0) and
         stats.get("available", False) and
         (not stats.get("flat", True)) and
-        (float(stats.get("viewport_stddev", 0.0)) >= 5.0)
+        (float(stats.get("viewport_stddev", 0.0)) >= 5.0) and
+        (not editor.bad_ends)
     )
     print("self-test: PASS - geometry is visible in the viewport" if ok
           else "self-test: FAIL - the viewport shows no framed geometry")
@@ -2394,7 +2395,7 @@ def main() -> int:
         db_counts = collections.Counter(e["status"] for e in test_db["entries"].values())
         print(f"test database {args.test_db}: {len(test_db['entries'])} entries "
               f"(pass {db_counts['pass']}, gap {db_counts['gap']}, fail {db_counts['fail']})")
-    return 0
+    return 1 if editor.bad_ends else 0
 
 
 if __name__ == "__main__":

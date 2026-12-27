@@ -127,7 +127,7 @@ def main():
     try:
         failed = run(editor, args, out_dir)
     finally:
-        editor.stop()
+        editor.stop_or_raise()
     print(f"captures in {out_dir}")
     print("PASS" if not failed else f"FAIL: {', '.join(failed)}")
     return 1 if failed else 0

@@ -373,7 +373,7 @@ def run_unreadable_group(args, directory):
         session = Session(editor.client, directory, args, editor)
         run_formats(args, session, session.run_unreadable)
     finally:
-        editor.stop()
+        editor.stop_or_raise()
 
 
 def main():

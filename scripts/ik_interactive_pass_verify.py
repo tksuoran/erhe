@@ -2313,11 +2313,7 @@ def main():
             for line in MANUAL:
                 print(f"  [MANUAL] {line}")
         if process is not None:
-            try:
-                client.call("request_exit")
-                process.wait(timeout=60)
-            except Exception:
-                process.kill()
+            editor_build.stop_editor(process, port)
     return report()
 
 

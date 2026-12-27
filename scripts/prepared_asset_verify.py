@@ -156,7 +156,6 @@ import math
 import os
 import re
 import shutil
-import signal
 import sqlite3
 import struct
 import subprocess
@@ -220,6 +219,7 @@ class Editor:
         self.exe      = exe
         self.workdir  = workdir
         self.log_path = editor_build.log_path(workdir)
+        self.is_over  = False  # its end is judged, or was meant to be a hard one
         self.process, port = editor_build.launch_editor(exe, working_directory=workdir)
         LAUNCHED.append(self)
         self.client = McpClient(port)
@@ -243,16 +243,22 @@ class Editor:
         self.call("wait_frames", {"frames": frames})
 
     def stop(self):
-        if self.process.poll() is None:
-            self.process.send_signal(signal.SIGTERM)
-            try:
-                self.process.wait(120)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
+        """Ends the editor; one that ends badly is a failed check of RESULTS. A script with a count of its own calls stop_or_raise()."""
+        try:
+            self.stop_or_raise()
+        except RuntimeError as error:
+            check("the editor ended without an error", False, str(error))
+
+    def stop_or_raise(self):
+        if self.is_over:
+            return
+        self.is_over = True
+        try:
+            editor_build.stop_editor(self.process, self.client.port)
+        except RuntimeError as error:
+            raise RuntimeError(f"{error}, log {self.log_path}") from None
+        finally:
             scan_file_parse_reads(self.read_log())
-            if (os.name != "nt") and (self.process.returncode != 0):  # on Windows SIGTERM is TerminateProcess(), which sets the code
-                check("the editor ended without an error", False, f"exit code {self.process.returncode}, log {self.log_path}")
 
     def out_of_gpu_memory(self, error):
         """The log line of the failed GPU allocation that ended this editor, or None. error is what a call raised: after a
@@ -264,10 +270,13 @@ class Editor:
                 return None
         if self.process.poll() in (None, 0):
             return None
-        return next((line.strip() for line in reversed(self.read_log().splitlines()) if "VK_ERROR_OUT_OF_DEVICE_MEMORY" in line), None)
+        line = next((line.strip() for line in reversed(self.read_log().splitlines()) if "VK_ERROR_OUT_OF_DEVICE_MEMORY" in line), None)
+        self.is_over = self.is_over or (line is not None)  # the caller handles this end
+        return line
 
     def kill(self):
-        self.process.send_signal(signal.SIGKILL)
+        self.is_over = True
+        self.process.kill()
         self.process.wait()
         scan_file_parse_reads(self.read_log())
 
@@ -425,7 +434,7 @@ def editor_client(args):
     try:
         yield editor.client
     finally:
-        editor.stop()
+        editor.stop_or_raise()
 
 
 

@@ -2637,7 +2637,7 @@ def main():
         for name in names:
             SECTIONS[name](e)
     finally:
-        process.kill()
+        editor_build.stop_editor(process, port)
     return report()
 
 

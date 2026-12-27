@@ -1018,7 +1018,7 @@ def run_check(material_maker, names, editor_path, findings):
     try:
         types = {t["type"]: t for t in editor.call("texture_graph_list_node_types")["types"]}
     finally:
-        editor.stop()
+        editor.stop_or_raise()
     total = 0
     for name in names:
         erhe_name = erhe_name_of(name)

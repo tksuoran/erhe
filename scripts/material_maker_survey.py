@@ -197,7 +197,7 @@ def main():
                 print(f"{name}: the editor exited with {editor.process.returncode} ({type(error).__name__}); see {editor.log_path}", flush=True)
                 editor = Editor(args.editor, workdir)
     finally:
-        editor.stop()
+        editor.stop_or_raise()
         shutil.rmtree(scratch, ignore_errors=True)
 
     total = len(files)

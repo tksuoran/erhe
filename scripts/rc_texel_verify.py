@@ -129,6 +129,7 @@ sys.path.insert(0, SCRIPTS_DIR)
 sys.path.insert(0, os.path.join(SCRIPTS_DIR, "creations"))
 
 import creation_24_gi_test_rooms as rooms  # noqa: E402
+import editor_build  # noqa: E402
 import gi_verify  # noqa: E402
 import verify_jobs  # noqa: E402
 from common import Creation  # noqa: E402
@@ -1192,11 +1193,7 @@ def main():
         return 0 if failures == 0 else 1
     finally:
         if process is not None:
-            if c is not None:
-                gi_verify.stop_editor(c, process)
-            else:
-                process.kill()
-                process.wait()
+            editor_build.stop_editor(process, port)
 
 
 if __name__ == "__main__":

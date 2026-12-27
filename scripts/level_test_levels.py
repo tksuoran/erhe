@@ -717,7 +717,7 @@ def main():
             ok = build(client, name, LEVELS[name], not args.no_save) and ok
     finally:
         if editor is not None:
-            editor.stop()
+            editor.stop_or_raise()
     return 0 if ok else 1
 
 

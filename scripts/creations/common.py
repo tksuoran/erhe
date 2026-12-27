@@ -99,8 +99,13 @@ class Creation:
     def _finish(self):
         """At exit: the editor launched here stops, or goes to the user with its input accepted again."""
         if (self.process is not None) and not (Launch_options.windowed or Launch_options.leave_open):
-            self.process.terminate()
-            self.process.wait()
+            try:
+                editor_build.stop_editor(self.process, self.client.port)
+            except RuntimeError as error:
+                print(f"FAIL: {error}", file=sys.stderr)
+                sys.stdout.flush()
+                sys.stderr.flush()
+                os._exit(1)  # an exception of an exit handler does not change the exit code
         elif self._restore_user_input:
             try:
                 self.client.call("set_automated_test_mode", {"enabled": False})

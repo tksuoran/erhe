@@ -301,7 +301,10 @@ def main():
             print(f"the editor keeps running: pid {editor.process.pid}; stop it by that pid when done")
         else:
             for launched in pav.LAUNCHED:
-                launched.stop()
+                try:
+                    launched.stop_or_raise()
+                except RuntimeError as error:
+                    failures.append(str(error))
     for failure in failures:
         print(f"FAIL: {failure}")
     return 1 if failures else 0

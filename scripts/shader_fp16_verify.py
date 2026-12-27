@@ -62,7 +62,6 @@ several ICDs, VK_DRIVER_FILES).
 import argparse
 import json
 import os
-import subprocess
 import sys
 import time
 
@@ -130,19 +129,6 @@ def launch_editor(editor_exe, port, extra_args):
     return editor_build.launch_editor(
         editor_exe, ("--commands", os.path.join("config", "editor", "commands_empty.json"), *extra_args), environment=env
     )
-
-
-def stop_editor(c, process):
-    try:
-        if c is not None:
-            c.client.call("request_exit")
-    except Exception:  # noqa: BLE001 - the editor may already be gone
-        pass
-    try:
-        process.wait(timeout=60.0)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=10.0)
 
 
 def read_pfm(path):
@@ -333,7 +319,7 @@ def run(args):
             c.mutate("set_graphics_settings", {"headlight_when_unlit": bool(headlight)})
     finally:
         if process is not None:
-            stop_editor(c, process)
+            editor_build.stop_editor(process, port)
     summary["render_seconds_mean"] = float(np.mean(runner.render_seconds)) if rows else 0.0
     with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2)

@@ -236,7 +236,6 @@ import math
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -360,19 +359,6 @@ def launch_editor(editor_exe, port, forward_z, root_dir=REPO_ROOT):
     return editor_build.launch_editor(
         editor_exe, ("--commands", os.path.join("config", "editor", "commands_empty.json")), working_directory=root_dir, environment=env
     )
-
-
-def stop_editor(c, process):
-    try:
-        if c is not None:
-            c.client.call("request_exit")
-    except Exception:  # noqa: BLE001 - the editor may already be gone
-        pass
-    try:
-        process.wait(timeout=60.0)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=10.0)
 
 
 # --- matrix ---------------------------------------------------------------------------
@@ -2153,10 +2139,12 @@ def run_g7(args):
         results, total = measure_g7(c, args.g7, tmp_dir)
         c.close_all_scenes()
     finally:
-        if process is not None:
-            stop_editor(c, process)
-        backup.restore()
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+        try:
+            if process is not None:
+                editor_build.stop_editor(process, port)
+        finally:
+            backup.restore()
+            shutil.rmtree(tmp_dir, ignore_errors=True)
     json_path = os.path.join(OUT_DIR, f"{stamp}_g7.json")
     with open(json_path, "w", encoding="utf-8") as handle:
         json.dump({"editor": args.editor, "editor_root": root_dir, "runs": args.g7, "width": G7_WIDTH,
@@ -2296,7 +2284,7 @@ def main():
                     c.close_all_scenes()
                 finally:
                     if process is not None:
-                        stop_editor(c, process)
+                        editor_build.stop_editor(process, port)
     finally:
         if backup is not None:
             backup.restore()

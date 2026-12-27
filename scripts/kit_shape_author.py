@@ -60,9 +60,7 @@ def write_shape(args, output):
             AUTHORS[args.shape](editor).save(made)
         finally:
             for launched in pav.LAUNCHED:
-                launched.stop()
-        if editor.process.returncode != 0:
-            raise RuntimeError(f"the editor ended with {editor.process.returncode}")
+                launched.stop_or_raise()
         # Copied beside the output and renamed, so that a failed copy leaves the output as it was.
         partial = f"{output}.new"
         try:

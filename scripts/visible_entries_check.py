@@ -26,7 +26,6 @@ Usage: python3 scripts/visible_entries_check.py [--editor <editor>]
 
 import argparse
 import os
-import subprocess
 import sys
 
 from occlusion_wall_check import BEHIND, EYE, FRONT, box, mcp
@@ -48,18 +47,6 @@ ALPHA_SHOWN   = "visible_alpha_test_kept"
 # the wall, above the boxes' silhouettes: the back pose sees their back faces.
 DOUBLE_SIDED  = "visible_double_sided_rectangle"
 SINGLE_SIDED  = "visible_single_sided_rectangle"
-
-
-def stop_editor(port, process):
-    try:
-        mcp(port, "request_exit", {})
-    except Exception:  # noqa: BLE001 - the editor may already be gone
-        pass
-    try:
-        process.wait(timeout=60.0)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=10.0)
 
 
 def visible(port, scene, pose):
@@ -172,7 +159,7 @@ def main():
         failures = run(port, args.scene, args.repeats)
     finally:
         if process is not None:
-            stop_editor(port, process)
+            editor_build.stop_editor(process, port)
     print("PASS" if not failures else "FAIL: " + "; ".join(failures))
     return 0 if not failures else 1
 

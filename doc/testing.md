@@ -199,6 +199,12 @@ it ignores the user's mouse and keyboard (`doc/agents/editor_runs.md`
 `launch_editor()` there launches one and returns its process and port once
 its log says it serves calls; the editor writes below the working directory it
 is given (it sets `ERHE_USER_DIRECTORY`), never into another clone.
+`stop_editor()` there ends it with SIGTERM, on Windows with the MCP tool
+`request_exit`, and raises when the exit code is not 0 or when the editor had to
+be killed after the timeout; neither way asks about unsaved changes.
+`Editor.stop()` of `prepared_asset_verify.py` turns that into a failed check of its `RESULTS`;
+a script that counts its checks itself calls `Editor.stop_or_raise()`. A script that ends an editor
+hard on purpose calls `Editor.kill()`.
 What the editor prints on its standard streams goes to a file beside its log
 (`verify_log_output.txt`). When it ends with an error, copies of its log and its
 output stay in `logs/failed/` under the time and the pid of the run, the last

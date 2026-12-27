@@ -2487,7 +2487,10 @@ def main():
     try:
         verify_jobs.run_groups("material_maker_import", verify_jobs.select_groups(args, groups), lambda name, function, *arguments: function(*arguments), workdir)
     finally:
-        editor.stop()
+        try:
+            editor.stop_or_raise()
+        except RuntimeError as error:
+            check("the editor ended without an error", False, str(error))
         shutil.rmtree(work_dir, ignore_errors=True)
     failed = [label for label, ok in RESULTS if not ok]
     print(f"checks={len(RESULTS)} pass={len(RESULTS) - len(failed)} fail={len(failed)}", flush=True)

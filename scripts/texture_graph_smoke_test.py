@@ -5564,7 +5564,10 @@ def main():
     finally:
         WINDOW_LAYOUT = None
         if editor is not None:
-            editor.stop()
+            try:
+                editor.stop_or_raise()
+            except RuntimeError as error:
+                check("exit", "the editor ended without an error", False, str(error))
 
     print("\n===== SUMMARY =====")
     failed = [r for r in RESULTS if not r[2]]

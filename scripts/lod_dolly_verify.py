@@ -84,8 +84,6 @@ import argparse
 import hashlib
 import math
 import os
-import signal
-import subprocess
 import sys
 import time
 
@@ -483,11 +481,7 @@ def main():
                 gpu_hash = images["gpu"][level]
                 check_true(f"automatic image at level {level}: cpu == gpu", cpu_hash == gpu_hash, f"cpu {cpu_hash} gpu {gpu_hash}")
     finally:
-        process.send_signal(signal.SIGTERM)
-        try:
-            process.wait(60)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        editor_build.stop_editor(process, port)
     return report()
 
 

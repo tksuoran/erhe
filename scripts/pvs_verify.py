@@ -112,7 +112,6 @@ import time
 from mcp_call import rpc
 from mcp_viewport_isolation import isolate_viewport
 from occlusion_wall_check import BEHIND, BEYOND, FRONT, ROOM, box, mcp, settle
-from visible_entries_check import stop_editor
 import editor_build  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -853,7 +852,7 @@ def run_heavy(args, failures):
         if args.trace and missed:
             trace_misses(port, scene, "heavy", missed, {"cell_size": 4.0, "region_min": region_min, "region_max": region_max, "face_resolution": args.face_resolution, "face_fov_degrees": args.face_fov}, 20)
     finally:
-        stop_editor(port, process)
+        editor_build.stop_editor(process, port)
 
 
 BISTRO_PATH  = "res/editor/assets/bistro_lights_compressed/bistro_lights_c.gltf"
@@ -933,7 +932,7 @@ def run_bistro(args, failures, save_for_streaming):
         if args.trace and missed:
             trace_misses(port, BISTRO_SCENE, "bistro", missed, {"cell_size": 4.0, "region_min": region_min, "region_max": region_max, "face_resolution": args.face_resolution, "face_fov_degrees": args.face_fov}, 20)
     finally:
-        stop_editor(port, process)
+        editor_build.stop_editor(process, port)
 
 
 STREAMING_SAVE_PATH = os.path.join("logs", "pvs_verify_bistro_streaming.glb")
@@ -998,7 +997,7 @@ def bake_streaming_scene(args, save_path):
         print(f"[streaming] saved the baked Bistro to {save_path}, bits_hash {status.get('bits_hash')}")
         return status.get("bits_hash")
     finally:
-        stop_editor(port, process)
+        editor_build.stop_editor(process, port)
 
 
 def streaming_view(status):
@@ -1220,7 +1219,7 @@ def run_streaming(args, failures):
         if final.get("evictions", 0) == 0:
             failures.append(f"[streaming] no evictions with resident_pages {capacity}")
     finally:
-        stop_editor(port, process)
+        editor_build.stop_editor(process, port)
         if not args.keep_streaming_scene and os.path.isfile(os.path.join(REPO, save_path)):
             os.remove(os.path.join(REPO, save_path))
 
@@ -1267,7 +1266,7 @@ def main():
                     run_wall(port, args.scene, args, failures)
             finally:
                 if process is not None:
-                    stop_editor(port, process)
+                    editor_build.stop_editor(process, port)
         if "heavy" in sections:
             run_heavy(args, failures)
         if "bistro" in sections:

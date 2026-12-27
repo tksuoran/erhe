@@ -37,9 +37,7 @@ import hashlib
 import json
 import math
 import os
-import signal
 import struct
-import subprocess
 import sys
 import time
 
@@ -367,11 +365,7 @@ def main():
     try:
         Roundtrip(McpClient(port), args.out).run()
     finally:
-        process.send_signal(signal.SIGTERM)
-        try:
-            process.wait(60)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        editor_build.stop_editor(process, port)
     return report()
 
 

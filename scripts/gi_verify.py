@@ -92,7 +92,6 @@ import math
 import os
 import shutil
 import statistics
-import subprocess
 import sys
 import time
 
@@ -182,18 +181,6 @@ def launch_editor(editor_exe, working_directory=REPO_ROOT):
 
 def rooms_empty_commands():
     return os.path.join("config", "editor", "commands_empty.json")
-
-
-def stop_editor(c, process):
-    try:
-        c.client.call("request_exit")
-    except Exception:  # noqa: BLE001 - the editor may already be gone
-        pass
-    try:
-        process.wait(timeout=30.0)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=10.0)
 
 
 # --- field access ------------------------------------------------------------------
@@ -937,7 +924,7 @@ def main():
         return 1 if (failures and args.enforce) else 0
     finally:
         if process is not None:
-            stop_editor(c, process) if c is not None else process.kill()
+            editor_build.stop_editor(process, port)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,6 @@ import json
 import math
 import os
 import re
-import signal
 import statistics
 import subprocess
 import sys
@@ -103,7 +102,8 @@ class Bench_editor:
                 self.process.wait(timeout=0.1)
             except subprocess.TimeoutExpired:
                 pass
-        self.stop()
+        self.process.kill()
+        self.process.wait()
         raise RuntimeError("the editor's MCP server did not start")
 
     def call(self, tool, arguments=None):
@@ -141,21 +141,7 @@ class Bench_editor:
         return [self.ticks[t][1] for t in range(first, last + 1) if t in self.ticks]
 
     def stop(self):
-        if self.process.poll() is not None:
-            return
-        try:
-            self.call("request_exit")
-        except Exception:  # noqa: BLE001 - the editor may already be gone; the pid decides below
-            pass
-        try:
-            self.process.wait(120)
-        except subprocess.TimeoutExpired:
-            self.process.send_signal(signal.SIGTERM)
-            try:
-                self.process.wait(60)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
+        editor_build.stop_editor(self.process, self.client.port)
 
 
 def startup_time(editor, idle_tick):

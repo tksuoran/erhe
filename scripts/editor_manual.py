@@ -14,7 +14,6 @@ import json
 import math
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tarfile
@@ -90,13 +89,10 @@ class Editor:
         self.shot   = directory / "screenshot.png"
 
     def stop(self):
-        if self.process.poll() is None:
-            self.process.send_signal(signal.SIGTERM)
-            try:
-                self.process.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
+        try:
+            editor_build.stop_editor(self.process, self.client.port)
+        except RuntimeError as error:
+            raise Manual_error(f"'{self.name}', after the step '{self.step}': {error}") from None
 
     def fail(self, reason):
         try:
