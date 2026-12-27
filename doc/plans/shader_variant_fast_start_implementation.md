@@ -21,6 +21,34 @@ to run the slow test suites"). MCP tool changes go into
 step that makes them; a public API change of an `erhe::*` library adds its
 `CHANGELOG.md` line in its commit.
 
+## Next
+
+State on 2026-12-27: Vulkan work done through step 20o (generic first is
+the editor default; cold start default scene 1.60 - 1.63 s, Bistro 3.33 -
+3.38 s; edit stalls 2 - 3 ms except the shadow filter preset, 114 ms).
+Reviews 3 and 4 are done and fixed. The user ran the windowed Release
+editor cold and warm: "Seems to work ok" (counts as step 25).
+
+1. Rebase `worktree-shaders` on `main` (16 commits on main, 16 files in
+   common: CHANGELOG.md, editor.cpp, scene_root.cpp, mcp_tools.json,
+   settings, docs); keep it free of merge commits.
+2. Ask the macOS session (named mac2 by the user) to build the rebased
+   branch on Metal and Metal 4 (the branch edits metal/ and metal4/
+   device files and metal4_pipeline_compiler without a compile here) and
+   then to work steps 22 - 24.
+3. The final pass (step 26) here, OpenGL included again, then reduce this
+   plan to what remains and tell the user the branch is ready for
+   `git -C <main clone> merge --ff-only worktree-shaders`.
+
+For the user's review or decision (none blocks the merge): the plan
+reorder after Review 2 and steps 17 - 18 replaced by 20f - 20l; scene-walk
+keys have no generic fallback on failure; the relative GPU-time bound of
+generic shaders (1.5x); the selection-outline comparison not scheduled;
+the warm pipeline-cache slowdown since step 5 (no debug info in Release,
+or fewer defines); the shader statistics jobs (lower priority or one job;
+they hold 2 of 4 background workers for 16 - 28 s after a cold start); the
+shadow filter preset stall.
+
 ## Measurement steps
 
 A step marked "measures" ends with numbers, and the orchestrator records
