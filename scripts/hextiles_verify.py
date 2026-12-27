@@ -3518,6 +3518,7 @@ def check_touch(executable, base_directory):
         ("touch_orders", "1280x800@1.5", lambda player: check_touch_orders(player, executable, base_directory)),
         ("touch_cargo",  "1280x800@1.5", check_touch_cargo),
         ("touch_city",   "1280x800@1.5", check_touch_city),
+        ("touch_capture", "1280x800@1.5", check_touch_capture),
         ("touch_huge",   "1280x800@1.5", check_touch_huge_font),
     ]
     jobs = [(part[0], (run, *part)) for part in parts]
@@ -3833,6 +3834,51 @@ def tap_unit(player, unit_id):
 def tap_end_turn(player):
     view = player.play(tap("End Turn", window="Panel"))
     return player.play(tap("End Anyway")) if any(item["label"] == "End Anyway" for item in view["item_rects"]) else view
+
+
+# A free city is 3 hexes from the first city
+TOUCH_CAPTURE_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=2, land_city_count=40)
+
+
+def check_touch_capture(player):
+    """Engineers go to a free city by taps and become the city, which the City tab then shows."""
+    player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": TOUCH_CAPTURE_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}}, tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}},
+                tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+    for _ in range(15):
+        view = player.view
+        engineers = units_of_type(view, "Engineers")
+        arrived = next((unit for unit in engineers if unit["location"] in view["free_cities"]), None)
+        if arrived is not None:
+            break
+        choices = [(distance(view, unit["location"], city), unit["id"], city) for unit in engineers for city in view["free_cities"]]
+        if choices and all(unit["move_to"] is None for unit in engineers):
+            _, unit_id, city = min(choices)
+            tap_unit(player, unit_id)
+            player.play(map_view(3.0, center=city), tap("Go To", window="Panel"))
+            tap_hex(player, city)
+            tap_hex(player, city)
+            player.play({"wait": {"animating": False}})
+            if own_unit(player.view, unit_id)["location"] == city:
+                continue
+        tap_end_turn(player)
+        player.play({"wait": {"own_turn": True}})
+    check(arrived is not None, "taps bring engineers to a free city")
+    if arrived is None:
+        return
+    if player.view["selected_unit"] != arrived["id"]:
+        tap_own_unit(player, arrived)
+    view = tap_panel(player, "Unit")
+    check(view["touch"]["tab"] == "unit" and view["selected_unit"] == arrived["id"], "the Unit tab shows them")
+    view = tap_panel(player, "Capture")
+    city = view["touch"]["city"]
+    check(own_unit(view, arrived["id"])["is_city"] and view["touch"]["tab"] == "city" and city["city"] == arrived["id"], f"Capture makes them the city and shows its City tab: {view['touch']['tab']}")
+    check(city["makes"] == "The city makes nothing" and product_of(view, "Infantry")["state"] == "open", f"where a product can be chosen: {city['makes']}")
+    player.screenshot("104_touch_captured")
+    view = tap_panel(player, "Unit")
+    check(view["touch"]["tab"] == "unit", "the player can still go to the Unit tab")
+    view = tap_panel(player, "City", "Infantry")
+    check(own_unit(view, arrived["id"])["production"] == "Infantry", "a tap chooses it")
 
 
 def find_direction(view, use):

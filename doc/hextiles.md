@@ -1530,7 +1530,7 @@ A game has four windows with fixed places:
 | Game | `list` | the state of the turn, the players, Messages, Resign, Leave Game |
 
 The tabs are 40 dp high. The turn and the technology are on the Game tab, and the Reports tab has the count of new reports in its text ("Reports 3").
-The Unit and the City tab follow the selection; Reports and Game stay until a tab or a hex of the map is tapped.
+The Unit and the City tab follow the selection, also when the selected unit captures a city and becomes it, which shows the City tab; Reports and Game stay until a tab or a hex of the map is tapped.
 End Turn is there on every tab, and `products` and `list` end 6 dp above it; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
 
 `honeycomb` has the image of the selected unit in the middle, where a tap centers the map on the unit (`Game::center_map()`), the six `direction_buttons` around it as the neighbors of a hex, and around these the twelve `commands`, clockwise from the north. The
@@ -1606,7 +1606,7 @@ button goes to the first own city that makes nothing, when there is one.
 
 | Place, clockwise from the north | Command |
 | --- | --- |
-| 0 | Capture; the city keeps its name |
+| 0 | Capture; the city keeps its name, and the City tab shows it |
 | 1 to 5 | Fortress, Bridge, Road, Plain, Demolish |
 | 6 | Field, or Fire At: no type of the usual rules has both |
 | 7, 8 | Go To, Sentry or Wake Up |

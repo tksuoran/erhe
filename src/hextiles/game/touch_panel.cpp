@@ -176,6 +176,7 @@ void Touch_panel::start()
 {
     m_tab        = Touch_tab::unit;
     m_shown_unit = no_unit_id;
+    m_shown_city = no_unit_id;
     m_renamed_city = no_unit_id;
     m_opens_rename = false;
     cancel_waiting();
@@ -221,10 +222,13 @@ void Touch_panel::on_change()
     }
     const Unit* const unit    = m_game.get_view_source().get_selected_unit();
     const unit_id_t   unit_id = (unit != nullptr) ? unit->id : no_unit_id;
-    if (unit_id == m_shown_unit) {
+    const Unit* const city    = m_selection_window.get_selected_city();
+    const unit_id_t   city_id = (city != nullptr) ? city->id : no_unit_id;
+    if ((unit_id == m_shown_unit) && (city_id == m_shown_city)) {
         return;
     }
     m_shown_unit = unit_id;
+    m_shown_city = city_id;
     if ((m_tab == Touch_tab::unit) || (m_tab == Touch_tab::city)) {
         show_selection();
     }

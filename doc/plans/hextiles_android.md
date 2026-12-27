@@ -74,6 +74,8 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   their headers, so that no height is wasted; the Cities table changes the product and the pause in the row.
 - U16 (user, 2026-12-27): "I dont see a way to copy / shate invitation on the android app": every lobby has
   Copy Invitation and Share Invitation, and the clipboard works on Android.
+- U17 (user, 2026-12-27): "When city is captured, it should show the city page, where production can be
+  selected": the City tab opens when the selected unit becomes the city.
 
 ## Floor
 

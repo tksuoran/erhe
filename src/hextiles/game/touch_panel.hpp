@@ -169,6 +169,7 @@ private:
     const Touch_ui&   m_touch_ui;
     Touch_tab         m_tab       {Touch_tab::unit};
     unit_id_t         m_shown_unit{no_unit_id};
+    unit_id_t         m_shown_city{no_unit_id}; // the same one when it is a city: a unit that captures keeps its id
     bool              m_is_direction_hovered{false}; // in this frame
     bool              m_ends_turn{false}; // in the next frame of this window
     Product_question  m_product_question;
