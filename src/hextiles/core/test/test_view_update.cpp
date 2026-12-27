@@ -127,6 +127,8 @@ TEST_F(View_updates, values_no_unit_can_have_are_refused)
     update.own_units = {unit}; update.own_units[0].ammunition          = 1;                            EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].shots_fired         = 1;                            EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].production_progress = -1;                           EXPECT_TRUE(is_refused()); update = valid;
+    update.own_units = {unit}; update.own_units[0].pause_turns_left    = 1;                            EXPECT_TRUE(is_refused()); update = valid; // of a city only
+    update.own_units = {*view.find_own_unit(cities[0])}; update.own_units[0].pause_turns_left = max_pause_turn_count + 1; EXPECT_TRUE(is_refused()); update = valid;
     update.own_units = {unit}; update.own_units[0].name                = std::string(33, 'x');         EXPECT_TRUE(is_refused()); update = valid;
     const Mode_values low = get_mode_values(type, Unit_mode::low);
     update.own_units = {unit}; update.own_units[0].mode                = Unit_mode::low;               EXPECT_TRUE(is_refused()); update = valid; // with the move points of normal mode

@@ -77,6 +77,54 @@ TEST_F(Turn_start, a_city_repairs_only_when_it_does_not_produce)
     EXPECT_EQ(state.find_unit(cities[0])->hit_points, 25);
 }
 
+// Rule R29
+TEST_F(Turn_start, a_paused_city_repairs_and_keeps_its_progress)
+{
+    for (int turns = 1; turns <= max_pause_turn_count; ++turns) {
+        Unit& city = *state.find_unit(cities[0]);
+        city.hit_points          = 25; // not under 3/4, so no random draw
+        city.production          = infantry_unit_type;
+        city.production_progress = 1;
+        ASSERT_EQ(send(0, Pause_city_command{.city = cities[0], .turns = turns}), Command_result::ok);
+        for (int i = 1; i <= turns; ++i) {
+            state.find_unit(cities[0])->hit_points = 25;
+            next_turn();
+            EXPECT_EQ(state.find_unit(cities[0])->hit_points,          33);
+            EXPECT_EQ(state.find_unit(cities[0])->production,          infantry_unit_type);
+            EXPECT_EQ(state.find_unit(cities[0])->production_progress, 1);
+            EXPECT_EQ(state.find_unit(cities[0])->pause_turns_left,    turns - i);
+        }
+        state.find_unit(cities[0])->hit_points = 25;
+        next_turn(); // it goes on by itself
+        EXPECT_EQ(state.find_unit(cities[0])->hit_points,          25);
+        EXPECT_EQ(state.find_unit(cities[0])->production_progress, 2);
+    }
+}
+
+TEST_F(Turn_start, a_pause_can_be_changed_and_ended)
+{
+    state.find_unit(cities[0])->production = infantry_unit_type;
+    ASSERT_EQ(send(0, Pause_city_command{.city = cities[0], .turns = 3}), Command_result::ok);
+    ASSERT_EQ(send(0, Pause_city_command{.city = cities[0], .turns = 0}), Command_result::ok);
+    next_turn();
+    EXPECT_EQ(state.find_unit(cities[0])->production_progress, 1);
+    EXPECT_EQ(send(0, Pause_city_command{.city = cities[0],   .turns = max_pause_turn_count + 1}), Command_result::bad_pause_length);
+    EXPECT_EQ(send(0, Pause_city_command{.city = cities[0],   .turns = -1}), Command_result::bad_pause_length);
+    EXPECT_EQ(send(0, Pause_city_command{.city = infantry[0], .turns = 1}),  Command_result::not_a_city);
+    EXPECT_EQ(send(0, Pause_city_command{.city = cities[1],   .turns = 1}),  Command_result::not_own_unit);
+    EXPECT_EQ(state.find_unit(cities[0])->pause_turns_left, 0);
+}
+
+TEST_F(Turn_start, a_city_without_a_product_is_not_idle_in_a_pause)
+{
+    EXPECT_TRUE(is_idle_city(get_tiles(), *state.find_unit(cities[0])));
+    ASSERT_EQ(send(0, Pause_city_command{.city = cities[0], .turns = 1}), Command_result::ok);
+    EXPECT_FALSE(is_idle_city(get_tiles(), *state.find_unit(cities[0])));
+    next_turn();
+    EXPECT_TRUE(is_idle_city(get_tiles(), *state.find_unit(cities[0])));
+    EXPECT_FALSE(is_idle_city(get_tiles(), *state.find_unit(infantry[0])));
+}
+
 // Rule R23
 TEST_F(Turn_start, nothing_in_a_besieged_city_repairs)
 {

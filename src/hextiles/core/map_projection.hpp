@@ -36,8 +36,11 @@ public:
 // The first zoom of the map under fingers, whole: 4 pixels per texel for each pixel of a dp
 [[nodiscard]] auto get_touch_first_zoom(float pixels_per_dp) -> float;
 
-// A double tap: the next whole zoom, and from twice the first zoom back to the first one
-[[nodiscard]] auto get_double_tap_zoom(float zoom, float first_zoom) -> float;
+// The largest zoom of the map in a window of the height: 6 hexes on top of each other fill it
+[[nodiscard]] auto get_max_zoom(int window_height) -> float;
+
+// A double tap: the next whole zoom, and from twice the first zoom, or max_zoom when that is less, back to the first one
+[[nodiscard]] auto get_double_tap_zoom(float zoom, float first_zoom, float max_zoom) -> float;
 
 class Texel_rectangle
 {

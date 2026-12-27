@@ -104,8 +104,9 @@ void Unit_orders::clear()
 {
     m_skipped .clear();
     m_sentries.clear();
-    m_can_act .clear();
-    m_can_move.clear();
+    m_can_act    .clear();
+    m_idle_cities.clear();
+    m_can_move   .clear();
     m_move_tos.clear();
     m_ends    .clear();
     m_carried .clear();
@@ -130,8 +131,9 @@ void Unit_orders::start_turn()
 
 void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int player)
 {
-    m_can_act .clear();
-    m_can_move.clear();
+    m_can_act    .clear();
+    m_idle_cities.clear();
+    m_can_move   .clear();
     m_was_carried.swap(m_carried);
     m_carried.clear();
     for (const Unit& unit : state.units) {
@@ -143,6 +145,9 @@ void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int 
         }
         if ((unit.player != player) || (unit.building != Building::none)) {
             continue;
+        }
+        if (is_idle_city(tiles, unit)) {
+            m_idle_cities.push_back(unit.id);
         }
         find_fire_targets(tiles, state, unit, m_fire_targets);
         const bool has_move = can_act(tiles, state, unit);
@@ -315,24 +320,40 @@ auto Unit_orders::get_waiting_count() const -> int
 
 auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction direction) const -> unit_id_t
 {
+    return find_waiting(from, direction, Waiting_filter::units);
+}
+
+auto Unit_orders::find_next(const unit_id_t from, const Search_direction direction) const -> unit_id_t
+{
+    return find_waiting(from, direction, Waiting_filter::units_and_idle_cities);
+}
+
+auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction direction, const Waiting_filter filter) const -> unit_id_t
+{
+    // The least and the greatest id of all, and those next to from
     unit_id_t first    = no_unit_id;
     unit_id_t previous = no_unit_id;
     unit_id_t next     = no_unit_id;
     unit_id_t last     = no_unit_id;
-    for (const unit_id_t unit : m_can_act) {
-        if (!is_waiting(unit)) {
-            continue;
-        }
-        if (first == no_unit_id) {
-            first = unit;
-        }
+    const auto add = [&first, &previous, &next, &last, from](const unit_id_t unit) -> void {
+        first = (first == no_unit_id) ? unit : std::min(first, unit);
+        last  = std::max(last, unit);
         if (unit < from) {
-            previous = unit;
+            previous = std::max(previous, unit);
         }
-        if ((unit > from) && (next == no_unit_id)) {
-            next = unit;
+        if (unit > from) {
+            next = (next == no_unit_id) ? unit : std::min(next, unit);
         }
-        last = unit;
+    };
+    for (const unit_id_t unit : m_can_act) {
+        if (is_waiting(unit)) {
+            add(unit);
+        }
+    }
+    if (filter == Waiting_filter::units_and_idle_cities) {
+        for (const unit_id_t city : m_idle_cities) {
+            add(city);
+        }
     }
     if (direction == Search_direction::next) {
         return (next != no_unit_id) ? next : first;

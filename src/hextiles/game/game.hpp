@@ -191,6 +191,7 @@ public:
 
     // The touch interface (doc/hextiles.md "Orders by touch"). While the recap is shown each only goes back to now, as a key does.
     void tap_direction (direction_t direction);
+    void center_map    (Tile_coordinate position);
     void tap_order_mode(Order_mode mode); // arms it, or drops it when it is armed
     void order_by_player(const std::function<void()>& action); // drops what waits for a target
     [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay
@@ -396,7 +397,7 @@ private:
 
     // Only in touch mode, in place of the windows of a game
     std::unique_ptr<Touch_panel> m_touch_panel;
-    std::unique_ptr<Touch_bar>   m_touch_bar;
+    std::unique_ptr<Touch_menu>   m_touch_menu;
 
     std::vector<std::unique_ptr<Game_key_command>> m_key_commands;
 };

@@ -280,7 +280,7 @@ public:
     [[nodiscard]] auto pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate;
     void scale_zoom   (float scale); // of a key; keeps the center of the window in place
     void zoom_pointer (float scale); // of the wheel; keeps what is under the pointer in place
-    void set_zoom     (float zoom);
+    void set_zoom     (float zoom); // at most get_max_zoom(), as every zoom of the map
     void set_first_zoom(float mouse_zoom); // of a game: the given one with a mouse, by the scale of the display with fingers
     void set_view     (Tile_coordinate center_tile, float zoom, glm::vec2 pixel_offset); // for a script
 
@@ -328,6 +328,9 @@ private:
     void add_icons    (); // of the units that are tiles
     void add_marker_icons();  // over the units, in place of the markers of the tileset
     void add_marker_icon (Tile_coordinate position, Marker_icon marker, Marker_layer layer, uint32_t color); // at every copy
+
+    [[nodiscard]] auto get_max_zoom() const -> float;
+    [[nodiscard]] auto limit_zoom(float zoom) const -> float;
 
     [[nodiscard]] auto find_icon(unit_tile_t unit_tile) const -> std::optional<Tile_unit>; // empty when the image of the tileset is drawn
 

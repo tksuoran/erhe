@@ -58,6 +58,7 @@ public:
     int             loading_count      {0};          // carriers only, in this turn
     unit_t          production         {0};          // cities only
     int             production_progress{0};          // cities only
+    int             pause_turns_left   {0};          // cities only: own turns that begin without production (rule R29)
     std::string     name               {};           // cities only
     Unit_mode       mode               {Unit_mode::normal};
     Building        building           {Building::none};
@@ -139,6 +140,7 @@ public:
 };
 
 [[nodiscard]] auto is_city        (const Tiles& tiles, const Unit& unit) -> bool;
+[[nodiscard]] auto is_idle_city   (const Tiles& tiles, const Unit& unit) -> bool; // it makes nothing and has no pause, so it waits for an order
 [[nodiscard]] auto get_mode_values(const Tiles& tiles, const Unit& unit) -> Mode_values;
 
 // For each player; clears and fills out_counts. Secret while the game runs: who has the most cities is for the players to guess.

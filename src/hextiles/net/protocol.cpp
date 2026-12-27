@@ -142,6 +142,7 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         {"loading_count",       unit.loading_count},
         {"production",          unit.production},
         {"production_progress", unit.production_progress},
+        {"pause_turns_left",    unit.pause_turns_left},
         {"name",                unit.name},
         {"mode",                static_cast<unsigned int>(unit.mode)},
         {"building",            static_cast<unsigned int>(unit.building)},
@@ -169,6 +170,7 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         .loading_count       = reader.get_integer ("loading_count"),
         .production          = reader.get_integer ("production"),
         .production_progress = reader.get_integer ("production_progress"),
+        .pause_turns_left    = reader.get_integer ("pause_turns_left"),
         .name                = reader.get_string  ("name"),
         .mode                = reader.get_unit_mode("mode"),
         .building            = reader.get_building("building"),
@@ -661,7 +663,7 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
     } else if (type == "result") {
         message = Result_message{
             .request = reader.get_u32("request"),
-            .result  = static_cast<Command_result>(reader.get_integer("result", 0, static_cast<int>(Command_result::order_limit_reached)))
+            .result  = static_cast<Command_result>(reader.get_integer("result", 0, static_cast<int>(Command_result::bad_pause_length)))
         };
     } else if (type == "messages") {
         message = Player_messages_message{.messages = read_list(reader, "messages", read_player_message, max_resent_messages)};

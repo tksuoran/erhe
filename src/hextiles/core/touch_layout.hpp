@@ -32,13 +32,9 @@ constexpr int         product_column_count = 3;
 class Touch_layout
 {
 public:
-    // During a game; bar_window and panel_window go to the edges of the screen, what is in them stays in the safe area
+    // During a game; map and panel_window go to the edges of the screen, what is in them stays in the safe area
     Dp_rectangle map;
-    Dp_rectangle bar_window;
-    Dp_rectangle menu_button;
-    Dp_rectangle turn;
-    Dp_rectangle news;         // the newest report; empty on a bar without room for it
-    Dp_rectangle news_button;  // how many reports are new
+    Dp_rectangle menu_button;  // over the map
     Dp_rectangle panel_window;
     Dp_rectangle panel;
     std::array<Dp_rectangle, touch_tab_count> tabs;
@@ -69,7 +65,7 @@ public:
 constexpr float touch_panel_width        = 360.0f;
 constexpr float touch_least_panel_height = 546.0f; // below it the info region gets lower than touch_least_info_height
 constexpr float touch_least_info_height  = 96.0f;
-constexpr float touch_least_width        = 640.0f; // the panel and a map and a bar beside it
+constexpr float touch_least_width        = 640.0f; // the panel and a map beside it
 constexpr float touch_least_scale        = 0.6f; // of the scale of the display
 
 // safe_area: the part of the screen that nothing of the system covers

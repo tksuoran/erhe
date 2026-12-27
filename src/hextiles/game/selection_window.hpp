@@ -89,6 +89,7 @@ private:
     void city_fields_imgui(const Player_view& view, const Unit& city);
     void city_condition_imgui(const Unit& city);
     void production_imgui(const Player_view& view, const Unit& city);
+    void pause_imgui     (const Unit& city);
     void progress_imgui  (const Player_view& view, const Unit& city);
     void besieged_imgui  ();
     void unit_imgui      (const Player_view& view, const Unit& unit);

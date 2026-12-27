@@ -12,21 +12,49 @@
 #include "touch_icons.hpp"
 #include "touch_ui.hpp"
 #include "ui_scale.hpp"
+#include "unit_type.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace hextiles {
 
 namespace {
+
+// The fill of a product by how the unit moves: greens and browns on the ground, blues at sea, violet in the air
+constexpr std::array<ImVec4, Movement_type::bit_count> move_tints{{
+    {0.30f, 0.32f, 0.50f, 1.0f}, // air
+    {0.38f, 0.25f, 0.47f, 1.0f}, // advanced air
+    {0.20f, 0.36f, 0.20f, 1.0f}, // light ground
+    {0.40f, 0.30f, 0.16f, 1.0f}, // heavy ground
+    {0.20f, 0.25f, 0.33f, 1.0f}, // reserved
+    {0.10f, 0.38f, 0.42f, 1.0f}, // light sea
+    {0.09f, 0.26f, 0.46f, 1.0f}, // heavy sea
+    {0.12f, 0.13f, 0.36f, 1.0f}  // underwater
+}};
+
+[[nodiscard]] auto get_move_tint(const uint32_t move_type_bits) -> const ImVec4*
+{
+    const std::size_t bit = static_cast<std::size_t>(std::countr_zero(move_type_bits));
+    return (bit < move_tints.size()) ? &move_tints[bit] : nullptr;
+}
+
+// The pauses follow None, in the first row below it
+constexpr int first_pause_place = 1;
+
+constexpr std::array<const char*, max_pause_turn_count> c_pause_labels{"Pause 1", "Pause 2", "Pause 3"};
 
 constexpr const char* rename_popup = "Rename City";
 
@@ -150,7 +178,7 @@ void Touch_panel::production_imgui(const City_view& city)
 
     ImGui::Dummy(ImVec2{0.0f, dp(4.0f)});
     if (!city.has_product_image) {
-        colored_line(warning_color, city.makes.data());
+        colored_line((city.pause_turns_left > 0) ? ImGui::GetStyle().Colors[ImGuiCol_Text] : warning_color, city.makes.data());
         return;
     }
     const ImVec2 corner = ImGui::GetCursorScreenPos();
@@ -172,18 +200,20 @@ void Touch_panel::production_imgui(const City_view& city)
     ImGui::SetCursorScreenPos(after);
 }
 
+// The pauses stand between None and the other products.
 // One region with Prev and Next, between which the products reach; the first product stays, the others scroll below these three
 void Touch_panel::products_imgui(const Touch_layout& layout)
 {
     const City_view&  city = get_city_view();
     const Touch_place first{layout.first_product};
     const Touch_place rest {layout.products};
-    const int         count = static_cast<int>(city.products.size());
+    const int         count = city.products.empty() ? 0 : (static_cast<int>(city.products.size()) + max_pause_turn_count);
     float             scroll    {0.0f};
     float             max_scroll{0.0f};
     // Carried out at the end, since both make the list of products anew
     std::optional<Search_direction> pressed_direction;
     std::optional<Product_state>    pressed_product;
+    std::optional<int>              pressed_pause;
     ImGui::SetCursorScreenPos(ImVec2{rest.min.x, first.min.y});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
     const bool is_shown = ImGui::BeginChild(
@@ -214,8 +244,16 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
             cell.min.y -= scroll;
             cell.max.y -= scroll;
             ImGui::PushClipRect(ImVec2{rest.min.x, top}, rest.max, true);
-            if (product_button(cell, city.products[static_cast<std::size_t>(i)])) {
-                pressed_product = city.products[static_cast<std::size_t>(i)];
+            const int pause = i - first_pause_place + 1;
+            if (pause <= max_pause_turn_count) {
+                if (pause_button(cell, pause)) {
+                    pressed_pause = pause;
+                }
+            } else {
+                const Product_state& state = city.products[static_cast<std::size_t>(i - max_pause_turn_count)];
+                if (product_button(cell, state)) {
+                    pressed_product = state;
+                }
             }
             ImGui::PopClipRect();
         }
@@ -236,7 +274,53 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
         select_city(pressed_direction.value());
     } else if (pressed_product.has_value()) {
         tap_product(pressed_product.value());
+    } else if (pressed_pause.has_value()) {
+        tap_pause(pressed_pause.value());
     }
+}
+
+// Rule R29; the one with the turns that are left is marked
+auto Touch_panel::pause_button(const Touch_place& place, const int turns) -> bool
+{
+    const bool          is_current = get_city_view().pause_turns_left == turns;
+    const bool          is_open    = m_game.get_control().is_own_turn();
+    const Hexagon_state item       = hexagon_item(c_pause_labels[static_cast<std::size_t>(turns - 1)], place);
+    const Button_colors colors     = get_button_colors(
+        item.is_held ? Button_look::selected : (!is_open ? Button_look::disabled : (is_current ? Button_look::selected : Button_look::normal))
+    );
+    draw_hexagon(place, colors.fill, is_current ? get_button_colors(Button_look::selected).border : colors.border, is_current ? 2.5f : 1.0f);
+
+    // The icon and the word, and the turns below them
+    const Touch_place upper     = get_hexagon_line_place(place, 0.29f, 0.38f);
+    ImFont* const     icon_font = m_imgui_renderer.material_design_font();
+    const float       room      = (icon_font != nullptr) ? dp(20.0f) : 0.0f;
+    const float       width     = std::min(ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize() * 15.0f / 16.0f, FLT_MAX, 0.0f, "Pause").x, std::max(1.0f, upper.get_size().x - room));
+    Touch_place       text      = upper;
+    text.min.x = std::round(upper.get_center().x - (0.5f * (room + width))) + room;
+    text.max.x = text.min.x + width + 1.0f;
+    if (icon_font != nullptr) {
+        draw_icon(icon_font, ImVec2{text.min.x - (0.5f * room) - dp(1.0f), upper.get_center().y}, dp(16.0f), colors.symbol, touch_icons::c_bed);
+    }
+    fitted_text(text, 15.0f, ImVec2{0.0f, 0.5f}, colors.text, "Pause");
+    std::array<char, 16> detail{};
+    *fmt::format_to_n(detail.data(), detail.size() - 1, "{} turn{}{}", turns, (turns == 1) ? "" : "s", is_current ? " left" : "").out = '\0';
+    fitted_text(get_hexagon_line_place(place, 0.71f, 0.40f), 13.0f, ImVec2{0.5f, 0.5f}, colors.text, detail.data());
+    return item.is_pressed;
+}
+
+// The marked one ends the pause
+void Touch_panel::tap_pause(const int turns)
+{
+    Player_control& control = m_game.get_control();
+    const unit_id_t city    = get_city_view().city;
+    const int       wanted  = (get_city_view().pause_turns_left == turns) ? 0 : turns;
+    cancel_waiting();
+    if (m_game.is_commanding() && !control.is_own_turn()) {
+        control.show_message("It is not your turn");
+        return;
+    }
+    control.show_message(std::string{});
+    m_game.order_by_player([&control, city, wanted]() -> void { control.pause_city(city, wanted); }); // or goes back to now
 }
 
 // One that can not be made now looks disabled, and a press tells the reason
@@ -257,15 +341,20 @@ auto Touch_panel::product_button(const Touch_place& place, const Product_state& 
     const char* const name       = is_none ? "None" : control.get_tiles()->get_unit_type(state.type).name.c_str();
 
     const Hexagon_state item   = hexagon_item(name, place);
-    const Button_colors colors = get_button_colors(
+    Button_colors       colors = get_button_colors(
         item.is_held ? Button_look::selected : (!is_open ? Button_look::disabled : (is_current ? Button_look::selected : Button_look::normal))
     );
+    const ImVec4* const tint = is_none ? nullptr : get_move_tint(control.get_tiles()->get_unit_type(state.type).move_type_bits);
+    if ((tint != nullptr) && !item.is_held && !(is_open && is_current)) {
+        colors.fill   = is_open ? *tint : ImLerp(colors.fill, *tint, 0.4f);
+        colors.border = is_open ? ImLerp(*tint, colors.text, 0.35f) : colors.border;
+    }
     const ImVec4& border = is_asked ? waiting_color : (is_current ? get_button_colors(Button_look::selected).border : colors.border);
     draw_hexagon(place, colors.fill, border, (is_asked || is_current) ? 2.5f : 1.0f);
     fitted_text(get_hexagon_line_place(place, 0.29f, 0.38f), 15.0f, ImVec2{0.5f, 0.5f}, colors.text, name);
 
     std::array<char, 32> detail{};
-    const int            turns = std::max(1, state.time - state.kept);
+    const int            turns = std::max(1, state.time - state.kept) + city->pause_turns_left;
     if (is_none) {
         *fmt::format_to_n(detail.data(), detail.size() - 1, "nothing").out = '\0';
     } else if (state.block == Product_block::no_way_out) {
@@ -372,7 +461,8 @@ void Touch_panel::tap_product(const Product_state& state)
     m_game.order_by_player([&control, city_id, type]() -> void { control.set_production(city_id, type); });
 }
 
-// Through the own cities, in the order of their ids
+// On from a city that Next of the units has reached: to the next one that needs an order, as long as there is one.
+// Else through the own cities, in the order of their ids.
 void Touch_panel::select_city(const Search_direction direction)
 {
     m_game.show_now();
@@ -383,6 +473,13 @@ void Touch_panel::select_city(const Search_direction direction)
     }
     control.cancel_aim();
     cancel_waiting();
+    if (control.is_reached_by_next()) {
+        const unit_id_t next_unit = control.find_next(direction);
+        if ((next_unit != no_unit_id) && (next_unit != get_city_view().city)) {
+            control.select_next(direction);
+            return;
+        }
+    }
     const Tiles&    tiles    = *control.get_tiles();
     const unit_id_t current  = get_city_view().city;
     unit_id_t       first    = no_unit_id;

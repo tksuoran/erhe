@@ -422,7 +422,7 @@ auto Game_window::get_idle_city_count(const Player_view& view) const -> int
     return static_cast<int>(std::count_if(
         view.own_units.begin(),
         view.own_units.end(),
-        [&tiles](const Unit& unit) -> bool { return is_city(tiles, unit) && (unit.production == Unit_none); }
+        [&tiles](const Unit& unit) -> bool { return is_idle_city(tiles, unit); }
     ));
 }
 
@@ -449,7 +449,7 @@ void Game_window::idle_cities_imgui(const Player_view& view)
     }
     int shown_count = 0;
     for (const Unit& unit : view.own_units) {
-        if (is_touch || !is_city(*control.get_tiles(), unit) || (unit.production != Unit_none)) {
+        if (is_touch || !is_idle_city(*control.get_tiles(), unit)) {
             continue;
         }
         if (shown_count == max_shown_idle_cities) {
@@ -490,7 +490,7 @@ void Game_window::touch_idle_cities_imgui(const Player_view& view)
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2{0.0f, 0.5f});
     if (ImGui::BeginChild("##idle_cities", ImVec2{0.0f, list_height}, ImGuiChildFlags_None, ImGuiWindowFlags_NoSavedSettings)) {
         for (const Unit& unit : view.own_units) {
-            if (!is_city(*control.get_tiles(), unit) || (unit.production != Unit_none)) {
+            if (!is_idle_city(*control.get_tiles(), unit)) {
                 continue;
             }
             std::array<char, 32> place;

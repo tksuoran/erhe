@@ -82,6 +82,23 @@ auto execute_command(Rule_context& context, const int player, const Set_producti
     return Command_result::ok;
 }
 
+auto execute_command(Rule_context& context, const int player, const Pause_city_command& command) -> Command_result
+{
+    Unit*                unit       = context.state.find_unit(command.city);
+    const Command_result unit_check = check_own_unit(unit, player);
+    if (unit_check != Command_result::ok) {
+        return unit_check;
+    }
+    if (!is_city(context.tiles, *unit)) {
+        return Command_result::not_a_city;
+    }
+    if ((command.turns < 0) || (command.turns > max_pause_turn_count)) {
+        return Command_result::bad_pause_length;
+    }
+    unit->pause_turns_left = command.turns;
+    return Command_result::ok;
+}
+
 auto execute_command(Rule_context& context, const int player, const Capture_command& command) -> Command_result
 {
     const Tiles&         tiles      = context.tiles;
@@ -134,6 +151,7 @@ auto execute_command(Rule_context& context, const int player, const Capture_comm
     unit->loading_count       = 0;
     unit->production          = Unit_none;
     unit->production_progress = 0;
+    unit->pause_turns_left    = 0;
     name_city(context, *unit, command.name);
     reveal_terrain(tiles, state, *unit);
     for (Unit& other : state.units) {
@@ -374,6 +392,7 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::player_is_out:          return "The player is out of the game";
         case Command_result::game_over:              return "The game is over";
         case Command_result::order_limit_reached:    return "The player has given as many orders as one turn allows";
+        case Command_result::bad_pause_length:       return "A city pauses for 1 to 3 turns";
         default:                                  return "?";
     }
 }
@@ -383,6 +402,7 @@ auto is_free_order(const Game_command& command) -> bool
     return
         std::holds_alternative<Rename_city_command   >(command) ||
         std::holds_alternative<Set_production_command>(command) ||
+        std::holds_alternative<Pause_city_command    >(command) ||
         std::holds_alternative<Set_mode_command      >(command) ||
         std::holds_alternative<Build_command         >(command);
 }
@@ -582,9 +602,10 @@ void update_units_of_current_player(Rule_context& context)
         }
         const Unit_type& unit_type = tiles.get_unit_type(unit->type);
         const bool       city      = unit_type.city_size > 0;
+        const bool       produces  = city && (unit->production != Unit_none) && (unit->pause_turns_left == 0);
         const bool       resting   =
             (unit->carrier != no_unit_id) ||
-            (city ? (unit->production == Unit_none) : has_own_city(tiles, state, unit->player, unit->location));
+            (city ? !produces : has_own_city(tiles, state, unit->player, unit->location));
         if (resting) {
             unit->terrain_defense = std::min(unit_type.terrain_defense, unit->terrain_defense + 2);
             unit->fuel            = std::min(unit_type.fuel,            unit->fuel + unit_type.refuel_per_turn);
@@ -609,7 +630,10 @@ void update_units_of_current_player(Rule_context& context)
             ++unit->hit_points;
         }
 
-        if (city && (unit->production != Unit_none)) {
+        if (unit->pause_turns_left > 0) {
+            --unit->pause_turns_left;
+        }
+        if (produces) {
             produce(context, id);
         }
         advance_building(context, id);

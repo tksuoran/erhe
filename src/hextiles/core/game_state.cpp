@@ -110,6 +110,11 @@ auto is_city(const Tiles& tiles, const Unit& unit) -> bool
     return tiles.get_unit_type(unit.type).city_size > 0;
 }
 
+auto is_idle_city(const Tiles& tiles, const Unit& unit) -> bool
+{
+    return is_city(tiles, unit) && (unit.production == Unit_none) && (unit.pause_turns_left == 0);
+}
+
 auto get_mode_values(const Tiles& tiles, const Unit& unit) -> Mode_values
 {
     return get_mode_values(tiles.get_unit_type(unit.type), unit.mode);

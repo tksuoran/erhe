@@ -116,7 +116,7 @@ auto Cities_window::get_time(const Unit& city) const -> int
 
 auto Cities_window::get_production_turns_left(const Unit& city) const -> int
 {
-    return (city.production == Unit_none) ? std::numeric_limits<int>::max() : std::max(1, get_time(city) - city.production_progress);
+    return (city.production == Unit_none) ? std::numeric_limits<int>::max() : (std::max(1, get_time(city) - city.production_progress) + city.pause_turns_left);
 }
 
 auto Cities_window::compare(const Unit& a, const Unit& b, const int column) const -> int
@@ -183,7 +183,7 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {}", city.production_progress, time).out = '\0';
     ImGui::ProgressBar(static_cast<float>(city.production_progress) / static_cast<float>(time), ImVec2{scaled(160.0f), 0.0f}, overlay.data());
     ImGui::TableNextColumn();
-    if (city.production_progress >= time) {
+    if ((city.production_progress >= time) && (city.pause_turns_left == 0)) {
         ImGui::TextColored(warning_color, "waits for room");
     } else {
         const int turns_left = get_production_turns_left(city);
@@ -222,7 +222,7 @@ void Cities_window::touch_city_row(const Unit& city, const int shown_count)
     const char* const name          = city.name.empty() ? "City" : city.name.c_str();
     ImGui::PushID(static_cast<int>(city.id));
     const bool is_pressed = touch_list_row(name, (selected_unit != nullptr) && (selected_unit->id == city.id));
-    if (is_idle) { // it stands out
+    if (is_idle_city(tiles, city)) { // it stands out
         ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4{warning_color.x, warning_color.y, warning_color.z, 0.18f}));
     }
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::floor(0.5f * (get_touch_row_height() - ImGui::GetTextLineHeight())));
@@ -231,7 +231,11 @@ void Cities_window::touch_city_row(const Unit& city, const int shown_count)
         switch (static_cast<Column>(c_touch_columns[static_cast<std::size_t>(i)].id)) {
             case Column::product: {
                 if (is_idle) {
-                    touch_list_text(warning_color, "Nothing");
+                    if (city.pause_turns_left > 0) {
+                        touch_list_text(text_color, "Pause %d", city.pause_turns_left);
+                    } else {
+                        touch_list_text(warning_color, "Nothing");
+                    }
                     break;
                 }
                 touch_list_cell(Tile_renderer::get_image_size(touch_image_scale).y);
@@ -245,7 +249,7 @@ void Cities_window::touch_city_row(const Unit& city, const int shown_count)
             case Column::ready: {
                 if (is_idle) {
                     touch_list_text(text_color, "%s", "-");
-                } else if (city.production_progress >= time) {
+                } else if ((city.production_progress >= time) && (city.pause_turns_left == 0)) {
                     touch_list_text(warning_color, "waits for room");
                 } else {
                     const int turns_left = get_production_turns_left(city);

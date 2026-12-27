@@ -47,6 +47,18 @@ public:
     auto operator==(const Set_production_command& other) const -> bool = default;
 };
 
+// Rule R29: the city makes nothing for some own turns, so that it is repaired, and keeps its product and the progress
+class Pause_city_command
+{
+public:
+    unit_id_t city {no_unit_id};
+    int       turns{0}; // 0 ends the pause
+
+    auto operator==(const Pause_city_command& other) const -> bool = default;
+};
+
+constexpr int max_pause_turn_count = 3;
+
 class Capture_command
 {
 public:
@@ -143,7 +155,8 @@ using Game_command = std::variant<
     Ranged_attack_command,
     Set_mode_command,
     Disband_command,
-    Build_command
+    Build_command,
+    Pause_city_command
 >;
 
 constexpr int max_turn_order_count = 1000; // of one player in its turn, of those with is_free_order()
@@ -201,7 +214,8 @@ enum class Command_result : unsigned int {
     not_own_hex,         // only a demolition reaches a neighbor hex
     player_is_out, // can not resign
     game_over,
-    order_limit_reached // by the host, not by the rules: see is_free_order()
+    order_limit_reached, // by the host, not by the rules: see is_free_order()
+    bad_pause_length
 };
 
 [[nodiscard]] auto c_str(Command_result result) -> const char*;

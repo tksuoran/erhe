@@ -144,7 +144,7 @@ private:
     [[nodiscard]] auto next_city_imgui(const Touch_layout& layout) -> std::optional<Search_direction>; // the pressed one
     [[nodiscard]] auto choose_button(const char* label, const Dp_rectangle& region, Symbol_side side, bool is_possible, const char* icon) -> bool;
     void directions_imgui(const Touch_layout& layout);
-    void unit_image_imgui(const Dp_rectangle& region);
+    void unit_image_imgui(const Dp_rectangle& region); // a press centers the map on the unit
     void commands_imgui  (const Touch_layout& layout);
     // In touch_city.cpp
     void city_info_imgui  (const Dp_rectangle& region);
@@ -153,6 +153,8 @@ private:
     void products_imgui   (const Touch_layout& layout); // and Prev and Next
     [[nodiscard]] auto product_button(const Touch_place& place, const Product_state& state) -> bool; // pressed
     void tap_product      (const Product_state& state);
+    [[nodiscard]] auto pause_button(const Touch_place& place, int turns) -> bool; // pressed
+    void tap_pause        (int turns);
     void select_city      (Search_direction direction);
     void open_rename      ();
     void rename_imgui     ();
@@ -195,19 +197,11 @@ private:
     std::array<Direction_hex, direction_count> m_direction_hexes;
 };
 
-// The bar over the map: the way to the menu, the turn and the newest report
-class Touch_bar : public erhe::imgui::Imgui_window
+// The button over the map that opens the Menu
+class Touch_menu : public erhe::imgui::Imgui_window
 {
 public:
-    Touch_bar(
-        erhe::imgui::Imgui_renderer& imgui_renderer,
-        erhe::imgui::Imgui_windows&  imgui_windows,
-        Game&                        game,
-        Tile_renderer&               tile_renderer,
-        Touch_panel&                 panel,
-        Touch_ui&                    touch_ui,
-        erhe::imgui::Imgui_window&   menu
-    );
+    Touch_menu(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, const Touch_ui& touch_ui, erhe::imgui::Imgui_window& menu);
 
     // Implements Imgui_window
     void imgui           () override;
@@ -217,14 +211,7 @@ public:
     [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it
 
 private:
-    void menu_imgui(const Dp_rectangle& region);
-    void turn_imgui(const Touch_layout& layout, const Player_view& view); // and the news, when there is room
-    void news_imgui(const Touch_layout& layout, Dp_rectangle region);
-
-    Game&                      m_game;
-    Tile_renderer&             m_tile_renderer;
-    Touch_panel&               m_panel;
-    Touch_ui&                  m_touch_ui;
+    const Touch_ui&            m_touch_ui;
     erhe::imgui::Imgui_window& m_menu;
 };
 

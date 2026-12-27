@@ -457,8 +457,14 @@ void Touch_panel::tabs_imgui(const Touch_layout& layout)
 {
     for (std::size_t i = 0; i < touch_tab_count; ++i) {
         const Touch_tab tab = static_cast<Touch_tab>(i);
-        if (region_button(c_tab_labels[i], layout.tabs[i], (tab == m_tab) ? Button_look::selected : Button_look::normal, c_tab_labels[i])) {
+        const int       new_count = (tab == Touch_tab::reports) ? m_game.get_view_source().get_reports().get_new_count() : 0;
+        if (region_button(c_tab_labels[i], layout.tabs[i], (tab == m_tab) ? Button_look::selected : Button_look::normal, (new_count > 0) ? nullptr : c_tab_labels[i])) {
             show_tab(tab);
+        }
+        if (new_count > 0) {
+            std::array<char, 24> text;
+            *fmt::format_to_n(text.data(), text.size() - 1, "{} {}", c_tab_labels[i], new_count).out = '\0';
+            fitted_text(Touch_place{layout.tabs[i]}, 16.0f, ImVec2{0.5f, 0.5f}, new_color, text.data());
         }
     }
 }
@@ -660,7 +666,15 @@ void Touch_panel::unit_image_imgui(const Dp_rectangle& region)
     const Unit* const        unit  = m_game.get_view_source().get_selected_unit();
     const Player_view* const view  = m_game.get_view_source().get_view();
     if ((unit != nullptr) && (view != nullptr)) {
-        const Touch_place place{region};
+        const Touch_place   place{region};
+        const Hexagon_state item {hexagon_item("Center Map", place)};
+        if (item.is_held) {
+            const Button_colors colors = get_button_colors(Button_look::selected);
+            draw_hexagon(place, colors.fill, colors.border, 1.0f);
+        }
+        if (item.is_pressed) {
+            m_game.center_map(unit->location);
+        }
         m_selection_window.draw_unit(*unit, place.get_center(), 0.68f * place.get_size().y);
     }
 }
@@ -812,192 +826,72 @@ void Touch_panel::end_turn_imgui(const Dp_rectangle& region)
     const Player_view* const view        = control.get_view();
     const bool               is_own_turn = control.is_own_turn();
     const Touch_place        place       {region};
+    const Touch_place        upper       {get_hexagon_line_place(place, 0.40f, 0.26f)};
+    const Touch_place        lower       {get_hexagon_line_place(place, 0.68f, 0.26f)};
     if (is_own_turn) {
-        ImFont* const       icon_font = m_imgui_renderer.material_design_font();
-        const Button_colors colors    = get_button_colors(Button_look::go);
-        const float         room      = (icon_font != nullptr) ? dp(22.0f) : 0.0f;
+        const Button_colors colors = get_button_colors(Button_look::go);
         if (hexagon_button("End Turn", place, colors, get_button_colors(Button_look::selected), nullptr)) {
             end_turn();
         }
-        const ImVec4& color = ImGui::IsItemActive() ? get_text_color() : colors.text;
-        Touch_place   text  = get_hexagon_text_place(place);
+        const ImVec4& color     = ImGui::IsItemActive() ? get_text_color() : colors.text;
+        ImFont* const icon_font = m_imgui_renderer.material_design_font();
         if (icon_font != nullptr) {
-            draw_icon(icon_font, ImVec2{text.min.x + (0.5f * room), place.get_center().y}, dp(20.0f), color, touch_icons::c_check);
+            draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + (0.32f * place.get_size().y)}, dp(22.0f), color, touch_icons::c_check);
         }
-        text.min.x += room;
-        fitted_text(text, 16.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
+        fitted_text(lower, 14.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
         return;
     }
     const bool is_over = (view == nullptr) || !control.is_connected() || (view->winner != no_player);
     ImGui::BeginDisabled();
-    static_cast<void>(hexagon_button("End Turn", place, Button_look::normal, is_over ? "Game over" : nullptr));
-    if (!is_over) {
-        Touch_place upper = get_hexagon_text_place(place);
-        Touch_place lower = upper;
-        upper.max.y = place.get_center().y;
-        upper.min.y += dp(3.0f);
-        lower.min.y = place.get_center().y;
-        lower.max.y -= dp(3.0f);
-        fitted_text(upper, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), "Waiting for");
-        fitted_text(lower, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), view->players[static_cast<std::size_t>(view->current_player)].name.c_str());
-    }
+    static_cast<void>(hexagon_button("End Turn", place, Button_look::normal, nullptr));
+    fitted_text(upper, 13.0f, ImVec2{0.5f, 0.5f}, get_text_color(), is_over ? "Game" : "Waiting");
+    fitted_text(lower, 13.0f, ImVec2{0.5f, 0.5f}, get_text_color(), is_over ? "over" : view->players[static_cast<std::size_t>(view->current_player)].name.c_str());
     ImGui::EndDisabled();
 }
 
-Touch_bar::Touch_bar(
-    erhe::imgui::Imgui_renderer& imgui_renderer,
-    erhe::imgui::Imgui_windows&  imgui_windows,
-    Game&                        game,
-    Tile_renderer&               tile_renderer,
-    Touch_panel&                 panel,
-    Touch_ui&                    touch_ui,
-    erhe::imgui::Imgui_window&   menu
-)
-    : Imgui_window   {imgui_renderer, imgui_windows, "Bar", "touch_bar"}
-    , m_game         {game}
-    , m_tile_renderer{tile_renderer}
-    , m_panel        {panel}
-    , m_touch_ui     {touch_ui}
-    , m_menu         {menu}
+Touch_menu::Touch_menu(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, const Touch_ui& touch_ui, erhe::imgui::Imgui_window& menu)
+    : Imgui_window{imgui_renderer, imgui_windows, "Map Menu", "touch_menu"}
+    , m_touch_ui  {touch_ui}
+    , m_menu      {menu}
 {
     clear_initial_placement();
     set_min_size(1.0f, 1.0f);
     hide_window();
 }
 
-auto Touch_bar::flags() -> ImGuiWindowFlags
+// In front of the map, which keeps its place behind all others
+auto Touch_menu::flags() -> ImGuiWindowFlags
 {
-    return get_touch_window_flags();
+    return (get_touch_window_flags() & ~ImGuiWindowFlags_NoBringToFrontOnFocus) | ImGuiWindowFlags_NoBackground;
 }
 
-void Touch_bar::on_begin()
+void Touch_menu::on_begin()
 {
-    place_next_window(m_touch_ui.get_layout().bar_window);
+    place_next_window(m_touch_ui.get_layout().menu_button);
 }
 
-auto Touch_bar::has_close_button() const -> bool
+auto Touch_menu::has_close_button() const -> bool
 {
     return false;
 }
 
-auto Touch_bar::is_available() const -> bool
+auto Touch_menu::is_available() const -> bool
 {
     return m_touch_ui.get_page() == nullptr;
 }
 
-void Touch_bar::imgui()
+void Touch_menu::imgui()
 {
-    const Touch_layout&      layout = m_touch_ui.get_layout();
-    const Player_view* const view   = m_game.get_view_source().get_view();
-    menu_imgui(layout.menu_button);
-    if (view != nullptr) {
-        turn_imgui(layout, *view);
-    }
-}
-
-void Touch_bar::menu_imgui(const Dp_rectangle& region)
-{
-    const Touch_place place {region};
+    const Touch_place place{m_touch_ui.get_layout().menu_button};
     if (hexagon_button("Menu", place, Button_look::normal, nullptr)) {
         m_menu.show_window();
     }
-    const ImVec2      center = place.get_center();
-    const float       half_width  = dp(11.0f);
-    const float       half_height = dp(1.5f);
+    const ImVec2 center      = place.get_center();
+    const float  half_width  = dp(11.0f);
+    const float  half_height = dp(1.5f);
     for (const float offset : {-7.0f, 0.0f, 7.0f}) {
         const float y = center.y + dp(offset);
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2{center.x - half_width, y - half_height}, ImVec2{center.x + half_width, y + half_height}, ImGui::GetColorU32(get_text_color()));
-    }
-}
-
-void Touch_bar::turn_imgui(const Touch_layout& layout, const Player_view& view)
-{
-    std::array<char, 48> turn;
-    std::array<char, 96> name;
-    std::array<char, 48> technology;
-    const int            max_turn_count = view.parameters.max_turn_count;
-    const int            player         = (view.player != no_player) ? view.player : view.current_player;
-    if (max_turn_count > 0) {
-        *fmt::format_to_n(turn.data(), turn.size() - 1, "Turn {} of {}", view.turn, max_turn_count).out = '\0';
-    } else {
-        *fmt::format_to_n(turn.data(), turn.size() - 1, "Turn {}", view.turn).out = '\0';
-    }
-    *fmt::format_to_n(name.data(), name.size() - 1, "{}", (player != no_player) ? view.players[static_cast<std::size_t>(player)].name.c_str() : "").out = '\0';
-    *fmt::format_to_n(technology.data(), technology.size() - 1, "Technology {}", view.technology).out = '\0';
-
-    // Three texts and the square of the player. Without room for them the news goes first, then the technology, and then they get smaller.
-    ImFont* const     font        = ImGui::GetFont();
-    const float       wanted_size = ImGui::GetFontSize();
-    const float       square      = 0.8f * wanted_size;
-    constexpr float   gap_dp      = 8.0f;
-    const float       gap         = dp(gap_dp);
-    const auto get_width = [font](const float font_size, const char* const text) -> float { return font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, text).x; };
-    const float  name_width = get_width(wanted_size, turn.data()) + square + get_width(wanted_size, name.data()) + (3.0f * gap);
-    const float  text_width = name_width + get_width(wanted_size, technology.data());
-    Dp_rectangle region     = layout.turn;
-    Dp_rectangle news       = layout.news;
-    if ((news.size.x <= 0.0f) || (text_width > dp(region.size.x))) {
-        news          = Dp_rectangle{};
-        region.size.x = layout.news_button.position.x - gap_dp - region.position.x;
-    }
-    const Touch_place place         {region};
-    const bool        has_technology{text_width <= place.get_size().x};
-    const float  scale      = std::min({1.0f, place.get_size().x / (has_technology ? text_width : name_width), place.get_size().y / wanted_size});
-    const float  font_size  = std::max(1.0f, std::floor(scale * wanted_size));
-    const glm::vec4 rgba    = m_tile_renderer.get_player_color(player);
-    const ImVec4 color      {rgba.x, rgba.y, rgba.z, 1.0f};
-    ImDrawList*  draw_list  = ImGui::GetWindowDrawList();
-    const float  y          = std::round(place.get_center().y - (0.5f * font_size));
-    float        x          = place.min.x;
-    draw_list->AddText(font, font_size, ImVec2{x, y}, ImGui::GetColorU32(get_text_color()), turn.data());
-    x += get_width(font_size, turn.data()) + gap;
-    const float half_square = 0.5f * scale * square;
-    draw_list->AddRectFilled(ImVec2{x, place.get_center().y - half_square}, ImVec2{x + (2.0f * half_square), place.get_center().y + half_square}, ImGui::GetColorU32(color));
-    x += (2.0f * half_square) + gap;
-    draw_list->AddText(font, font_size, ImVec2{x, y}, ImGui::GetColorU32(color), name.data());
-    x += get_width(font_size, name.data()) + gap;
-    if (has_technology) {
-        draw_list->AddText(font, font_size, ImVec2{x, y}, ImGui::GetColorU32(ImGuiCol_TextDisabled), technology.data());
-    }
-    news_imgui(layout, news);
-}
-
-void Touch_bar::news_imgui(const Touch_layout& layout, const Dp_rectangle region)
-{
-    const Report_log&             log       = m_game.get_view_source().get_reports();
-    const std::span<const Report> reports   = log.get_reports();
-    const int                     new_count = log.get_new_count();
-    const Turn_recap&             recap     = m_game.get_recap();
-    const char*                   text      = nullptr;
-    if (recap.is_holding()) {
-        text = "The computer plays: you see its moves when your turn starts";
-    } else if (recap.is_open()) {
-        text = "Looking back";
-    } else if (new_count > 0) {
-        for (std::size_t i = reports.size(); i > 0; --i) {
-            if (reports[i - 1].is_new) {
-                text = reports[i - 1].text.c_str();
-                break;
-            }
-        }
-    }
-    if ((text != nullptr) && (region.size.x > 0.0f)) {
-        const Touch_place place{region};
-        if (region_button("News", region, Button_look::flat, nullptr)) {
-            m_panel.show_tab(Touch_tab::reports);
-        }
-        const ImVec2 size = ImGui::CalcTextSize(text);
-        const ImVec2 min{place.min.x, std::round(place.get_center().y - (0.5f * size.y))};
-        ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), min, place.max, place.max.x, text, nullptr, &size);
-    }
-    if (new_count > 0) {
-        std::array<char, 16> count;
-        *fmt::format_to_n(count.data(), count.size() - 1, "{} new", new_count).out = '\0';
-        Button_colors colors = get_button_colors(Button_look::normal);
-        colors.text = new_color;
-        if (hexagon_button("New Reports", Touch_place{layout.news_button}, colors, get_button_colors(Button_look::selected), count.data())) {
-            m_panel.show_tab(Touch_tab::reports);
-        }
     }
 }
 

@@ -100,6 +100,9 @@ R28. City sites. A city of R2 is placed only where at least 2 neighbor hexes are
 that the start unit can enter and that takes no coastal city. The start city of a player has at least 12 hexes of land at most 3 hexes away; when fewer cities than players have
 that, the cities with the most land are taken (`core/game_setup.cpp`). The other cities of a player are the nearest free ones, whatever land they have.
 
+R29. Pause. A city can pause for the next 1 to 3 turns of its owner: it makes nothing, rests as in R5 and keeps its product and the progress of R6. A new number replaces the
+pause, and 0 ends it. A captured city has none.
+
 ## Design
 
 F-D1. Recordings made before this plan still replay: the new commands and parameters are additions, so `rules_version` stays 2 and means "an

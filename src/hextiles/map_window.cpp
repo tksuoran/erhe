@@ -212,6 +212,9 @@ void Map_window::update_render_pass()
     }
     const glm::ivec2 window_size{m_texture->get_width(), m_texture->get_height()};
     m_projection.set_window_size(window_size);
+    if (m_projection.get_zoom() > get_max_zoom()) {
+        m_projection.zoom_at(get_max_zoom(), m_projection.get_window_center());
+    }
 
     const glm::ivec2 size = Map_projection::get_level_texture_size(window_size, m_tile_renderer.get_terrain_scales().back());
     if (m_texel_texture && (size == glm::ivec2{m_texel_texture->get_width(), m_texel_texture->get_height()})) {
@@ -413,7 +416,7 @@ void Map_window::on_tap(const erhe::window::Gesture& gesture)
     const Tap_use         use  = m_tap_handler ? m_tap_handler(tile, gesture.tap_count) : Tap_use::none;
     if ((gesture.tap_count == 2) && (use == Tap_use::none)) {
         const float first_zoom = get_touch_first_zoom(m_context_window.get_scale_factor());
-        m_projection.zoom_at(get_double_tap_zoom(m_projection.get_zoom(), first_zoom), position);
+        m_projection.zoom_at(limit_zoom(get_double_tap_zoom(m_projection.get_zoom(), first_zoom, get_max_zoom())), position);
     }
 }
 
@@ -437,7 +440,7 @@ void Map_window::on_move(const erhe::window::Gesture& gesture)
                 scroll(-gesture.delta);
             } else {
                 const glm::vec2 position = to_content(gesture.position);
-                m_projection.zoom_between(m_projection.get_zoom() * gesture.scale, position - gesture.delta, position);
+                m_projection.zoom_between(limit_zoom(m_projection.get_zoom() * gesture.scale), position - gesture.delta, position);
             }
             break;
         }
@@ -812,17 +815,27 @@ auto Map_window::pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_
 
 void Map_window::scale_zoom(const float scale)
 {
-    m_projection.zoom_at(get_key_zoom(m_projection.get_zoom(), scale), m_projection.get_window_center());
+    m_projection.zoom_at(limit_zoom(get_key_zoom(m_projection.get_zoom(), scale)), m_projection.get_window_center());
 }
 
 void Map_window::zoom_pointer(const float scale)
 {
-    m_projection.zoom_at(get_wheel_zoom(m_projection.get_zoom(), scale), m_hover_window_position.value_or(m_projection.get_window_center()));
+    m_projection.zoom_at(limit_zoom(get_wheel_zoom(m_projection.get_zoom(), scale)), m_hover_window_position.value_or(m_projection.get_window_center()));
+}
+
+auto Map_window::get_max_zoom() const -> float
+{
+    return m_texture ? hextiles::get_max_zoom(m_texture->get_height()) : std::numeric_limits<float>::max(); // the first texture brings the limit
+}
+
+auto Map_window::limit_zoom(const float zoom) const -> float
+{
+    return std::min(zoom, get_max_zoom());
 }
 
 void Map_window::set_zoom(const float zoom)
 {
-    m_projection.set_zoom(zoom);
+    m_projection.set_zoom(limit_zoom(zoom));
 }
 
 void Map_window::set_view(const Tile_coordinate center_tile, const float zoom, const glm::vec2 pixel_offset)

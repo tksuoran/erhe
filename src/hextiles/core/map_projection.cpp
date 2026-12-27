@@ -68,9 +68,15 @@ auto get_touch_first_zoom(const float pixels_per_dp) -> float
     return std::max(std::round(texel_dp * pixels_per_dp), Map_projection::min_zoom);
 }
 
-auto get_double_tap_zoom(const float zoom, const float first_zoom) -> float
+auto get_max_zoom(const int window_height) -> float
 {
-    const float largest_zoom = 2.0f * first_zoom;
+    constexpr int least_hex_count = 6;
+    return std::max(static_cast<float>(window_height) / static_cast<float>(least_hex_count * Tile_shape::height), Map_projection::min_zoom);
+}
+
+auto get_double_tap_zoom(const float zoom, const float first_zoom, const float max_zoom) -> float
+{
+    const float largest_zoom = std::min(2.0f * first_zoom, max_zoom);
     return (zoom >= largest_zoom) ? first_zoom : std::min(std::floor(zoom) + 1.0f, largest_zoom);
 }
 

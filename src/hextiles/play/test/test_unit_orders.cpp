@@ -83,6 +83,27 @@ TEST_F(Unit_orders_test, units_wait_until_they_are_skipped_or_on_sentry)
     EXPECT_FALSE(orders.is_waiting(second));
 }
 
+TEST_F(Unit_orders_test, the_next_one_can_be_an_idle_city)
+{
+    update();
+    const unit_id_t unit = infantry[0];
+    const unit_id_t city = cities[0];
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next),     city);
+    EXPECT_EQ(orders.find_next(unit, Search_direction::previous), city);
+    EXPECT_EQ(orders.find_next(city, Search_direction::next),     unit);
+    EXPECT_EQ(orders.get_waiting_count(), 1); // of the units alone
+    orders.skip(unit);
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), city);
+
+    ASSERT_EQ(send(0, Pause_city_command{.city = city, .turns = 1}), Command_result::ok);
+    update();
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), no_unit_id);
+    ASSERT_EQ(send(0, Pause_city_command{.city = city, .turns = 0}), Command_result::ok);
+    state.find_unit(city)->production = infantry_unit_type;
+    update();
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), no_unit_id);
+}
+
 TEST_F(Unit_orders_test, a_move_to_goes_on_in_the_next_turn_until_it_arrives)
 {
     const Tile_coordinate target{4, 8};

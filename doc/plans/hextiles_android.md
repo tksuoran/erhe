@@ -57,6 +57,15 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U11 (user, 2026-12-26): "Move the command buttons up so the move buttons are closer to
   center of the side panel"; End Turn stands in the bottom left corner of the side panel
   (this replaces its place in U8 and U10).
+- U12 (user, 2026-12-26, after playing on a phone): "The move buttons needs to be bigger"; End Turn gets
+  smaller so that it fits in the corner while Field touches the bottom of the display; no top bar, the map
+  has that area with the menu button on top of it, and turn, player and technology are on the Game tab;
+  the tabs and Prev, Skip and Next are more compact (40 dp, below the 48 dp of the other buttons); the
+  products have background colors by move type. It replaces the sizes of U7 to U11.
+- U13 (user, 2026-12-27): Prev and Next of the units include the cities that are idle; a city can pause for
+  1, 2 or 3 turns to be repaired, without losing the progress of its product (rule R29 in
+  `doc/hextiles.md`); a tap on the unit in the middle of the move buttons centers the map on it; the
+  largest zoom shows the height of 6 hexes.
 
 ## Floor
 

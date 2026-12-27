@@ -656,7 +656,7 @@ void Selection_window::update_city_view()
             continue;
         }
         out.has_own_cities = true;
-        if ((out.idle_city == no_unit_id) && (unit.production == Unit_none)) {
+        if ((out.idle_city == no_unit_id) && is_idle_city(get_tiles(), unit)) {
             out.idle_city = unit.id;
             print(out.idle_label, "Idle City: {}", unit.name.empty() ? get_tiles().get_unit_type(unit.type).name : unit.name);
         }
@@ -689,8 +689,14 @@ void Selection_window::set_own_city_view(const Player_view& view, const Unit& ci
     format_fields(view, city, out.fields);
     print(out.defense, "Terrain defense {} of {}", city.terrain_defense, get_tiles().get_unit_type(city.type).terrain_defense);
 
+    const int pause = city.pause_turns_left;
+    out.pause_turns_left = pause;
     if (city.production == Unit_none) {
-        print(out.makes, "The city makes nothing");
+        if (pause > 0) {
+            print(out.makes, "Pauses for {} turn{}", pause, (pause == 1) ? "" : "s");
+        } else {
+            print(out.makes, "The city makes nothing");
+        }
     } else {
         const int time      = get_production_time(get_tiles(), view.known_terrain.terrain, city, city.production, view.parameters.production_factor);
         const int remaining = std::max(1, time - city.production_progress);
@@ -699,7 +705,11 @@ void Selection_window::set_own_city_view(const Player_view& view, const Unit& ci
         out.progress          = city.production_progress;
         out.time              = time;
         print(out.makes, "Makes {}", get_tiles().get_unit_type(city.production).name);
-        print(out.ready, "Ready in {} turn{}, {} of {} done", remaining, (remaining == 1) ? "" : "s", city.production_progress, time);
+        if (pause > 0) {
+            print(out.ready, "Pauses {} turn{}, then ready in {}", pause, (pause == 1) ? "" : "s", remaining);
+        } else {
+            print(out.ready, "Ready in {} turn{}, {} of {} done", remaining, (remaining == 1) ? "" : "s", city.production_progress, time);
+        }
     }
 
     // None, what can be made now in the order of the types, then the rest
@@ -920,18 +930,53 @@ void Selection_window::production_imgui(const Player_view& view, const Unit& cit
         ImGui::SameLine();
         ImGui::TextUnformatted(get_tiles().get_unit_type(city.production).name.c_str());
     }
+    pause_imgui(city);
     progress_imgui(view, city);
+}
+
+// Rule R29
+void Selection_window::pause_imgui(const Unit& city)
+{
+    if (m_control == nullptr) {
+        return;
+    }
+    ImGui::BeginDisabled(!m_control->is_own_turn());
+    for (int turns = 1; turns <= max_pause_turn_count; ++turns) {
+        const bool is_current = city.pause_turns_left == turns;
+        std::array<char, 16> label;
+        *fmt::format_to_n(label.data(), label.size() - 1, "Pause {}", turns).out = '\0';
+        if (turns > 1) {
+            ImGui::SameLine();
+        }
+        if (is_current) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        }
+        if (ImGui::Button(label.data())) {
+            m_control->pause_city(city.id, is_current ? 0 : turns);
+        }
+        if (is_current) {
+            ImGui::PopStyleColor();
+        }
+        ImGui::SetItemTooltip("The city makes nothing for %d turn%s and is repaired. It keeps its product and the progress. Again: no pause.", turns, (turns == 1) ? "" : "s");
+    }
+    ImGui::EndDisabled();
 }
 
 void Selection_window::progress_imgui(const Player_view& view, const Unit& city)
 {
+    const int pause = city.pause_turns_left;
+    if (pause > 0) {
+        ImGui::Text("Pauses for %d turn%s", pause, (pause == 1) ? "" : "s");
+    }
     if (city.production == Unit_none) {
-        ImGui::TextColored(warning_color, "The city produces nothing");
+        if (pause == 0) {
+            ImGui::TextColored(warning_color, "The city produces nothing");
+        }
         return;
     }
     const int factor    = view.parameters.production_factor;
     const int time      = get_production_time(get_tiles(), view.known_terrain.terrain, city, city.production, factor);
-    const int remaining = std::max(1, time - city.production_progress);
+    const int remaining = std::max(1, time - city.production_progress) + pause;
     std::array<char, 32> overlay;
     *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {} turn{}", city.production_progress, time, (time == 1) ? "" : "s").out = '\0';
     ImGui::ProgressBar(static_cast<float>(city.production_progress) / static_cast<float>(std::max(1, time)), ImVec2{-1.0f, 0.0f}, overlay.data());

@@ -107,7 +107,7 @@ void add_value(Content_hash& hash, const Unit& unit)
 {
     const auto& [
         id, player, type, location, experience, hit_points, terrain_defense, fuel, move_points, moved, ammunition, shots_fired,
-        carrier, cargo_used, loading_count, production, production_progress, name, mode, building, build_turns_left
+        carrier, cargo_used, loading_count, production, production_progress, pause_turns_left, name, mode, building, build_turns_left
     ] = unit;
     add_all(
         hash,
@@ -119,6 +119,9 @@ void add_value(Content_hash& hash, const Unit& unit)
     }
     if (building != Building::none) {
         add_all(hash, static_cast<uint32_t>(building), build_turns_left);
+    }
+    if (pause_turns_left != 0) {
+        add_all(hash, 0, 0, pause_turns_left); // 0 is no mode and no building, so this is not taken for one
     }
 }
 

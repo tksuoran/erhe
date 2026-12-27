@@ -132,6 +132,7 @@ public:
             ((unit.mode == Unit_mode::normal) || (unit.carrier == no_unit_id)) &&
             has_valid_building(unit) &&
             has_valid_condition(unit, tiles.get_unit_type(unit.type)) &&
+            is_within(unit.pause_turns_left, 0, is_city(tiles, unit) ? max_pause_turn_count : 0) &&
             is_within(unit.production_progress, 0, turn); // a city makes 1 in each turn
     }
 

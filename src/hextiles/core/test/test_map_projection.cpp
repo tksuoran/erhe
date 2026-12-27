@@ -394,11 +394,21 @@ TEST(Map_projection, touch_zooms)
     EXPECT_EQ(get_touch_first_zoom(1.0f),   4.0f);
     EXPECT_EQ(get_touch_first_zoom(1.5f),   6.0f);
     EXPECT_EQ(get_touch_first_zoom(2.625f), 11.0f);
-    EXPECT_EQ(get_double_tap_zoom(6.0f,  6.0f), 7.0f);
-    EXPECT_EQ(get_double_tap_zoom(2.4f,  6.0f), 3.0f);
-    EXPECT_EQ(get_double_tap_zoom(11.5f, 6.0f), 12.0f);
-    EXPECT_EQ(get_double_tap_zoom(12.0f, 6.0f), 6.0f);
-    EXPECT_EQ(get_double_tap_zoom(20.0f, 6.0f), 6.0f);
+    EXPECT_EQ(get_double_tap_zoom(6.0f, 6.0f, 16.0f), 7.0f);
+    EXPECT_EQ(get_double_tap_zoom(2.4f, 6.0f, 16.0f), 3.0f);
+    EXPECT_EQ(get_double_tap_zoom(11.5f, 6.0f, 16.0f), 12.0f);
+    EXPECT_EQ(get_double_tap_zoom(12.0f, 6.0f, 16.0f), 6.0f);
+    EXPECT_EQ(get_double_tap_zoom(20.0f, 6.0f, 16.0f), 6.0f);
+    EXPECT_EQ(get_double_tap_zoom(8.0f, 6.0f, 8.5f), 8.5f); // the largest zoom comes before twice the first one
+    EXPECT_EQ(get_double_tap_zoom(8.5f, 6.0f, 8.5f), 6.0f);
+}
+
+TEST(Map_projection, largest_zoom_shows_six_hexes)
+{
+    for (const int height : {600, 1080, 1200, 1201}) {
+        EXPECT_NEAR(6.0f * static_cast<float>(Tile_shape::height) * get_max_zoom(height), static_cast<float>(height), 0.01f);
+    }
+    EXPECT_EQ(get_max_zoom(10), Map_projection::min_zoom);
 }
 
 } // namespace hextiles::test

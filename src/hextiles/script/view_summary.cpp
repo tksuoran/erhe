@@ -115,6 +115,7 @@ namespace {
         {"name",                unit.name},
         {"production",          (unit.production == Unit_none) ? std::string{} : tiles.get_unit_type(unit.production).name},
         {"production_progress", unit.production_progress},
+        {"pause_turns_left",    unit.pause_turns_left},
         {"is_waiting",          (orders != nullptr) && orders->is_waiting(unit.id)},
         {"is_on_sentry",        (orders != nullptr) && orders->is_on_sentry(unit.id)},
         {"move_to",             move_to.has_value() ? to_json(move_to.value()) : nlohmann::json{}}
@@ -666,15 +667,11 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
     const Touch_layout& layout = touch_ui.get_layout();
     nlohmann::json      regions{
         {"map",         to_array(layout.map)},
-        {"bar",         to_array(layout.bar_window)},
         {"menu",        to_array(layout.menu_button)},
-        {"turn",        to_array(layout.turn)},
-        {"news",        to_array(layout.news)},
         {"city_info",     to_array(layout.city_info)},
         {"city_previous", to_array(layout.city_previous)},
         {"city_next",     to_array(layout.city_next)},
         {"first_product", to_array(layout.first_product)},
-        {"new_reports", to_array(layout.news_button)},
         {"panel",       to_array(layout.panel)},
         {"info",        to_array(layout.info)},
         {"previous",    to_array(layout.previous)},

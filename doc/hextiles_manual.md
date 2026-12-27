@@ -77,6 +77,7 @@ Mouse** in the menu bar opens the window too.
 <!-- picture: help: The **Help** window. Each yellow block of six keys stands for the six hexes around your unit. -->
 
 - <kbd>Right</kbd> selects the next unit that can still do something, and <kbd>Left</kbd> selects the previous one.
+  They also stop at your cities that make nothing.
   Your orders go to the selected unit.
 - <kbd>U</kbd>, <kbd>I</kbd>, <kbd>O</kbd>, <kbd>J</kbd>, <kbd>K</kbd>, and <kbd>L</kbd> move the selected unit one
   hex. These six keys are arranged on the keyboard as the six hexes are arranged around the unit: <kbd>I</kbd> moves
@@ -267,7 +268,10 @@ The following units rest at the start of your turn: units in your own cities, un
 and it gets all of its ammunition back. Units that are not resting must rely on luck: a unit that has lost more than a
 quarter of its hit points regains one in about every second turn.
 
-A damaged city is therefore repaired properly only while its product is **None**.
+A damaged city is therefore repaired properly only while it makes nothing. The best way is a pause: select the city and
+click **Pause 1**, **Pause 2**, or **Pause 3** in the **Selection** window. The city then makes nothing for that many
+turns, keeps its product and all of its progress, and goes on by itself afterwards. Click the same button again to end
+the pause early. If you choose **None** as the product instead, the progress is lost.
 
 A city can be besieged. While an enemy ground unit or ship stands next to your city at the start of your turn, neither
 the city nor any unit in it regains hit points by resting. Drive the enemy away first. Aircraft do not besiege a city.
@@ -650,7 +654,7 @@ The keys work whenever you are not typing text and no question is open.
 
 | Key | What it does |
 | --- | --- |
-| <kbd>Right</kbd> <!-- keys: Game.select_next_unit --> | Select the next unit that can still do something |
+| <kbd>Right</kbd> <!-- keys: Game.select_next_unit --> | Select the next unit that can still do something, or city that makes nothing |
 | <kbd>Left</kbd> <!-- keys: Game.select_previous_unit --> | Select the previous one |
 | <kbd>Space</kbd> <!-- keys: Game.skip_unit --> | Skip the unit for this turn |
 | <kbd>F</kbd> <!-- keys: Game.sentry --> | Put the unit on sentry duty, or wake it |

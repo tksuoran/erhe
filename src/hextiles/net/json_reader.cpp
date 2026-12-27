@@ -58,6 +58,8 @@ auto to_json(const Game_command& command) -> Json
                 return Json::object({{"name", "end_round"}});
             } else if constexpr (std::is_same_v<Command, Set_production_command>) {
                 return Json{{"name", "set_production"}, {"city", concrete_command.city}, {"unit_type", concrete_command.type}};
+            } else if constexpr (std::is_same_v<Command, Pause_city_command>) {
+                return Json{{"name", "pause_city"}, {"city", concrete_command.city}, {"turns", concrete_command.turns}};
             } else if constexpr (std::is_same_v<Command, Capture_command>) {
                 return Json{{"name", "capture"}, {"unit", concrete_command.unit}, {"city_name", concrete_command.name}};
             } else if constexpr (std::is_same_v<Command, Rename_city_command>) {
@@ -98,6 +100,9 @@ auto read_command(Json_reader& reader) -> Game_command
     }
     if (name == "set_production") {
         return Set_production_command{.city = reader.get_u32("city"), .type = reader.get_integer("unit_type")};
+    }
+    if (name == "pause_city") {
+        return Pause_city_command{.city = reader.get_u32("city"), .turns = reader.get_integer("turns")};
     }
     if (name == "capture") {
         return Capture_command{.unit = reader.get_u32("unit"), .name = reader.get_string("city_name")};

@@ -97,6 +97,9 @@ public:
     [[nodiscard]] auto get_waiting_count() const -> int;
     [[nodiscard]] auto find_waiting     (unit_id_t from, Search_direction direction) const -> unit_id_t; // wraps around; no_unit_id when none waits
 
+    // The same, and with the own cities that make nothing
+    [[nodiscard]] auto find_next        (unit_id_t from, Search_direction direction) const -> unit_id_t;
+
     // The next step of the move-to orders, never an attack; empty when no unit can take a step now.
     // An order that has arrived or can not go on is removed; out_stop_reason tells why the last one stopped.
     // Each is also an Order_end.
@@ -149,6 +152,12 @@ private:
         stop_near_target
     };
 
+    enum class Waiting_filter : unsigned int {
+        units = 0,
+        units_and_idle_cities
+    };
+
+    [[nodiscard]] auto find_waiting(unit_id_t from, Search_direction direction, Waiting_filter filter) const -> unit_id_t;
     [[nodiscard]] static auto get_searched_move_points(const Move_to& order) -> int; // waiting_move_points before the next search
     [[nodiscard]] auto find_next_stage(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order, Way_kind kind) const -> bool; // false when none is nearer
     [[nodiscard]] auto find_next_place(const Tiles& tiles, const Game_state& state, const Unit& unit, Move_to& order) const -> bool; // false when it stands on the nearest one
@@ -170,6 +179,7 @@ private:
     std::vector<unit_id_t>       m_skipped;
     std::vector<unit_id_t>       m_sentries;
     std::vector<unit_id_t>       m_can_act;      // in the order of the ids, also those that do not wait
+    std::vector<unit_id_t>       m_idle_cities;  // in the order of the ids
     std::vector<unit_id_t>       m_can_move;     // those of them that can do more than fire
     std::vector<Move_to>         m_move_tos;
     std::vector<Order_end>       m_ends;

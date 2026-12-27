@@ -58,7 +58,7 @@ TEST_F(State_hash, changes_with_every_field)
     Unit& u = state.units[1];
     check_numbers(
         200, u.id, u.player, u.type, u.location.x, u.location.y, u.experience, u.hit_points, u.terrain_defense, u.fuel, u.move_points,
-        u.carrier, u.cargo_used, u.loading_count, u.production, u.production_progress, u.ammunition, u.shots_fired
+        u.carrier, u.cargo_used, u.loading_count, u.production, u.production_progress, u.pause_turns_left, u.ammunition, u.shots_fired
     );
     check(u.moved, !u.moved, 300);
     check(u.name,  "Name",   301);

@@ -21,6 +21,7 @@ public:
         has_card          = false;
         has_product_image = false;
         progress          = 0;
+        pause_turns_left  = 0;
         time              = 0;
         card.clear();
         products.clear();
@@ -40,6 +41,7 @@ public:
     Unit_card::Text ready         {}; // empty when the city makes nothing
     int             progress      {0};
     int             time          {0};
+    int             pause_turns_left{0};
     Unit_card::Text fields        {};
     Unit_card::Text defense       {};
     std::vector<Product_state> products; // of the own city

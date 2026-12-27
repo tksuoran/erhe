@@ -104,7 +104,7 @@ The area includes hexes where the unit can stay. A carried unit has green marker
 | Right click on another hex | Move-to: goes there step by step, also in the next turns |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
 | U I O J K L, or Insert Home Page Up Delete End Page Down, or keypad 7 8 9 4 5 6, where 1 2 3 do the same as 4 5 6 | Moves in that direction, as a right click on that neighbor. The letters are for keyboards without the other blocks, as those of most laptops |
-| Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight; the map centers on it |
+| Left, Right | Previous and next unit that can act (move, attack, or fire at an enemy in sight) or own city that makes nothing and has no pause (R29); the map centers on it |
 | Space, F | Skip for this turn, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
 | R, T, B, C, P | Builds a road, a fortress, a bridge, a field, plain |
@@ -208,6 +208,9 @@ Rules for cities that PowerBattle does not have ([plans/hextiles_features.md](pl
   has such places. A map with too few sites gets fewer cities, which Host Game shows. The defaults of a generated map follow its size, by the area
   (`Host_window::change_defaults()`; a number that was changed by hand stays): coastal cities, land cities and starting cities of each player are 9, 13 and 2 at 64x36, 20, 30 and 5 at
   96x54, which is the first choice, and 36, 53 and 9 at 128x72. The map of the map editor has those of 96x54.
+- Pause (R29): a city can pause for the next 1 to 3 turns of its owner (`Pause_city_command`, `Unit::pause_turns_left`). At the start of each of them it makes nothing and is repaired as a city without a
+  product (R5; a siege stops that, R23), and it keeps its product and the progress; then it goes on by itself. Another number replaces the pause and 0 ends it. A city without a product can pause too, and does
+  not count as idle meanwhile (`is_idle_city()`): Next and the question of End Turn leave it out. A captured city has no pause. The units in a city are repaired in any case. Bots and agents do not pause.
 - A unit without city defense, such as an aircraft, does not attack, strike back or fire from a city that has an owner (R8, R15); from a city that nobody has captured it does.
 - A city holds 8 units, the city itself counted (R27); a product waits while it is full.
 - An aircraft that loads anywhere also unloads anywhere (R26): the HeliChop takes guns from any hex and sets them down in any hex beside it. The Air Transport loads in cities only, and outside
@@ -325,7 +328,7 @@ The host limits what a player can make it do and store, and a refusal never move
 
 `order_limit_reached` came after protocol version 20 and did not change it: a client of an older program can join and play, and only one that spends the budget gets a result that it does not know and leaves.
 
-The messages have a version (`protocol_version`, now 20); the host refuses a player with another one. `Join_message` has the
+The messages have a version (`protocol_version`, now 21); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
 kind of each seat and the `Host_role`. A kind is what the client says of itself; the host can not prove it.
 
@@ -1422,6 +1425,7 @@ At a whole zoom the map is drawn at the offset rounded to whole pixels, so every
 `Map_projection` keeps the exact offset and zooms with it, so many steps do not drift. At a fractional zoom the texel edges
 that fall inside a pixel are blended. A step of the wheel multiplies the zoom by 1.1 or 0.9; a step that passes a whole zoom ends on it
 (`get_wheel_zoom()`). The keys `,` and `.` double and halve it, rounded to the nearest whole zoom (`get_key_zoom()`).
+The largest zoom shows 6 hexes on top of each other in the height of the window (`get_max_zoom()`); `Map_window::limit_zoom()` applies it to every zoom, and a window that gets lower zooms out to it.
 
 `Map_projection` (`core/map_projection.hpp`) is the only mapping between pixels of the window and texels of the map. The drawing, the
 hex under the pointer (with `Pixel_lookup`), the markers, the sprites and the text use it. Positions have y down and count
@@ -1512,9 +1516,9 @@ A game has three windows with fixed places:
 
 | Window | Class | Regions |
 | --- | --- | --- |
-| Bar, 56 dp high over the map | `Touch_bar` | the menu button, the turn with the player and the technology, the newest report and at the right end the count of new ones, which both open the Reports tab |
+| Map Menu, 56 dp, over the map | `Touch_menu` | the menu button at the top left |
 | Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab, and End Turn in the lower left corner, which says whose turn it is while the others play |
-| Map | `Map_window` | all the rest; it is not covered and keeps its size when the tab changes |
+| Map | `Map_window` | all the rest, over the whole height; only the menu button covers it, and it keeps its size when the tab changes |
 
 | Tab | Regions from top to bottom | Content |
 | --- | --- | --- |
@@ -1523,25 +1527,25 @@ A game has three windows with fixed places:
 | Reports | `list` | the recap and the reports ("Reports, messages and the end of a game") |
 | Game | `list` | the state of the turn, the players, Units, Cities, Messages, Resign, Leave Game |
 
+The tabs are 40 dp high. The turn and the technology are on the Game tab, and the Reports tab has the count of new reports in its text ("Reports 3").
 The Unit and the City tab follow the selection; Reports and Game stay until a tab or a hex of the map is tapped.
-End Turn is there on every tab, and `products` and `list` end 8 dp above it; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
+End Turn is there on every tab, and `products` and `list` end 6 dp above it; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
 
-`honeycomb` has the image of the selected unit in the middle, the six `direction_buttons` around it as the neighbors of a hex, and around these the twelve `commands`, clockwise from the north. The
-outer ring is 14 dp farther out than in a map and its hexagons are larger by half of that: the gap between the rings is 12.6 dp or more and the one inside a ring 4 dp.
+`honeycomb` has the image of the selected unit in the middle, where a tap centers the map on the unit (`Game::center_map()`), the six `direction_buttons` around it as the neighbors of a hex, and around these the twelve `commands`, clockwise from the north. The
+directions are the large ones, about 78 dp from side to side on 1280 x 800 dp: a command is 0.74 of their pitch and 48 dp or more. The gap between the rings is 12 dp and the one between two directions 4 dp.
 
-The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, End Turn, which is as large as Prev, the count of the reports, Cancel, the answers of a question) have the same points at their ends.
-Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. Prev, Skip and Next are three columns of a
-honeycomb: Skip is half a hexagon higher (26 dp), the points reach between each other, and the gap is 4 dp on all sides. So Skip stands on the northern hexagon of `honeycomb`, and Prev and Next go down beside it, which costs `info` no height.
-The products of the City tab go on in the same pattern (`get_product_place()`). The tabs and the rows of units and lists are rectangles.
+The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, Cancel, the answers of a question) have the same points at their ends.
+Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. Prev, Skip and Next, 40 dp high, are three columns of a
+honeycomb: Skip is half a hexagon higher (22 dp), the points reach between each other, and the gap is 4 dp on all sides. So Skip stands on the northern hexagon of `honeycomb`, and Prev and Next go down beside it, which costs `info` no height.
+The products of the City tab have the same pattern with hexagons of 48 dp (`get_product_place()`). The tabs and the rows of units and lists are rectangles.
 
 The buttons of the pages, the Game tab, the recap, the notices and the questions are hexagons too: `push_button()` (`game/ui_style.hpp`) is `ImGui::Button()` in desktop mode and in touch mode a
 hexagon 48 dp high or higher, as wide as its text and the two points need unless a width is given. Its look is neutral, or gold for the step that goes on (Connect, Continue, Open Lobby, Start).
 A stepper has a hexagon for minus and plus and its value between them. Switches, fields, lists that open, table rows and headers and tabs are no buttons and keep their shape.
 
-The honeycomb is as wide as the panel and 370 dp high. The directions are as close to the middle of the panel as `info` allows, which keeps 216 dp for the card and two units. End Turn stands below the command at place 7 and beside
-the lowest one, 8 dp away or more. On a lower panel `info` gives height for that, down to 160 dp. Then the honeycomb gets smaller, down to
-48 dp from side to side of a direction button; on a panel that is lower still `info` gets lower, 96 dp or more at the least supported height of 546 dp. When the bar has no room the news goes first, then the technology, and then
-the text of the turn gets smaller. A region does not grow with the font: the text of
+The honeycomb is as wide as the panel. The directions are as close to the middle of the panel as `info` allows, which keeps 216 dp for the card and two units. End Turn is a regular hexagon of 64 dp in the corner beside
+the lowest command. On a lower panel the lowest command (Field) touches the lower edge and `info` gives height, down to 96 dp; then the honeycomb gets smaller, down to commands of 48 dp from side to side, which it has below
+the least supported height of 546 dp. A region does not grow with the font: the text of
 a button gets smaller until it fits (`fitted_text()`), and `info`, `products` and `list` wrap their text and scroll.
 
 To give a region other content, change the function of `Touch_panel` for it (`unit_info_imgui()`, `commands_imgui()`, ...), which only draws between `begin_region()` and `end_region()`
@@ -1569,13 +1573,20 @@ The tab shows the own city of the selected hex, also while another unit of the h
 - The image of the product beside what the city makes, the progress as a bar and the turns left; a city that makes nothing says so in the warning color.
 - The fields (rule R24) and the terrain defense.
 
-Prev and Next go through the own cities in the order of their ids, also in the turn of another player; the place of Skip, which is an order of a unit, is empty.
+When Next or Prev of the units has led to the city (`Player_control::is_reached_by_next()`), Prev and Next go on from there to the next unit or idle city that needs an order, as long as there is one. After any other
+selection, a tap on the map for example, they go through the own cities in the order of their ids, also in the turn of another player; the place of Skip, which is an order of a unit, is empty.
 
 `products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button
 has the name, the image and the turns from now (`get_product_state()`, which the desktop list of products uses too), or why it can not be made: the technology that is needed, or no way out of the
 city. The product of the city is filled; a tap on a grey one tells the reason in the notice. None stands between Prev and Next, in the place that Skip has on the Unit tab, and does not
-scroll. The others are read below them from left to right, with the middle column half a hexagon higher (`get_product_place()`): 22 buttons are in sight on 1280 x 800 dp and 16 on 1024 x 600 dp, and a drag reaches the others. The three buttons on top are up to 20 dp
+scroll. The others are read below them from left to right, with the middle column half a hexagon higher (`get_product_place()`): 23 buttons are in sight on 1280 x 800 dp, and a drag reaches the others. The three buttons on top are up to 20 dp
 higher than on the Unit tab when that shows one more whole row. `Touch_panel::products_imgui()` is one child window for all of it; Prev and Next get the finger first and are drawn last, since a product that scrolls goes under their points.
+
+The fill of a type tells how it moves (`get_move_tint()`): green for light and brown for heavy ground units, blue-violet and purple for the two kinds of aircraft, teal and blue for ships and dark blue under water; dimmed for a
+grey one.
+
+The first three of the others are Pause for 1, 2 and 3 turns (rule R29). A tap pauses the city, without a question since nothing is lost. The button with the turns that are left is filled, and a tap on it ends the pause.
+The texts of the production and the turns of the products count the pause. On the desktop the Selection window has the same three buttons under Production.
 
 A tap changes the product. When the change loses progress (rule R6), the first tap only says in the notice what is lost (`Product_question`) and the second tap on the same product makes it. Cancel,
 the current product, another city, another tab, a page, the back key and a change of the progress or of the turn drop the question.
@@ -1702,10 +1713,10 @@ does without touch input.
 | Drag with one finger | Pans: what is under the finger stays under it (the whole way from the first step) |
 | Pinch | Zooms around the middle of the two fingers and pans with it (`Map_projection::zoom_between()`); from one finger to two and back nothing jumps |
 | Tap | Selects the hex as a left click does (`Game::select_hex_of_player()`); again: the next unit of the stack. While an order waits for its target it names the hex ("Orders by touch"); no other tap on the map sends an order |
-| Double tap | Zooms to the next whole zoom around the tap, and from twice the first zoom back to the first one (`get_double_tap_zoom()`). The first tap has selected, the second one selects nothing, so a double tap on a stack goes one unit on, and two quick taps do not cycle it twice. While an order waits for its target both taps are for it, and nothing zooms |
+| Double tap | Zooms to the next whole zoom around the tap, and from twice the first zoom, or from the largest one when that is less, back to the first one (`get_double_tap_zoom()`). The first tap has selected, the second one selects nothing, so a double tap on a stack goes one unit on, and two quick taps do not cycle it twice. While an order waits for its target both taps are for it, and nothing zooms |
 | Long press | Opens the card of the hex |
 
-A canceled drag or pinch brings the view back to where it was at its begin. The zoom has no other limits than that of the wheel, at least 1, and a pinch
+A canceled drag or pinch brings the view back to where it was at its begin. The zoom has the limits of the wheel, at least 1 and at most 6 hexes in the height of the map, and a pinch
 leaves it where the fingers ended, fractional too: the second pass draws a fractional zoom by area ("Drawing the map"), so only the pixels on the edges of texels are
 blended, and nothing moves after the fingers have stopped. A game starts at 4 pixels per texel for each pixel of a dp, rounded to a whole zoom
 (`get_touch_first_zoom()`): 6 on a display of scale 1.5.
