@@ -372,7 +372,7 @@ TEST(Touch_layout, upright_screens)
             for (const Dp_rectangle& direction : layout.direction_buttons) {
                 least = std::min(least, get_gap(button, direction));
             }
-            EXPECT_NEAR(least, 4.3f * layout.center.size.y / 62.0f, 0.6f);
+            EXPECT_NEAR(least, 4.0f * layout.center.size.y / 62.0f, 0.05f);
         }
         for (std::size_t i = 0; i < hexagons.size(); ++i) {
             expect_inside(hexagons[i], layout.panel);
@@ -394,6 +394,22 @@ TEST(Touch_layout, upright_screens)
         expect_apart({layout.list, layout.end_turn, layout.tabs[0]});
         EXPECT_GE(layout.list.size.y, 250.0f);
     }
+}
+
+TEST(Touch_layout, corners_of_an_upright_honeycomb_meet)
+{
+    const Touch_layout layout = get_layout(360.0f, 780.0f); // the scale 1
+    const float        gap    = 4.0f;
+    const auto         corner = [](const Dp_rectangle& hexagon, const float x, const float y) -> glm::vec2 { // x -1, 1: the points; -0.5, 0.5: the ends of the flat sides
+        return hexagon.position + (0.5f * hexagon.size) + glm::vec2{0.5f * x * hexagon.size.x, 0.5f * y * hexagon.size.y};
+    };
+    const auto expect_meet = [gap](const glm::vec2 a, const glm::vec2 b) -> void { EXPECT_NEAR(glm::length(a - b), gap, 0.05f); };
+    const Dp_rectangle& north_east = layout.direction_buttons[1];
+    const Dp_rectangle& south_east = layout.direction_buttons[2];
+    expect_meet(corner(north_east,         0.5f, -1.0f), corner(layout.commands[3],  -1.0f,  0.0f)); // Road
+    expect_meet(corner(south_east,         0.5f,  1.0f), corner(layout.commands[0],  -1.0f,  0.0f)); // Capture
+    expect_meet(corner(layout.commands[0], 1.0f,  0.0f), corner(layout.commands[10], -0.5f, -1.0f)); // Disband
+    expect_meet(corner(layout.commands[3], 1.0f,  0.0f), corner(layout.field,        -0.5f, -1.0f));
 }
 
 TEST(Touch_layout, commands_fill_the_slots_at_the_directions_first)

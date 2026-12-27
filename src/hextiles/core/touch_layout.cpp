@@ -39,13 +39,15 @@ constexpr float narrow_city_info_height = 108.0f; // and one with the production
 constexpr float least_wide_height       = 300.0f; // enough for the products and the reports
 
 // Previous and Next at the left and the right of the directions, the commands around them (at the scale 1)
-constexpr float upright_honeycomb_width   = 352.0f;
+constexpr float upright_honeycomb_width   = 358.0f;
 constexpr float upright_honeycomb_top     = 97.0f;  // from the middle of the directions up
-constexpr float upright_honeycomb_bottom  = 122.0f;
+constexpr float upright_honeycomb_bottom  = 116.0f;
 constexpr float upright_direction_pitch   = 66.0f;
 constexpr float upright_command_height    = 48.0f;
+constexpr float upright_above_height      = 40.0f;  // of the two commands over Previous and Next
+constexpr float upright_edge              = 1.0f;   // of the panel: only the points of hexagons come so close
 constexpr float upright_next_height       = 40.0f;
-constexpr float upright_next_width        = 93.0f;  // its point is in the notch between two directions
+constexpr float upright_next_width        = 96.0f;  // its point is in the notch between two directions
 constexpr float largest_upright_width     = 420.0f; // the buttons grow with the panel up to here
 constexpr float least_wide_info_width     = 280.0f;
 
@@ -178,12 +180,13 @@ void place_products(Touch_layout& layout, const float x, const float width, cons
 // No button is higher than the direction north or lower than Skip and Disband in the lower corners.
 void place_upright_honeycomb(Touch_layout& layout, const float x, const float width, const float bottom)
 {
-    // From the middle of the directions; all but above and corner are neighbors of a direction
-    constexpr glm::vec2 upper {102.9f, -73.0f}; // on the outer side of the upper direction beside north
-    constexpr glm::vec2 above {148.3f, -47.8f}; // between upper and Previous or Next
-    constexpr glm::vec2 side  {108.3f,  62.5f}; // on the outer side of the lower direction beside south
-    constexpr glm::vec2 notch { 50.0f,  97.6f}; // between that one and south, in a row with corner
-    constexpr glm::vec2 corner{148.3f,  97.6f}; // beyond side
+    // From the middle of the directions. The corners meet as in one honeycomb: the side of a button begins at the corner of its neighbor,
+    // with hexagon_gap between them. The row of notch and corner is then a straight one.
+    constexpr glm::vec2 notch { 53.12f,  92.0f}; // between south and the direction beside it
+    constexpr glm::vec2 side  {106.23f,  66.0f}; // from the outer corner of that direction
+    constexpr glm::vec2 corner{151.26f,  92.0f}; // from the outer corner of side
+    constexpr glm::vec2 upper {106.23f, -66.0f}; // side at the top
+    constexpr glm::vec2 above {149.0f,  -44.0f}; // from the outer corner of upper, over Previous or Next, which leave it less height
     constexpr std::array<glm::vec2, touch_command_count> command_offsets{{
         { side  .x, side  .y}, // Capture
         { side  .x, side  .y}, // Fortress: not on a city, where a unit captures
@@ -211,12 +214,13 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     for (std::size_t i = 0; i < layout.commands.size(); ++i) {
         layout.commands[i] = make_hexagon(center + (scale * command_offsets[i]), command);
     }
-    layout.field    = make_hexagon(center + (scale * above), command);
+    layout.commands[4] = make_hexagon(center + (scale * command_offsets[4]), scale * upright_above_height);
+    layout.field    = make_hexagon(center + (scale * above), scale * upright_above_height);
     constexpr std::array<glm::vec2, upright_slot_count> slot_offsets{{ // side by side from the left, those that touch a direction first
         {-side.x, side.y}, {side.x, side.y}, {-upper.x, upper.y}, {upper.x, upper.y}, {-notch.x, notch.y}, {notch.x, notch.y}, {-above.x, above.y}, {above.x, above.y}
     }};
     for (std::size_t i = 0; i < slot_offsets.size(); ++i) {
-        layout.command_slots[i] = make_hexagon(center + (scale * slot_offsets[i]), command);
+        layout.command_slots[i] = make_hexagon(center + (scale * slot_offsets[i]), (i < upright_near_slot_count) ? command : (scale * upright_above_height));
     }
     const glm::vec2 next_size = scale * glm::vec2{upright_next_width, upright_next_height};
     layout.previous = make_rectangle(center.x - half,               center.y - (0.5f * next_size.y), next_size.x, next_size.y);
@@ -234,7 +238,7 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
 void place_wide_upright_panel(Touch_layout& layout, const float column_width, const float top, const float bottom)
 {
     const float column_x = layout.panel.right() - column_width;
-    place_upright_honeycomb(layout, column_x + narrow_margin, column_width - (2.0f * narrow_margin), bottom - narrow_margin);
+    place_upright_honeycomb(layout, column_x + upright_edge, column_width - (2.0f * upright_edge), bottom - narrow_margin);
 
     const float info_x = layout.panel.position.x + margin;
     layout.info      = make_rectangle(info_x, top, column_x - info_x, bottom - margin - top);
@@ -247,10 +251,10 @@ void place_narrow_upright_panel(Touch_layout& layout, const float top, const flo
 {
     const float x     = layout.panel.position.x + margin;
     const float width = layout.panel.size.x - (2.0f * margin);
-    place_upright_honeycomb(layout, layout.panel.position.x + narrow_margin, layout.panel.size.x - (2.0f * narrow_margin), bottom - narrow_margin);
+    place_upright_honeycomb(layout, layout.panel.position.x + upright_edge, layout.panel.size.x - (2.0f * upright_edge), bottom - narrow_margin);
     layout.info      = make_rectangle(x, top, width, layout.honeycomb.position.y - info_gap - top);
     layout.city_info = make_rectangle(x, top, width, narrow_city_info_height);
-    place_products(layout, x, width, layout.city_info.bottom() + info_gap, bottom - margin);
+    place_products(layout, x, width, layout.city_info.bottom() + info_gap - 1.0f, bottom - narrow_margin); // two rows on the narrowest screen
 }
 
 // All six tabs and lists share the width in one row
@@ -259,9 +263,9 @@ void place_upright_panel(Touch_layout& layout, const Dp_rectangle& safe_area)
     const bool  is_wide      = safe_area.size.x >= touch_wide_panel_width;
     const float row_height   = is_wide ? tab_height : narrow_tab_height;
     const float column_width = is_wide
-        ? std::clamp(safe_area.size.x - least_wide_info_width, touch_panel_width, largest_upright_width + (2.0f * narrow_margin))
+        ? std::clamp(safe_area.size.x - least_wide_info_width, touch_panel_width, largest_upright_width + (2.0f * upright_edge))
         : safe_area.size.x;
-    const float buttons_height = info_gap + get_upright_honeycomb_height(column_width - (2.0f * narrow_margin)) + narrow_margin;
+    const float buttons_height = info_gap + get_upright_honeycomb_height(column_width - (2.0f * upright_edge)) + narrow_margin;
     const float height         = is_wide ? std::max(row_height + buttons_height, least_wide_height) : (row_height + narrow_info_height + buttons_height);
     layout.info_density = is_wide ? Info_density::usual : Info_density::compact;
     layout.panel = make_rectangle(safe_area.position.x, safe_area.bottom() - height, safe_area.size.x, height);
