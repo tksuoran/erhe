@@ -302,6 +302,28 @@ public:
     // (0 when warmup_targets is empty); useful for the prewarm log.
     auto prewarm_standard_variants(const Prewarm_parameters& parameters) -> std::size_t;
 
+    // The shader key force masks of one pass.
+    class Shader_bool_force_masks
+    {
+    public:
+        Shader_bool_mask enable {0};
+        Shader_bool_mask disable{0};
+        [[nodiscard]] auto operator==(const Shader_bool_force_masks& other) const -> bool = default;
+    };
+
+    class Material_prewarm_parameters
+    {
+    public:
+        std::span<const std::shared_ptr<erhe::primitive::Material>> materials;
+        std::span<const Color_pass_environment>                     environments;
+        std::span<const Shader_bool_force_masks>                    force_masks;
+        Mesh_memory&                                                mesh_memory;
+    };
+
+    // Requests (need library) the keys of materials whose meshes are not attached yet, in every vertex space and
+    // fallback format, under each environment and force mask pair; each distinct key once (doc/editor/prewarm.md).
+    void prewarm_material_variants(const Material_prewarm_parameters& parameters);
+
     // The forward renderer owns the per-frame joint UBO/SSBO ring buffer.
     // Other renderers that run in the same frame (e.g. the content
     // wide-line compute pre-pass for skinned edge lines) can update +

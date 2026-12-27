@@ -36,6 +36,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <chrono>
 
 namespace editor {
@@ -62,9 +63,8 @@ using milliseconds_d  = std::chrono::duration<double, std::milli>;
 
 enum class Walk_pass : unsigned int { collect = 0, resolve = 1 };
 // init: every scene root's draws, with the pipeline warmups and the resolve pass. scene: one scene's draws only; its
-// first draw makes the entries and pipelines. library: the content library materials and the previews, built in the
-// background after the init walk (doc/editor/prewarm.md).
-enum class Walk_scope : unsigned int { init = 0, scene = 1, library = 2 };
+// first draw makes the entries and pipelines (doc/editor/prewarm.md).
+enum class Walk_scope : unsigned int { init = 0, scene = 1 };
 
 // The preset values and view counts every key of the walk is made with.
 class Walk_settings
@@ -144,7 +144,7 @@ public:
     return settings;
 }
 
-// Forward buckets, shadow casters and content library extras of one scene root.
+// Forward buckets and shadow casters of one scene root.
 void walk_scene_root(
     App_context&         context,
     const Walk_settings& settings,
@@ -167,12 +167,6 @@ void walk_scene_root(
     }
     const erhe::scene_renderer::Light_layer_partition partition = erhe::scene_renderer::compute_light_layer_partition(lights_span, settings.light_count_limits, context.program_interface->light_interface.max_light_count);
 
-    std::span<const std::shared_ptr<erhe::primitive::Material>> extra_materials{};
-    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
-    if (content_library && (walk_scope == Walk_scope::library)) {
-        extra_materials = content_library->get_all<erhe::primitive::Material>();
-    }
-
     for (const std::shared_ptr<Composition_pass>& pass : passes) {
         if (!pass) {
             continue;
@@ -190,15 +184,12 @@ void walk_scene_root(
             continue;
         }
 
-        // The library walk buckets the library materials alone.
         std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>> mesh_spans;
-        if (walk_scope != Walk_scope::library) {
-            mesh_spans.reserve(data.mesh_layers.size());
-            for (const erhe::scene::Layer_id layer_id : data.mesh_layers) {
-                const std::shared_ptr<erhe::scene::Mesh_layer> mesh_layer = scene.get_mesh_layer_by_id(layer_id);
-                if (mesh_layer) {
-                    mesh_spans.push_back(mesh_layer->meshes);
-                }
+        mesh_spans.reserve(data.mesh_layers.size());
+        for (const erhe::scene::Layer_id layer_id : data.mesh_layers) {
+            const std::shared_ptr<erhe::scene::Mesh_layer> mesh_layer = scene.get_mesh_layer_by_id(layer_id);
+            if (mesh_layer) {
+                mesh_spans.push_back(mesh_layer->meshes);
             }
         }
 
@@ -206,7 +197,6 @@ void walk_scene_root(
             .blending_mode_policy          = data.blending_mode_policy,
             .render_pipeline_states        = data.base_render_pipelines,
             .mesh_spans                    = mesh_spans,
-            .extra_materials               = extra_materials,
             .multiview_view_counts         = view_counts_span,
             .mesh_memory                   = *context.mesh_memory,
             .primitive_mode                = data.primitive_mode,
@@ -224,7 +214,7 @@ void walk_scene_root(
             .ddgi                          = settings.ddgi,
             .lightmap                      = settings.lightmap,
             .flat_draw_color               = settings.flat_draw_color,
-            .need                          = (walk_scope == Walk_scope::library) ? erhe::scene_renderer::Shader_variant_need::library : erhe::scene_renderer::Shader_variant_need::scene,
+            .need                          = erhe::scene_renderer::Shader_variant_need::scene,
             .filter                        = (walk_scope == Walk_scope::scene) ? data.filter : erhe::Item_filter{}
         };
         stats.forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
@@ -233,10 +223,6 @@ void walk_scene_root(
             params.shadow_tint = true;
             stats.forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
         }
-    }
-
-    if (walk_scope == Walk_scope::library) {
-        return; // no shadow casters: the library materials are on no mesh of the scene
     }
 
     // The layers Shadow_renderer::render walks; with no shadow node yet the depth-only modules are still built.
@@ -271,6 +257,86 @@ void walk_scene_root(
             }
         }
     }
+}
+
+// The content library materials of one scene root: on no mesh yet, so no buckets and no shadow casters. One derive
+// per material, format and environment; the passes differ only in their force masks (doc/editor/prewarm.md).
+void walk_library_materials(App_context& context, const Walk_settings& settings, Scene_root& scene_root)
+{
+    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (!content_library) {
+        return;
+    }
+    const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = content_library->get_all<erhe::primitive::Material>();
+    if (materials.empty()) {
+        return;
+    }
+
+    using Force_masks = erhe::scene_renderer::Forward_renderer::Shader_bool_force_masks;
+    std::vector<Force_masks> force_masks;
+    for (const std::shared_ptr<Composition_pass>& pass : context.app_rendering->composition_passes()) {
+        if (!pass) {
+            continue;
+        }
+        const Composition_pass_data& data = pass->data;
+        // The passes the scene walk takes, enabled or not: fullscreen passes draw with their own fixed stages.
+        const bool has_pipeline = std::any_of(
+            data.base_render_pipelines.begin(),
+            data.base_render_pipelines.end(),
+            [](const erhe::graphics::Base_render_pipeline* pipeline) { return pipeline != nullptr; }
+        );
+        if (data.mesh_layers.empty() || !has_pipeline) {
+            continue;
+        }
+        const Force_masks masks{.enable = data.shader_key_force_enable_mask, .disable = data.shader_key_force_disable_mask};
+        if (std::find(force_masks.begin(), force_masks.end(), masks) == force_masks.end()) {
+            force_masks.push_back(masks);
+        }
+    }
+    if (force_masks.empty()) {
+        return;
+    }
+
+    std::span<const std::shared_ptr<erhe::scene::Light>> lights_span{};
+    if (const erhe::scene::Light_layer* light_layer = scene_root.layers().light(); light_layer != nullptr) {
+        lights_span = light_layer->lights;
+    }
+    const erhe::scene_renderer::Light_layer_partition partition = erhe::scene_renderer::compute_light_layer_partition(lights_span, settings.light_count_limits, context.program_interface->light_interface.max_light_count);
+
+    // With the shadow tint maps a pass also runs the USE_SHADOW_TINT receivers.
+    std::vector<erhe::scene_renderer::Color_pass_environment> environments;
+    for (const uint32_t view_count : settings.multiview_view_counts) {
+        for (const bool shadow_tint : {false, true}) {
+            if (shadow_tint && !settings.shadow_tint) {
+                continue;
+            }
+            environments.push_back(
+                erhe::scene_renderer::Color_pass_environment{
+                    .light_partition        = partition,
+                    .shader_debug           = erhe::scene_renderer::Shader_debug::none,
+                    .shadow_filter          = settings.shadow_filter,
+                    .shadow_bias            = settings.shadow_bias,
+                    .shadow_technique       = settings.shadow_technique,
+                    .shadow_depth_bits      = settings.shadow_depth_bits,
+                    .specular_anti_aliasing = settings.specular_anti_aliasing,
+                    .fp16_paths             = settings.fp16_paths,
+                    .multiview_count        = view_count,
+                    .ddgi_enabled           = settings.ddgi,
+                    .lightmap_enabled       = settings.lightmap,
+                    .flat_draw_color        = settings.flat_draw_color,
+                    .shadow_tint_enabled    = shadow_tint
+                }
+            );
+        }
+    }
+    context.forward_renderer->prewarm_material_variants(
+        erhe::scene_renderer::Forward_renderer::Material_prewarm_parameters{
+            .materials    = materials,
+            .environments = environments,
+            .force_masks  = force_masks,
+            .mesh_memory  = *context.mesh_memory
+        }
+    );
 }
 
 void walk_previews(App_context& context)
@@ -433,7 +499,6 @@ auto Library_prewarm::collect(
     erhe::scene_renderer::Shader_variant_cache* const shader_variant_cache = context.shader_variant_cache;
     const Walk_settings settings = make_walk_settings(context);
     const clock_type::time_point t_collect_start = clock_type::now();
-    Walk_stats stats{};
     shader_variant_cache->begin_collect(
         (shader_variant_cache->get_path() == erhe::scene_renderer::Shader_variant_path::specialized_only)
             ? erhe::scene_renderer::Shader_variant_collect_mode::specialized_keys
@@ -441,7 +506,7 @@ auto Library_prewarm::collect(
     );
     for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
         if (scene_root) {
-            walk_scene_root(context, settings, Walk_pass::collect, Walk_scope::library, *scene_root, stats);
+            walk_library_materials(context, settings, *scene_root);
         }
     }
     if (previews == Previews::include) {

@@ -30,12 +30,12 @@ picks pipelines with a non-null `vertex_format`. Buckets are built for both
 mesh variants, so the base and optimized vertex formats - which differ in
 position encoding - are warmed side by side.
 
-The `extra_materials` span handles content-library materials whose meshes are
-not yet attached; each material is keyed against the fallback `Vertex_format`
-(from `Mesh_memory`) with both `mesh_has_skin = false` and `true`, so a later
-runtime assignment to a static or skinned mesh hits the cache. When the
-fallback format carries no joint attributes, the skinned variant collapses to
-the same key and the second request is a cache hit.
+`Forward_renderer::prewarm_material_variants(...)` keys content-library
+materials whose meshes are not yet attached against the fallback
+`Vertex_format`s of `Mesh_memory` (content and optimized, in the node,
+skinned and world vertex spaces, and the wind formats), so a later runtime
+assignment hits the cache; it requests each distinct key once.
+`prewarm_standard_variants`' `extra_materials` span goes through it.
 
 `Scene_preview::prewarm_variants(...)` in `scene_preview.{hpp,cpp}` drives
 `prewarm_standard_variants` against the preview's own scene root and content
@@ -253,16 +253,21 @@ OpenGL they build on the calling thread there.
 
 Each `Scene_root` has its own content library. A scene opened after init is
 handed to `add_scene()` by the `scene_content_ready` handler after
-`prewarm_scene()`; its library is collected after its first draw, not
-before: the collect of Bistro's library (93 keys) takes about 105 ms of the
-main thread, which before the first draw put that much on the scene's start
-(3.32 to 3.44 s). The first content pipelines after `add_scene()` make
-`after_frame_pipelines()` queue a `Library_prewarm_collect_message`; on the
-main thread `collect_added_scenes()` collects the added scenes' libraries
-and starts their builds at once. After the first draw the collect (151 ms
-for Bistro, 93 keys) is a main thread hitch inside the scene's first 12
-ticks: start 3.48 s against 3.34 s without it, `--until rest`, cold. The caches the builds fill are
-`spirv_cache/` and `pipeline_cache/`; nothing is stored with a scene.
+`prewarm_scene()`; its library is collected after its first draw. The
+first content pipelines after `add_scene()` make `after_frame_pipelines()`
+queue a `Library_prewarm_collect_message`; on the main thread
+`collect_added_scenes()` collects the added scenes' libraries and starts
+their builds at once. The caches the builds fill are `spirv_cache/` and
+`pipeline_cache/`; nothing is stored with a scene.
+
+A library's collect (`walk_library_materials()`) makes one
+`Forward_renderer::prewarm_material_variants()` call per scene root: the
+material keys depend on the environment (view count, shadow tint) and the
+material, and the color passes differ only in their force masks. So each
+material and fallback format is derived once per environment, the distinct
+derived keys take each distinct force mask pair of the passes, and only the
+distinct results are requested. Bistro (206 materials, 93 keys) collects in
+about 3 ms on the main thread.
 
 The init walk's pending keys start in one `Parallel_batch` (`doc/erhe/task.md`
 "Background batch") on the background executor after the first frame

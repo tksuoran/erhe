@@ -1585,3 +1585,20 @@ temporary log in `vkCreateGraphicsPipelines()`; ms is one creation:
   default 1.69 (1.68 - 1.70) / 1.63 (1.61 - 1.64), -0.059 (ranges apart);
   Bistro 3.34 (3.34 - 3.38) / 3.35 (3.29 - 3.46), under the 0.05 s
   threshold.
+
+Library collect (implementation step 20o). The collect of a scene's content
+library ran `prewarm_standard_variants()` once per color pass and shadow
+tint value (85 calls on Bistro), each deriving the same 206 materials x 8
+formats; now one `prewarm_material_variants()` call per scene root derives
+each once per environment and applies the passes' distinct force masks.
+Cold, generic path, Release NVIDIA, Bistro, A = HEAD 2e3281f20, B = this
+step, 3 rounds each:
+
+| measure | A | B |
+|---|---|---|
+| library collect, ms (93 keys) | 133.5 | 2.6 - 3.2 |
+| start s, `--until rest` | 3.50 (3.43 - 3.57) | 3.38 (3.36 - 3.41), ranges apart |
+| drain s, `--until rest` | 7.66 (7.12 - 7.71) | 7.80 (7.72 - 7.82) |
+| longest tick after start, ms (rest median 1.4) | 3.0 - 3.4 | 3.5 - 4.0 |
+| start s, `--quick` Bistro | 3.46 (3.42 - 3.46) | 3.47 (3.33 - 3.48), under 0.05 s |
+| start s, `--quick` default | 1.61 (1.60 - 1.64) | 1.60 (1.59 - 1.70), under 0.05 s |

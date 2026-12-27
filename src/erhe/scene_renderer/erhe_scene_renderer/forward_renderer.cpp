@@ -31,6 +31,7 @@
 #include <iterator>
 
 #include <functional>
+#include <unordered_set>
 
 namespace erhe::scene_renderer {
 
@@ -645,58 +646,138 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
                     }
                 }
             }
-
-            // Content-library materials whose meshes are not yet attached:
-            // key each against the fallback Vertex_formats in every
-            // Vertex_space (node, skinned, world) so a later
-            // runtime mesh-attach hits the cache. The optimized formats are
-            // warmed beside the content ones: they can differ in the position
-            // encoding (quantized optimized variant) and in the attribute
-            // gates (no facet id), so a fill draw resolved to the optimized
-            // variant derives its own key. When the formats collapse to the
-            // same key the extra request() is a cache hit.
-            for (const std::shared_ptr<erhe::primitive::Material>& material : parameters.extra_materials) {
-                if (!material) {
-                    continue;
-                }
-                for (const Vertex_space vertex_space : { Vertex_space::node, Vertex_space::skinned, Vertex_space::world }) {
-                    const bool has_skin = (vertex_space == Vertex_space::skinned);
-                    const erhe::dataformat::Vertex_format* const vertex_formats[] = {
-                        has_skin ? &parameters.mesh_memory.vertex_format_skinned           : &parameters.mesh_memory.vertex_format_not_skinned,
-                        has_skin ? &parameters.mesh_memory.vertex_format_skinned_optimized : &parameters.mesh_memory.vertex_format_not_skinned_optimized
-                    };
-                    for (const erhe::dataformat::Vertex_format* const vertex_format : vertex_formats) {
-                        ERHE_PROFILE_SCOPE("extra material variant");
-                        Shader_key derived{};
-                        {
-                            ERHE_PROFILE_SCOPE("Shader_key::derive");
-                            derived = environment_key.derive(material.get(), vertex_format, vertex_space, Vertex_motion::rest);
-                        }
-                        apply_shader_bool_force_masks(derived, parameters.shader_key_force_enable_mask, parameters.shader_key_force_disable_mask);
-                        // After the force masks, as the draw path applies it.
-                        set_specular_anti_aliasing_axis(derived, get_specular_anti_aliasing(environment_key));
-                        set_fp16_paths_axis(derived, get_fp16_paths(environment_key));
-
-                        static_cast<void>(m_shader_variant_cache.request(derived, vertex_format, Shader_variant_need::library));
-                    }
-                }
-                // Swaying meshes of the wind vertex format (USE_WIND_VERTEX_STREAM).
-                const erhe::dataformat::Vertex_format* const wind_formats[] = {
-                    &parameters.mesh_memory.vertex_format_wind,
-                    &parameters.mesh_memory.vertex_format_wind_optimized
-                };
-                for (const erhe::dataformat::Vertex_format* const vertex_format : wind_formats) {
-                    Shader_key derived = environment_key.derive(material.get(), vertex_format, Vertex_space::node, Vertex_motion::wind);
-                    apply_shader_bool_force_masks(derived, parameters.shader_key_force_enable_mask, parameters.shader_key_force_disable_mask);
-                    set_specular_anti_aliasing_axis(derived, get_specular_anti_aliasing(environment_key));
-                    set_fp16_paths_axis(derived, get_fp16_paths(environment_key));
-                    static_cast<void>(m_shader_variant_cache.request(derived, vertex_format, Shader_variant_need::library));
-                }
-            }
         }
     }
 
+    // The extra materials, once per view count rather than per pipeline state.
+    const bool has_pipeline_state = std::any_of(
+        parameters.render_pipeline_states.begin(),
+        parameters.render_pipeline_states.end(),
+        [](const erhe::graphics::Base_render_pipeline* state) { return state != nullptr; }
+    );
+    if (has_pipeline_state && !parameters.extra_materials.empty()) {
+        std::vector<Color_pass_environment> environments;
+        environments.reserve(view_counts.size());
+        for (const uint32_t view_count : view_counts) {
+            environments.push_back(
+                Color_pass_environment{
+                    .light_partition        = parameters.light_partition,
+                    .shader_debug           = parameters.shader_debug,
+                    .shadow_filter          = parameters.shadow_filter,
+                    .shadow_bias            = parameters.shadow_bias,
+                    .shadow_technique       = parameters.shadow_technique,
+                    .shadow_depth_bits      = parameters.shadow_depth_bits,
+                    .specular_anti_aliasing = parameters.specular_anti_aliasing,
+                    .fp16_paths             = parameters.fp16_paths,
+                    .multiview_count        = view_count,
+                    .ddgi_enabled           = parameters.ddgi,
+                    .lightmap_enabled       = parameters.lightmap,
+                    .flat_draw_color        = parameters.flat_draw_color,
+                    .shadow_tint_enabled    = parameters.shadow_tint
+                }
+            );
+        }
+        const Shader_bool_force_masks force_masks{
+            .enable  = parameters.shader_key_force_enable_mask,
+            .disable = parameters.shader_key_force_disable_mask
+        };
+        prewarm_material_variants(
+            Material_prewarm_parameters{
+                .materials    = parameters.extra_materials,
+                .environments = environments,
+                .force_masks  = std::span<const Shader_bool_force_masks>{&force_masks, 1},
+                .mesh_memory  = parameters.mesh_memory
+            }
+        );
+    }
+
     return pipeline_warmup_count;
+}
+
+namespace {
+
+class Keyed_format
+{
+public:
+    Shader_key                             key{};
+    const erhe::dataformat::Vertex_format* vertex_format{nullptr};
+    [[nodiscard]] auto operator==(const Keyed_format& other) const -> bool = default;
+};
+
+class Keyed_format_hash
+{
+public:
+    [[nodiscard]] auto operator()(const Keyed_format& value) const noexcept -> std::size_t
+    {
+        return Shader_key_hash{}(value.key) ^ (std::hash<const void*>{}(value.vertex_format) * 0x9e3779b97f4a7c15ull);
+    }
+};
+
+// Appends value when it is new.
+void add_distinct(std::vector<Keyed_format>& list, std::unordered_set<Keyed_format, Keyed_format_hash>& seen, const Keyed_format& value)
+{
+    if (seen.insert(value).second) {
+        list.push_back(value);
+    }
+}
+
+} // anonymous namespace
+
+void Forward_renderer::prewarm_material_variants(const Material_prewarm_parameters& parameters)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    const Mesh_memory& mesh_memory = parameters.mesh_memory;
+    // The derive depends on the environment and the material, not on the pass: each pass only adds its force masks.
+    std::vector<Keyed_format>                             derived_keys;
+    std::unordered_set<Keyed_format, Keyed_format_hash>   derived_seen;
+    std::vector<Keyed_format>                             request_keys;
+    std::unordered_set<Keyed_format, Keyed_format_hash>   request_seen;
+    for (const Color_pass_environment& environment : parameters.environments) {
+        const Shader_key environment_key = make_environment_key(environment);
+        derived_keys.clear();
+        derived_seen.clear();
+        // Every Vertex_space (node, skinned, world) over the content and the optimized fallback formats: they can
+        // differ in the position encoding and in the attribute gates, so a fill draw of either derives its own key.
+        for (const std::shared_ptr<erhe::primitive::Material>& material : parameters.materials) {
+            if (!material) {
+                continue;
+            }
+            for (const Vertex_space vertex_space : { Vertex_space::node, Vertex_space::skinned, Vertex_space::world }) {
+                const bool has_skin = (vertex_space == Vertex_space::skinned);
+                const erhe::dataformat::Vertex_format* const vertex_formats[] = {
+                    has_skin ? &mesh_memory.vertex_format_skinned           : &mesh_memory.vertex_format_not_skinned,
+                    has_skin ? &mesh_memory.vertex_format_skinned_optimized : &mesh_memory.vertex_format_not_skinned_optimized
+                };
+                for (const erhe::dataformat::Vertex_format* const vertex_format : vertex_formats) {
+                    add_distinct(derived_keys, derived_seen, Keyed_format{.key = environment_key.derive(material.get(), vertex_format, vertex_space, Vertex_motion::rest), .vertex_format = vertex_format});
+                }
+            }
+            // Swaying meshes of the wind vertex format (USE_WIND_VERTEX_STREAM).
+            const erhe::dataformat::Vertex_format* const wind_formats[] = {
+                &mesh_memory.vertex_format_wind,
+                &mesh_memory.vertex_format_wind_optimized
+            };
+            for (const erhe::dataformat::Vertex_format* const vertex_format : wind_formats) {
+                add_distinct(derived_keys, derived_seen, Keyed_format{.key = environment_key.derive(material.get(), vertex_format, Vertex_space::node, Vertex_motion::wind), .vertex_format = vertex_format});
+            }
+        }
+        const Specular_anti_aliasing specular_anti_aliasing = get_specular_anti_aliasing(environment_key);
+        const uint32_t               fp16_paths             = get_fp16_paths(environment_key);
+        for (const Shader_bool_force_masks& force_masks : parameters.force_masks) {
+            for (const Keyed_format& derived : derived_keys) {
+                Keyed_format value = derived;
+                apply_shader_bool_force_masks(value.key, force_masks.enable, force_masks.disable);
+                // After the force masks, as the draw path applies it.
+                set_specular_anti_aliasing_axis(value.key, specular_anti_aliasing);
+                set_fp16_paths_axis(value.key, fp16_paths);
+                add_distinct(request_keys, request_seen, value);
+            }
+        }
+    }
+    for (const Keyed_format& value : request_keys) {
+        static_cast<void>(m_shader_variant_cache.request(value.key, value.vertex_format, Shader_variant_need::library));
+    }
 }
 
 } // namespace erhe::scene_renderer

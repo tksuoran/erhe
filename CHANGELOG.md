@@ -73,6 +73,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
+- `erhe::scene_renderer`: `Forward_renderer::prewarm_material_variants()` (`Material_prewarm_parameters`, `Shader_bool_force_masks`) requests the library keys of materials under several environments and force mask pairs, each distinct key once; `prewarm_standard_variants()` takes its `extra_materials` through it.
 - `erhe::graphics`: `IShader_reload_observer`, `Shader_monitor::add_reload_observer()` / `remove_reload_observer()`: told around each in-place reload of a monitored `Shader_stages`, so a thread reading the stages can finish first.
 - `erhe::scene_renderer`: `Pipeline_request_pass` and `Render_pipeline_batch::get_request_pass()` tell a requester whether the frame's collect pass or its walk calls it.
 - `erhe::scene_renderer`: `Shader_variant_cache::queue_scene_walk_generics()` builds the generic shaders of a scene walk's keys, with the pipelines of the scene's first frame and their light shading twins, in the background.
