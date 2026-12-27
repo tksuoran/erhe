@@ -113,12 +113,13 @@ test the HTTP side and the token file of the server without an editor.
   shuts down the editor of the other ("the editor is closing"), and each later
   case of that run then starts an editor of its own, about 40 s each.
 - Each fixture's start test runs `mcp_server_tests --start-editor`, which
-  spawns `editor` detached from the repo root with its standard streams on the
-  null device (a fixture setup test must exit before its dependents run, CMake
-  itself cannot start a process without waiting for it, and a child that
-  inherits ctest's output pipe makes ctest wait for it, so the editor's console
-  output is not captured - read `logs/log.txt`; the next launch keeps the log of
-  an editor that did not shut down as `logs/mcp_editor_<port>_ended.txt`), refuses when something already
+  spawns `editor` detached from the repo root with its output in
+  `logs/mcp_editor_<port>_output.txt` (on Windows it is not kept; a fixture
+  setup test must exit before its dependents run, CMake itself cannot start a
+  process without waiting for it, and a child that inherits ctest's output pipe
+  makes ctest wait for it; the next launch keeps the log and the output of an
+  editor that did not shut down as `logs/mcp_editor_<port>_ended.txt` and
+  `..._ended_output.txt`, and prints the end of the output), refuses when something already
   answers on the port, and exits once `GET /health` answers 200 (it answers 503
   until the main loop serves requests); the cases wait for that 200 too and run
   one at a time.
@@ -197,7 +198,12 @@ it ignores the user's mouse and keyboard (`doc/agents/editor_runs.md`
 "Automated test mode"). A variable the caller has set stays.
 `launch_editor()` there launches one and returns its process and port once
 its log says it serves calls; the editor writes below the working directory it
-is given (it sets `ERHE_USER_DIRECTORY`), never into another clone. A script takes
+is given (it sets `ERHE_USER_DIRECTORY`), never into another clone.
+What the editor prints on its standard streams goes to a file beside its log
+(`verify_log_output.txt`). When it ends with an error, copies of its log and its
+output stay in `logs/failed/` under the time and the pid of the run, the last
+20 runs of them, and the end of the output is printed (`Logged_process`). A
+script starts no program with its output thrown away. A script takes
 `--editor` and `--port` from `prepared_asset_verify.add_editor_arguments()`
 and its client from `editor_client()`, which launches a headless editor for
 the run, or attaches to the one `--port` names.

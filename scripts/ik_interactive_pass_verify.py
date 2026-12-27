@@ -592,15 +592,10 @@ def launch_editor(editor_exe):
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
-    try:
-        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
-        open(LOG_PATH, "w").close()
-    except OSError:
-        pass
     env = editor_build.check_environment()
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS, *editor_build.DEFAULT_SCENE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = editor_build.Logged_process([exe, *editor_build.MODE_ARGUMENTS, *editor_build.DEFAULT_SCENE_ARGUMENTS], LOG_PATH, cwd=REPO_ROOT, env=env,
+                                          creationflags=flags)
     deadline = time.monotonic() + 180.0
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")
     while time.monotonic() < deadline:

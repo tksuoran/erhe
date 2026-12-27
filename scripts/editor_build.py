@@ -170,6 +170,63 @@ def is_packaged(exe):
         directory = parent
 
 
+def output_path(log):
+    """What the editor of that log prints on its standard streams, crash reports among it."""
+    return os.path.splitext(log)[0] + "_output.txt"
+
+
+class Logged_process(subprocess.Popen):
+    """A program whose standard streams go to the file output_path(log). When it ends with an error, copies of its log and
+    its output stay in failed/ beside the log, where no later run overwrites them, and the end of the output is printed."""
+
+    KEPT_RUNS = 20
+
+    def __init__(self, command, log, stderr_path=None, **arguments):
+        self.log         = os.path.abspath(log)
+        self.outputs     = [output_path(self.log), *([os.path.abspath(stderr_path)] if stderr_path else [])]
+        self.is_reported = False
+        os.makedirs(os.path.dirname(self.log), exist_ok=True)
+        for path in (self.log, *self.outputs):
+            open(path, "w").close()
+        streams = [open(path, "a", encoding="utf-8") for path in self.outputs] # of the program: "a", so that two streams of one file do not overwrite each other
+        try:
+            super().__init__(command, stdout=streams[0], stderr=streams[-1], **arguments)
+        finally:
+            for stream in streams:
+                stream.close()
+
+    def poll(self):
+        code = super().poll()
+        self.report(code)
+        return code
+
+    def wait(self, timeout=None):
+        code = super().wait(timeout)
+        self.report(code)
+        return code
+
+    def report(self, code):
+        if not code or self.is_reported:
+            return
+        self.is_reported = True
+        directory = os.path.join(os.path.dirname(self.log), "failed")
+        os.makedirs(directory, exist_ok=True)
+        run = f"{time.strftime('%Y%m%d_%H%M%S')}_{self.pid}"
+        for path in (self.log, *self.outputs):
+            shutil.copyfile(path, os.path.join(directory, f"{run}_{os.path.basename(path)}"))
+        print(f"{os.path.basename(self.args[0])} (pid {self.pid}) ended with {code}; log and output: {os.path.join(directory, run)}_*", file=sys.stderr, flush=True)
+        for path in dict.fromkeys(self.outputs):
+            with open(path, encoding="utf-8", errors="replace") as file:
+                tail = file.read()[-4000:].strip()
+            if tail:
+                print(f"--- end of {os.path.basename(path)}\n{tail}\n---", file=sys.stderr, flush=True)
+        runs = sorted({"_".join(name.split("_")[:3]) for name in os.listdir(directory)})
+        for old in runs[:-self.KEPT_RUNS]:
+            for name in os.listdir(directory):
+                if name.startswith(old + "_"):
+                    os.remove(os.path.join(directory, name))
+
+
 def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0,
                   mode_arguments=None, start_new_session=False, user_directory=None):
     """Launches an editor (a path relative to the repository root, or absolute) and returns (process, port) once its log names
@@ -182,17 +239,13 @@ def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, e
     log = log_path(user_directory, environment)
     # Without it an editor started in a directory that is no resource root writes into the clone of its executable.
     environment = dict(environment, ERHE_USER_DIRECTORY=user_directory)
-    os.makedirs(os.path.dirname(log), exist_ok=True)
-    open(log, "w").close()
     if is_packaged(exe) and ("--mcp" not in extra_arguments):
         extra_arguments = ["--mcp", *extra_arguments]
     if not any(argument in ("--commands", "--scene", "--no-scene") for argument in extra_arguments):
         extra_arguments = [*DEFAULT_SCENE_ARGUMENTS, *extra_arguments]
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    with open(stderr_path or os.devnull, "w", encoding="utf-8") as stderr_file:
-        process = subprocess.Popen([exe, *(MODE_ARGUMENTS if mode_arguments is None else mode_arguments), *extra_arguments], cwd=working_directory,
-                                   env=environment, creationflags=flags, start_new_session=start_new_session,
-                                   stdout=subprocess.DEVNULL, stderr=stderr_file)
+    process = Logged_process([exe, *(MODE_ARGUMENTS if mode_arguments is None else mode_arguments), *extra_arguments], log, stderr_path,
+                             cwd=working_directory, env=environment, creationflags=flags, start_new_session=start_new_session)
     try:
         return process, wait_for_editor_ready(process, log, timeout_s)
     except BaseException:  # an interrupt too: nothing else knows the process yet

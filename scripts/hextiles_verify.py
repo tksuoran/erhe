@@ -460,11 +460,13 @@ class Agent:
         self.command_counter = None  # of the game, once it has started
         self.last_id = 0
         self._lines = queue.Queue()
-        self.process = subprocess.Popen(
-            [executable, "--port", str(port), "--name", name, "--state", self.state_directory, *arguments],
-            cwd=working_directory, env=dict(os.environ, ERHE_USER_DIRECTORY=working_directory),
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        )
+        self.stderr_path = os.path.join(working_directory, f"{name}_stderr.txt")
+        with open(self.stderr_path, "wb") as stderr_file:
+            self.process = subprocess.Popen(
+                [executable, "--port", str(port), "--name", name, "--state", self.state_directory, *arguments],
+                cwd=working_directory, env=dict(os.environ, ERHE_USER_DIRECTORY=working_directory),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr_file,
+            )
         threading.Thread(target=self._read_output, daemon=True).start()
 
     def _read_output(self):
@@ -516,7 +518,8 @@ class Agent:
         while request_id not in self.stash:
             message = self.read(max(0.01, deadline - time.monotonic()))
             if message is None:
-                raise RuntimeError(f"{self.name} ended its output while its answer {request_id} was awaited")
+                with open(self.stderr_path, encoding="utf-8", errors="replace") as file:
+                    raise RuntimeError(f"{self.name} ended its output while its answer {request_id} was awaited; {self.stderr_path}: {file.read()[-2000:]}")
             self.stash[message.get("id")] = message
         return self.stash.pop(request_id)
 
@@ -6811,10 +6814,11 @@ def play_continued_games(host, client, players):
     log_path = os.path.join(host.directory, "refused_log.txt")  # on Windows the log does not go to the standard output
     result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory,
                             env={**os.environ, "ERHE_USER_DIRECTORY": host.working_directory, "ERHE_LOG_FILE": log_path, LISTEN_ADDRESS_VARIABLE: LOOPBACK},
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+                            capture_output=True, timeout=120)
     with open(log_path, encoding="utf-8", errors="replace") as file:
         refusals = [line.strip() for line in file if "The game is over" in line]
-    check(result.returncode != 0 and len(refusals) > 0, f"and the program ends without a window: {result.returncode}, {refusals}")
+    check(result.returncode != 0 and len(refusals) > 0, f"and the program ends without a window: {result.returncode}, {refusals}"
+          + ("" if refusals else f", {result.stderr[-2000:]}"))
     continue_bots(host)
     check_own_definitions(host, client, players)
     check(host.quit() == 0, "the host quits")

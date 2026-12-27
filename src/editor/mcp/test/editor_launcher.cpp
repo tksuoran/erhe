@@ -2,6 +2,7 @@
 
 #include <httplib.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -126,6 +127,12 @@ void terminate_process(Launched_editor& editor)
 #endif
 }
 
+// What the editor prints on its standard streams, crash reports among it. Not kept on Windows.
+auto get_output_file_name(const int port) -> std::string
+{
+    return "mcp_editor_" + std::to_string(port) + "_output.txt";
+}
+
 // Spawns the editor (--headless) detached from this process (no inherited handles, own
 // process group, no console window) with the given working directory and
 // the MCP port (and token file, when not empty) and the variables of
@@ -176,6 +183,10 @@ auto spawn_editor(
     editor.process = process_info.hProcess;
     return true;
 #else
+    const std::filesystem::path logs_directory = std::filesystem::path{working_directory} / "logs";
+    std::error_code             error;
+    std::filesystem::create_directories(logs_directory, error);
+    const std::string output_path = (logs_directory / get_output_file_name(port)).string();
     const pid_t pid = fork();
     if (pid < 0) {
         std::cerr << "mcp_server_tests: fork failed for " << editor_path << "\n";
@@ -183,17 +194,19 @@ auto spawn_editor(
     }
     if (pid == 0) {
         setsid();
-        // The editor logs through its file sink; its standard streams go to
-        // the null device so a parent that is itself a ctest test (the
-        // fixture start step) does not hand ctest's output pipe on to the
-        // editor, which would make ctest wait for the editor to exit.
-        const int null_fd = open("/dev/null", O_RDWR);
+        // Not the pipe of ctest, which would wait for the editor to exit.
+        const int null_fd   = open("/dev/null", O_RDONLY);
+        const int output_fd = open(output_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
         if (null_fd >= 0) {
             dup2(null_fd, STDIN_FILENO);
-            dup2(null_fd, STDOUT_FILENO);
-            dup2(null_fd, STDERR_FILENO);
-            if (null_fd > STDERR_FILENO) {
-                close(null_fd);
+        }
+        if (output_fd >= 0) {
+            dup2(output_fd, STDOUT_FILENO);
+            dup2(output_fd, STDERR_FILENO);
+        }
+        for (const int fd : {null_fd, output_fd}) {
+            if (fd > STDERR_FILENO) {
+                close(fd);
             }
         }
         if (chdir(working_directory.c_str()) != 0) {
@@ -238,6 +251,14 @@ void keep_log_of_ended_editor(const std::filesystem::path& directory, const int 
     std::filesystem::copy_file(log_path, kept_path, std::filesystem::copy_options::overwrite_existing, error);
     std::cerr << "mcp_server_tests: the previous editor did not shut down; its log "
               << (error ? "could not be kept: " + error.message() : "is " + kept_path.string()) << "\n";
+    std::ifstream output{directory / "logs" / get_output_file_name(port), std::ios::binary};
+    if (output) {
+        std::stringstream text;
+        text << output.rdbuf();
+        std::ofstream{directory / "logs" / ("mcp_editor_" + std::to_string(port) + "_ended_output.txt"), std::ios::binary} << text.str();
+        constexpr std::size_t shown_size = 4000;
+        std::cerr << "mcp_server_tests: the end of its output:\n" << text.str().substr(text.str().size() - std::min(text.str().size(), shown_size)) << "\n";
+    }
 }
 #endif
 
