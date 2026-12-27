@@ -559,6 +559,7 @@ public:
 
 private:
     friend class Asset_reference;
+    enum class User_filter : int { all = 0, owning = 1 };
     void register_user  (Asset_reference* reference);
     void unregister_user(Asset_reference* reference);
     // Re-points a registration from a moved-from Asset_reference to the one
@@ -566,6 +567,7 @@ private:
     // and a moved-from reference no longer holds it, so unregister_user()
     // cannot find its entry any more - this is what a move must call.
     void replace_user   (Asset_reference* moved_from, Asset_reference* moved_to);
+    [[nodiscard]] auto get_user_labels(const erhe::Item_base* item, User_filter filter) const -> std::vector<std::string>; // empty when item is gone
 
     void verify_main_thread() const;
 

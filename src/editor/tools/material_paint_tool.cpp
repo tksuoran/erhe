@@ -196,7 +196,7 @@ void Material_paint_tool::set_material(const std::shared_ptr<erhe::primitive::Ma
     m_material.adopt(*m_context.asset_manager, material);
 }
 
-auto Material_paint_tool::get_material() const -> const std::shared_ptr<erhe::Item_base>&
+auto Material_paint_tool::get_material() const -> std::shared_ptr<erhe::Item_base>
 {
     return m_material.get();
 }

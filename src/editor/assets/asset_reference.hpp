@@ -29,6 +29,13 @@ enum class Asset_resolve_state : int {
 
 [[nodiscard]] auto c_str(Asset_resolve_state state) -> const char*;
 
+// Whether a resolved reference keeps the asset alive. An observing one is for a holder that the asset itself
+// can keep alive; it is a registered user too, and is unresolved again once the asset is gone.
+enum class Asset_hold : int {
+    owning    = 0,
+    observing = 1
+};
+
 // A held reference to an asset (asset-manager plan D2): the asset's key
 // plus a pointer to the asset once resolved. Holding a RESOLVED
 // Asset_reference is being a registered user of the asset - the special
@@ -47,6 +54,7 @@ class Asset_reference
 {
 public:
     Asset_reference();
+    explicit Asset_reference(Asset_hold hold);
     explicit Asset_reference(const Asset_key& key, std::string_view user_label = {});
     Asset_reference(const Asset_reference& other);
     Asset_reference& operator=(const Asset_reference& other);
@@ -63,7 +71,7 @@ public:
     // uid addressing (plan D1).
     // own_scene: the scene the reference belongs to; a scene_local name means
     // its asset before a same-named one of another open scene.
-    auto resolve(Asset_manager& manager, const Scene_root* own_scene = nullptr) -> const std::shared_ptr<erhe::Item_base>&;
+    auto resolve(Asset_manager& manager, const Scene_root* own_scene = nullptr) -> std::shared_ptr<erhe::Item_base>;
 
     // Adopt an already-loaded asset object (e.g. a drag-and-drop payload):
     // sets the key from the manager's make_key() and registers this
@@ -73,12 +81,12 @@ public:
     // A null item clears the reference.
     void adopt(Asset_manager& manager, const std::shared_ptr<erhe::Item_base>& item);
 
-    [[nodiscard]] auto get() const -> const std::shared_ptr<erhe::Item_base>&; // null while unresolved / failed
+    [[nodiscard]] auto get() const -> std::shared_ptr<erhe::Item_base>; // null while unresolved / failed
 
     template <typename T>
     [[nodiscard]] auto get_as() const -> std::shared_ptr<T>
     {
-        return std::dynamic_pointer_cast<T>(m_resolved);
+        return std::dynamic_pointer_cast<T>(get());
     }
 
     [[nodiscard]] auto get_state() const -> Asset_resolve_state;
@@ -99,6 +107,7 @@ public:
 private:
     friend class Asset_manager;
 
+    void hold_item(const std::shared_ptr<erhe::Item_base>& item);
     void release_usership();
 
     // Called by ~Asset_manager on every registered reference: teardown order
@@ -108,7 +117,10 @@ private:
     void on_manager_teardown();
 
     Asset_key                        m_key;
-    std::shared_ptr<erhe::Item_base> m_resolved;
+    Asset_hold                       m_hold{Asset_hold::owning};
+    std::shared_ptr<erhe::Item_base> m_resolved;         // Asset_hold::owning
+    std::weak_ptr<erhe::Item_base>   m_observed;         // Asset_hold::observing
+    const erhe::Item_base*           m_item{nullptr};    // key of the registration, never dereferenced
     Asset_manager*                   m_manager{nullptr};
     Asset_resolve_state              m_state{Asset_resolve_state::unresolved};
     std::string                      m_user_label;

@@ -86,7 +86,7 @@ public:
 
     // Cached reference, for the MCP get_editor_references query
     // (doc/editor/import_undo_reference_clearing.md).
-    [[nodiscard]] auto get_material() const -> const std::shared_ptr<erhe::Item_base>&;
+    [[nodiscard]] auto get_material() const -> std::shared_ptr<erhe::Item_base>;
 
     // The mesh primitive under the pointer in scene_view; null over no mesh.
     [[nodiscard]] static auto get_hover_mesh(const Scene_view& scene_view) -> const Hover_entry*;

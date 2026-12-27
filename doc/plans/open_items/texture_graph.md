@@ -10,6 +10,10 @@ model.
 
 ## An agent can close
 
+- A scene closed while its texture graph encodes bakes: the scene-close check
+  finds about 145 items (its textures) alive 60 frames later; they are gone at
+  the exit. Find the holder: section `compression` of `scripts/texture_graph_smoke_test.py`.
+
 - `scripts/texture_graph_node_verify.py` non-finite results: since
   `count_nonfinite` tests the float values on the CPU, NVIDIA reports cases
   its shader compiler hid before. Not finite at a parameter's end and in no

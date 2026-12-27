@@ -1307,6 +1307,54 @@ TEST_F(Mcp_test, close_scene_with_a_copied_styled_material_reports_no_leak)
     EXPECT_NE(log_tail.find(released_line), std::string::npos) << "no scene-close check line for '" << scene << "' in " << log_path.string();
 }
 
+// The material holds the graph that its output node assigns to it; neither outlives the scene.
+void close_scene_with_an_assigning_graph(const char* const output_type)
+{
+    Mcp_env&          env    = Mcp_env::get();
+    Mcp_client&       client = env.client();
+    const std::string scene  = env.scene_name();
+
+    const auto call = [&client](const char* const tool, const json& arguments) -> json {
+        const Mcp_client::Tool_result result = client.call_tool(tool, arguments);
+        EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
+        return result.payload;
+    };
+    call("create_graph_texture", json{{"name", "assigned graph"}, {"scene_name", scene}});
+    ASSERT_TRUE(wait_until_idle(client, 30000));
+    const json color  = call("texture_graph_add_node", json{{"type", "uniform"}});
+    const json output = call("texture_graph_add_node", json{{"type", output_type}});
+    ASSERT_TRUE(color.contains("id") && output.contains("id"));
+    call("texture_graph_connect", json{{"source_node_id", color["id"]}, {"source_slot", 0}, {"sink_node_id", output["id"]}, {"sink_slot", (std::string{output_type} == "output") ? 2 : 0}});
+    call("texture_graph_set_parameter", json{
+        {"node_id",    output["id"]},
+        {"parameters", {{"name", "assigned bake"}, {"assign", true}, {"material", "Titanium"}}}
+    });
+    ASSERT_TRUE(wait_until_idle(client, 30000));
+    const std::string users = call("query_asset_manager", json::object()).dump();
+    ASSERT_NE(users.find("output material"), std::string::npos) << users;
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
+
+    const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
+    std::error_code size_error;
+    const std::uintmax_t log_offset = std::filesystem::file_size(log_path, size_error);
+    ASSERT_FALSE(size_error) << "cannot read " << log_path.string();
+    call("close_scene", json{{"scene_name", scene}});
+    ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
+    const std::string log_tail = read_log_from(log_path, log_offset);
+    EXPECT_EQ(log_tail.find("scene-close leak:"), std::string::npos) << "(" << log_path.string() << ")";
+    EXPECT_NE(log_tail.find("tracked items of closed scene '" + scene + "' released (0 intentionally pinned)"), std::string::npos) << "(" << log_path.string() << ")";
+}
+
+TEST_F(Mcp_test, close_scene_with_an_output_node_assigned_to_a_material_releases_everything)
+{
+    close_scene_with_an_assigning_graph("output");
+}
+
+TEST_F(Mcp_test, close_scene_with_a_material_output_node_releases_everything)
+{
+    close_scene_with_an_assigning_graph("material_output");
+}
+
 // Scene close and reset_editor_state while async mesh operations on the
 // scene's meshes and a glTF import into it are in flight
 // (doc/editor/coding_rules.md "Scenes and tasks"): the close waits for a task

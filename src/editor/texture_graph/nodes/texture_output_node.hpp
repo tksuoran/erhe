@@ -134,7 +134,7 @@ private:
     // class, see doc/editor/coding_rules.md "Scene-hosted references in editor parts").
     // The scene is not an asset; the material reference is (R4).
     std::weak_ptr<Scene_root>                  m_scene_root;
-    Asset_reference                            m_material_reference;
+    Asset_reference                            m_material_reference{Asset_hold::observing}; // the material holds the graph
     std::shared_ptr<erhe::graphics::Texture>   m_registered_texture; // what is currently attached under the owning asset
     std::shared_ptr<erhe::graphics::Texture>   m_compressed_texture; // also attached under the owning asset while set
     std::vector<Material_layout_snapshot>      m_layout_snapshots;   // one per material bound when compressed

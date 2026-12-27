@@ -162,6 +162,12 @@ releases), so unload refusals can name every holder.
   usership) instead of re-resolving by name - drag-and-drop and similar
   "I already have the object" paths use it, because a name re-resolution
   could bind a *different* same-named object.
+- A reference made with `Asset_hold::observing` is a registered user that
+  does not keep the asset alive and does not refuse an unload; once the
+  asset is gone it is unresolved again, its key kept. The output nodes of a
+  texture graph name the material they assign to this way: the material
+  holds the graph, and two owning references would keep each other alive,
+  and the closed scene's record loaded.
 - Every reference carries a **user label** ("inventory grid slot 3",
   "scene 'B' library material 'Steel' (reference)", "undo stack: material
   change", ...) so refusals are actionable.

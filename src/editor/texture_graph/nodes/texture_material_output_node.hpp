@@ -224,7 +224,7 @@ private:
     // class, see doc/editor/coding_rules.md "Scene-hosted references in editor parts").
     // The scene is not an asset; the material reference is (R4).
     std::weak_ptr<Scene_root>                                           m_scene_root;
-    Asset_reference                                                     m_material_reference;
+    Asset_reference                                                     m_material_reference{Asset_hold::observing}; // a graph does not keep its closed scene loaded
     std::array<Baked_texture, static_cast<std::size_t>(Separate_channel::count)> m_separate;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_target;
     std::shared_ptr<erhe::graphics::Texture>                            m_orm_registered;

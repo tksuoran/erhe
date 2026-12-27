@@ -961,12 +961,8 @@ auto Asset_manager::get_users(const Asset_key& key) const -> std::vector<Asset_u
     if (!item) {
         return result;
     }
-    const auto user_it = m_users.find(item.get());
-    if (user_it == m_users.end()) {
-        return result;
-    }
-    for (const Asset_reference* reference : user_it->second) {
-        result.push_back(Asset_user_info{reference->get_user_label(), item->get_name()});
+    for (std::string& label : get_user_labels(item.get(), User_filter::all)) {
+        result.push_back(Asset_user_info{std::move(label), item->get_name()});
     }
     return result;
 }
@@ -1170,11 +1166,8 @@ auto Asset_manager::unload_record(std::shared_ptr<Asset_container_record> record
     visit_record_assets(
         *record,
         [this, &result, &history_items, &weak_assets](const Asset_type_info& info, const std::shared_ptr<erhe::Item_base>& item) {
-            const auto user_it = m_users.find(item.get());
-            if (user_it != m_users.end()) {
-                for (const Asset_reference* reference : user_it->second) {
-                    result.users.push_back(Asset_user_info{reference->get_user_label(), item->get_name()});
-                }
+            for (std::string& label : get_user_labels(item.get(), User_filter::owning)) {
+                result.users.push_back(Asset_user_info{std::move(label), item->get_name()});
             }
             if (history_items.contains(item.get())) {
                 result.users.push_back(Asset_user_info{"undo/redo history (clear history to release)", item->get_name()});
@@ -1979,23 +1972,13 @@ auto Asset_manager::inspect_assets() const -> std::vector<Asset_info>
 {
     std::vector<Asset_info> result;
     std::unordered_map<const erhe::Item_base*, bool> covered;
-    const auto user_labels_of = [this](const erhe::Item_base* item) {
-        std::vector<std::string> labels;
-        const auto user_it = m_users.find(item);
-        if (user_it != m_users.end()) {
-            for (const Asset_reference* reference : user_it->second) {
-                labels.push_back(reference->get_user_label());
-            }
-        }
-        return labels;
-    };
     for (const auto& [type, by_name] : m_builtins) {
         for (const auto& [name, item] : by_name) {
             Asset_info info;
             info.key.scope   = Asset_scope::builtin;
             info.key.type    = type;
             info.key.name    = name;
-            info.user_labels = user_labels_of(item.get());
+            info.user_labels = get_user_labels(item.get(), User_filter::all);
             covered.emplace(item.get(), true);
             result.push_back(std::move(info));
         }
@@ -2018,7 +2001,7 @@ auto Asset_manager::inspect_assets() const -> std::vector<Asset_info>
                     info.key.path    = record->display_path;
                     info.key.uid     = item->get_gltf_uid();
                     info.key.name    = item->get_name();
-                    info.user_labels = user_labels_of(item.get());
+                    info.user_labels = get_user_labels(item.get(), User_filter::all);
                     covered.emplace(item.get(), true);
                     result.push_back(std::move(info));
                 }
@@ -2037,7 +2020,7 @@ auto Asset_manager::inspect_assets() const -> std::vector<Asset_info>
                 info.key.path    = record->display_path;
                 info.key.uid     = item->get_gltf_uid();
                 info.key.name    = item->get_name();
-                info.user_labels = user_labels_of(item.get());
+                info.user_labels = get_user_labels(item.get(), User_filter::all);
                 covered.emplace(item.get(), true);
                 result.push_back(std::move(info));
             }
@@ -2046,14 +2029,13 @@ auto Asset_manager::inspect_assets() const -> std::vector<Asset_info>
     // Declared userships of items the manager does not own (scene_local
     // resolutions): visible so where-used stays truthful.
     for (const auto& [item, references] : m_users) {
-        if (covered.contains(item) || references.empty()) {
-            continue;
+        std::vector<std::string> labels = get_user_labels(item, User_filter::all);
+        if (covered.contains(item) || labels.empty()) {
+            continue; // no label: the item is gone, only observing references name it
         }
         Asset_info info;
-        info.key = make_key(*item);
-        for (const Asset_reference* reference : references) {
-            info.user_labels.push_back(reference->get_user_label());
-        }
+        info.key         = make_key(*item);
+        info.user_labels = std::move(labels);
         result.push_back(std::move(info));
     }
     return result;
@@ -2137,8 +2119,11 @@ auto Asset_manager::is_pinned(const erhe::Item_base* item) const -> bool
         return false;
     }
     const auto user_it = m_users.find(item);
-    if ((user_it != m_users.end()) && !user_it->second.empty()) {
-        return true;
+    if (
+        (user_it != m_users.end()) &&
+        std::any_of(user_it->second.begin(), user_it->second.end(), [item](const Asset_reference* reference) -> bool { return reference->m_resolved.get() == item; })
+    ) {
+        return true; // an observing reference keeps nothing alive
     }
     if (is_builtin_asset(*item)) {
         return true;
@@ -2344,21 +2329,34 @@ auto Asset_manager::get_debug_holds() const -> const std::map<std::string, Asset
     return m_debug_holds;
 }
 
+auto Asset_manager::get_user_labels(const erhe::Item_base* const item, const User_filter filter) const -> std::vector<std::string>
+{
+    std::vector<std::string> labels;
+    const auto user_it = m_users.find(item);
+    if (user_it != m_users.end()) {
+        for (const Asset_reference* reference : user_it->second) {
+            const bool is_counted = (filter == User_filter::all) || (reference->m_hold == Asset_hold::owning);
+            if (is_counted && (reference->get().get() == item)) { // not an observing reference to an earlier item at this address
+                labels.push_back(reference->get_user_label());
+            }
+        }
+    }
+    return labels;
+}
+
 void Asset_manager::register_user(Asset_reference* reference)
 {
     ERHE_VERIFY(reference != nullptr);
-    const std::shared_ptr<erhe::Item_base>& item = reference->get();
-    ERHE_VERIFY(item);
-    m_users[item.get()].push_back(reference);
+    ERHE_VERIFY(reference->get());
+    m_users[reference->m_item].push_back(reference);
 }
 
 void Asset_manager::replace_user(Asset_reference* moved_from, Asset_reference* moved_to)
 {
     ERHE_VERIFY(moved_from != nullptr);
     ERHE_VERIFY(moved_to != nullptr);
-    const std::shared_ptr<erhe::Item_base>& item = moved_to->get();
-    ERHE_VERIFY(item);
-    std::vector<Asset_reference*>& references = m_users[item.get()];
+    ERHE_VERIFY(moved_to->m_item != nullptr);
+    std::vector<Asset_reference*>& references = m_users[moved_to->m_item];
     const std::vector<Asset_reference*>::iterator i = std::find(references.begin(), references.end(), moved_from);
     if (i != references.end()) {
         *i = moved_to;
@@ -2370,11 +2368,7 @@ void Asset_manager::replace_user(Asset_reference* moved_from, Asset_reference* m
 void Asset_manager::unregister_user(Asset_reference* reference)
 {
     ERHE_VERIFY(reference != nullptr);
-    const std::shared_ptr<erhe::Item_base>& item = reference->get();
-    if (!item) {
-        return;
-    }
-    const auto user_it = m_users.find(item.get());
+    const auto user_it = m_users.find(reference->m_item);
     if (user_it == m_users.end()) {
         return;
     }
