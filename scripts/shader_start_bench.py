@@ -18,7 +18,8 @@ ERHE_DETERMINISTIC_CLOCK is removed from its environment.
 
 Cases. cold: no spirv_cache/ or pipeline_cache/, and the driver's own disk cache off through both
 __GL_SHADER_DISK_CACHE=0 (NVIDIA) and MESA_SHADER_CACHE_DISABLE=true (Mesa); AMD's driver has no such switch, so
-AMD_SHADER_DISK_CACHE_PATH gives it an empty <work>/driver_cache/ in each run. warm: one priming run per editor
+AMD_SHADER_DISK_CACHE_PATH gives it an empty <work>/driver_cache/ in each run; on macOS the system's Metal shader cache
+of the bench's own bundle identifier removed. warm: one priming run per editor
 waits until every background work owner is idle (the statistics jobs store into spirv_cache/ too) and its
 caches are kept in <work>/primed/; each measured run starts with hard links of them, driver cache on, so every
 warm run starts from the same complete caches whatever the run before it wrote or left unfinished.
@@ -78,6 +79,7 @@ import datetime
 import json
 import os
 import platform
+import plistlib
 import re
 import shutil
 import signal
@@ -143,6 +145,7 @@ class Side:
         self.root = tree_root(self.editor)
         self.environment = environment
         self.work_dir = work_dir
+        self.bundle_identifier = "test.erhe.shader_start_bench" + re.sub(r"[^A-Za-z0-9]", "-", f".{label}" if label else "")
 
 
 def tree_root(editor):
@@ -179,6 +182,34 @@ def read_text(path):
         return ""
 
 
+# --- The system's Metal shader cache (macOS) ----------------------------------------------------------
+
+def metal_cache_directory():
+    """The system's shader cache of the side's bundle identifier; None outside macOS."""
+    if sys.platform != "darwin":
+        return None
+    root = subprocess.run(["getconf", "DARWIN_USER_CACHE_DIR"], check=True, capture_output=True, text=True).stdout.strip()
+    return os.path.join(root, SIDE.bundle_identifier)
+
+
+def executable_to_launch():
+    """The side's editor; on macOS a hard link of it in a bundle of the bench's own identifier, because the system
+    keys its Metal shader cache by it and programs without a bundle share one cache."""
+    if sys.platform != "darwin":
+        return SIDE.editor
+    contents = os.path.join(WORK_DIR, "bench.app", "Contents")
+    shutil.rmtree(os.path.dirname(contents), ignore_errors=True)
+    binaries = os.path.join(contents, "MacOS")
+    os.makedirs(binaries)
+    source = os.path.dirname(SIDE.editor)
+    for name in [os.path.basename(SIDE.editor), *(n for n in os.listdir(source) if n.endswith(".dylib"))]:
+        os.link(os.path.realpath(os.path.join(source, name)), os.path.join(binaries, name))
+    with open(os.path.join(contents, "Info.plist"), "wb") as handle:
+        plistlib.dump({"CFBundleExecutable": os.path.basename(SIDE.editor), "CFBundleIdentifier": SIDE.bundle_identifier,
+                       "CFBundlePackageType": "APPL", "LSUIElement": True}, handle)
+    return os.path.join(binaries, os.path.basename(SIDE.editor))
+
+
 # --- The scratch working directory --------------------------------------------------------------------
 
 def prepare_work_directory(args, *, clear_caches):
@@ -190,6 +221,9 @@ def prepare_work_directory(args, *, clear_caches):
     if clear_caches:
         for name in CACHES:
             shutil.rmtree(os.path.join(WORK_DIR, name), ignore_errors=True)
+        metal_cache = metal_cache_directory()
+        if metal_cache is not None and os.path.isdir(metal_cache):
+            shutil.rmtree(metal_cache)
     prepare_resources(copy_shaders=args.edit)
 
 
@@ -334,7 +368,7 @@ class Editor_run:
         self.launched = time.monotonic()
         self.wall_s = None
         self.process, port = editor_build.launch_editor(
-            SIDE.editor, extra, working_directory=WORK_DIR, environment=env, timeout_s=args.timeout,
+            executable_to_launch(), extra, working_directory=WORK_DIR, environment=env, timeout_s=args.timeout,
             mode_arguments=["--headless"], user_directory=WORK_DIR)
         self.client = McpClient(port)
         self.ticks = {}  # tick -> dict of the get_frame_ticks columns
@@ -699,6 +733,8 @@ def log_value(log, name):
 
 
 def cpu_name():
+    if sys.platform == "darwin":
+        return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], check=True, capture_output=True, text=True).stdout.strip()
     match = re.search(r"model name\s*:\s*(.+)", read_text("/proc/cpuinfo"))
     return match.group(1).strip() if match else (platform.processor() or platform.machine())
 
@@ -793,9 +829,15 @@ def measure_run(args, case):
     # (with --until start or drain, those up to the exit).
     result["builds"] = parse_startup_builds(log, "Session builds" if args.scene else "Startup builds")
     result["builds_at_frame_12"] = parse_startup_builds(log)
-    result["machine"] = f"{cpu_name()} / {log_value(log, 'Device name')}"
-    result["driver"] = f"{log_value(log, 'Driver name')} {log_value(log, 'Driver info')}"
+    if sys.platform == "darwin" and "Metal GPU family" in log:
+        result["machine"] = cpu_name()  # the GPU is named by the chip, the driver by the OS build
+        result["driver"] = f"macOS {platform.mac_ver()[0]}"
+    else:
+        result["machine"] = f"{cpu_name()} / {log_value(log, 'Device name')}"
+        result["driver"] = f"{log_value(log, 'Driver name')} {log_value(log, 'Driver info')}"
     result["driver_cache_switches"] = {name: env[name] for name in DRIVER_CACHE_SWITCHES if name in env}
+    if sys.platform == "darwin" and case == "cold":
+        result["driver_cache_switches"] = {"Metal shader cache": "removed"}
     result["editor"] = os.path.relpath(SIDE.editor, REPO_ROOT)
     result["environment"] = dict(SIDE.environment)
     result["settings"] = [f"{file}:{key}={json.dumps(value)}" for file, key, value in SIDE.settings]
