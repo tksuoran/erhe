@@ -40,6 +40,12 @@ enum class Recap_start : unsigned int {
     at_once
 };
 
+// Of a button of the touch interface that is pressed
+enum class Press_vibration : unsigned int {
+    off = 0,
+    on
+};
+
 // The lines between the hexes of the map, of one of two kinds
 enum class Grid_display : unsigned int {
     off = 0,
@@ -56,6 +62,8 @@ enum class Recap_speed : unsigned int {
 };
 
 constexpr int   recap_speed_count     = 5;
+constexpr int   least_vibration_strength   = 10;
+constexpr int   default_vibration_strength = 40;
 constexpr float smallest_ui_font_size = 6.0f;
 constexpr float largest_ui_font_size  = 100.0f;
 constexpr float default_ui_font_size  = 16.0f;
@@ -73,6 +81,8 @@ public:
     Selection_style selection{Selection_style::pulse};
     Sound_mode      sound    {Sound_mode::on};
     int             volume   {70}; // in percent
+    Press_vibration press_vibration{Press_vibration::on};
+    int             vibration_strength{default_vibration_strength}; // in percent
     Mark_display    move_marks {Mark_display::on}; // on units that can still move
     Mark_display    health_bars{Mark_display::on};
     Mark_display    fuel_range {Mark_display::on}; // of the selected unit

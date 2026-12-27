@@ -7,6 +7,9 @@
 #   include <jni.h>
 
 #   include <functional>
+#else
+#   include <cstdlib>
+#   include <string_view>
 #endif
 
 namespace hextiles {
@@ -52,13 +55,31 @@ auto share_text(const std::string& text) -> bool
     );
 }
 
-void vibrate_for_press()
+void vibrate_for_press(const int strength_percent)
 {
     static_cast<void>(
         call_activity(
-            "vibrateForPress", "()V",
-            [](JNIEnv& env, const jobject activity, const jmethodID method) -> void { env.CallVoidMethod(activity, method); }
+            "vibrateForPress", "(I)V",
+            [strength_percent](JNIEnv& env, const jobject activity, const jmethodID method) -> void { env.CallVoidMethod(activity, method, static_cast<jint>(strength_percent)); }
         )
+    );
+}
+
+auto get_device_vibration() -> Device_vibration
+{
+    jint       state{0};
+    const bool is_ok = call_activity(
+        "getVibrationState", "()I",
+        [&state](JNIEnv& env, const jobject activity, const jmethodID method) -> void { state = env.CallIntMethod(activity, method); }
+    );
+    return is_ok ? static_cast<Device_vibration>(state) : Device_vibration::no_motor;
+}
+
+auto open_device_vibration_settings() -> bool
+{
+    return call_activity(
+        "openVibrationSettings", "()V",
+        [](JNIEnv& env, const jobject activity, const jmethodID method) -> void { env.CallVoidMethod(activity, method); }
     );
 }
 
@@ -78,8 +99,19 @@ auto share_text(const std::string&) -> bool
     return false;
 }
 
-void vibrate_for_press()
+void vibrate_for_press(const int)
 {
+}
+
+auto get_device_vibration() -> Device_vibration
+{
+    const char* const value = std::getenv("ERHE_HEXTILES_DEVICE_VIBRATION");
+    return ((value != nullptr) && (std::string_view{value} == "off")) ? Device_vibration::turned_off : Device_vibration::possible;
+}
+
+auto open_device_vibration_settings() -> bool
+{
+    return false;
 }
 
 void set_background_hosting(const Background_hosting)

@@ -140,6 +140,7 @@ private:
     void city_info_imgui  (const Dp_rectangle& region);
     void city_content_imgui(const City_view& city);
     void production_imgui (const City_view& city);
+    void compact_production_imgui(const City_view& city);
     void products_imgui   (const Touch_layout& layout); // and Prev and Next
     void tap_product      (const Product_state& state);
     void tap_pause        (int turns);

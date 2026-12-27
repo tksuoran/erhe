@@ -230,6 +230,7 @@ public:
     void status_imgui(); // the line at the bottom of the application window
 
 private:
+    void apply_view_settings();
     class Host_request
     {
     public:
@@ -376,6 +377,7 @@ private:
     int                       m_host_port    {0}; // of the own host session; the bots use it too
     std::optional<Public_address> m_public_address; // of the own host session, while its port is forwarded by hand
     Start_policy              m_start_policy {Start_policy::by_hand};
+    Touch_ui&                 m_touch_ui;
     View_settings_store       m_view_settings_store;
     double                    m_time_s       {0.0};  // of the last update()
     double                    m_time_behind_s{0.0};  // of the animation, after it stood still

@@ -1639,7 +1639,7 @@ tells why in the notice when it is tapped (`Command_state::reason`, made by `Tou
 
 `Button_look::go` (End Turn and the main button of a page) is light cyan text on dark cyan with a bright outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
 
-A button that a finger has pressed answers with the slight vibration of the keys of the on-screen keyboard (`Touch_ui::answer_press()`, `vibrate_for_press()`), when the device has a motor and its own setting for touch vibration is on. A drag, a tap
+A button that a finger has pressed answers with a short vibration (`Touch_ui::answer_press()`, `vibrate_for_press()`) when the device has a motor. Settings has its switch and its strength; it is touch feedback for the system, so nothing vibrates when the settings of the device turn that off: Settings then says so, has its own controls disabled and a button that opens the sound settings of the device (`get_device_vibration()`, read when the page opens and when the program comes back to the front). A motor that can only be on or off gets a shorter time in place of a lower strength. A drag, a tap
 on the map and a text field do not.
 
 #### Orders by touch
@@ -1707,7 +1707,7 @@ Messages draws the content of its desktop window; Units and Cities draw a table 
 | Host Game | At the left the name, the number of players, map, size, water, New Seed and the cities that are placed; More Settings opens port, seconds per turn, reach, invitation, the parameters, the seed and Show Enemy Health. At the right the players with their Remove buttons, Add Bot with its style, the addresses in large text and the warning about the background. Under the columns Close Lobby and Open Lobby or Start, which are always in sight. Add Bot also opens the lobby, so that Host Game, Add Bot, Start begin a game against a bot |
 | Join Game | At the left the fields, Paste for an invitation, and Connect with the reason of a refusal beside it; at the right the lobby, or the games to come back to |
 | Continue Game, Replays | One row for each game, the newest first: date, turn or result, players, and Continue where the game can go on |
-| Settings | In groups: UI Font Size with a sample, Tile Set, the items of the View and Options menus as switches, the grid, Recap Speed and Volume (`c_mark_options` and the labels in `settings_window.hpp` are those of the menus). It is reached during a game too, and each change acts at once |
+| Settings | In groups: UI Font Size with a sample, Tile Set, the items of the View and Options menus as switches, the grid, Recap Speed, Volume, and the vibration of a pressed button with its strength (`c_mark_options` and the labels in `settings_window.hpp` are those of the menus). It is reached during a game too, and each change acts at once |
 
 The question of End Turn about cities that make nothing lists them in rows of 52 dp; a tap on a row goes to the city and its City tab, and End Anyway and Go Back are below the list.
 

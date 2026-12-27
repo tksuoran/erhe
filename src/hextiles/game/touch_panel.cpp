@@ -418,6 +418,10 @@ void Touch_panel::imgui()
     tabs_imgui(layout);
     switch (m_tab) {
         case Touch_tab::unit: {
+            if ((layout.info_density == Info_density::compact) && (m_game.get_control().get_aim().mode == Order_mode::load)) {
+                unit_info_imgui(layout.list); // the choice has the room of the buttons
+                break;
+            }
             unit_info_imgui (layout.info);
             next_unit_imgui (layout);
             directions_imgui(layout);
@@ -498,8 +502,6 @@ auto Touch_panel::unit_notice_imgui(const Dp_rectangle& region) -> float
 
 auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice, Notice_press& out_press) -> float
 {
-    constexpr float cancel_width = 100.0f;
-
     const bool        has_cancel = notice.has_cancel;
     const char* const title      = notice.title;
     if (title[0] == '\0') {
@@ -509,14 +511,29 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice,
     const std::array<std::pair<const char*, const ImVec4*>, 4> lines{{{title, notice.title_color}, {notice.detail, &dim_color}, {notice.hint, &get_text_color()}, {notice.extra, &warning_color}}};
 
     // As high as its texts, up to the region, where it scrolls
-    const bool  is_compact = m_touch_ui.get_layout().info_density == Info_density::compact;
-    const float padding    = dp(is_compact ? 4.0f : 10.0f);
-    const float gap        = dp(is_compact ? 1.0f : 4.0f);
-    const float width      = dp(region.size.x);
-    const float text_width = width - (2.0f * padding) - ImGui::GetStyle().ScrollbarSize - (has_cancel ? (dp(cancel_width) + gap) : 0.0f);
-    float       height     = -gap;
-    for (const std::pair<const char*, const ImVec4*>& line : lines) {
-        height += (line.first[0] != '\0') ? (ImGui::CalcTextSize(line.first, nullptr, false, text_width).y + gap) : 0.0f;
+    const bool  is_compact   = m_touch_ui.get_layout().info_density == Info_density::compact;
+    const float cancel_width = is_compact ? 76.0f : 100.0f;
+    const float padding      = dp(is_compact ? 4.0f : 10.0f);
+    const float gap          = dp(is_compact ? 1.0f : 4.0f);
+    const float width        = dp(region.size.x);
+    const float text_width   = width - (2.0f * padding) - (is_compact ? 0.0f : ImGui::GetStyle().ScrollbarSize) - (has_cancel ? (dp(cancel_width) + gap) : 0.0f);
+    const auto  get_height   = [&lines, gap, text_width]() -> float {
+        float sum = -gap;
+        for (const std::pair<const char*, const ImVec4*>& line : lines) {
+            sum += (line.first[0] != '\0') ? (ImGui::CalcTextSize(line.first, nullptr, false, text_width).y + gap) : 0.0f;
+        }
+        return sum;
+    };
+    // A compact one does not scroll: its font gets smaller until all lines fit
+    constexpr float least_font_share = 0.6f;
+    const float     usual_font_size  = ImGui::GetStyle().FontSizeBase;
+    float           font_share       = 1.0f;
+    float           height           = get_height();
+    while (is_compact && (height > (dp(region.size.y) - (2.0f * padding) - 1.0f)) && (font_share > least_font_share)) {
+        font_share -= 0.05f;
+        ImGui::PushFont(nullptr, usual_font_size * font_share);
+        height = get_height();
+        ImGui::PopFont();
     }
     height = std::max(height + (2.0f * padding), get_touch_item_size() + (has_cancel ? (2.0f * padding) : 0.0f));
     const float height_dp = std::min(std::ceil(height / get_pixels_per_dp()) + 1.0f, region.size.y);
@@ -529,7 +546,7 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice,
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, dp(8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, dp(1.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{gap, gap});
-    const bool is_shown = ImGui::BeginChild("##notice", place.get_size(), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoSavedSettings);
+    const bool is_shown = ImGui::BeginChild("##notice", place.get_size(), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoSavedSettings | (is_compact ? ImGuiWindowFlags_NoScrollbar : 0));
     ImGui::PopStyleVar(4);
     ImGui::PopStyleColor(2);
     bool is_canceled = false;
@@ -545,6 +562,7 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice,
         }
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{gap, gap});
         ImGui::PushTextWrapPos(corner.x + text_width);
+        ImGui::PushFont(nullptr, usual_font_size * font_share);
         for (const std::pair<const char*, const ImVec4*>& line : lines) {
             if (line.first[0] != '\0') {
                 ImGui::PushStyleColor(ImGuiCol_Text, *line.second);
@@ -552,6 +570,7 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice,
                 ImGui::PopStyleColor();
             }
         }
+        ImGui::PopFont();
         ImGui::PopTextWrapPos();
         ImGui::PopStyleVar();
     }
@@ -580,11 +599,15 @@ void Touch_panel::unit_info_imgui(const Dp_rectangle& whole_region)
             return;
         }
     }
-    if (begin_region("##unit_info", region, get_info_padding())) {
-        if (m_game.get_control().get_aim().mode == Order_mode::load) {
+    const bool is_choice  = m_game.get_control().get_aim().mode == Order_mode::load;
+    const bool is_compact = m_touch_ui.get_layout().info_density == Info_density::compact;
+    if (begin_region("##unit_info", region, get_info_padding(), (is_compact && !is_choice) ? ImGuiWindowFlags_NoScrollbar : ImGuiWindowFlags_None)) {
+        if (is_choice) {
             m_selection_window.load_choice_imgui();
+        } else if (is_compact) {
+            m_selection_window.compact_unit_info_imgui(m_imgui_renderer.material_design_font());
         } else {
-            m_selection_window.unit_info_imgui(m_touch_ui.get_layout().info_density);
+            m_selection_window.unit_info_imgui();
         }
     }
     end_region();

@@ -30,6 +30,8 @@ public:
 
     // At the end of the windows of a frame, in the context of ImGui: the device answers a finger that has pressed a button, not one that scrolls or edits a text
     void answer_press();
+    void set_press_vibration(int strength_percent); // 0: none
+    [[nodiscard]] auto get_press_vibration() const -> int;
     [[nodiscard]] auto get_press_count() const -> int;
 
 private:
@@ -38,6 +40,7 @@ private:
     std::function<void()>     m_page_handler;
     unsigned int              m_held_item  {0}; // of ImGui, at the end of the last frame; 0: none, or a window
     int                       m_press_count{0};
+    int                       m_press_vibration{0};
 };
 
 // The pixels of a region, whole ones
@@ -118,7 +121,7 @@ void fitted_text(const Touch_place& place, float font_size_dp, ImVec2 align, con
 void draw_arrow(ImVec2 center, float length, float turn_degrees, const ImVec4& color);
 
 // A part of the window that scrolls by itself and wraps its texts. Call end_region() also when it is false.
-[[nodiscard]] auto begin_region(const char* name, const Dp_rectangle& region, float padding_dp = 8.0f) -> bool;
+[[nodiscard]] auto begin_region(const char* name, const Dp_rectangle& region, float padding_dp = 8.0f, ImGuiWindowFlags extra_flags = 0) -> bool;
 void end_region();
 
 } // namespace hextiles

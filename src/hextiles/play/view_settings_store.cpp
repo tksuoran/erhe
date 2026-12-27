@@ -66,6 +66,10 @@ View_settings_store::View_settings_store(const std::filesystem::path& path, cons
     if (const std::optional<int64_t> volume = reader.get_integer("volume"); volume.has_value()) {
         m_settings.volume = static_cast<int>(std::clamp<int64_t>(volume.value(), 0, 100));
     }
+    read_choice(reader, "press_vibration", Press_vibration::on, Press_vibration::off, m_settings.press_vibration);
+    if (const std::optional<int64_t> strength = reader.get_integer("vibration_strength"); strength.has_value()) {
+        m_settings.vibration_strength = static_cast<int>(std::clamp<int64_t>(strength.value(), least_vibration_strength, 100));
+    }
     read_display("move_point_marks", m_settings.move_marks);
     read_display("health_bars",      m_settings.health_bars);
     read_display("fuel_range",       m_settings.fuel_range);
@@ -118,6 +122,8 @@ void View_settings_store::write()
         {"selection", (m_settings.selection == Selection_style::blink) ? "blink" : "pulse"},
         {"sound",     m_settings.sound == Sound_mode::on},
         {"volume",    m_settings.volume},
+        {"press_vibration",    m_settings.press_vibration == Press_vibration::on},
+        {"vibration_strength", m_settings.vibration_strength},
         {"move_point_marks", m_settings.move_marks  == Mark_display::on},
         {"health_bars",      m_settings.health_bars == Mark_display::on},
         {"fuel_range",       m_settings.fuel_range  == Mark_display::on},

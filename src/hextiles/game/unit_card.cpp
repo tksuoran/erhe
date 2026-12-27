@@ -43,6 +43,13 @@ void draw_bar(const Card_bar& bar, const Touch_place& line, const float font_siz
     const float  label_width = std::max(0.24f * width, std::ceil(ImGui::CalcTextSize("Moves").x * font_size_dp / line_size) + dp(6.0f)); // the widest label
     const float  text_width  = 0.33f * width;
     const float  bar_width   = width - label_width - text_width - gap;
+    if (bar_width < dp(16.0f)) { // no room for the bar: the numbers alone
+        std::array<char, 32> value_text;
+        *fmt::format_to_n(value_text.data(), value_text.size() - 1, numbers, bar.value, bar.max_value).out = '\0';
+        fitted_text(make_place(line.min.x, line.min.y, label_width - dp(4.0f), height), font_size_dp, ImVec2{0.0f, 0.5f}, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], bar.label);
+        fitted_text(make_place(line.min.x + label_width, line.min.y, width - label_width, height), font_size_dp, ImVec2{0.0f, 0.5f}, bar.is_low ? warning_color : ImGui::GetStyle().Colors[ImGuiCol_Text], value_text.data());
+        return;
+    }
     const float  share       = std::clamp(static_cast<float>(bar.value) / static_cast<float>(std::max(1, bar.max_value)), 0.0f, 1.0f);
     const float  y           = std::round(line.get_center().y - (0.5f * dp(bar_height)));
     const ImVec2 min         {line.min.x + label_width, y};
@@ -72,6 +79,14 @@ void Unit_card::clear()
     state[0]   = '\0';
     is_warning = false;
     bar_count  = 0;
+    value_count = 0;
+    is_own_city = false;
+}
+
+void Unit_card::add_value(const Card_value& value)
+{
+    values[value_count] = value;
+    ++value_count;
 }
 
 void Unit_card::add_bar(const Card_bar& bar)
@@ -88,6 +103,21 @@ auto get_health_text_color(const int value, const int max_value) -> ImVec4
 
 namespace {
 
+void draw_value(const Card_value& value, const Touch_place& cell, const float font_size_dp)
+{
+    const ImVec4* const  colors      = ImGui::GetStyle().Colors;
+    const float          label_width = std::min(std::ceil(ImGui::CalcTextSize(value.label).x * font_size_dp / line_size) + 1.0f, 0.6f * cell.get_size().x);
+    const float          value_x     = cell.min.x + label_width + dp(6.0f);
+    std::array<char, 32> text;
+    if (value.max_value.has_value()) {
+        *fmt::format_to_n(text.data(), text.size() - 1, "{}/{}", value.value, value.max_value.value()).out = '\0';
+    } else {
+        *fmt::format_to_n(text.data(), text.size() - 1, "{}", value.value).out = '\0';
+    }
+    fitted_text(make_place(cell.min.x, cell.min.y, label_width, cell.get_size().y), font_size_dp, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_TextDisabled], value.label);
+    fitted_text(make_place(value_x, cell.min.y, cell.max.x - value_x, cell.get_size().y), font_size_dp, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_Text], text.data());
+}
+
 void compact_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, const float room_dp)
 {
     constexpr float compact_image_width  = 56.0f;
@@ -103,27 +133,40 @@ void compact_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, con
     const float  right  = corner.x + width;
     const float  gap    = dp(column_gap);
 
+    // The state has the third line, or the place beside the name when bars need that line
+    const bool        has_state     = card.state[0] != '\0';
+    const std::size_t cell_limit    = card.is_own_city ? 2 : 4;
+    const bool        is_state_line = has_state && !card.is_own_city && (card.bar_count <= 2);
+    const bool        is_state_top  = has_state && !is_state_line;
+    const char* const beside        = is_state_top ? card.state.data() : card.place.data();
+    const ImVec4&     state_color   = card.is_warning ? warning_color : waiting_color;
+
     // The name has the room that it needs, up to six tenths of the line
     const float title_height = get_line_height(compact_title_size);
-    const float title_width  = std::min(std::ceil(ImGui::CalcTextSize(card.title.data()).x * compact_title_size / line_size) + 1.0f, (card.place[0] != '\0') ? (0.6f * (right - left)) : (right - left));
+    const float title_width  = std::min(std::ceil(ImGui::CalcTextSize(card.title.data()).x * compact_title_size / line_size) + 1.0f, (beside[0] != '\0') ? (0.6f * (right - left)) : (right - left));
     fitted_text(make_place(left, corner.y, title_width, title_height), compact_title_size, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_Text], card.title.data());
-    if (card.place[0] != '\0') {
+    if (beside[0] != '\0') {
         const float place_x = left + title_width + gap;
-        fitted_text(make_place(place_x, corner.y, right - place_x, title_height), place_size, ImVec2{1.0f, 0.5f}, colors[ImGuiCol_TextDisabled], card.place.data());
+        fitted_text(make_place(place_x, corner.y, right - place_x, title_height), place_size, ImVec2{1.0f, 0.5f}, is_state_top ? state_color : colors[ImGuiCol_TextDisabled], beside);
     }
-    float       y            = corner.y + title_height;
-    const float bar_line     = get_line_height(compact_line_size);
-    const float column_width = 0.5f * (right - left - gap);
-    for (std::size_t i = 0; i < card.bar_count; ++i) {
-        const float x = left + (((i % 2) == 1) ? (column_width + gap) : 0.0f);
-        draw_bar(card.bars[i], make_place(x, y, column_width, bar_line), compact_line_size, "{}/{}");
-        if (((i % 2) == 1) || (i + 1 == card.bar_count)) {
-            y += bar_line;
+    float             y            = corner.y + title_height;
+    const float       cell_height  = get_line_height(compact_line_size);
+    const float       column_width = 0.5f * (right - left - gap);
+    const std::size_t cell_count   = std::min(is_state_line ? std::size_t{2} : cell_limit, card.bar_count + card.value_count);
+    for (std::size_t i = 0; i < cell_count; ++i) {
+        const Touch_place cell = make_place(left + (((i % 2) == 1) ? (column_width + gap) : 0.0f), y, column_width, cell_height);
+        if (i < card.bar_count) {
+            draw_bar(card.bars[i], cell, compact_line_size, "{}/{}");
+        } else {
+            draw_value(card.values[i - card.bar_count], cell, compact_line_size);
+        }
+        if (((i % 2) == 1) || (i + 1 == cell_count)) {
+            y += cell_height;
         }
     }
-    if (card.state[0] != '\0') {
-        fitted_text(make_place(left, y, right - left, get_line_height(place_size)), place_size, ImVec2{0.0f, 0.5f}, card.is_warning ? warning_color : waiting_color, card.state.data());
-        y += get_line_height(place_size);
+    if (is_state_line) {
+        fitted_text(make_place(left, y, right - left, cell_height), place_size, ImVec2{0.0f, 0.5f}, state_color, card.state.data());
+        y += cell_height;
     }
     if (card.has_image) {
         y = std::max(y, corner.y + dp(compact_image_height));

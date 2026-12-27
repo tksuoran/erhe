@@ -97,7 +97,7 @@ void Touch_panel::city_info_imgui(const Dp_rectangle& whole_region)
             return;
         }
     }
-    if (begin_region("##city_info", region, get_info_padding())) {
+    if (begin_region("##city_info", region, get_info_padding(), (m_touch_ui.get_layout().info_density == Info_density::compact) ? ImGuiWindowFlags_NoScrollbar : ImGuiWindowFlags_None)) {
         city_content_imgui(get_city_view());
     }
     end_region();
@@ -108,7 +108,13 @@ void Touch_panel::city_content_imgui(const City_view& city)
     Tile_renderer& tile_renderer = m_selection_window.get_tile_renderer();
     if (!city.has_card) {
         big_text("No city selected", ImGui::GetStyle().Colors[ImGuiCol_Text]);
-        ImGui::TextDisabled("Tap a city on the map.");
+        if (m_touch_ui.get_layout().info_density == Info_density::compact) { // the button takes its place
+            if (city.idle_city == no_unit_id) {
+                ImGui::TextDisabled("Tap a city on the map.");
+            }
+        } else {
+            ImGui::TextDisabled("Tap a city on the map.");
+        }
     } else {
         const bool   is_own = city.city != no_unit_id;
         const ImVec2 corner = ImGui::GetCursorScreenPos();
@@ -129,6 +135,10 @@ void Touch_panel::city_content_imgui(const City_view& city)
                 draw_icon(icon_font, place.get_center(), dp(22.0f), colors.symbol, touch_icons::c_pencil);
             }
             ImGui::SetCursorScreenPos(after);
+            if (m_touch_ui.get_layout().info_density == Info_density::compact) {
+                compact_production_imgui(city);
+                return;
+            }
             production_imgui(city);
             ImGui::TextUnformatted(city.fields.data());
             ImGui::TextDisabled("%s", city.defense.data());
@@ -143,6 +153,43 @@ void Touch_panel::city_content_imgui(const City_view& city)
     }
 }
 
+// In three lines without the image: what it makes and when it is ready, the bar, and the fields
+void Touch_panel::compact_production_imgui(const City_view& city)
+{
+    constexpr float line_height = 21.0f;
+    constexpr float bar_height  = 6.0f;
+
+    const ImVec4* const colors = ImGui::GetStyle().Colors;
+    const ImVec2        corner {ImGui::GetCursorScreenPos().x, ImGui::GetWindowPos().y + dp(4.0f + rename_size)};
+    const float         width  {ImGui::GetContentRegionAvail().x};
+    Touch_place         line   {Dp_rectangle{}};
+    line.min = corner;
+    line.max = ImVec2{corner.x + width, corner.y + dp(line_height)};
+    const bool   is_idle     = !city.has_product_image && (city.pause_turns_left == 0);
+    const float  makes_width = std::min(ImGui::CalcTextSize(city.makes.data()).x + 1.0f, width);
+    Touch_place  makes       = line;
+    makes.max.x = makes.min.x + makes_width;
+    fitted_text(makes, 16.0f, ImVec2{0.0f, 0.5f}, is_idle ? warning_color : colors[ImGuiCol_Text], city.makes.data());
+    if (city.has_product_image) {
+        Touch_place ready = line;
+        ready.min.x = makes.max.x + dp(12.0f);
+        fitted_text(ready, 14.0f, ImVec2{1.0f, 0.5f}, colors[ImGuiCol_TextDisabled], city.ready.data());
+        ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+        const ImVec2      bar       {corner.x, line.max.y + dp(2.0f)};
+        const float       share     = std::clamp(static_cast<float>(city.progress) / static_cast<float>(std::max(1, city.time)), 0.0f, 1.0f);
+        draw_list->AddRectFilled(bar, ImVec2{bar.x + width, bar.y + dp(bar_height)}, IM_COL32_BLACK, dp(0.5f * bar_height));
+        if (share > 0.0f) {
+            draw_list->AddRectFilled(bar, ImVec2{bar.x + std::max(dp(2.0f), std::round(share * width)), bar.y + dp(bar_height)}, ImGui::GetColorU32(new_color), dp(0.5f * bar_height));
+        }
+    }
+    Touch_place fields = line;
+    fields.min.y = line.max.y + dp(10.0f);
+    fields.max.y = fields.min.y + dp(line_height);
+    fitted_text(fields, 14.0f, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_TextDisabled], city.fields.data());
+    ImGui::SetCursorScreenPos(corner);
+    ImGui::Dummy(ImVec2{width, fields.max.y - corner.y});
+}
+
 // The image of the product beside what it is, its progress and the turns left
 void Touch_panel::production_imgui(const City_view& city)
 {
@@ -155,16 +202,9 @@ void Touch_panel::production_imgui(const City_view& city)
         colored_line((city.pause_turns_left > 0) ? ImGui::GetStyle().Colors[ImGuiCol_Text] : warning_color, city.makes.data());
         return;
     }
-    const ImVec2 corner     = ImGui::GetCursorScreenPos();
-    const bool   is_compact = m_touch_ui.get_layout().info_density == Info_density::compact; // without the image, and in one line
-    if (!is_compact) {
-        ImGui::Indent(dp(text_x));
-    }
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    ImGui::Indent(dp(text_x));
     ImGui::TextUnformatted(city.makes.data());
-    if (is_compact) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", city.ready.data());
-    }
     const ImVec2 bar  = ImGui::GetCursorScreenPos();
     const float  size = ImGui::GetContentRegionAvail().x;
     ImGui::Dummy(ImVec2{size, dp(bar_height)});
@@ -173,9 +213,6 @@ void Touch_panel::production_imgui(const City_view& city)
     draw_list->AddRectFilled(bar, ImVec2{bar.x + size, bar.y + dp(bar_height)}, IM_COL32_BLACK, dp(0.5f * bar_height));
     if (share > 0.0f) {
         draw_list->AddRectFilled(bar, ImVec2{bar.x + std::max(dp(2.0f), std::round(share * size)), bar.y + dp(bar_height)}, ImGui::GetColorU32(new_color), dp(0.5f * bar_height));
-    }
-    if (is_compact) {
-        return;
     }
     ImGui::TextUnformatted(city.ready.data());
     ImGui::Unindent(dp(text_x));

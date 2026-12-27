@@ -58,7 +58,8 @@ public:
     void on_change(); // of the view or the selection
 
     // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
-    void unit_info_imgui  (Info_density density); // the card of the selected unit, the units of its hex and the rest of its values
+    void unit_info_imgui  (); // the card of the selected unit, the units of its hex and the rest of its values
+    void compact_unit_info_imgui(ImFont* icon_font); // the same without scrolling: one button goes through the units of the hex, one stops a move
     void load_choice_imgui(); // the units that the selected carrier can load
     void questions_imgui  (); // the popups
     void ask_disband      ();
@@ -99,6 +100,16 @@ private:
     void cargo_imgui     (const Player_view& view, const Unit& unit);
     void cargo_space_imgui(const Player_view& view, const Unit& unit);
 
+    // The unit or enemy of the card among those of its hex, cities of the own player left out
+    class Stack_place
+    {
+    public:
+        int       count{0};
+        int       index{-1}; // -1: the card shows another one
+        unit_id_t next {no_unit_id};
+        bool      is_enemy{false};
+    };
+
     // Of the unit card
     // Whether the card counts the units that can still act
     enum class Waiting_count : unsigned int { left_out = 0, shown };
@@ -113,6 +124,8 @@ private:
     void format_fields    (const Player_view& view, const Unit& city, Unit_card::Text& out_text) const; // rule R24
     void card_rows_imgui  (const Player_view& view, Tile_coordinate position);
     void own_card_row     (const Unit& unit);
+    [[nodiscard]] auto find_stack_place() const -> Stack_place;
+    void select_in_stack  (const Stack_place& stack);
     void unit_values_imgui(const Unit& unit); // those that the card does not have
     [[nodiscard]] auto find_shown_enemy(const Player_view& view, Tile_coordinate position) const -> const Enemy_unit*;
 

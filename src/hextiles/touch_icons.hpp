@@ -20,6 +20,7 @@ constexpr const char* c_arrow_down_bold = "\xf3\xb0\x9c\xae";
 constexpr const char* c_arrow_up_bold   = "\xf3\xb0\x9c\xb7";
 
 constexpr const char* c_pencil          = "\xf3\xb0\x8f\xab";
+constexpr const char* c_layers          = "\xf3\xb0\x8c\xa8";
 constexpr const char* c_close           = "\xf3\xb0\x85\x96";
 
 } // namespace hextiles::touch_icons

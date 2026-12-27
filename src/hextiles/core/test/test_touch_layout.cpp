@@ -330,7 +330,7 @@ TEST(Touch_layout, upright_screens)
         const bool is_phone = layout.info_density == Info_density::compact;
         EXPECT_EQ  (is_phone, screen.x < 640.0f);
         EXPECT_GE  (layout.info.size.y,          is_phone ? 71.99f : 100.0f);
-        EXPECT_GE  (layout.city_info.size.y,     is_phone ? 87.99f : 100.0f);
+        EXPECT_GE  (layout.city_info.size.y,     is_phone ? 107.99f : 100.0f);
         EXPECT_EQ  (layout.end_turn_place, End_turn_place::map);
         EXPECT_NEAR(layout.end_turn.right(),     screen.x - 4.0f, 0.01f);
         EXPECT_NEAR(layout.end_turn.position.y,  4.0f, 0.01f);

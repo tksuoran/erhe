@@ -3067,6 +3067,14 @@ def check_touch_settings(player):
     volume = player.view["sounds"]["volume"]
     view = player.play(tap("Volume -", window="Settings"))
     check(view["sounds"]["volume"] == volume - 10, f"Volume steps: {volume} -> {view['sounds']['volume']}")
+    strength = view["touch"]["press_vibration"]
+    view = player.play(tap("Strength -", window="Settings"))
+    check(view["touch"]["press_vibration"] == strength - 10, f"the strength of the vibration steps: {strength} -> {view['touch']['press_vibration']}")
+    view = player.play(tap("Vibrate on Press", window="Settings"))
+    check(view["touch"]["press_vibration"] == 0, "and its switch turns it off")
+    player.screenshot("121_touch_settings_vibration")
+    view = player.play(tap("Vibrate on Press", window="Settings"))
+    check(view["touch"]["press_vibration"] == strength - 10, "and on again, with the same strength")
     view = player.play(tap("Grid", window="Settings"), tap("Kind 1"))
     check(view["map_window"]["grid"] == 1, "the list of Grid turns the grid on")
     view = player.play(tap("Recap Speed", window="Settings"), tap("1/2 speed"))
@@ -3082,7 +3090,7 @@ def check_touch_settings(player):
         view = host_bot_game(again)
         got = {name: touch_setting(again, name) for name in TOUCH_SWITCHES}
         check(got == wanted, "every switch keeps its value over a new start" + ("" if got == wanted else f": {got}"))
-        check(view["sounds"]["volume"] == volume - 10 and view["map_window"]["grid"] == 1 and view["recap"]["speed"] == "1/2 speed",
+        check(view["touch"]["press_vibration"] == strength - 10 and view["sounds"]["volume"] == volume - 10 and view["map_window"]["grid"] == 1 and view["recap"]["speed"] == "1/2 speed",
               f"and so do Volume, Grid and Recap Speed: {view['sounds']['volume']}, {view['map_window']['grid']}, {view['recap']['speed']}")
         with open(os.path.join(again.working_directory, "state", "hextiles", "view.json"), encoding="utf-8") as file:
             font_size = json.load(file)["ui_font_size"]
@@ -3185,6 +3193,35 @@ def check_touch_join(player):
     player.screenshot("110_touch_join_other_network")
 
 
+def check_info_fits(view, name):
+    """On an upright phone nothing of the info region is left to scroll to (ruling U26)."""
+    panel = view["touch"]["regions"]["panel"]
+    if panel[0] == 0 and panel[2] < 640:
+        scrolls = [window for window in view["touch"]["scrolls_down"] if "unit_info" in window or "city_info" in window or "notice" in window]
+        check(not scrolls, f"the info region does not scroll, {name}" + (f": {scrolls}" if scrolls else ""))
+
+
+def check_stop_button(player):
+    """A unit that goes to another city over several turns has a button beside its card that stops it."""
+    for _ in range(5):
+        unit = own_unit(next_unit(player), player.view["selected_unit"])
+        for city in cities(player.view):
+            if city["location"] == unit["location"]:
+                continue
+            player.play(tap("Go To", window="Panel"), map_view(1.0, center=city["location"]))
+            view = tap_hex(player, city["location"])
+            if view["touch"]["aim"]["is_possible"] and "turns" in view["touch"]["notice"]:
+                view = player.play(tap({"hex": {"x": city["location"][0], "y": city["location"][1]}}), {"wait": {"animating": False}})
+                check(own_unit(view, unit["id"])["move_to"] is not None, "a unit is on its way for several turns")
+                check_info_fits(view, "unit on its way for several turns")
+                player.screenshot("122_touch_upright_stop")
+                view = tap_panel(player, "Cancel Move")
+                check(own_unit(view, unit["id"])["move_to"] is None, "Stop beside the card ends that")
+                return
+            player.play(tap("Cancel", window="Panel"))
+    check(False, "a unit can go to another city")
+
+
 def check_touch_upright(player, setting):
     """A screen that is higher than wide: the panel is at the bottom, each page and question has room, and a game goes on when the screen is turned."""
     def scroll_page(way):
@@ -3218,10 +3255,21 @@ def check_touch_upright(player, setting):
     check([item["window"] for item in end_turn] == ["Map End Turn"] and abs(x + width + 4 - screen_width) < 1 and abs(y - 4) < 1 and height >= TOUCH_SIZE_DP, f"End Turn is over the map at the top right {setting}: {regions['end_turn']}")
     check_item_sizes(view, "Lists", ["Units", "Cities"], f"lists {setting}")
     player.screenshot("114_touch_upright_unit")
+    check_info_fits(view, "Unit tab")
     view = tap_panel(player, "Go To")
+    check_info_fits(view, "waiting Go To")
     player.screenshot("117_touch_upright_go_to")
-    view = tap_panel(player, "Go To")
-    selected = view["selected_unit"]
+    size = view["map_window"]["size"]
+    view = player.play(tap({"x": 0.5 * size[0], "y": 0.75 * size[1]}))
+    check_info_fits(view, "Go To with a target")
+    player.screenshot("118_touch_upright_go_to_target")
+    view = player.play(tap({"x": 0.5 * size[0], "y": 0.75 * size[1]}))
+    check_info_fits(view, "unit on its way")
+    player.screenshot("119_touch_upright_on_its_way")
+    if regions["panel"][2] < 640:
+        check_stop_button(player)
+    next_unit(player)
+    selected = player.view["selected_unit"]
     view = tap_panel(player, "Skip")
     check(view["selected_unit"] != selected, f"Skip goes on to another unit {setting}")
 
@@ -3233,7 +3281,12 @@ def check_touch_upright(player, setting):
 
     view = next_city(player)
     check_item_sizes(view, "Panel", ["Rename", "Prev", "Next", "None", "Infantry"], f"City tab {setting}")
+    check_info_fits(view, "City tab")
     player.screenshot("115_touch_upright_city")
+    view = tap_panel(player, "Infantry")
+    check_info_fits(view, "City tab of a city with a product")
+    player.screenshot("120_touch_upright_product")
+    next_city(player)
     view = tap_panel(player, "Rename")
     check_item_sizes(view, "Rename City", ["Name", "OK", "Cancel"], f"Rename City question {setting}")
     player.play(tap("Cancel"))
@@ -3266,6 +3319,24 @@ def check_touch_upright(player, setting):
     check(view["touch"]["tab"] == "city", "and taps find their buttons there")
     view = player.play({"turn_screen": {}}, {"wait": {"updates": 5}}, tap("Unit", window="Panel"))
     check(view["touch"]["regions"]["panel"] == before["touch"]["regions"]["panel"] and view["touch"]["tab"] == "unit", "turned back, everything is where it was")
+
+
+def check_touch_vibration_off(executable, base_directory):
+    """With touch vibration turned off in the device, Settings says so, leads to its settings and has the own ones disabled."""
+    player = start_touch_player(executable, base_directory, "touch_vibration", "360x740@3", environment={"ERHE_HEXTILES_DEVICE_VIBRATION": "off"})
+    try:
+        view = player.play(tap("Settings", window="Menu"))
+        x, y, width, height = (value * view["touch"]["scale"] for value in view["touch"]["regions"]["wide_page"])
+        view = player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.9 * height, "by": [0, -5000]}})
+        check_item_sizes(view, "Settings", ["Open Device Settings", "Vibrate on Press"], "Settings page with vibration turned off in the device")
+        strength = view["touch"]["press_vibration"]
+        item = next(item for item in view["item_rects"] if item["label"] == "Vibrate on Press")
+        view = player.play(tap({"x": item["position"][0] + 100, "y": item["position"][1] + 40}))
+        check(view["touch"]["press_vibration"] == strength, "and a tap on the switch changes nothing")
+        player.screenshot("123_touch_vibration_off")
+        check(player.quit() == 0, "the script of touch_vibration ends without a failure")
+    finally:
+        player.stop()
 
 
 def check_touch_search(executable, base_directory):
@@ -3675,11 +3746,13 @@ def check_touch(executable, base_directory):
         ("touch_risk_fuel",   "1280x800@1.5", lambda player: check_touch_risk(player, "Fighter", "fuel", "109_touch_risk_fuel")),
         ("touch_upright",       "800x1280@1.5", lambda player: check_touch_upright(player, "on an upright tablet")),
         ("touch_upright_phone", "360x740@3",    lambda player: check_touch_upright(player, "on an upright phone")),
+        ("touch_upright_cargo", "360x740@3",    lambda player: check_touch_cargo(player, lobby_scroll=100)),
         ("touch_huge",   "1280x800@1.5", check_touch_huge_font),
     ]
     jobs = [(part[0], (run, *part)) for part in parts]
     for name, tablet, font_size in (("touch_lists", "1280x800@1.5", None), ("touch_lists_small", "1024x600@1", None), ("touch_lists_large", "1024x600@1", 24.0)):
         jobs.append((name, (run_lists, name, tablet, font_size)))
+    jobs.append(("touch_vibration", (check_touch_vibration_off, executable, base_directory)))
     jobs.append(("touch_search",  (check_touch_search, executable, base_directory)))
     jobs.append(("touch_tiles",   (run_prepared, "touch_tiles",   make_touch_tiles_directory,   check_touch_tiles)))
     jobs.append(("touch_unknown", (run_prepared, "touch_unknown", make_touch_unknown_directory, check_touch_unknown)))
@@ -3988,11 +4061,6 @@ def tap_unit(player, unit_id):
     raise RuntimeError(f"Next does not select unit {unit_id}")
 
 
-def tap_end_turn(player):
-    view = player.play(tap("End Turn", window="Panel"))
-    return player.play(tap("End Anyway")) if any(item["label"] == "End Anyway" for item in view["item_rects"]) else view
-
-
 # A free city is 3 hexes from the first city
 TOUCH_CAPTURE_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=2, land_city_count=40)
 
@@ -4093,6 +4161,11 @@ def check_card(view, title, bars, row_count):
     x, y, width, height = (value * view["touch"]["scale"] for value in view["touch"]["regions"]["info"])
     rows = [item for item in view["item_rects"] if item["window"] == "Panel" and item["id"] != 0 and y < item["position"][1] < y + height and 51 < item["size_dp"][1] < 54 and item["size_dp"][0] > 300]
     in_sight = [row["label"] for row in rows if row["position"][1] + row["size_dp"][1] * view["touch"]["scale"] <= y + height + 1]
+    panel = view["touch"]["regions"]["panel"]
+    if panel[0] == 0 and panel[2] < 640:  # an upright phone has a button in place of the rows
+        check("Next in Hex" in item_labels(view, "Panel"), f"the card of the {title} has the button for the others in the hex")
+        check_info_fits(view, title)
+        return
     check(len(in_sight) >= row_count and title not in in_sight, f"and {row_count} rows of the others in the hex in sight, without the unit itself: {in_sight}")
 
 
@@ -4509,11 +4582,11 @@ def check_touch_enemy_city(player, enemy):
     player.screenshot("105_touch_dark_red")
 
 
-def check_touch_cargo(player):
+def check_touch_cargo(player, lobby_scroll=-2000):
     """Engineers go aboard a ship and ashore, in a game against a bot."""
     parameters = dict(SHORT_GAME_PARAMETERS, production_factor=1, protection_turn_count=20, coastal_city_count=2, land_city_count=0, seed=12345)
     player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": parameters, "map": "one_land_mass"}}, {"wait": {"state": "lobby"}},
-                {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}}, tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}},
+                {"drag_finger": {"x": 960, "y": 900, "by": [0, lobby_scroll]}}, tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}},
                 tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
     for product in ("Infantry", "Transport"):
         tap_production(player, product)
@@ -4545,11 +4618,22 @@ def check_touch_cargo(player):
     check(view["touch"]["directions"][index]["use"] == "load", "the arrow to a ship on water that the unit can not enter loads it")
     check_direction_units(player, "Engineers beside the ship", ("yellow", False))
     player.screenshot("106_touch_load_direction")
+    check_info_fits(view, "Engineers beside the ship")
     check(is_aboard(tap_panel(player, DIRECTIONS[index])), "by one tap")
     view = player.view
     check_order_buttons(view, "Engineers aboard")
+    if view["touch"]["regions"]["panel"][0] == 0:
+        aboard = view["selected_unit"]
+        view = tap_panel(player, "Next in Hex")
+        check(view["selected_unit"] != aboard and own_unit(view, view["selected_unit"])["location"] == own_unit(view, aboard)["location"], "the button beside the card goes to the next unit of the hex")
+        for _ in range(8):
+            if view["selected_unit"] == aboard:
+                break
+            view = tap_panel(player, "Next in Hex")
+        check(view["selected_unit"] == aboard, "and around to the one aboard")
     check_item_sizes(view, "Panel", ["Unload", "Go To"], "Unit tab of a carried unit")
     player.screenshot("80_touch_unload")
+    check_info_fits(view, "Engineers aboard")
     view = tap_panel(player, "Go To")
     check(view["touch"]["aim"]["mode"] == "none" and view["touch"]["notice"] != "", f"a carried unit goes nowhere: {view['touch']['notice']}")
     view = tap_panel(player, "Unload")
@@ -4564,15 +4648,23 @@ def check_touch_cargo(player):
     check(is_aboard(tap_panel(player, "Load")), "Load takes the only unit that is there aboard")
     view = tap_panel(player, "Load")
     check("Load:" in view["touch"]["notice"], f"Load without a unit beside the ship tells why: {view['touch']['notice']}")
-    view = tap_unit(player, ship)
+    tap_unit(player, ship)
+    view = tap_panel(player, "Go To", "Go To")  # drops the message, which covers the card on an upright phone
     check_card(view, "Transport", ["HP", "Moves", "Fuel"], 1)
     player.screenshot("82_touch_ship")
     turn = player.view["turn"]
     tap_end_turn(player)
     player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
     tap_unit(player, ship)
-    view = tap_panel(player, "Unit", "Engineers")
-    check(view["selected_unit"] == engineers, "a tap on its row selects the carried unit")
+    view = tap_panel(player, "Unit")
+    if "Next in Hex" in item_labels(view, "Panel"):
+        for _ in range(8):
+            if view["selected_unit"] == engineers:
+                break
+            view = tap_panel(player, "Next in Hex")
+    else:
+        view = tap_panel(player, "Engineers")
+    check(view["selected_unit"] == engineers, "a tap on its row, or on the button of the hex, selects the carried unit")
     index = find_direction(view, "unload")
     view = player.play(tap(DIRECTIONS[index], window="Panel"), {"wait": {"animating": False}})
     check(not is_aboard(view), f"{DIRECTIONS[index]} unloads it by one tap")

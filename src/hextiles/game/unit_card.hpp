@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace hextiles {
 
@@ -22,6 +23,15 @@ public:
     bool        is_low   {false}; // the numbers stand out
 };
 
+// Without a bar, only in a compact card
+class Card_value
+{
+public:
+    const char*        label{""};
+    int                value{0};
+    std::optional<int> max_value;
+};
+
 // What the touch interface shows of a unit, own or enemy, a city or an empty hex (doc/hextiles.md "The unit card").
 // Made when the selection or the view changes; the texts are cut to their arrays, whose names fit.
 class Unit_card
@@ -31,6 +41,7 @@ public:
 
     void clear  ();
     void add_bar(const Card_bar& bar);
+    void add_value(const Card_value& value);
 
     bool                    has_image{false};
     unit_tile_t             image    {0};
@@ -40,12 +51,15 @@ public:
     bool                    is_warning{false}; // the state
     std::array<Card_bar, 4> bars;
     std::size_t             bar_count{0};
+    std::array<Card_value, 4> values; // the most useful first: a compact card has room for some
+    std::size_t             value_count{0};
+    bool                    is_own_city{false};
 };
 
 [[nodiscard]] auto get_health_text_color(int value, int max_value) -> ImVec4; // from red over yellow to green, as the bars on the map
 
 // Over the whole width; a text that is too long for its line gets smaller
-// compact: the place beside the name, and two bars in a line
+// compact: at most three lines, with the place beside the name and two values in a line; nothing is left to scroll to
 void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, Info_density density, float room_dp = 0.0f); // free at the right end
 
 // 52 dp high, with an image, the name and a second line. True when it is tapped.

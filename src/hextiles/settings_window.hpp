@@ -12,6 +12,7 @@ namespace erhe::imgui { class Imgui_windows; }
 namespace hextiles {
 
 class Game;
+enum class Device_vibration : int;
 class Hextiles_settings;
 class Map_window;
 class Tile_renderer;
@@ -42,6 +43,7 @@ inline constexpr const char* c_recap_tooltip        = "What you saw of the other
 inline constexpr const char* c_fuel_warning_label   = "Warn Before Fuel Runs Out";
 inline constexpr const char* c_fuel_warning_tooltip = "Asks before a move takes a unit with a fuel tank where its fuel no longer brings it back to an own city or carrier";
 inline constexpr const char* c_mute_label           = "Mute Sound";
+inline constexpr const char* c_vibration_label      = "Vibrate on Press";
 
 // What the user sets for the whole program
 class Settings_window : public Page_window
@@ -59,6 +61,7 @@ public:
     // Implements Page_window
     void content_imgui() override;
     void on_page_opened() override;
+    void update_device_vibration(); // the user can have changed the settings of the device
     [[nodiscard]] auto get_page_body(const Touch_layout& layout) const -> const Dp_rectangle& override;
 
     void set_tile_set(const std::string& name); // stores it and requests the switch, as the widget does
@@ -71,6 +74,7 @@ private:
     void map_imgui     ();
     void play_imgui    ();
     void sound_imgui   ();
+    void vibration_imgui();
     void store         (const View_settings& settings); // takes effect at once and stays
 
     Game&              m_game;
@@ -78,6 +82,7 @@ private:
     Tile_renderer&     m_tile_renderer;
     Map_window&        m_map_window;
     Number_entry       m_entry;
+    Device_vibration    m_device_vibration{}; // possible
 };
 
 } // namespace hextiles

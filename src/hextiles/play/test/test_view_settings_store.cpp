@@ -51,7 +51,7 @@ TEST(View_settings_store, keeps_the_settings_and_ignores_what_it_can_not_read)
     store.save();
     EXPECT_FALSE(std::filesystem::exists(path)); // written on a change only
 
-    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35, .move_marks = Mark_display::off, .health_bars = Mark_display::on, .fuel_range = Mark_display::off, .production = Mark_display::off, .city_names = Mark_display::off, .grid = Grid_display::second, .svg_icons = Mark_display::off, .recap_start = Recap_start::by_hand, .recap_speed = Recap_speed::half, .ui_font_size = 18.5f, .tile_set = "painted"};
+    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35, .press_vibration = Press_vibration::off, .vibration_strength = 80, .move_marks = Mark_display::off, .health_bars = Mark_display::on, .fuel_range = Mark_display::off, .production = Mark_display::off, .city_names = Mark_display::off, .grid = Grid_display::second, .svg_icons = Mark_display::off, .recap_start = Recap_start::by_hand, .recap_speed = Recap_speed::half, .ui_font_size = 18.5f, .tile_set = "painted"};
     store.set(changed);
     EXPECT_TRUE(store.get() == changed);
     EXPECT_FALSE(std::filesystem::exists(path));
@@ -63,6 +63,8 @@ TEST(View_settings_store, keeps_the_settings_and_ignores_what_it_can_not_read)
     }
     std::ofstream{path} << "{\"volume\":1000}";
     EXPECT_EQ(View_settings_store{path}.get().volume, 100);
+    std::ofstream{path} << "{\"vibration_strength\":0}";
+    EXPECT_EQ(View_settings_store{path}.get().vibration_strength, least_vibration_strength);
     std::ofstream{path} << "{\"ui_font_size\":1}";
     EXPECT_EQ(View_settings_store{path}.get().ui_font_size, smallest_ui_font_size);
     std::filesystem::remove_all(directory);

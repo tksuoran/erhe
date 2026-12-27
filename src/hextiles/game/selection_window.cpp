@@ -11,6 +11,9 @@
 #include "rule_helpers.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "key_group.hpp"
+#include "touch_icons.hpp"
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
@@ -241,11 +244,11 @@ constexpr ImVec4 ammunition_color{0.700f, 0.740f, 0.800f, 1.0f};
 
 }
 
-void Selection_window::unit_info_imgui(const Info_density density)
+void Selection_window::unit_info_imgui()
 {
     const Player_view* const             view     = m_source->get_view();
     const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
-    unit_card_imgui(m_tile_renderer, m_card, density);
+    unit_card_imgui(m_tile_renderer, m_card, Info_density::usual);
     if ((view == nullptr) || !position.has_value()) {
         ImGui::TextDisabled("Tap a unit or a city, or Next for the first unit that can still move.");
         return;
@@ -268,6 +271,106 @@ void Selection_window::unit_info_imgui(const Info_density density)
     }
     unit_values_imgui(*unit);
     fuel_imgui(*unit);
+}
+
+auto Selection_window::find_stack_place() const -> Stack_place
+{
+    Stack_place                          out;
+    const Player_view* const             view     = m_source->get_view();
+    const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
+    if ((view == nullptr) || !position.has_value()) {
+        return out;
+    }
+    unit_id_t  first = no_unit_id;
+    const auto visit = [&out, &first](const unit_id_t id, const unit_id_t shown) -> void {
+        if (first == no_unit_id) {
+            first = id;
+        }
+        if ((out.index >= 0) && (out.next == no_unit_id)) {
+            out.next = id;
+        }
+        if (id == shown) {
+            out.index = out.count;
+        }
+        ++out.count;
+    };
+    const Unit* const selected = m_source->get_selected_unit();
+    for (const Unit& unit : view->own_units) {
+        if ((unit.location == position.value()) && !is_city(get_tiles(), unit)) { // the City tab has the city
+            visit(unit.id, (selected != nullptr) ? selected->id : no_unit_id);
+        }
+    }
+    if ((out.count == 0) && (selected == nullptr)) {
+        const Enemy_unit* const shown = find_shown_enemy(*view, position.value());
+        out.is_enemy = true;
+        for (const Enemy_unit& enemy : view->enemy_units) {
+            if (enemy.location == position.value()) {
+                visit(enemy.id, (shown != nullptr) ? shown->id : no_unit_id);
+            }
+        }
+    }
+    if (out.next == no_unit_id) {
+        out.next = first;
+    }
+    return out;
+}
+
+void Selection_window::select_in_stack(const Stack_place& stack)
+{
+    if (stack.is_enemy) {
+        m_shown_enemy = stack.next;
+        update_card();
+    } else {
+        m_source->select_unit(stack.next);
+    }
+}
+
+void Selection_window::compact_unit_info_imgui(ImFont* const icon_font)
+{
+    constexpr float button_size = 56.0f;
+    constexpr float button_gap  = 4.0f;
+
+    const Unit* const unit       = m_source->get_selected_unit();
+    const Stack_place stack      = find_stack_place();
+    const bool        has_stack  = (stack.count > 1) || ((stack.count == 1) && (stack.index < 0));
+    const bool        has_cancel = (unit != nullptr) && (m_control != nullptr) && m_control->get_orders().get_move_to(unit->id).has_value();
+    const int         count      = (has_stack ? 1 : 0) + (has_cancel ? 1 : 0);
+    const ImVec2      corner     = ImGui::GetCursorScreenPos();
+    float             right      = corner.x + ImGui::GetContentRegionAvail().x;
+    unit_card_imgui(m_tile_renderer, m_card, Info_density::compact, static_cast<float>(count) * (button_size + button_gap));
+    const auto button = [&corner, &right, icon_font](const char* const label, const Button_colors& colors, const char* const icon, const char* const text) -> bool {
+        Touch_place place{Dp_rectangle{}};
+        place.min = ImVec2{right - dp(button_size), corner.y};
+        place.max = ImVec2{right, corner.y + dp(button_size)};
+        right -= dp(button_size + button_gap);
+        const bool is_pressed = hexagon_button(label, place, colors, get_button_colors(Button_look::selected), nullptr);
+        if (icon_font != nullptr) {
+            draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + (0.32f * place.get_size().y)}, 0.38f * place.get_size().y, colors.symbol, icon);
+        }
+        fitted_text(get_hexagon_line_place(place, 0.67f, 0.26f), 14.0f, ImVec2{0.5f, 0.5f}, colors.text, text);
+        return is_pressed;
+    };
+    bool is_stack_pressed  = false;
+    bool is_cancel_pressed = false;
+    if (has_stack) {
+        std::array<char, 16> text;
+        if (stack.index < 0) {
+            *fmt::format_to_n(text.data(), text.size() - 1, "{}", stack.count).out = '\0';
+        } else {
+            *fmt::format_to_n(text.data(), text.size() - 1, "{}/{}", stack.index + 1, stack.count).out = '\0';
+        }
+        is_stack_pressed = button("Next in Hex", get_group_colors(Key_group::choose, Button_look::normal), touch_icons::c_layers, text.data());
+    }
+    if (has_cancel) {
+        ImGui::BeginDisabled(!m_control->is_connected());
+        is_cancel_pressed = button("Cancel Move", get_group_colors(Key_group::orders, Button_look::normal), touch_icons::c_close, "Stop");
+        ImGui::EndDisabled();
+    }
+    if (is_stack_pressed) { // both change the card
+        select_in_stack(stack);
+    } else if (is_cancel_pressed) {
+        m_control->cancel_selected_orders();
+    }
 }
 
 auto Selection_window::get_card() const -> const Unit_card&
@@ -365,12 +468,23 @@ void Selection_window::set_own_card(const Player_view& view, const Unit& unit, c
             const bool is_low = is_low_value(unit.ammunition, type.ranged_attack_ammo);
             card.add_bar({.label = "Ammo", .value = unit.ammunition, .max_value = type.ranged_attack_ammo, .color = is_low ? warning_color : ammunition_color, .is_low = is_low});
         }
+        if (type.cargo_space > 0) {
+            card.add_value({.label = "Cargo", .value = unit.cargo_used, .max_value = type.cargo_space});
+        }
+        if (type.ranged_attack_count_per_turn > 0) {
+            card.add_value({.label = "Shots", .value = type.ranged_attack_count_per_turn - unit.shots_fired, .max_value = type.ranged_attack_count_per_turn});
+        }
         const Unit* const carrier = view.find_own_unit(unit.carrier);
         if (carrier != nullptr) {
             print(card.place, "aboard the {}", get_tiles().get_unit_type(carrier->type).name);
         } else {
             set_card_place(view, unit.location, card);
         }
+    }
+    card.is_own_city = is_town;
+    card.add_value({.label = "Defense", .value = unit.terrain_defense, .max_value = type.terrain_defense});
+    if (!is_town) {
+        card.add_value({.label = "Experience", .value = unit.experience, .max_value = std::nullopt});
     }
     if (m_control == nullptr) {
         return;

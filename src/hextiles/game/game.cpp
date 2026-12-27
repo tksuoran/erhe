@@ -84,6 +84,7 @@ Game::Game(
     , m_listen_address  {make_listen_address()}
     , m_search_port     {make_search_port()}
     , m_internet_port   {router_settings}
+    , m_touch_ui        {touch_ui}
     , m_view_settings_store{c_view_path, settings_repair}
     , m_rejoin_store    {c_rejoin_directory}
     , m_connection_store{c_connection_path, settings_repair}
@@ -128,7 +129,7 @@ Game::Game(
     );
     m_control.set_path_mode(Path_mode::avoid_terrain_damage); // the move-to orders of the player take safe ways, as those of agents
     m_replay_control.set_step_handler([this](const View_step& step, const Step_kind kind) -> void { m_map_presenter.add_step(step, kind); });
-    m_map_presenter.set_settings(m_view_settings_store.get());
+    apply_view_settings();
     m_map_window.set_click_handler(
         [this](const Tile_coordinate position, const erhe::window::Mouse_button button) -> void {
             if (!m_is_playing) {
@@ -1387,7 +1388,14 @@ auto Game::get_map_presenter() -> Map_presenter&
 void Game::set_view_settings(const View_settings& settings)
 {
     m_view_settings_store.set(settings);
+    apply_view_settings();
+}
+
+void Game::apply_view_settings()
+{
+    const View_settings& settings = m_view_settings_store.get();
     m_map_presenter.set_settings(settings);
+    m_touch_ui.set_press_vibration((settings.press_vibration == Press_vibration::on) ? settings.vibration_strength : 0);
 }
 
 void Game::save_view_settings()

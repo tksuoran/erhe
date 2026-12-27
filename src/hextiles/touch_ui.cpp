@@ -136,8 +136,20 @@ void Touch_ui::answer_press()
     m_held_item = is_window ? 0 : context.ActiveId;
     if (is_pressed) {
         ++m_press_count;
-        vibrate_for_press();
+        if (m_press_vibration > 0) {
+            vibrate_for_press(m_press_vibration);
+        }
     }
+}
+
+void Touch_ui::set_press_vibration(const int strength_percent)
+{
+    m_press_vibration = strength_percent;
+}
+
+auto Touch_ui::get_press_vibration() const -> int
+{
+    return m_press_vibration;
 }
 
 auto Touch_ui::get_press_count() const -> int
@@ -316,12 +328,12 @@ void draw_arrow(const ImVec2 center, const float length, const float turn_degree
     draw_list->AddQuadFilled    (turn(shaft[0]), turn(shaft[1]), turn(shaft[2]), turn(shaft[3]), packed_color);
 }
 
-auto begin_region(const char* const name, const Dp_rectangle& region, const float padding_dp) -> bool
+auto begin_region(const char* const name, const Dp_rectangle& region, const float padding_dp, const ImGuiWindowFlags extra_flags) -> bool
 {
     const Touch_place place{region};
     ImGui::SetCursorScreenPos(place.min);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, dp(padding_dp)});
-    const bool is_shown = ImGui::BeginChild(name, place.get_size(), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoSavedSettings);
+    const bool is_shown = ImGui::BeginChild(name, place.get_size(), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoSavedSettings | extra_flags);
     ImGui::PopStyleVar();
     ImGui::PushTextWrapPos(0.0f);
     return is_shown;
