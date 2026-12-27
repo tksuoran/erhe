@@ -280,7 +280,10 @@ compiles synchronously on the frame that needs it and stalls that frame.
   preset change and a hot reload. The frames that switch variants (R9) are
   among them. The queue's concurrency (R7), the lowered priority of the
   background workers and the switch limit keep the build inside this
-  budget; M3 measured no need for a per-frame pace rule.
+  budget; M3 measured no need for a per-frame pace rule. User ruling
+  2026-12-28: the shadow filter preset change (114 ms Vulkan, 327 ms Metal
+  4) and a shader file edit on Metal 4 (3.9 s) miss R18; they are a
+  follow-up (`doc/plans/open_items/performance.md`).
 - R19. The editor runs fluently on the generic shaders: with
   `generic_only`, at rest, the GPU time of the viewport and of the shadow
   passes stays within 1.5 times that of the same view with
@@ -1604,6 +1607,37 @@ step, 3 rounds each:
 | start s, `--quick` Bistro | 3.46 (3.42 - 3.46) | 3.47 (3.33 - 3.48), under 0.05 s |
 | start s, `--quick` default | 1.61 (1.60 - 1.64) | 1.60 (1.59 - 1.70), under 0.05 s |
 
+### Final pass, Vulkan (implementation step 26)
+
+The setup and command lines of step 3 with `--until drain` and `--path`
+per column; NVIDIA driver 620.73.04, cold runs with
+`__GL_SHADER_DISK_CACHE=0`. Seconds, median (min - max) of 5 runs:
+
+| scene | case | specialized_only start | specialized_only drain | generic_then_specialized start | generic_then_specialized drain | generic_only start | generic_only drain |
+|---|---|---|---|---|---|---|---|
+| default | cold | 1.50 (1.45 - 1.63) | 2.70 (2.67 - 2.90) | 1.52 (1.50 - 1.52) | 3.92 (3.90 - 3.93) | 1.75 (1.75 - 1.77) | 2.15 (2.14 - 2.16) |
+| default | warm | 0.91 (0.89 - 0.91) | 1.00 (0.96 - 1.00) | 0.92 (0.91 - 0.93) | 1.00 (1.00 - 1.01) | 0.90 (0.90 - 0.93) | 1.00 (1.00 - 1.00) |
+| Bistro | cold | 3.03 (3.01 - 3.57) | 4.89 (4.88 - 5.45) | 3.17 (3.04 - 3.19) | 6.79 (6.40 - 6.82) | 3.46 (3.30 - 3.48) | 4.27 (4.15 - 4.29) |
+| Bistro | warm | 2.47 (2.45 - 2.49) | 2.59 (2.58 - 2.61) | 2.46 (2.45 - 2.47) | 2.54 (2.53 - 2.55) | 2.45 (2.42 - 2.46) | 2.48 (2.45 - 2.50) |
+
+- Against step 3 (`specialized_only`, start): cold default 8.71 -> 1.50 s
+  (generic default path 1.52 s), warm default 1.31 -> 0.91 s (0.92 s), cold
+  Bistro 6.96 -> 3.03 s (3.17 s), warm Bistro 2.78 -> 2.47 s (2.46 s).
+- The three paths start within 0.45 s of each other in every row; the
+  default path's lead is in the edit frames ("Edit stalls" onward); its cold
+  drain is the longest of the three.
+
+Windows, AMD Radeon 890M, driver 26.12.1 (LLPC), Vulkan Release, default
+scene, `generic_then_specialized`, end of tick 12, runs alternating with the
+base build; seconds, median (min - max):
+
+| commit | case | base | this work |
+|---|---|---|---|
+| fa43909c6 | cold | 14.78 (14.69 - 14.83) | 3.19 (3.17 - 3.22) |
+| fa43909c6 | warm | 1.70 (1.69 - 2.33) | 1.26 (1.25 - 1.33) |
+| c7bcc9603 (machine warm after builds) | cold | 16.85 (16.76 - 16.91) | 3.73 (3.65 - 3.87) |
+| c7bcc9603 (machine warm after builds) | warm | 1.80 (1.80 - 2.95) | 1.39 (1.38 - 1.43) |
+
 ### Metal 4
 
 Apple M4 Pro (12 cores), 24 GB, macOS 27.3.1, headless Release tree
@@ -1685,7 +1719,8 @@ The viewport costs 1.62 times `specialized_only` in the default scene, above
 the bound of R19 (1.5), and 1.42 times in Bistro. The shadow passes and the
 ticks are within it. On `generic_then_specialized` the cost lasts until the
 drain; the baseline measured the same viewport time at rest on it as on
-`specialized_only`.
+`specialized_only`. User ruling 2026-12-28: the miss of R19 in the default
+scene is accepted, since it lasts only until the drain; no work is planned.
 
 **Build count and switch limit** (M3, cold, `generic_then_specialized`, 3 runs
 beside 3 of the defaults; drain in seconds, defaults -> value):
@@ -1723,10 +1758,9 @@ same amount (that render alone was compared there). There are two kinds:
   would fit.
 
 The cause of the acne, as far as known, and what was ruled out are in
-`doc/plans/shadow_robustness.md` "Metal". Open decision for the user (D21.3):
-whether this blocks the generic default on Metal 4. Recommendation: it does
-not, since the acne is in both forms and needs a fix of its own there, and the
-other pixels are few.
+`doc/plans/shadow_robustness.md` "Metal". User ruling 2026-12-28: Metal 4
+keeps `generic_then_specialized` as its default despite both kinds; the acne is
+a follow-up there.
 
 The images group runs on the Release tree on Metal 4: a Debug render of the
 `lightmap` scene builds its specialized shaders one by one for over 10 s, and
