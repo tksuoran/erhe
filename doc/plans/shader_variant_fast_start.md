@@ -1246,3 +1246,78 @@ frame.)
   hybrid with the stand-ins built ahead. Step 18 is in the same position.
 - A Bistro material edit holds the main thread 17 - 18 ms on both paths,
   outside any shader build.
+
+### Graphics pipeline libraries (implementation step 20e)
+
+The setup and command lines of step 3; one Release editor of fe4b19718 with
+`VK_EXT_graphics_pipeline_library` behind a `Vulkan_config` flag, run with
+the flag off ("off": the extension is not enabled and every pipeline is
+created whole, as at fe4b19718, the only differences being a mutex per
+pipeline bind and the pipeline state copied into a heap object) and on
+("on"), interleaved: one run per scene, case, path and flag in turn, five
+rounds, the flag order alternating per round. With the flag on, a pipeline
+created for a draw was first probed in the pipeline caches with
+`VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT` (taken whole on a
+hit), else linked without link-time optimization from four libraries
+shared by part and state (vertex input, pre-rasterization, fragment,
+fragment output), and its whole pipeline was built on one background thread
+and installed at the next frame slot acquisition; the background variant
+builds of D12.3 created whole pipelines as before. A cell is the median
+(range); first-draw render phase and render pipeline time as in step 20b
+(on: the probe, the libraries and the link); the GPU times are the rest
+medians after every background owner drained, so after the replacements.
+The longest tick is from the start to the drain (default scene).
+
+| scene | case | path | start s off | start s on | first-draw render ms off / on | largest frame batch ms off / on | render pipelines ms off / on | longest tick ms off / on | GPU ms viewport off / on | replacements on: done s, count (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 1.68 (1.66-1.72) | 1.71 (1.67-1.78) | 189 / 212 | 120 / 137 | 453 / 469 | 1.4 / 1.5 | 0.885 / 0.880 | 1.88, 20 (435) |
+| default | cold | generic_then_specialized | 1.79 (1.78-1.81) | 1.81 (1.79-1.84) | 193 / 204 | 128 / 134 | 464 / 483 | 4.0 / 4.3 | 0.883 / 0.882 | 2.01, 20 (474) |
+| default | warm | specialized_only | 0.92 (0.90-0.93) | 0.93 (0.91-0.93) | 37 / 37 | 6 / 6 | 22 / 23 | 1.9 / 1.6 | 0.726 / 0.725 | none |
+| default | warm | generic_then_specialized | 0.93 (0.92-0.94) | 0.93 (0.89-0.95) | 37 / 37 | 6 / 6 | 28 / 30 | 2.2 / 2.0 | 0.727 / 0.727 | none |
+| Bistro | cold | specialized_only | 3.43 (3.39-3.95) | 3.49 (3.35-3.57) | 279 / 321 | 234 / 280 | 1500 / 1806 | - | 0.726 / 0.714 | 4.51, 23 (1423) |
+| Bistro | cold | generic_then_specialized | 3.56 (3.51-3.61) | 3.54 (3.51-3.64) | 315 / 320 | 261 / 273 | 1700 / 1766 | - | 0.742 / 0.757 | 4.61, 23 (1450) |
+| Bistro | warm | specialized_only | 2.45 (2.45-2.47) | 2.46 (2.44-2.50) | 49 / 48 | 12 / 11 | 109 / 99 | - | 0.678 / 0.687 | none |
+| Bistro | warm | generic_then_specialized | 2.47 (2.42-2.53) | 2.45 (2.42-2.51) | 49 / 48 | 11 / 12 | 101 / 109 | - | 0.674 / 0.694 | none |
+
+`--edit --edits material,preset,texture,light,cluster`, cold, three rounds
+interleaved the same way (longest tick ms of the edit window; the frame's
+pipeline batch of the first run):
+
+| scene | edit | specialized_only off | specialized_only on | generic_then_specialized off | generic_then_specialized on |
+|---|---|---|---|---|---|
+| default | material | 49.1 (1 in 19 ms) | 48.8 (1 in 20 ms) | 325.2 (1 in 291 ms) | 329.6 (1 in 294 ms) |
+| default | preset | 141.9 (3 in 80 ms) | 142.2 (3 in 81 ms) | 425.8 (3 in 356 ms) | 442.6 (3 in 366 ms) |
+| default | texture | 106.8 (1 in 78 ms) | 108.7 (1 in 85 ms) | 378.2 (1 in 341 ms) | 390.6 (1 in 362 ms) |
+| default | light add | 207.4 (5 in 111 ms) | 213.6 (5 in 111 ms) | 1.8 | 1.7 |
+| default | cluster up | 252.0 (5 in 134 ms) | 278.6 (5 in 144 ms) | 693.9 (5 in 532 ms) | 735.5 (5 in 543 ms) |
+| Bistro | material | 57.7 (1 in 23 ms) | 56.9 (1 in 20 ms) | 361.2 (1 in 319 ms) | 363.6 (1 in 318 ms) |
+| Bistro | preset | 331.1 (6 in 180 ms) | 322.7 (6 in 184 ms) | 575.2 (5 in 470 ms) | 571.8 (5 in 456 ms) |
+| Bistro | texture | 204.3 (1 in 168 ms) | 214.5 (1 in 178 ms) | 449.2 (1 in 410 ms) | 473.3 (1 in 432 ms) |
+| Bistro | cluster down | 262.9 (7 in 112 ms) | 285.7 (7 in 118 ms) | 604.4 (6 in 466 ms) | 630.0 (6 in 480 ms) |
+
+- Reverted (design D21.6): no start is faster beyond the spread, warm
+  starts are equal, and no edit frame is shorter; the first-draw batch is
+  longer cold (Bistro 280 against 234 ms on `specialized_only`), and the
+  cold runs build every pipeline a second time in the background (about
+  1.4 s summed on Bistro, done 4.5 - 4.6 s after the first log line).
+- Where the time goes (a per-part timing of one cold default-scene run):
+  the fragment shader library costs what the whole pipeline costs, the
+  pre-rasterization library 2 - 16 ms, the vertex input and fragment output
+  libraries and the link under 0.1 ms. The generic `standard` shader's
+  fragment library took 273 - 341 ms against 288 - 338 ms for its whole
+  pipeline; the specialized startup ones 101 - 110 ms against 100 - 112
+  ms. The NVIDIA driver compiles the fragment shader fully when it makes the
+  library, so compiling without link-time optimization saves nothing, and
+  the pipelines of one batch or one edit rarely share a fragment library
+  (each key is its own shader).
+- The cache probe works: warm runs made no library and queued no
+  replacement, every pipeline being a cache hit at under 0.1 ms.
+- Linked pipelines left unoptimized (`specialized_only`, cold, three
+  rounds against the flag on) drew the viewport in 0.878 against 0.867 ms
+  (default) and 0.718 against 0.707 ms (Bistro) at rest, within the spread.
+- The implementation (a `Graphics_pipeline_description` with the pipeline's
+  Vulkan state by value, a `Pipeline_library_cache`, a `Pipeline_optimizer`
+  thread and its `render_pipeline_optimizer` background work owner, six
+  `erhe_graphics_gpu_tests` cases) passed its checks with no validation
+  message; a driver whose library compile is cheaper than its whole
+  pipeline (Mesa, mobile) is where it could pay, and is not measured here.

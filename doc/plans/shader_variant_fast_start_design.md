@@ -709,10 +709,17 @@ at device init from the extension or feature the technique needs.
   state leave the pipeline key of `Render_pipeline` on Vulkan and are set
   by the encoder at bind. Fewer uses per generic entry (D12.2) is the
   effect to measure.
-- D23.3 Graphics pipeline libraries (`use_graphics_pipeline_library`):
-  `create_variant()` links the generic shaders' pipelines from
-  per-stage libraries without link-time optimization; the specialized
-  builds of D12.3 create optimized pipelines as today.
+- D23.3 Graphics pipeline libraries (`use_graphics_pipeline_library`),
+  measured and reverted (step 20e; requirements "Graphics pipeline
+  libraries (implementation step 20e)"). As measured: a pipeline made for
+  a draw was probed in the pipeline caches with
+  `FAIL_ON_PIPELINE_COMPILE_REQUIRED` (taken optimized on a hit), else
+  linked from four shared per-stage libraries without link-time
+  optimization, and its monolithic optimized pipeline built on one
+  background thread and was installed at the next `acquire_frame_slot()`;
+  the builds of D12.3 stayed optimized. On NVIDIA the fragment shader
+  library costs what the whole optimized pipeline costs and the link costs
+  nothing, so neither the first-draw batch nor an edit frame got shorter.
 - D23.4 Shader objects (`use_shader_object`): the generic shaders bind
   as `VkShaderEXT` with full dynamic state and have no pipeline; depends
   on D23.2's encoder state path.

@@ -84,26 +84,11 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-20e. **Graphics pipeline libraries (D23.3; measures M4), next after
-    19a** (user request of 2026-12-27). Behind
-    `Device_info::use_graphics_pipeline_library`, set from
-    `VK_EXT_graphics_pipeline_library` at device init: pipelines are
-    linked from per-stage libraries (vertex input, pre-rasterization,
-    fragment, fragment output) without link-time optimization, so they are
-    usable at once, and the optimized pipeline builds in the background
-    and replaces the linked one. Measured on the first-draw batch (about
-    0.23 s on Bistro), on generic shaders' pipelines (input to 19b) and on
-    warm starts; adopted or reverted by D21.6. Verify:
-    `erhe_graphics_gpu_tests` cases of the pipeline path,
-    `shader_variant_verify.py --only-images --only-switch`, the bench
-    table. Step 19a measured edit frames over R18 on both paths, the
-    generic shader's own pipeline costing 290 - 345 ms on NVIDIA against
-    18 - 166 ms for a specialized one (requirements "Edit stalls"): the
-    bench also measures `--edits` on both paths with the libraries.
-    Model: opus.
-20f. **Edit frames after 20e.** (1) A frame's missing keys compile in
+20f. **Edit frames.** Graphics pipeline libraries were measured and
+    reverted in step 20e (NVIDIA compiles the fragment library at the cost
+    of the whole pipeline; requirements "Graphics pipeline libraries"). (1) A frame's missing keys compile in
     parallel, as 20b does for pipelines (default light add: five 22 ms
-    compiles in a row). (2) If 20e leaves generic pipelines expensive:
+    compiles in a row). (2) Generic pipelines stay expensive, so
     on `specialized_only`, after the drain, the scene's color keys'
     generic shaders and pipelines build in the background, so a light
     count edit draws on a stand-in (2.1 ms against 229 ms). Steps 17 and
