@@ -15,6 +15,9 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
+- Two slow test cases with MSVC Debug: `Kit_derive.derived_values_are_accepted_and_walkable_at_other_level_lengths`
+  (790 s on a busy machine, more than the 600 s limit of its shard) and
+  `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own` (399 s).
 - A NaN that a geometry graph computes, such as the radius `(-1) ^ 0.5`, ends the
   editor at an `output` (`ERHE_VERIFY` in `Build_context::build_vertex_position()`)
   and at a `lattice` (cause not looked at). The node that makes the mesh should refuse the number.
