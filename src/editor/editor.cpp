@@ -3746,8 +3746,7 @@ public:
                     *m_app_context.current_command_buffer,
                     m_app_context,
                     *m_program_interface.get(),
-                    *m_mesh_memory.get(),
-                    startup_builds
+                    *m_mesh_memory.get()
                 );
                 m_ddgi_renderer = std::make_unique<Ddgi_renderer>(
                     *m_graphics_device.get(),
@@ -3755,8 +3754,7 @@ public:
                     m_app_context,
                     *m_program_interface.get(),
                     *m_mesh_memory.get(),
-                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::ddgi),
-                    startup_builds
+                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::ddgi)
                 );
                 m_radiance_cascades_renderer = std::make_unique<Radiance_cascades_renderer>(
                     *m_graphics_device.get(),
@@ -3765,10 +3763,24 @@ public:
                     *m_program_interface.get(),
                     *m_mesh_memory.get(),
                     m_editor_settings.radiance_cascades.merge_mode,
-                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::radiance_cascades),
-                    startup_builds
+                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::radiance_cascades)
                 );
-                m_lightmap_baker  = std::make_unique<Lightmap_baker>(*m_graphics_device.get(), *m_mesh_memory.get(), startup_builds);
+                m_lightmap_baker  = std::make_unique<Lightmap_baker>(*m_graphics_device.get(), *m_mesh_memory.get());
+                // The first frame uses none of these programs; their first use waits for them
+                // (doc/editor/prewarm.md "Background renderer programs").
+                const std::array<std::pair<erhe::task::Parallel_batch*, const char*>, 4> background_programs{{
+                    {&m_ray_trace_renderer        ->get_program_builds(), "Ray_trace_renderer programs"        },
+                    {&m_ddgi_renderer             ->get_program_builds(), "Ddgi_renderer programs"             },
+                    {&m_radiance_cascades_renderer->get_program_builds(), "Radiance_cascades_renderer programs"},
+                    {&m_lightmap_baker            ->get_program_builds(), "Lightmap_baker programs"            }
+                }};
+                for (const std::pair<erhe::task::Parallel_batch*, const char*>& entry : background_programs) {
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+                    entry.first->join(); // the GL driver compiles on the thread with the current context
+#else
+                    entry.first->start(*m_background_executor.get(), entry.second);
+#endif
+                }
                 m_lightmap_baker->set_join_render_phase([this]() { join_render_phase(); });
                 m_lightmap_report = std::make_unique<Lightmap_report>();
                 m_lightmap_baker->set_report(m_lightmap_report.get());
@@ -4874,6 +4886,19 @@ public:
         // The builds read Mesh_memory and Program_interface and run on the background executor.
         if (m_shader_variant_service) {
             m_shader_variant_service->stop_builds();
+        }
+        // Renderer programs no use has waited for yet would otherwise all build before wait_for_all() returns.
+        if (m_ray_trace_renderer) {
+            m_ray_trace_renderer->get_program_builds().stop();
+        }
+        if (m_ddgi_renderer) {
+            m_ddgi_renderer->get_program_builds().stop();
+        }
+        if (m_radiance_cascades_renderer) {
+            m_radiance_cascades_renderer->get_program_builds().stop();
+        }
+        if (m_lightmap_baker) {
+            m_lightmap_baker->get_program_builds().stop();
         }
         // Foreground first: its tasks may spawn background work, never the reverse.
         if (m_foreground_executor) {

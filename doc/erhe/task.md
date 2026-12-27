@@ -79,6 +79,27 @@ executor running the task that owns the subflow.
   and no `finish` runs. A `build` writes only what its own entry owns; a
   `finish` may read the results of every entry.
 
+### Background batch
+- `Parallel_batch::start(executor, name)` -- the batch's builds start on the
+  executor's workers and the call returns at once; the batch is empty for
+  `add()` and `size()` from then on. A started batch ends in `join()` or
+  `stop()`.
+- `join()` -- the calling thread builds the started entries no worker has
+  begun, waits for those that run, then calls every `finish` on the calling
+  thread in add order, as `run()` does; a build exception is rethrown and no
+  `finish` runs. Without `start()` it is `run_on_calling_thread()`. Any
+  thread may call it, also several at once: the first does the work, the
+  others wait for it, and a later call on the ended batch returns at once.
+  An owner that reads build results from more than one thread calls `join()`
+  first on each, so the results and the finishes are seen through its lock.
+- `stop()` -- the started entries no worker has begun are dropped with every
+  `finish`; returns when the running builds have returned. The destructor
+  stops. An owner stops its batch before the executor's `wait_for_all()` at
+  shutdown, which would otherwise run every build not yet begun.
+- `log_task` logs one line when the last build of a started batch returns
+  (`<name>: <n> builds done in <ms> ms`) and one at `join()` (time since the
+  start, time waited, builds taken by the joining thread).
+
 ### Logging (`erhe_task/task_log.hpp`)
 - `initialize_logging()` -- creates `log_task` (`erhe.task.log_task`); an
   application that calls `make_executor()` calls it first.
@@ -155,7 +176,10 @@ background worker's spawn onto the foreground executor dies (a death test).
 A throw in a batch, in an index loop and in a spawned task ends as
 "Exceptions" states. A `Parallel_batch` builds each entry once and finishes
 them in add order on the caller, on the executor and on the calling thread;
-a throwing build is rethrown with no finish run.
+a throwing build is rethrown with no finish run. A started batch builds each
+entry once and finishes on the joining thread; `join()` takes the builds a
+held worker has not begun, `stop()` drops them, and a started build's
+exception is rethrown by `join()`.
 
 ## Notes
 - The check is a proxy for the invariant. It does not see a wait on tasks

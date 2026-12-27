@@ -43,6 +43,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
 #include "erhe_scene_renderer/startup_builds.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -165,8 +166,7 @@ Ddgi_renderer::Ddgi_renderer(
     App_context&                             context,
     erhe::scene_renderer::Program_interface& program_interface,
     erhe::scene_renderer::Mesh_memory&       mesh_memory,
-    const Producer_selection                 selection,
-    erhe::task::Parallel_batch&              startup_builds
+    const Producer_selection                 selection
 )
     : m_graphics_device{graphics_device}
     , m_context        {context}
@@ -220,6 +220,7 @@ Ddgi_renderer::Ddgi_renderer(
         }
     }
 {
+    m_program_builds = std::make_unique<erhe::task::Parallel_batch>();
     m_rendered_states.resize(graphics_device.get_number_of_frames_in_flight());
     // Resolved by the render thread when it draws the DDGI window.
     m_texture_references[static_cast<std::size_t>(Atlas::irradiance)] = std::make_shared<Render_texture_reference>([this]() -> const erhe::graphics::Texture* { return m_irradiance_texture.get(); });
@@ -235,6 +236,7 @@ Ddgi_renderer::Ddgi_renderer(
         return;
     }
     const bool use_position_fetch = graphics_device.get_info().use_ray_tracing_position_fetch;
+    erhe::task::Parallel_batch& program_builds = *m_program_builds;
 
     const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
@@ -407,7 +409,7 @@ Ddgi_renderer::Ddgi_renderer(
     }
 
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_trace",
@@ -454,8 +456,8 @@ Ddgi_renderer::Ddgi_renderer(
         c_control_binding_point
     );
 
-    create_blend_pass(graphics_device, startup_builds, m_blend_irradiance, false, "i_probe_atlas", "rgba16f", "DDGI blend irradiance");
-    create_blend_pass(graphics_device, startup_builds, m_blend_distance,   true,  "i_probe_atlas", "rg16f",   "DDGI blend distance"  );
+    create_blend_pass(graphics_device, program_builds, m_blend_irradiance, false, "i_probe_atlas", "rgba16f", "DDGI blend irradiance");
+    create_blend_pass(graphics_device, program_builds, m_blend_distance,   true,  "i_probe_atlas", "rg16f",   "DDGI blend distance"  );
 
     m_relocate_bind_group_layout = std::make_unique<Bind_group_layout>(
         graphics_device,
@@ -487,7 +489,7 @@ Ddgi_renderer::Ddgi_renderer(
         }
     );
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_relocate",
@@ -501,8 +503,8 @@ Ddgi_renderer::Ddgi_renderer(
         m_relocate_pipeline
     );
 
-    create_query_pass(graphics_device, startup_builds, program_interface);
-    create_reference_pass(graphics_device, startup_builds, program_interface, ray_hit_defines, ray_hit_extensions);
+    create_query_pass(graphics_device, program_builds, program_interface);
+    create_reference_pass(graphics_device, program_builds, program_interface, ray_hit_defines, ray_hit_extensions);
 
     // Labels double as the Performance window plot names.
     m_pass_timings[static_cast<std::size_t>(Ddgi_pass::trace           )].timer = std::make_unique<Gpu_timer>(graphics_device, "DDGI trace");
@@ -516,7 +518,7 @@ Ddgi_renderer::Ddgi_renderer(
 
 void Ddgi_renderer::create_blend_pass(
     erhe::graphics::Device&     graphics_device,
-    erhe::task::Parallel_batch& startup_builds,
+    erhe::task::Parallel_batch& program_builds,
     Blend_pass&                 pass,
     const bool                  distance,
     const char*                 image_name,
@@ -559,7 +561,7 @@ void Ddgi_renderer::create_blend_pass(
     );
 
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = distance ? "ddgi_blend_distance" : "ddgi_blend_irradiance",
@@ -579,7 +581,7 @@ void Ddgi_renderer::create_blend_pass(
 
 void Ddgi_renderer::create_query_pass(
     erhe::graphics::Device&                  graphics_device,
-    erhe::task::Parallel_batch&              startup_builds,
+    erhe::task::Parallel_batch&              program_builds,
     erhe::scene_renderer::Program_interface& program_interface
 )
 {
@@ -674,7 +676,7 @@ void Ddgi_renderer::create_query_pass(
     );
 
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_sample",
@@ -723,7 +725,7 @@ void Ddgi_renderer::create_query_pass(
 
 void Ddgi_renderer::create_reference_pass(
     erhe::graphics::Device&                                     graphics_device,
-    erhe::task::Parallel_batch&                                 startup_builds,
+    erhe::task::Parallel_batch&                                 program_builds,
     erhe::scene_renderer::Program_interface&                    program_interface,
     const std::vector<std::pair<std::string, std::string>>&     ray_hit_defines,
     const std::vector<erhe::graphics::Shader_stage_extension>& ray_hit_extensions
@@ -816,7 +818,7 @@ void Ddgi_renderer::create_reference_pass(
     );
 
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_reference",
@@ -877,6 +879,7 @@ auto Ddgi_renderer::begin_reference_query(
     const Reference_query_settings&               settings
 ) -> bool
 {
+    m_program_builds->join();
     const std::lock_guard<std::mutex> lock{m_reference_mutex};
     if ((m_reference_state == Irradiance_query_state::queued) || (m_reference_state == Irradiance_query_state::in_flight)) {
         return false;
@@ -1093,6 +1096,11 @@ void Ddgi_renderer::record_reference_chunk(
 
 Ddgi_renderer::~Ddgi_renderer() noexcept = default;
 
+auto Ddgi_renderer::get_program_builds() -> erhe::task::Parallel_batch&
+{
+    return *m_program_builds;
+}
+
 auto Ddgi_renderer::get_config() const -> const Ddgi_config&
 {
     return m_context.render_settings->ddgi;
@@ -1133,6 +1141,7 @@ auto Ddgi_renderer::get_field() const -> Probe_field
 
 auto Ddgi_renderer::begin_irradiance_query(const std::span<const Irradiance_query_point> points) -> bool
 {
+    m_program_builds->join();
     const std::lock_guard<std::mutex> lock{m_query_mutex};
     if ((m_query_state == Irradiance_query_state::queued) || (m_query_state == Irradiance_query_state::in_flight)) {
         return false;
@@ -1249,7 +1258,11 @@ void Ddgi_renderer::record_irradiance_query(erhe::graphics::Command_buffer& comm
 
 auto Ddgi_renderer::is_supported() const -> bool
 {
-    return m_supported && (m_trace_pipeline != nullptr);
+    if (!m_supported) {
+        return false;
+    }
+    m_program_builds->join();
+    return m_trace_pipeline != nullptr;
 }
 
 auto Ddgi_renderer::is_selected() const -> bool
@@ -1292,7 +1305,7 @@ void Ddgi_renderer::apply_frame_settings(const Indirect_light_changes& changes)
 
 auto Ddgi_renderer::is_active() const -> bool
 {
-    return is_supported() && is_selected() && m_grid.is_valid() && m_irradiance_texture;
+    return is_selected() && is_supported() && m_grid.is_valid() && m_irradiance_texture;
 }
 
 auto Ddgi_renderer::get_distance_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&
@@ -1801,7 +1814,8 @@ auto Ddgi_renderer::update_control_buffer() -> erhe::graphics::Ring_buffer_range
 
 void Ddgi_renderer::tick(erhe::graphics::Command_buffer& command_buffer, Scene_root& scene_root)
 {
-    if (!is_supported()) {
+    // Unselected with no reference query, the tick reads no program and does not wait for them.
+    if (!m_supported || ((is_selected() || reference_needs_dispatch()) && !is_supported())) {
         return;
     }
     erhe::utility::Thread_roles::assert_render_thread();

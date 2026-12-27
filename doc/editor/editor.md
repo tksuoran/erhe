@@ -1018,6 +1018,7 @@ run on the background executor, each given it by `Editor`:
 | `Asset_browser` | the directory walk and the glTF content peek (`doc/editor/asset_browser_scan.md`) |
 | `Kit_thumbnails` | the Level Kit window's shape thumbnail builds (`doc/editor/level_tools.md` "Shape thumbnails") |
 | `Bake_encode_jobs` | the block encodes of the texture graph bakes, one job per slot (`doc/editor/graph_texture.md` "Encode jobs"); not an owner of `get_async_status` `background`: `texture_encodes` counts them and `idle` waits for them |
+| `Ray_trace_renderer`, `Ddgi_renderer`, `Radiance_cascades_renderer`, `Lightmap_baker` | their program builds, which a first use joins (`doc/editor/prewarm.md` "Background renderer programs"); not an owner of `get_async_status` `background` |
 
 The streaming sites choose at each spawn: `App_context::get_streaming_executor()`
 (main thread, asserted) returns the foreground executor while

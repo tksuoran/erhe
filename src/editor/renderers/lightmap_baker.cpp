@@ -1377,14 +1377,15 @@ void add_lightmap_build(
 
 Lightmap_baker::Lightmap_baker(
     erhe::graphics::Device&            graphics_device,
-    erhe::scene_renderer::Mesh_memory& mesh_memory,
-    erhe::task::Parallel_batch&        startup_builds
+    erhe::scene_renderer::Mesh_memory& mesh_memory
 )
     : m_graphics_device{graphics_device}
     , m_mesh_memory    {mesh_memory}
     , m_tick_slots     (graphics_device.get_number_of_frames_in_flight())
+    , m_program_builds {std::make_unique<erhe::task::Parallel_batch>()}
 {
     using namespace erhe::graphics;
+    erhe::task::Parallel_batch& program_builds = *m_program_builds;
 
     m_draw_block = std::make_unique<Shader_resource>(
         graphics_device,
@@ -1442,7 +1443,7 @@ Lightmap_baker::Lightmap_baker(
         },
         .bind_group_layout = m_bind_group_layout.get()
     };
-    add_lightmap_build(startup_builds, graphics_device, std::move(shader_create_info), m_shader_stages, nullptr);
+    add_lightmap_build(program_builds, graphics_device, std::move(shader_create_info), m_shader_stages, nullptr);
 
     const erhe::scene_renderer::Vertex_input_entry& vertex_input_entry =
         mesh_memory.get_vertex_input_from_vertex_format(mesh_memory.vertex_format_not_skinned);
@@ -1462,11 +1463,11 @@ Lightmap_baker::Lightmap_baker(
     const char* const no_smooth_env = std::getenv("ERHE_LM_NO_SMOOTH");
     const bool        env_no_smooth = (no_smooth_env != nullptr) && (no_smooth_env[0] == '1');
     if (use_ray_query) {
-        add_ray_query_builds(graphics_device, mesh_memory, startup_builds, top_left, env_no_smooth);
+        add_ray_query_builds(graphics_device, mesh_memory, program_builds, top_left, env_no_smooth);
     }
 
     // Pipelines on the built stages, and the order in which a failed build disables the passes after it.
-    startup_builds.add(
+    program_builds.add(
         {},
         [this, &graphics_device, top_left, vertex_input, use_ray_query, env_no_smooth]() {
             using namespace erhe::graphics;
@@ -1616,7 +1617,7 @@ Lightmap_baker::Lightmap_baker(
 void Lightmap_baker::add_ray_query_builds(
     erhe::graphics::Device&             graphics_device,
     erhe::scene_renderer::Mesh_memory&  mesh_memory,
-    erhe::task::Parallel_batch&         startup_builds,
+    erhe::task::Parallel_batch&         program_builds,
     const bool                          top_left,
     const bool                          env_no_smooth
 )
@@ -1856,7 +1857,7 @@ void Lightmap_baker::add_ray_query_builds(
             .bind_group_layout = m_gather_layout.get()
         };
         add_lightmap_build(
-            startup_builds,
+            program_builds,
             graphics_device,
             std::move(gather_create_info),
             (supersample_factor == 8) ? m_gather_ss8_shader_stages : (supersample_factor == 4) ? m_gather_ss4_shader_stages : m_gather_shader_stages,
@@ -1981,7 +1982,7 @@ void Lightmap_baker::add_ray_query_builds(
             .bind_group_layout = m_adjust_layout.get()
         };
         add_lightmap_build(
-            startup_builds,
+            program_builds,
             graphics_device,
             std::move(adjust_create_info),
             (slot == 0) ? m_adjust_shader_stages : m_adjust_no_smooth_shader_stages,
@@ -2026,7 +2027,7 @@ void Lightmap_baker::add_ray_query_builds(
             .bind_group_layout = m_bind_group_layout.get()
         };
         add_lightmap_build(
-            startup_builds,
+            program_builds,
             graphics_device,
             std::move(origin_create_info),
             (slot == 0) ? m_origin_shader_stages : m_origin_no_smooth_shader_stages,
@@ -2069,7 +2070,7 @@ void Lightmap_baker::add_ray_query_builds(
         },
         .bind_group_layout = m_dilate_layout.get()
     };
-    add_lightmap_build(startup_builds, graphics_device, std::move(dilate_create_info), m_dilate_shader_stages, &m_dilate_pipeline);
+    add_lightmap_build(program_builds, graphics_device, std::move(dilate_create_info), m_dilate_shader_stages, &m_dilate_pipeline);
 
     // Resolve (accum running average -> published atlas); same binding
     // shape as dilate, but its own layout because the source is the fp32
@@ -2106,7 +2107,7 @@ void Lightmap_baker::add_ray_query_builds(
         },
         .bind_group_layout = m_resolve_layout.get()
     };
-    add_lightmap_build(startup_builds, graphics_device, std::move(resolve_create_info), m_resolve_shader_stages, &m_resolve_pipeline);
+    add_lightmap_build(program_builds, graphics_device, std::move(resolve_create_info), m_resolve_shader_stages, &m_resolve_pipeline);
 
     // JNLM denoise (all raw storage-image bindings, no sampler offset).
     m_denoise_layout = std::make_unique<Bind_group_layout>(
@@ -2161,7 +2162,7 @@ void Lightmap_baker::add_ray_query_builds(
         },
         .bind_group_layout = m_denoise_layout.get()
     };
-    add_lightmap_build(startup_builds, graphics_device, std::move(denoise_create_info), m_denoise_shader_stages, &m_denoise_pipeline);
+    add_lightmap_build(program_builds, graphics_device, std::move(denoise_create_info), m_denoise_shader_stages, &m_denoise_pipeline);
 
     // Seam blend pass: line raster over the published atlas.
     m_seam_vertex_format = erhe::dataformat::Vertex_format{
@@ -2213,7 +2214,7 @@ void Lightmap_baker::add_ray_query_builds(
         },
         .bind_group_layout = m_seam_layout.get()
     };
-    add_lightmap_build(startup_builds, graphics_device, std::move(seam_create_info), m_seam_shader_stages, nullptr);
+    add_lightmap_build(program_builds, graphics_device, std::move(seam_create_info), m_seam_shader_stages, nullptr);
     m_seam_vertex_ring = std::make_unique<Ring_buffer_client>(graphics_device, Buffer_target::vertex, "Lightmap_baker::seam_vertices", 0u);
 }
 
@@ -2264,13 +2265,20 @@ void Lightmap_baker::join_render_phase()
 
 Lightmap_baker::~Lightmap_baker() noexcept = default;
 
+auto Lightmap_baker::get_program_builds() -> erhe::task::Parallel_batch&
+{
+    return *m_program_builds;
+}
+
 auto Lightmap_baker::is_supported() const -> bool
 {
+    m_program_builds->join();
     return static_cast<bool>(m_pipeline);
 }
 
 auto Lightmap_baker::is_bake_supported() const -> bool
 {
+    m_program_builds->join();
     return static_cast<bool>(m_gather_pipeline);
 }
 
@@ -3297,6 +3305,7 @@ void Lightmap_baker::ensure_gbuffer_targets()
 
 auto Lightmap_baker::bake_gbuffer(const int tile) -> bool
 {
+    m_program_builds->join();
     using namespace erhe::graphics;
 
     if (!m_pipeline || (m_layout.width == 0) || m_layout.regions.empty()) {
@@ -4316,6 +4325,7 @@ void Lightmap_baker::collect_instances(
 
 auto Lightmap_baker::bake_direct(Scene_root& scene_root) -> bool
 {
+    m_program_builds->join();
     using namespace erhe::graphics;
 
     if (!m_gather_pipeline || !m_resolve_pipeline || (m_layout.width == 0) || m_tiles.empty()) {
@@ -4513,6 +4523,7 @@ auto Lightmap_baker::get_bake_parameters_hash() const -> uint64_t
 auto Lightmap_baker::start_offline_bake(Scene_root& scene_root, const uint32_t target_sweeps, Offline_tile_sink sink) -> bool
 {
     static_cast<void>(scene_root);
+    m_program_builds->join();
     if (m_offline_state.progress.active || !m_gather_pipeline || !m_resolve_pipeline || !sink) {
         return false;
     }
@@ -5469,6 +5480,7 @@ void Lightmap_baker::prepare_tick(
     tick_slot.transmittance_lut = nullptr;
     tick_slot.multiscatter_lut  = nullptr;
 
+    m_program_builds->join();
     if (!m_gather_pipeline || !m_resolve_pipeline) {
         return;
     }

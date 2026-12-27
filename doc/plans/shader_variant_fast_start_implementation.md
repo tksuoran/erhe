@@ -76,12 +76,6 @@ feed. Orchestrator's ruling (2026-12-27, for user review): not scheduled;
 the id-buffer and tint comparisons cover the alpha-test and screen-door
 discards on both paths.
 
-20c. **Compute programs the first frame does not use build in the
-    background.** DDGI, radiance cascades, ray trace, lightmap baker: built
-    on the background executor, their users waiting for them at first use
-    (no per-frame poll). Expected up to -0.4 to -0.5 s cold on both
-    scenes. Verify: the bench table; each feature's verify group once.
-    Model: opus.
 20d. **One pipeline batch per frame.** Step 20b creates a draw's missing
     render pipelines together at its first miss; Bistro still runs 7
     batches in sequence (about 0.6 s) plus 4 fixed-state pipelines
@@ -92,7 +86,9 @@ discards on both paths.
     batch per frame takes about the longest single pipeline (expected
     about -0.4 s Bistro cold); the fixed-state pipelines join the batch.
     Also root-cause the default scene's warm pipeline-cache load (26 ms
-    against 12 ms before step 14b). Verify as step 20b (design D12.6,
+    against 12 ms before step 14b), and measure whether the init walk's
+    content-library and preview keys (not drawn by the first frame) are
+    worth moving to need `library` after it. Verify as step 20b (design D12.6,
     requirements "Parallel first-draw pipelines"). Model: opus.
 19. **Concurrency, switch limit and the default path (measures M3).**
     The sweep of D21.5; sets `shader_variant_build_count`,

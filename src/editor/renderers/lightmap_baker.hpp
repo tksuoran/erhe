@@ -227,10 +227,13 @@ public:
 
     Lightmap_baker(
         erhe::graphics::Device&            graphics_device,
-        erhe::scene_renderer::Mesh_memory& mesh_memory,
-        erhe::task::Parallel_batch&        startup_builds
+        erhe::scene_renderer::Mesh_memory& mesh_memory
     );
     ~Lightmap_baker() noexcept;
+
+    // The program builds, started on the background executor; the support queries, the bakes and the bake tick wait
+    // for them (doc/editor/prewarm.md "Background renderer programs").
+    [[nodiscard]] auto get_program_builds() -> erhe::task::Parallel_batch&;
 
     void set_options(const Bake_options& options);
 
@@ -594,7 +597,7 @@ private:
     void add_ray_query_builds(
         erhe::graphics::Device&            graphics_device,
         erhe::scene_renderer::Mesh_memory& mesh_memory,
-        erhe::task::Parallel_batch&        startup_builds,
+        erhe::task::Parallel_batch&        program_builds,
         bool                               top_left,
         bool                               env_no_smooth
     );
@@ -1215,6 +1218,7 @@ private:
         Blas_entry entry;
     };
     std::vector<Retired_blas> m_retired_blas;
+    std::unique_ptr<erhe::task::Parallel_batch> m_program_builds; // last: its builds write the members above
 };
 
 } // namespace editor

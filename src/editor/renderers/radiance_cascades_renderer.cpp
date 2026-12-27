@@ -44,6 +44,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
 #include "erhe_scene_renderer/startup_builds.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -178,8 +179,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
     erhe::scene_renderer::Program_interface& program_interface,
     erhe::scene_renderer::Mesh_memory&       mesh_memory,
     const Radiance_cascades_merge_mode       merge_mode,
-    const Producer_selection                 selection,
-    erhe::task::Parallel_batch&              startup_builds
+    const Producer_selection                 selection
 )
     : m_graphics_device{graphics_device}
     , m_context        {context}
@@ -225,6 +225,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
         erhe::graphics::Shader_resource::Type::uniform_block
     }
 {
+    m_program_builds = std::make_unique<erhe::task::Parallel_batch>();
     m_rendered_states.resize(graphics_device.get_number_of_frames_in_flight());
     // Resolved by the render thread when it draws the Radiance Cascades window.
     m_preview_texture_reference = std::make_shared<Render_texture_reference>(
@@ -241,6 +242,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
         return;
     }
     const bool use_position_fetch = graphics_device.get_info().use_ray_tracing_position_fetch;
+    erhe::task::Parallel_batch& program_builds = *m_program_builds;
 
     const std::filesystem::path editor_shaders = erhe::file::get_resource_path("res/editor/shaders");
 
@@ -432,7 +434,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
     // hazards although only cascade 0 writes it.
     const auto make_trace_pass = [&](Trace_pass& pass, const char* write_distance_define, const char* neighbours_define, const char* name) {
         erhe::scene_renderer::add_compute_pipeline_build(
-            startup_builds,
+            program_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name                = name,
@@ -552,7 +554,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
         }
     );
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "rc_visibility",
@@ -694,7 +696,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
         const char*                                name
     ) {
         erhe::scene_renderer::add_compute_pipeline_build(
-            startup_builds,
+            program_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name                = name,
@@ -784,7 +786,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
             }
         );
         erhe::scene_renderer::add_compute_pipeline_build(
-            startup_builds,
+            program_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name                = name,
@@ -846,7 +848,7 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
         }
     );
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "rc_preview",
@@ -871,6 +873,11 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
 
 Radiance_cascades_renderer::~Radiance_cascades_renderer() noexcept = default;
 
+auto Radiance_cascades_renderer::get_program_builds() -> erhe::task::Parallel_batch&
+{
+    return *m_program_builds;
+}
+
 auto Radiance_cascades_renderer::get_config() const -> const Radiance_cascades_config&
 {
     return m_context.render_settings->radiance_cascades;
@@ -883,8 +890,11 @@ auto Radiance_cascades_renderer::get_ddgi_config() const -> const Ddgi_config&
 
 auto Radiance_cascades_renderer::is_supported() const -> bool
 {
+    if (!m_supported) {
+        return false;
+    }
+    m_program_builds->join();
     return
-        m_supported &&
         (m_trace_cascade0.pipeline != nullptr) &&
         (m_trace_upper.pipeline != nullptr) &&
         (m_trace_neighbours.pipeline != nullptr) &&
@@ -946,7 +956,7 @@ void Radiance_cascades_renderer::apply_frame_settings(const Indirect_light_chang
 
 auto Radiance_cascades_renderer::is_active() const -> bool
 {
-    return is_supported() && is_selected() && m_layout.is_valid() && static_cast<bool>(m_cascade_textures[0].raw);
+    return is_selected() && is_supported() && m_layout.is_valid() && static_cast<bool>(m_cascade_textures[0].raw);
 }
 
 auto Radiance_cascades_renderer::has_field() const -> bool
@@ -2506,7 +2516,7 @@ void Radiance_cascades_renderer::bind_trace_field(erhe::graphics::Compute_comman
 
 void Radiance_cascades_renderer::tick(erhe::graphics::Command_buffer& command_buffer, Scene_root& scene_root)
 {
-    if (!is_supported() || !is_selected()) {
+    if (!is_selected() || !is_supported()) {
         return;
     }
     erhe::utility::Thread_roles::assert_render_thread();

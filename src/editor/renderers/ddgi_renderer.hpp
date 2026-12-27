@@ -182,10 +182,13 @@ public:
         App_context&                             context,
         erhe::scene_renderer::Program_interface& program_interface,
         erhe::scene_renderer::Mesh_memory&       mesh_memory,
-        Producer_selection                       selection,
-        erhe::task::Parallel_batch&              startup_builds
+        Producer_selection                       selection
     );
     ~Ddgi_renderer() noexcept;
+
+    // The program builds, started on the background executor; is_supported() and the queries wait for them
+    // (doc/editor/prewarm.md "Background renderer programs").
+    [[nodiscard]] auto get_program_builds() -> erhe::task::Parallel_batch&;
 
     [[nodiscard]] auto is_supported() const -> bool;
     // Render phase: selected as the indirect diffuse source AND supported AND
@@ -361,7 +364,7 @@ private:
     // Builds one of the two blend passes from the shared ddgi_blend.comp.
     void create_blend_pass(
         erhe::graphics::Device&     graphics_device,
-        erhe::task::Parallel_batch& startup_builds,
+        erhe::task::Parallel_batch& program_builds,
         Blend_pass&                 pass,
         bool                        distance,
         const char*                 image_name,
@@ -375,7 +378,7 @@ private:
     // hit path identically.
     void create_reference_pass(
         erhe::graphics::Device&                                     graphics_device,
-        erhe::task::Parallel_batch&                                 startup_builds,
+        erhe::task::Parallel_batch&                                 program_builds,
         erhe::scene_renderer::Program_interface&                    program_interface,
         const std::vector<std::pair<std::string, std::string>>&     ray_hit_defines,
         const std::vector<erhe::graphics::Shader_stage_extension>& ray_hit_extensions
@@ -401,7 +404,7 @@ private:
     // persistent host-visible input / output buffers.
     void create_query_pass(
         erhe::graphics::Device&                  graphics_device,
-        erhe::task::Parallel_batch&              startup_builds,
+        erhe::task::Parallel_batch&              program_builds,
         erhe::scene_renderer::Program_interface& program_interface
     );
 
@@ -611,6 +614,7 @@ private:
     std::size_t                                               m_reference_next_point{0}; // first point of the next chunk
     uint64_t                                                  m_reference_frame     {0}; // frame of the last chunk
     float                                                     m_reference_intensity {1.0f};
+    std::unique_ptr<erhe::task::Parallel_batch>               m_program_builds; // last: its builds write the members above
 };
 
 } // namespace editor

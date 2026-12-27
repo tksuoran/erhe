@@ -147,6 +147,7 @@
     "erhe.scene_renderer.light_set": "debug",
     "erhe.scene_renderer.shadow_renderer": "info",
     "erhe.scene_renderer.startup": "info",
+    "erhe.task.log_task": "info",
     "erhe.terrain": "info",
     "erhe.ui.font": "info",
     "erhe.ui.text_buffer": "info",

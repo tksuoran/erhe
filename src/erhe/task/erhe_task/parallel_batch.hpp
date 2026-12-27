@@ -4,7 +4,11 @@
 
 #include <cstddef>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <source_location>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace erhe::task {
@@ -14,7 +18,7 @@ class Parallel_batch
 {
 public:
     Parallel_batch();
-    ~Parallel_batch() noexcept;
+    ~Parallel_batch() noexcept; // stop()
     Parallel_batch(const Parallel_batch&) = delete;
     void operator= (const Parallel_batch&) = delete;
 
@@ -27,6 +31,17 @@ public:
     // As run(), with every build on the calling thread.
     void run_on_calling_thread();
 
+    // Starts every build on the executor's workers and returns at once; join() ends the batch (doc/erhe/task.md
+    // "Background batch").
+    void start(tf::Executor& executor, std::string_view name, const std::source_location location = std::source_location::current());
+
+    // Takes the started builds no worker has begun, waits for the others, then runs every finish on the calling thread;
+    // without start(), as run_on_calling_thread(). Any thread; returns at once when nothing is left.
+    void join();
+
+    // Drops the started builds no worker has begun, and every finish; waits for the running builds.
+    void stop();
+
     [[nodiscard]] auto size() const -> std::size_t;
 
 private:
@@ -36,10 +51,13 @@ private:
         std::function<void()> build;
         std::function<void()> finish;
     };
+    class Background;
 
     static void finish(std::vector<Entry>& entries);
 
-    std::vector<Entry> m_entries;
+    std::vector<Entry>          m_entries;
+    mutable std::mutex          m_join_mutex; // held by join() and stop() until they return
+    std::shared_ptr<Background> m_background; // shared with the workers' tasks
 };
 
 } // namespace erhe::task

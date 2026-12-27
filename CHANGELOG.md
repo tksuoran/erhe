@@ -73,6 +73,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
+- `erhe_task`: `Parallel_batch::start()` starts the builds of a batch on an executor and returns; `join()` (any thread) takes the builds not begun, waits for the others and runs the finishes on the joining thread; `stop()` drops the builds not begun; the destructor stops.
 - `erhe_graphics`: `Render_pipeline_variant_arguments` and `Face_culling`; `Base_render_pipeline::find_pipeline_for()` and `get_pipeline_for()` take the arguments of a variant lookup by render pass as one value.
 - `erhe_scene_renderer`: `Draw_list_scene_create_info::pipeline_executor` (`Pipeline_build_executor`): a draw's missing render pipelines are created together on that executor at its first missing one.
 - `erhe_graphics`: `IRender_pipeline_observer`, `Device::add_render_pipeline_observer()` / `remove_render_pipeline_observer()` report the creation of `Base_render_pipeline` variants and the destruction of pipelines; `Base_render_pipeline::create_pipeline_like()` creates the variant of a create info with other shader stages.

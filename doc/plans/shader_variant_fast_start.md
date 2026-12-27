@@ -930,3 +930,51 @@ summed over threads.
   and the drain is 1.3 - 1.5 ms on `specialized_only` and 2.0 - 3.0 ms on
   `generic_then_specialized`, the same as before; Bistro has no frame
   between its start and its drain.
+
+### Background compute programs (implementation step 20c)
+
+The setup and command lines of step 3, editors of the step 20b commit
+(68f134ac0, "before") and of step 20c ("after"), each run with its own
+`res/`, `config/` and bench script, interleaved as in step 15b (five
+rounds, the editor order alternating per round). `Ray_trace_renderer`,
+`Ddgi_renderer`, `Radiance_cascades_renderer` and `Lightmap_baker` build
+their programs on the background executor, and a first use waits for them
+(`doc/editor/prewarm.md` "Background renderer programs"); the init batch
+keeps the programs of `Gpu_cull_classifier`, `Overdraw_counter`,
+`Light_cluster_gpu_binner` and `Sky_renderer`. A cell is the median with
+the range; the longest tick is the longest main loop tick from the start to
+the drain (median of the runs); the compute pipeline time is summed over
+threads up to the start (the scene's end of session on Bistro); the
+background builds' end is the time of each batch's `builds done` line from
+the first log line, in the order ray trace, DDGI, radiance cascades,
+lightmap.
+
+| scene | case | path | start s before | start s after | longest tick ms before / after | compute pipelines ms (count) before / after | background builds done s after |
+|---|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.23 (2.15-2.32) | 2.10 (2.09-2.32) | 1.8 / 1.7 | 2678 / 1877 (33) | 0.75, 0.81, 0.91, 0.96 |
+| default | cold | generic_then_specialized | 1.96 (1.95-1.98) | 1.87 (1.84-1.93) | 3.2 / 3.0 | 2676 / 1892 (33) | 0.73, 0.80, 0.87, 0.97 |
+| default | warm | specialized_only | 0.99 (0.96-0.99) | 0.96 (0.94-0.96) | 1.3 / 1.4 | 49 / 35 (33) | 0.22 - 0.23 |
+| default | warm | generic_then_specialized | 0.96 (0.94-0.96) | 0.94 (0.92-0.95) | 2.1 / 1.8 | 49 / 32 (33) | 0.23 |
+| Bistro | cold | specialized_only | 4.01 (3.95-4.22) | 3.99 (3.91-4.26) | - | 2674 / 1923 (33) | 0.73, 0.81, 0.92, 0.95 |
+| Bistro | cold | generic_then_specialized | 4.13 (4.11-4.25) | 4.10 (4.08-4.13) | - | 2656 / 1898 (33) | 0.73, 0.81, 0.92, 0.95 |
+| Bistro | warm | specialized_only | 2.54 (2.52-2.56) | 2.51 (2.50-2.55) | - | 51 / 34 (33) | 0.23 |
+| Bistro | warm | generic_then_specialized | 2.52 (2.51-2.56) | 2.50 (2.48-2.53) | - | 58 / 34 (33) | 0.22 - 0.23 |
+
+- The init batch takes 0.14 s cold against 0.27 - 0.28 s before, most of
+  it the `cull_classify` pipeline (about 125 ms), which the first frame's
+  GPU culling classification uses. The default scene cold starts 0.09 -
+  0.13 s sooner, the warm starts 0.02 - 0.03 s sooner. On Bistro the
+  init ends 0.1 s sooner cold (frame 12 of the startup script at 1.45 s
+  against 1.54 - 1.57 s), but the scene's load and first draw vary by 0.2 s
+  between runs of either editor (a first-draw render phase of 710 or 860
+  ms), so the start does not change within the spread.
+- The four batches start at the renderers' construction and are done
+  0.7 - 1.0 s after the first log line cold (0.22 - 0.23 s warm), before
+  the main loop, and no run joined one. The time they take no
+  longer adds to init, while their builds share the cores with the rest of
+  init; their summed compute pipeline time falls from about 2.7 s to 1.9 s.
+- The earlier estimate of 0.4 - 0.5 s took the 2.6 s of compute pipelines
+  summed over threads; their wall time in the init batch was 0.27 - 0.28
+  s, which bounds what this step removes from init.
+- R19: the longest main loop tick from the start to the drain is 1.4 -
+  3.0 ms, the same as before.

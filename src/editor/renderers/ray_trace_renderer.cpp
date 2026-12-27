@@ -39,6 +39,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
 #include "erhe_scene_renderer/startup_builds.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -79,8 +80,7 @@ Ray_trace_renderer::Ray_trace_renderer(
     erhe::graphics::Command_buffer&          init_command_buffer,
     App_context&                             context,
     erhe::scene_renderer::Program_interface& program_interface,
-    erhe::scene_renderer::Mesh_memory&       mesh_memory,
-    erhe::task::Parallel_batch&              startup_builds
+    erhe::scene_renderer::Mesh_memory&       mesh_memory
 )
     : m_graphics_device{graphics_device}
     , m_context        {context}
@@ -94,6 +94,7 @@ Ray_trace_renderer::Ray_trace_renderer(
     using namespace erhe::graphics;
     using erhe::utility::Debug_label;
 
+    m_program_builds = std::make_unique<erhe::task::Parallel_batch>();
     m_rendered_outputs.resize(graphics_device.get_number_of_frames_in_flight());
     // Resolved by the render thread when it draws the Ray Trace window.
     m_output_texture_reference = std::make_shared<Render_texture_reference>(
@@ -236,7 +237,7 @@ Ray_trace_renderer::Ray_trace_renderer(
     );
 
     erhe::scene_renderer::add_compute_pipeline_build(
-        startup_builds,
+        *m_program_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ray_trace",
@@ -302,6 +303,11 @@ Ray_trace_renderer::Ray_trace_renderer(
 
 Ray_trace_renderer::~Ray_trace_renderer() noexcept = default;
 
+auto Ray_trace_renderer::get_program_builds() -> erhe::task::Parallel_batch&
+{
+    return *m_program_builds;
+}
+
 auto Ray_trace_renderer::get_config() const -> const Ray_trace_config&
 {
     return m_context.render_settings->ray_trace;
@@ -309,6 +315,7 @@ auto Ray_trace_renderer::get_config() const -> const Ray_trace_config&
 
 auto Ray_trace_renderer::is_supported() const -> bool
 {
+    m_program_builds->join();
     return m_pipeline != nullptr;
 }
 
@@ -469,7 +476,7 @@ void Ray_trace_renderer::render(
 {
     using namespace erhe::graphics;
 
-    if (!is_supported() || !m_render_enabled) {
+    if (!m_render_enabled || !is_supported()) {
         return;
     }
     const Ray_trace_scene* ray_trace_scene = scene_root.get_ray_trace_scene();

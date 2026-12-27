@@ -243,10 +243,13 @@ public:
         erhe::scene_renderer::Program_interface& program_interface,
         erhe::scene_renderer::Mesh_memory&       mesh_memory,
         Radiance_cascades_merge_mode             merge_mode,
-        Producer_selection                       selection,
-        erhe::task::Parallel_batch&              startup_builds
+        Producer_selection                       selection
     );
     ~Radiance_cascades_renderer() noexcept;
+
+    // The program builds, started on the background executor; is_supported() waits for them (doc/editor/prewarm.md
+    // "Background renderer programs").
+    [[nodiscard]] auto get_program_builds() -> erhe::task::Parallel_batch&;
 
     [[nodiscard]] auto is_supported() const -> bool;
     // Radiance cascades is the selected indirect diffuse source in the
@@ -811,6 +814,7 @@ private:
     // x solid angle, recomputed only when the tile side changes.
     std::vector<float>                                       m_overlay_weights;
     int                                                      m_overlay_weights_tile_texels{0};
+    std::unique_ptr<erhe::task::Parallel_batch>              m_program_builds; // last: its builds write the members above
 };
 
 } // namespace editor

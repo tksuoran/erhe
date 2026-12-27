@@ -239,16 +239,16 @@ milliseconds, and the total.
 
 ### Renderer programs
 
-The renderers that own compute pipelines build their programs in one
-`erhe::task::Parallel_batch` (`doc/erhe/task.md` "Parallel batch"), which
-`editor.cpp` declares before `Gpu_cull_classifier` and runs in the init step
-`Renderer programs (build)` after `Lightmap_baker`, with `run()` on the
-foreground executor (`run_on_calling_thread()` on OpenGL). Its entries:
-`Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner`
-(`doc/erhe/scene_renderer.md` "Startup builds"), `Sky_renderer`,
-`Ray_trace_renderer`, `Ddgi_renderer`, `Radiance_cascades_renderer` and
-`Lightmap_baker` - 32 of the 33 compute pipelines of a start, and the
-graphics programs of those renderers. `Debug_renderer`
+The renderers whose compute pipelines the first frame uses build their
+programs in one `erhe::task::Parallel_batch` (`doc/erhe/task.md` "Parallel
+batch"), which `editor.cpp` declares before `Gpu_cull_classifier` and runs
+in the init step `Renderer programs (build)` after `Lightmap_baker`, with
+`run()` on the foreground executor (`run_on_calling_thread()` on OpenGL).
+Its entries: `Gpu_cull_classifier`, `Overdraw_counter` and
+`Light_cluster_gpu_binner` (`doc/erhe/scene_renderer.md` "Startup builds")
+and `Sky_renderer` - 7 of the 33 compute pipelines of a start, about 0.14 s
+cold, most of it the `cull_classify` pipeline. The other renderers build in
+the background ("Background renderer programs"). `Debug_renderer`
 (`compute_before_line`) and the graphics programs of the other renderers
 (ImGui, text, debug lines, content line ribbons, post processing) still
 build in their constructors, about 0.2 s cold. Each constructor creates its
@@ -261,6 +261,41 @@ pipelines) and applies the order in which a failed build disables what
 follows it (`Gpu_cull_classifier::finish_startup_builds()`,
 `Lightmap_baker::release_builds_from()`). Nothing reads these renderers'
 programs or pipelines between their constructors and the run.
+
+### Background renderer programs
+
+`Ray_trace_renderer`, `Ddgi_renderer`, `Radiance_cascades_renderer` and
+`Lightmap_baker` - 25 compute pipelines and the lightmap G-buffer, origin
+and seam programs, about 0.45 s of wall time on 24 threads cold - each
+own a `Parallel_batch` (`get_program_builds()`) that their constructor
+fills as above. `editor.cpp` starts each with `start()` on the background
+executor right after the constructors (`doc/erhe/task.md` "Background
+batch"); on OpenGL it joins each there instead, since the driver compiles
+on the thread with the current context. The first frame of the default
+scene and of a loaded scene uses none of them, and init does not wait for
+them.
+
+A use waits for its renderer's programs with `join()`, which also runs the
+finishes (the shader monitor registration, the lightmap graphics
+pipelines and the order in which a failed build disables what follows it)
+on the joining thread. The use sites are where the renderer first reads a
+program or the support it implies:
+
+| Renderer | Joins in |
+|---|---|
+| `Ray_trace_renderer` | `is_supported()`: `render()` with the frame's ray trace switch on, `record_output_readback()` of a requested readback, the Ray Trace window |
+| `Ddgi_renderer` | `is_supported()`: `tick()` when DDGI is the selected source or a reference query is pending, `is_active()` when selected, the DDGI window, `set_indirect_diffuse`; `begin_irradiance_query()`, `begin_reference_query()` |
+| `Radiance_cascades_renderer` | `is_supported()`: `tick()` and `is_active()` when selected, the Radiance Cascades window, `set_indirect_diffuse` |
+| `Lightmap_baker` | `is_supported()`, `is_bake_supported()` (the Lightmap windows, the partitioner's relayout, MCP), `bake_gbuffer()`, `bake_direct()`, `start_offline_bake()`, `prepare_tick()` while baking |
+
+A setting that selects DDGI or radiance cascades at start, or a bake
+enabled at start, makes the first frame's tick the use: it waits for the
+renderer's builds, taking those no worker has begun, and the first frame
+renders with the field. Each started batch logs when its last build
+returns and when it is joined (`erhe.task.log_task`, at `info` in
+`config/editor/logging.json`). At shutdown the editor stops the four
+batches before the executors' `wait_for_all()`, so programs no use asked
+for are not built then.
 
 Compute pipeline creation from several threads at once holds: on Vulkan,
 `vkCreateComputePipelines` takes no externally synchronized parameter and

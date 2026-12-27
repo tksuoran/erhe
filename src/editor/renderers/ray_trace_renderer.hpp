@@ -84,10 +84,13 @@ public:
         erhe::graphics::Command_buffer&          init_command_buffer,
         App_context&                             context,
         erhe::scene_renderer::Program_interface& program_interface,
-        erhe::scene_renderer::Mesh_memory&       mesh_memory,
-        erhe::task::Parallel_batch&              startup_builds
+        erhe::scene_renderer::Mesh_memory&       mesh_memory
     );
     ~Ray_trace_renderer() noexcept;
+
+    // The program build, started on the background executor; is_supported() waits for it (doc/editor/prewarm.md
+    // "Background renderer programs").
+    [[nodiscard]] auto get_program_builds() -> erhe::task::Parallel_batch&;
 
     [[nodiscard]] auto is_supported      () const -> bool;
     // Main thread: the live switch (Ray Trace window, MCP set_ray_trace).
@@ -212,6 +215,7 @@ private:
     std::unique_ptr<erhe::scene_renderer::Light_buffer>        m_light_buffer;
     uint32_t                                                   m_tlas_binding_point  {0};
     uint32_t                                                   m_output_binding_point{0};
+    std::unique_ptr<erhe::task::Parallel_batch>                m_program_builds; // last: its builds write the members above
 };
 
 } // namespace editor
