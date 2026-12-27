@@ -102,7 +102,10 @@ def prepare_work_directory(name, path, *, copy_shaders=False, shader_monitor=Fal
     os.makedirs(os.path.join(work, "logs"))
     archive = subprocess.run(["git", "archive", "HEAD", "config"], cwd=REPO_ROOT, check=True, capture_output=True)
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-        tar.extractall(work, filter="data")
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(work, filter="data")
+        else:
+            tar.extractall(work)  # an older Python; the archive is git's own
     source = os.path.join(REPO_ROOT, "res")
     if copy_shaders:
         os.mkdir(res)
