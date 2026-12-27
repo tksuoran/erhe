@@ -915,6 +915,16 @@ On the generic shader of a color key:
   gradients, `textureGather()`, `texelFetch()`), and the solid wireframe's
   barycentric derivatives are taken ahead of its axis branch (design D6).
 
+## Discard
+
+`standard.frag` has one `discard` for the alpha test and the screen door: each
+mode's block sets `cut_out`, and the discard follows both. A generic shader
+holds both blocks, and with a `discard` in each Apple's Metal compiler writes
+the fragments the second one discards, in a flat dark color (M4 Pro, macOS
+27.3, Metal and Metal 4 backends; the MSL is valid). A specialized variant
+holds one block at most and never showed it. A new blending mode that discards
+sets `cut_out` too.
+
 ## Primitive words
 
 A generic shader reads its run-time primitive axes from the draw's primitive

@@ -1324,9 +1324,11 @@ void main()
     // specular anti-aliasing derivatives), so those stay in uniform control
     // flow; the ambient / light terms below take no derivatives: the
     // lightmap, DDGI and shadow-map reads there select level 0 explicitly.
+    // One discard for both modes: Apple's Metal compiler loses the second of two (doc/erhe/shader_variants.md "Discard").
+    bool cut_out = false;
 #if ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST)
     if ((ERHE_VALUE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) && (sampled_alpha < float(material.alpha_cutoff))) {
-        discard;
+        cut_out = true;
     }
 #endif
 #if ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) && !defined(ERHE_VARIANT_SHADOW_TINT)
@@ -1340,10 +1342,13 @@ void main()
         ivec2 pix       = ivec2(gl_FragCoord.xy) & ivec2(3);
         float threshold = bayer4[pix.y * 4 + pix.x];
         if (sampled_alpha < threshold) {
-            discard;
+            cut_out = true;
         }
     }
 #endif
+    if (cut_out) {
+        discard;
+    }
 
     // The overdraw variants (erhe_overdraw.glsl) run the material inputs
     // and the discard above exactly as the real variant, count the
