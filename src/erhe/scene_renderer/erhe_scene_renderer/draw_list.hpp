@@ -15,6 +15,11 @@
 #include <span>
 #include <vector>
 
+namespace erhe::graphics {
+    class Base_render_pipeline;
+    class Shader_stages;
+}
+
 namespace erhe::scene_renderer {
 
 // The objects that cast shadows; a caller may narrow it
@@ -342,6 +347,15 @@ public:
     Shader_variant_resolution                       resolution     {}; // acquired; released where the resolution is dropped
 };
 
+// A pipeline a draw of a list could not create; tried again after a reload of its stages.
+class Draw_list_failed_pipeline
+{
+public:
+    const erhe::graphics::Base_render_pipeline* base         {nullptr};
+    const erhe::graphics::Shader_stages*        shader_stages{nullptr};
+    uint64_t                                    reload_serial{0};
+};
+
 // Resolved shader stages of one draw list (R17): color per view
 // configuration (invalidated wholesale by an environment configuration
 // change, R18), shadow per sub-variant and for a color list the PVS bake's
@@ -372,6 +386,7 @@ public:
     bool                                              color_failed {false};
     bool                                              shadow_failed{false};
     bool                                              pvs_failed   {false};
+    std::vector<Draw_list_failed_pipeline>            failed_pipelines; // of draw_color() and draw_shadow()
 };
 
 // The world AABBs of a list's entries in SoA form, parallel to

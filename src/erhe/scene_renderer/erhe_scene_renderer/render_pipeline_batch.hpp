@@ -31,6 +31,12 @@ public:
     virtual void request_render_pipelines(Render_pipeline_batch& batch) = 0;
 };
 
+// Which pass of create_frame_pipelines() calls the requesters.
+enum class Pipeline_request_pass : unsigned int {
+    walk,   // adds the pipelines of the frame
+    collect // records the frame's missing shader variants (Shader_variant_cache::try_begin_collect())
+};
+
 class Render_pipeline_batch_result
 {
 public:
@@ -59,6 +65,7 @@ public:
     void add(erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Render_pipeline_variant_arguments& arguments);
 
     [[nodiscard]] auto size() const -> std::size_t;
+    [[nodiscard]] auto get_request_pass() const -> Pipeline_request_pass;
 
     // Creates every added variant (in parallel when there are several and an executor) and empties the batch.
     auto create() -> Render_pipeline_batch_result;
@@ -82,6 +89,7 @@ private:
     Shader_variant_cache*                    m_shader_variant_cache{nullptr};
     std::vector<IRender_pipeline_requester*> m_requesters;
     std::vector<Request>                     m_requests;
+    Pipeline_request_pass                    m_request_pass{Pipeline_request_pass::walk};
 };
 
 } // namespace erhe::scene_renderer

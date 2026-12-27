@@ -3,6 +3,7 @@
 #include "erhe_task/task_log.hpp"
 
 #include "erhe_profile/profile.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -140,8 +141,15 @@ void Parallel_batch::run_on_calling_thread()
     finish(entries);
 }
 
+void Parallel_batch::verify_not_in_join() const
+{
+    const std::lock_guard<std::mutex> lock{m_join_thread_mutex};
+    ERHE_VERIFY(m_join_thread != std::this_thread::get_id()); // a finish calling join(), start() or stop() would deadlock
+}
+
 void Parallel_batch::start(tf::Executor& executor, const std::string_view name, const std::source_location location)
 {
+    verify_not_in_join();
     const std::lock_guard<std::mutex> lock{m_join_mutex};
     if (m_entries.empty()) {
         return;
@@ -158,7 +166,27 @@ void Parallel_batch::join()
 {
     ERHE_PROFILE_FUNCTION();
 
+    verify_not_in_join();
     const std::lock_guard<std::mutex> lock{m_join_mutex};
+    class Join_thread_scope
+    {
+    public:
+        explicit Join_thread_scope(Parallel_batch& batch) : m_batch{batch}
+        {
+            const std::lock_guard<std::mutex> lock{m_batch.m_join_thread_mutex};
+            m_batch.m_join_thread = std::this_thread::get_id();
+        }
+        ~Join_thread_scope() noexcept
+        {
+            const std::lock_guard<std::mutex> lock{m_batch.m_join_thread_mutex};
+            m_batch.m_join_thread = std::thread::id{};
+        }
+        Join_thread_scope(const Join_thread_scope&) = delete;
+        void operator=   (const Join_thread_scope&) = delete;
+    private:
+        Parallel_batch& m_batch;
+    };
+    const Join_thread_scope join_thread_scope{*this};
     if (!m_background) {
         if (!m_entries.empty()) {
             run_on_calling_thread();
@@ -187,6 +215,7 @@ void Parallel_batch::join()
 
 void Parallel_batch::stop()
 {
+    verify_not_in_join();
     const std::lock_guard<std::mutex> lock{m_join_mutex};
     if (m_background) {
         m_background->stop();

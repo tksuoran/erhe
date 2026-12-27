@@ -9,6 +9,7 @@
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace erhe::task {
@@ -54,9 +55,12 @@ private:
     class Background;
 
     static void finish(std::vector<Entry>& entries);
+    void verify_not_in_join() const;
 
     std::vector<Entry>          m_entries;
     mutable std::mutex          m_join_mutex; // held by join() and stop() until they return
+    mutable std::mutex          m_join_thread_mutex;
+    std::thread::id             m_join_thread; // m_join_thread_mutex; the thread in join(), which runs the finishes
     std::shared_ptr<Background> m_background; // shared with the workers' tasks
 };
 

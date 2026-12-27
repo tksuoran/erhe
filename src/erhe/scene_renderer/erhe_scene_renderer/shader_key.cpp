@@ -140,7 +140,7 @@ auto Shader_key::get_defines(const Shader_axis_table& table) const -> std::vecto
     if (generic && table.is_run_time(Shader_int::MATERIAL_BLENDING_MODE) && blending_mode.has_value()) {
         const bool alpha_tested = (blending_mode.value() == erhe::primitive::Material_blending_mode::alpha_test);
         defines.emplace_back(std::string{"ERHE_MATERIAL_ALPHA_TESTED_CLASS"}, alpha_tested ? std::string{"1"} : std::string{"0"});
-        const auto has_form = std::find_if(
+        const std::vector<std::pair<std::string, std::string>>::iterator has_form = std::find_if(
             defines.begin(),
             defines.end(),
             [](const std::pair<std::string, std::string>& define) -> bool { return define.first == "ERHE_HAS_MATERIAL_BLENDING_MODE(value)"; }

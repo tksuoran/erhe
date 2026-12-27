@@ -59,6 +59,20 @@ Shader_monitor::Shader_monitor(Device& device)
 
 Shader_monitor::Shader_monitor() = default;
 
+IShader_reload_observer::~IShader_reload_observer() noexcept = default;
+
+void Shader_monitor::add_reload_observer(IShader_reload_observer& observer)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_reload_observers.push_back(&observer);
+}
+
+void Shader_monitor::remove_reload_observer(IShader_reload_observer& observer)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    std::erase(m_reload_observers, &observer);
+}
+
 Shader_monitor::~Shader_monitor() noexcept
 {
     log_shader_monitor->info("Shader_monitor shutting down");
@@ -265,11 +279,17 @@ void Shader_monitor::update_once_per_frame()
                 error_capture.emplace(*m_device);
             }
             Shader_stages_prototype prototype = build_shader_stages(*m_device, entry.create_info);
+            for (IShader_reload_observer* const observer : m_reload_observers) {
+                observer->begin_reload(*entry.shader_stages);
+            }
             if (prototype.is_valid()) {
                 entry.shader_stages->reload(std::move(prototype));
                 any_reloaded = true;
             } else {
                 entry.shader_stages->invalidate();
+            }
+            for (IShader_reload_observer* const observer : m_reload_observers) {
+                observer->end_reload(*entry.shader_stages);
             }
             if (entry.shader_stages->is_valid()) {
                 log_shader_monitor->info("Shader program reload OK {}", entry.create_info.get_description());

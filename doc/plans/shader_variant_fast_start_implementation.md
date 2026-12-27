@@ -96,9 +96,10 @@ a shader uses.
     of 2026-12-27 ("could we use more shader branching to reduce that
     number"). Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20l: R18 as measured, the
-pipeline states of 20b against the draws, what the default flip changes
-for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
+Review 3 is done (fixes in step 20m). Open from it: with post-processing
+on, the overlay passes' pipelines fall to the per-draw batch (the
+post-processing node would have to request them); the collect pass runs
+every frame even when no requester would walk.
 
 ### Part D: pipeline bringup techniques, Metal 4
 

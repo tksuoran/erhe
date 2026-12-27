@@ -143,17 +143,23 @@ auto Shader_variant_cache::begin_pipeline_use(const Shader_variant& variant, con
         uses.begin(), uses.end(),
         [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
     );
-    if (recorded) {
-        m_bases_in_build.push_back(use.base);
+    if (!recorded || is_base_destroying_locked(use.base)) {
+        return false;
     }
-    return recorded;
+    m_bases_in_build.push_back(use.base);
+    return true;
+}
+
+auto Shader_variant_cache::is_base_destroying_locked(const erhe::graphics::Base_render_pipeline* const base) const -> bool
+{
+    return std::find(m_bases_destroying.begin(), m_bases_destroying.end(), base) != m_bases_destroying.end();
 }
 
 void Shader_variant_cache::end_pipeline_use(erhe::graphics::Base_render_pipeline* const base)
 {
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        const auto it = std::find(m_bases_in_build.begin(), m_bases_in_build.end(), base);
+        const std::vector<erhe::graphics::Base_render_pipeline*>::iterator it = std::find(m_bases_in_build.begin(), m_bases_in_build.end(), base);
         ERHE_VERIFY(it != m_bases_in_build.end());
         m_bases_in_build.erase(it);
     }
@@ -316,8 +322,9 @@ void Shader_variant_cache::queue_drawn_generics_locked()
     }
     std::size_t pipeline_generics = 0;
     std::size_t twins             = 0;
-    for (const auto& [key, generic_entry] : m_generics) {
-        Shader_variant_generic& generic = *generic_entry;
+    for (const std::pair<const Shader_key, std::unique_ptr<Shader_variant_generic>>& entry : m_generics) {
+        const Shader_key&       key     = entry.first;
+        Shader_variant_generic& generic = *entry.second;
         if (!generic.stages || generic.uses.empty()) {
             continue;
         }
@@ -375,7 +382,8 @@ void Shader_variant_cache::queue_scene_walk_generics(const std::span<const Shade
         if (m_generics.contains(generic_key)) {
             continue;
         }
-        if (m_background_generics.try_emplace(generic_key, Background_generic{.vertex_format = request.vertex_format}).second) {
+        const Background_generic held{.vertex_format = request.vertex_format, .held = true};
+        if (m_background_generics.try_emplace(generic_key, held).second) {
             m_scene_walk_generics.push_back(generic_key);
         }
     }
@@ -390,10 +398,11 @@ void Shader_variant_cache::start_scene_walk_generics_locked()
     std::size_t drawn = 0;
     std::size_t twins = 0;
     for (const Shader_key& generic_key : m_scene_walk_generics) {
-        const auto it = m_background_generics.find(generic_key);
-        if ((it == m_background_generics.end()) || it->second.started) {
+        const std::unordered_map<Shader_key, Background_generic, Shader_key_hash>::iterator it = m_background_generics.find(generic_key);
+        if ((it == m_background_generics.end()) || !it->second.held) {
             continue;
         }
+        it->second.held = false;
         // No draw of the scene recorded a pipeline on it: a later edit's frame queues it again.
         if (it->second.uses.empty()) {
             m_background_generics.erase(it);
@@ -433,7 +442,7 @@ auto Shader_variant_cache::record_generic_use_locked(const Shader_key& generic_k
         );
     };
     // Its build creates the pipelines of uses by index until it stores the generic.
-    const auto background = m_background_generics.find(generic_key);
+    const std::unordered_map<Shader_key, Background_generic, Shader_key_hash>::iterator background = m_background_generics.find(generic_key);
     if (background != m_background_generics.end()) {
         if (is_known(background->second.uses)) {
             return false;
@@ -444,7 +453,7 @@ auto Shader_variant_cache::record_generic_use_locked(const Shader_key& generic_k
     if ((m_path != Shader_variant_path::generic_then_specialized) || (m_executor == nullptr) || m_stopped) {
         return false;
     }
-    const auto stored = m_generics.find(generic_key);
+    const std::unordered_map<Shader_key, std::unique_ptr<Shader_variant_generic>, Shader_key_hash>::iterator stored = m_generics.find(generic_key);
     if ((stored == m_generics.end()) || !stored->second->stages || is_known(stored->second->uses)) {
         return false;
     }
@@ -510,12 +519,14 @@ void Shader_variant_cache::create_generic_pipelines(Shader_variant_generic& gene
         {
             const std::lock_guard<std::mutex> lock{m_mutex};
             index = generic.created_use_count;
-            if (m_stopped || !generic.stages || (index >= generic.uses.size())) {
-                m_generic_pipelines_in_build = nullptr; // a use recorded from here on queues the generic again
+            const bool base_destroying = (index < generic.uses.size()) && is_base_destroying_locked(generic.uses[index].base);
+            if (m_stopped || !generic.stages || generic.reloading || base_destroying || (index >= generic.uses.size())) {
+                m_generic_pipelines_in_build = nullptr; // end_reload() or a destroyed base queues the generic again
                 break;
             }
             use    = generic.uses[index];
             stages = &generic.stages->shader_stages;
+            generic.creating_pipeline = true; // begin_reload() waits for it
             m_bases_in_build.push_back(use.base); // on_base_render_pipeline_destroyed() waits for it
         }
         const std::optional<std::string> exception = erhe::task::run_caught(
@@ -526,8 +537,9 @@ void Shader_variant_cache::create_generic_pipelines(Shader_variant_generic& gene
         );
         {
             const std::lock_guard<std::mutex> lock{m_mutex};
-            // A reload or a destroyed base reset the count meanwhile: the loop starts over.
-            if (generic.created_use_count == index) {
+            generic.creating_pipeline = false;
+            // A destroyed base reset the count meanwhile: the loop starts over.
+            if (!exception.has_value() && (generic.created_use_count == index)) {
                 generic.created_use_count = index + 1;
             }
         }
@@ -557,10 +569,11 @@ auto Shader_variant_cache::take_background_generic_locked(
         m_background_generics.clear(); // the keys keep their specialized variants
         return false;
     }
-    for (auto& [key, background] : m_background_generics) {
-        if (!background.started) {
+    for (std::pair<const Shader_key, Background_generic>& entry : m_background_generics) {
+        Background_generic& background = entry.second;
+        if (!background.started && !background.held) {
             background.started = true;
-            generic_key        = key;
+            generic_key        = entry.first;
             vertex_format      = background.vertex_format;
             return true;
         }
@@ -617,7 +630,7 @@ void Shader_variant_cache::build_background_generic(const Shader_key& generic_ke
                 Shader_variant_pipeline_use use{};
                 {
                     const std::lock_guard<std::mutex> lock{m_mutex};
-                    const auto it = m_background_generics.find(generic_key);
+                    const std::unordered_map<Shader_key, Background_generic, Shader_key_hash>::iterator it = m_background_generics.find(generic_key);
                     if (
                         m_stopped ||
                         (m_path != Shader_variant_path::generic_then_specialized) ||
@@ -627,6 +640,9 @@ void Shader_variant_cache::build_background_generic(const Shader_key& generic_ke
                         break;
                     }
                     use = it->second.uses[index];
+                    if (is_base_destroying_locked(use.base)) {
+                        continue; // on_base_render_pipeline_destroyed() removes its uses
+                    }
                     m_bases_in_build.push_back(use.base); // on_base_render_pipeline_destroyed() waits for it
                 }
                 base_in_build = use.base;
@@ -634,7 +650,7 @@ void Shader_variant_cache::build_background_generic(const Shader_key& generic_ke
                 base_in_build = nullptr;
                 {
                     const std::lock_guard<std::mutex> lock{m_mutex};
-                    const auto it = m_background_generics.find(generic_key);
+                    const std::unordered_map<Shader_key, Background_generic, Shader_key_hash>::iterator it = m_background_generics.find(generic_key);
                     if (it != m_background_generics.end()) {
                         it->second.created.push_back(use);
                     }

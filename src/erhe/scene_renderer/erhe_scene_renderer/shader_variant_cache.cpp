@@ -98,6 +98,7 @@ Shader_variant_cache::Shader_variant_cache(
     : m_graphics_device  {graphics_device}
     , m_program_interface{program_interface}
 {
+    m_graphics_device.get_shader_monitor().add_reload_observer(*this);
 }
 
 Shader_variant_cache::~Shader_variant_cache() noexcept
@@ -107,6 +108,7 @@ Shader_variant_cache::~Shader_variant_cache() noexcept
         m_graphics_device.remove_render_pipeline_observer(*this);
     }
     erhe::graphics::Shader_monitor& monitor = m_graphics_device.get_shader_monitor();
+    monitor.remove_reload_observer(*this);
     for (erhe::graphics::Reloadable_shader_stages* stages : m_monitored) {
         monitor.remove(*stages);
     }
@@ -522,7 +524,7 @@ auto Shader_variant_cache::store_generic(
         inserted = inserted_here;
         std::vector<Shader_variant_pipeline_use> uses;
         std::size_t                              created_count = 0; // of uses, the leading ones whose pipelines exist
-        const auto background = m_background_generics.find(generic_key);
+        const std::unordered_map<Shader_key, Background_generic, Shader_key_hash>::iterator background = m_background_generics.find(generic_key);
         if (background != m_background_generics.end()) {
             uses = std::move(background->second.created);
             if (origin == Generic_origin::background_build) {
@@ -741,6 +743,12 @@ void Shader_variant_cache::apply_path_locked(std::unique_lock<std::mutex>& lock,
         }
         case Shader_variant_path::generic_then_specialized: {
             queue_needed_locked();
+            // The pipeline work another path dropped, or a generic stored meanwhile left.
+            for (std::pair<const Shader_key, std::unique_ptr<Shader_variant_generic>>& entry : m_generics) {
+                if (entry.second->stages) {
+                    queue_generic_pipelines_locked(*entry.second);
+                }
+            }
             break;
         }
         case Shader_variant_path::specialized_only: {
@@ -1114,11 +1122,11 @@ auto Shader_variant_cache::get_counts() const -> Shader_variant_counts
         .stand_in  = (m_path == Shader_variant_path::specialized_only) ? 0 : (m_generic_variant_count - m_generic_published_count),
         .background_generic_queued   = m_generic_pipeline_work.size() + static_cast<std::size_t>(std::count_if(
             m_background_generics.begin(), m_background_generics.end(),
-            [](const auto& entry) -> bool { return !entry.second.started; }
+            [](const std::pair<const Shader_key, Background_generic>& entry) -> bool { return !entry.second.started && !entry.second.held; }
         )),
         .background_generic_building = ((m_generic_pipelines_in_build != nullptr) ? 1u : 0u) + static_cast<std::size_t>(std::count_if(
             m_background_generics.begin(), m_background_generics.end(),
-            [](const auto& entry) -> bool { return entry.second.started; }
+            [](const std::pair<const Shader_key, Background_generic>& entry) -> bool { return entry.second.started; }
         ))
     };
 }
@@ -1238,21 +1246,53 @@ void Shader_variant_cache::on_render_pipeline_created(
 void Shader_variant_cache::on_base_render_pipeline_destroyed(erhe::graphics::Base_render_pipeline& base)
 {
     std::unique_lock<std::mutex> lock{m_mutex};
-    // A build creating a pipeline on base finishes first.
+    // A pipeline being created on base finishes first; the builds start no other on it.
+    m_bases_destroying.push_back(&base);
     m_tasks_changed.wait(
         lock,
         [this, &base]() -> bool {
             return std::find(m_bases_in_build.begin(), m_bases_in_build.end(), &base) == m_bases_in_build.end();
         }
     );
-    for (auto& [key, generic] : m_generics) {
+    m_bases_destroying.erase(std::find(m_bases_destroying.begin(), m_bases_destroying.end(), &base));
+    for (std::pair<const Shader_key, std::unique_ptr<Shader_variant_generic>>& entry : m_generics) {
+        Shader_variant_generic* const generic = entry.second.get();
         if (std::erase_if(generic->uses, [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; }) > 0) {
             generic->created_use_count = 0; // creating an existing pipeline again finds it
+            queue_generic_pipelines_locked(*generic);
         }
     }
-    for (auto& [key, background] : m_background_generics) {
+    for (std::pair<const Shader_key, Background_generic>& entry : m_background_generics) {
+        Background_generic& background = entry.second;
         std::erase_if(background.uses,    [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; });
         std::erase_if(background.created, [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; });
+    }
+}
+
+void Shader_variant_cache::begin_reload(const erhe::graphics::Shader_stages& shader_stages)
+{
+    std::unique_lock<std::mutex> lock{m_mutex};
+    const std::unordered_map<const erhe::graphics::Shader_stages*, Stages_owner>::iterator owner = m_stages_owners.find(&shader_stages);
+    if ((owner == m_stages_owners.end()) || (owner->second.generic == nullptr)) {
+        return; // no build creates pipelines on other monitored stages
+    }
+    Shader_variant_generic& generic = *owner->second.generic;
+    generic.reloading = true;
+    m_tasks_changed.wait(lock, [&generic]() -> bool { return !generic.creating_pipeline; });
+}
+
+void Shader_variant_cache::end_reload(const erhe::graphics::Shader_stages& shader_stages)
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    const std::unordered_map<const erhe::graphics::Shader_stages*, Stages_owner>::iterator owner = m_stages_owners.find(&shader_stages);
+    if ((owner == m_stages_owners.end()) || (owner->second.generic == nullptr)) {
+        return;
+    }
+    Shader_variant_generic& generic = *owner->second.generic;
+    generic.reloading         = false;
+    generic.created_use_count = 0; // the pipelines of the replaced modules are not used again
+    if (shader_stages.is_valid()) {
+        queue_generic_pipelines_locked(generic);
     }
 }
 

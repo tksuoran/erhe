@@ -5,6 +5,7 @@
 #include "erhe_scene_renderer/shader_variant_resolution.hpp"
 #include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/shader_dependency.hpp"
+#include "erhe_graphics/shader_monitor.hpp"
 #include "erhe_primitive/enums.hpp"
 
 #include <array>
@@ -165,6 +166,8 @@ private:
     std::vector<Shader_variant_pipeline_use>                  uses;
     std::size_t                                               created_use_count{0}; // of uses, the leading ones whose pipelines exist
     bool                                                      pipelines_queued{false}; // in the cache's generic pipeline work
+    bool                                                      creating_pipeline{false}; // a worker reads stages
+    bool                                                      reloading{false}; // Shader_monitor replaces stages in place
     std::vector<Shader_variant*>                              variants; // the entries standing in on this
     bool                                                      rebuild{false}; // failed, in the cache's generic rebuild list
 };
@@ -232,7 +235,9 @@ public:
     std::span<const Shader_variant_pipeline_use> pipeline_uses{};
 };
 
-class Shader_variant_cache final : public erhe::graphics::IRender_pipeline_observer
+class Shader_variant_cache final
+    : public erhe::graphics::IRender_pipeline_observer
+    , public erhe::graphics::IShader_reload_observer
 {
 public:
     static constexpr std::size_t default_switch_limit = 64;
@@ -278,11 +283,11 @@ public:
     // specialized request makes an entry without a generic shader, whatever the path.
     void build_request(const Shader_variant_request& request);
 
-    // Main thread, before a frame's pipelines: the generic shaders of the specialized requests' keys that are not
-    // built become background generics, which record the pipelines those keys' draws create.
+    // Render thread (Render_pipeline_batch), before a frame's pipelines: the generic shaders of the specialized
+    // requests' keys that are not built become background generics, which record the pipelines their draws create.
     void queue_background_generics(std::span<const Shader_variant_request> requests);
-    // Main thread, after the frame's pipelines: builds the background generics and their pipelines on the build
-    // executor (doc/erhe/shader_variants.md "Edit frames").
+    // Render thread (Render_pipeline_batch), after the frame's pipelines: builds the background generics and their
+    // pipelines on the build executor (doc/erhe/shader_variants.md "Edit frames").
     void start_background_generics();
     // Main thread, after a scene walk's builds: its keys' generic shaders become background generics that start
     // once the scene has drawn (doc/erhe/shader_variants.md "Drain follow-up").
@@ -331,6 +336,10 @@ public:
     void on_render_pipeline_created       (erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Render_pipeline_create_info& create_info) override;
     void on_base_render_pipeline_destroyed(erhe::graphics::Base_render_pipeline& base) override;
 
+    // Implements IShader_reload_observer
+    void begin_reload(const erhe::graphics::Shader_stages& shader_stages) override;
+    void end_reload  (const erhe::graphics::Shader_stages& shader_stages) override;
+
 private:
     enum class Resolve_use : uint8_t { get, acquire, request };
 
@@ -349,6 +358,7 @@ private:
         std::vector<Shader_variant_pipeline_use> uses;
         std::vector<Shader_variant_pipeline_use> created; // of uses, the pipelines its build created
         bool                                     started{false};
+        bool                                     held{false}; // a scene walk's, until the scene drew
     };
 
     class Built_stages
@@ -420,6 +430,7 @@ private:
     // Marks use.base in build when the use is still recorded, so its destruction waits; false: the base is gone.
     [[nodiscard]] auto begin_pipeline_use(const Shader_variant& variant, const Shader_variant_pipeline_use& use) -> bool;
     void end_pipeline_use(erhe::graphics::Base_render_pipeline* base);
+    [[nodiscard]] auto is_base_destroying_locked(const erhe::graphics::Base_render_pipeline* base) const -> bool;
     void run_background_generics_task();
     // Takes the next unstarted background generic; false: none, or the builds stop.
     [[nodiscard]] auto take_background_generic_locked(Shader_key& generic_key, const erhe::dataformat::Vertex_format*& vertex_format) -> bool;
@@ -464,6 +475,7 @@ private:
     Shader_variant_queue                                m_queue;
     std::vector<Shader_variant*>                        m_built;
     std::vector<erhe::graphics::Base_render_pipeline*>  m_bases_in_build; // one element per pipeline being created
+    std::vector<erhe::graphics::Base_render_pipeline*>  m_bases_destroying; // builds create no new pipeline on these
     std::array<std::size_t, shader_variant_state_count> m_state_counts{};
     std::size_t                                         m_generic_variant_count  {0};
     std::size_t                                         m_generic_published_count{0};

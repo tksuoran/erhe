@@ -48,6 +48,11 @@ auto Render_pipeline_batch::size() const -> std::size_t
     return m_requests.size();
 }
 
+auto Render_pipeline_batch::get_request_pass() const -> Pipeline_request_pass
+{
+    return m_request_pass;
+}
+
 auto Render_pipeline_batch::create() -> Render_pipeline_batch_result
 {
     ERHE_PROFILE_FUNCTION();
@@ -92,9 +97,11 @@ auto Render_pipeline_batch::build_frame_shader_variants() -> bool
         return false;
     }
     // The collect pass: the requesters' walks record their misses; their hits add pipelines, which the walk below keeps.
+    m_request_pass = Pipeline_request_pass::collect;
     for (IRender_pipeline_requester* const requester : m_requesters) {
         requester->request_render_pipelines(*this);
     }
+    m_request_pass = Pipeline_request_pass::walk;
     const std::vector<Shader_variant_request> requests = m_shader_variant_cache->end_collect();
     const std::size_t count = requests.size();
     if (count == 0) {

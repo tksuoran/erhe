@@ -92,6 +92,10 @@ executor running the task that owns the subflow.
   others wait for it, and a later call on the ended batch returns at once.
   An owner that reads build results from more than one thread calls `join()`
   first on each, so the results and the finishes are seen through its lock.
+  A `finish` run by `join()` calls none of `join()`, `start()` and `stop()` on
+  its own batch: they would wait for the lock `join()` holds, and an
+  `ERHE_VERIFY` stops the program instead. A build exception skips every
+  `finish` of the batch, those of the builds that succeeded too.
 - `stop()` -- the started entries no worker has begun are dropped with every
   `finish`; returns when the running builds have returned. The destructor
   stops. An owner stops its batch before the executor's `wait_for_all()` at

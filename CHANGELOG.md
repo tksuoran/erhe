@@ -73,6 +73,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
+- `erhe_graphics`: `IShader_reload_observer`, `Shader_monitor::add_reload_observer()` / `remove_reload_observer()`: told around each in-place reload of a monitored `Shader_stages`, so a thread reading the stages can finish first.
+- `erhe_scene_renderer`: `Pipeline_request_pass` and `Render_pipeline_batch::get_request_pass()` tell a requester whether the frame's collect pass or its walk calls it.
 - `erhe_scene_renderer`: `Shader_variant_cache::queue_scene_walk_generics()` builds the generic shaders of a scene walk's keys, with the pipelines of the scene's first frame and their light shading twins, in the background.
 - `erhe_scene_renderer`: `Shader_variant_cache::queue_background_generics()` and `start_background_generics()` build the generic shaders of a frame's specialized keys and their pipelines in the background; `Shader_variant_counts::background_generic_queued` and `background_generic_building`.
 - `erhe_graphics`: `Base_render_pipeline::get_variant_key()`, equal for the variant arguments of one variant.

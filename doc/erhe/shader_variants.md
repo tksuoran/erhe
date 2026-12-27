@@ -764,8 +764,8 @@ Each entry of `ERHE_SHADER_BOOL` is `X(NAME, CLASS)` and each entry of
 six light counts, `SHADER_MULTIVIEW_COUNT`, `OVERDRAW_WEIGHT`).
 
 The run-time axes are, of class `environment`, the six light counts,
-`SHADOW_DEPTH_BITS`, `USE_SHADOW_TINT`, `USE_DDGI` and `USE_LIGHTMAP`
-("Environment words"), and of class `primitive`, `BXDF_MODEL`,
+`SHADOW_DEPTH_BITS`, `USE_SHADOW_TINT`, `USE_DDGI`, `USE_LIGHTMAP` and
+`SPECULAR_ANTI_ALIASING` ("Environment words"), and of class `primitive`, `BXDF_MODEL`,
 `MATERIAL_BLENDING_MODE` and the five texture axes `USE_BASE_COLOR_TEXTURE`,
 `USE_METALLIC_ROUGHNESS_TEXTURE`, `USE_NORMAL_TEXTURE`,
 `USE_OCCLUSION_TEXTURE` and `USE_EMISSION_TEXTURE` ("Primitive words"). A
@@ -774,7 +774,7 @@ texture assigned to an empty slot keeps the generic key and draws on its
 stand-in; the texgen modes and `NORMAL_TEXTURE_ENCODING` stay in the key.
 The texture axes raised no measured startup cost (cold, NVIDIA: default
 1.81 / 1.78 s, Bistro 3.47 / 3.47 s, render pipelines unchanged). Every other axis is
-`compile_time`, among them eight axes whose uses have the two forms all the
+`compile_time`, among them seven axes whose uses have the two forms all the
 same, so that each is the edit of its class token (design D2.3):
 
 - `LIGHT_SHADING_CLUSTERED`, `SHADOW_FILTER`, `SHADOW_TECHNIQUE` and
@@ -1252,15 +1252,24 @@ generic that shades lights queues its twin with `LIGHT_SHADING_CLUSTERED`
 flipped as a background generic carrying the same pipeline states. An edit
 that changes only the material's run-time axes (unlit) or crosses the
 automatic clustered threshold then draws on a stand-in with its pipeline.
-A shader reload or a destroyed base resets `created_use_count`.
+A destroyed base resets `created_use_count` and queues the generic again.
+A hot reload of a generic shader (`Shader_monitor` replaces its stages in
+place) first waits, through `IShader_reload_observer::begin_reload()`, for
+a pipeline a worker is creating on those stages, and the worker creates no
+other on them until `end_reload()`, which resets `created_use_count` and
+queues the generic, so its pipelines are created again on the new modules.
+Leaving `generic_then_specialized` drops the queued pipeline work; applying
+it again queues every built generic that misses pipelines.
 
 A scene's prewarm walk builds its keys without the queue and ends no
 drain, and its keys have no generic shader. After its builds the walk
 hands its requests to `queue_scene_walk_generics()`: the generic keys not
-built become background generics, not started, which record the pipeline
-states of the scene's first frame. The first `frame_boundary()` past the
-walk's frame + 1 (that frame's render has joined) drops those no draw
-recorded, adds the `LIGHT_SHADING_CLUSTERED` twins of the lit ones and
+built become held background generics, which record the pipeline states of
+the scene's first frame; the background task, when an edit frame or a
+stored generic's new pipeline state starts it meanwhile, takes none of
+them, and `get_counts()` does not count them as queued. The first
+`frame_boundary()` past the walk's frame + 1 (that frame's render has
+joined) releases them: it drops those no draw recorded, adds the `LIGHT_SHADING_CLUSTERED` twins of the lit ones and
 starts the background task; an edit of the scene then draws on a stand-in
 with its pipeline.
 
@@ -1409,7 +1418,9 @@ an entry was built creates its pipeline at the first draw, as under
 `specialized_only`; a draw-list draw creates the pipelines it misses
 together (`doc/erhe/draw_list_renderer.md` "First-draw pipelines"). A destroyed `Base_render_pipeline` removes its uses,
 after a pipeline creation on it in progress has finished; it does not wait
-for a shader compile. The create
+for a shader compile, and from the start of its wait no build begins
+another pipeline on that base (a generic's pipeline work stops there and is
+queued again), so it waits for one pipeline creation at most. The create
 info's state pointers (color blend, vertex input, vertex format) refer to
 objects that outlive the pipeline, as for the pipeline's own variants.
 

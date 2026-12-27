@@ -1011,6 +1011,37 @@ TEST_F(Shader_variant_paths, drain_follow_up_creates_drawn_generic_pipelines_and
     m_cache->release(resolution.variant);
 }
 
+// A hot reload of a generic shader with background pipelines creates them again on the reloaded modules.
+TEST_F(Shader_variant_paths, reloaded_generic_gets_its_pipelines_again)
+{
+    use_shader_copy();
+    use_generic_then_specialized();
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_TRUE(resolution.stand_in);
+    const erhe::graphics::Reloadable_shader_stages* const generic_stages = resolution.stages;
+    m_cache->frame_boundary(1);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(2);
+    ASSERT_NE(draw_pipeline(m_cache->get(make_key(), &vertex_input().vertex_format)), nullptr);
+
+    Shader_key edited_key = make_key();
+    edited_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
+    const Shader_variant_resolution edited = m_cache->acquire(edited_key, &vertex_input().vertex_format);
+    m_cache->frame_boundary(3);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(4);
+    m_cache->wait_for_builds();
+    ASSERT_NE(find_pipeline(generic_stages), nullptr) << "created in the background after the drain";
+
+    const uint64_t generic_serial = generic_stages->shader_stages.get_reload_serial();
+    touch_standard_frag();
+    ASSERT_TRUE(update_until_reloaded(generic_stages, generic_serial));
+    m_cache->wait_for_builds();
+    EXPECT_NE(find_pipeline(generic_stages), nullptr) << "created again in the background after the reload";
+    m_cache->release(edited.variant);
+    m_cache->release(resolution.variant);
+}
+
 // A scene walk's key gets its generic shader, the pipeline its draw used and its other light shading twin after the scene drew.
 TEST_F(Shader_variant_paths, scene_walk_follow_up_builds_drawn_generic_and_twin)
 {
@@ -1047,6 +1078,44 @@ TEST_F(Shader_variant_paths, scene_walk_follow_up_builds_drawn_generic_and_twin)
     );
     EXPECT_EQ(generic_count, 2u);
     EXPECT_EQ(twin_count, 1u);
+}
+
+// A background task started between a scene walk and its draws leaves the walk's generics waiting for the draws.
+TEST_F(Shader_variant_paths, scene_walk_generics_wait_for_the_draws_when_the_task_starts_early)
+{
+    use_generic_then_specialized();
+    const Shader_variant_request request{
+        .key           = make_key(),
+        .vertex_format = &vertex_input().vertex_format,
+        .kind          = Shader_variant_request_kind::specialized
+    };
+    m_cache->build_request(request);
+    m_cache->queue_scene_walk_generics(std::span<const Shader_variant_request>{&request, 1});
+    EXPECT_EQ(m_cache->get_counts().background_generic_queued, 0u) << "held, not queued work";
+    m_cache->start_background_generics(); // as an edit frame or a use on a stored generic does
+    m_cache->wait_for_builds();
+    std::size_t early_count = 0;
+    m_cache->for_each_generic([&](const Shader_variant_generic_info&) { ++early_count; });
+    EXPECT_EQ(early_count, 0u) << "nothing builds before the scene drew";
+
+    ASSERT_NE(draw_pipeline(m_cache->get(make_key(), &vertex_input().vertex_format)), nullptr);
+    m_cache->frame_boundary(1);
+    m_cache->frame_boundary(2);
+    m_cache->wait_for_builds();
+
+    std::size_t generic_count = 0;
+    std::size_t twin_count    = 0;
+    m_cache->for_each_generic(
+        [&](const Shader_variant_generic_info& info) {
+            ++generic_count;
+            EXPECT_EQ(info.pipeline_uses.size(), 1u);
+            if (info.key->get(Shader_bool::LIGHT_SHADING_CLUSTERED) != make_key().get(Shader_bool::LIGHT_SHADING_CLUSTERED)) {
+                ++twin_count;
+            }
+        }
+    );
+    EXPECT_EQ(generic_count, 2u);
+    EXPECT_EQ(twin_count, 1u) << "the lit generic's light shading twin";
 }
 
 // A pipeline state first drawn after the generic shader was stored gets its pipeline on it and on its twin in the background.

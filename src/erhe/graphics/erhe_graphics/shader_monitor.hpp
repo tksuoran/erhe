@@ -25,6 +25,16 @@ enum class Shader_reload_errors : unsigned int {
     log       // captured (Shader_error_capture) into the reload failure warning
 };
 
+// Told around each in-place reload of a monitored Shader_stages, with the monitor's mutex held.
+class IShader_reload_observer
+{
+public:
+    virtual ~IShader_reload_observer() noexcept;
+    // Returns when no thread of the observer reads shader_stages, and keeps it so until end_reload().
+    virtual void begin_reload(const Shader_stages& shader_stages) = 0;
+    virtual void end_reload  (const Shader_stages& shader_stages) = 0;
+};
+
 class Shader_monitor
 {
 public:
@@ -62,6 +72,9 @@ public:
 
     // Call on the thread that calls update_once_per_frame().
     void remove_watch(uint64_t watch_id);
+
+    void add_reload_observer   (IShader_reload_observer& observer);
+    void remove_reload_observer(IShader_reload_observer& observer); // waits for a running reload
 
 private:
     void set_run(bool value)
@@ -135,6 +148,7 @@ private:
     std::vector<File*>                    m_reload_list;
     std::map<uint64_t, std::function<void()>> m_watches;     // m_mutex
     uint64_t                              m_next_watch_id{1}; // m_mutex
+    std::vector<IShader_reload_observer*> m_reload_observers;     // m_mutex
 };
 
 } // namespace erhe::graphics
