@@ -1154,3 +1154,95 @@ editor run interleaved in step 15b):
   1.70 s); Bistro cold 0.8 - 1.0 s sooner (4.23 - 4.47 to 3.44 s). Warm
   starts are within the drift of step 15b (default 0.91 against 0.92 -
   0.95 s, Bistro 2.46 against 2.38 - 2.51 s).
+
+### Edit stalls (implementation step 19a)
+
+The setup and command lines of step 3, the step 19 editor (ef593586e), cold,
+three runs per path and scene, `--edit --edits
+material,preset,texture,light,cluster`. Each edit waits for the drain before
+it; a cell is the median (range) of the longest main loop tick of the 60
+frames from the edit, and every long tick is the render thread's. Builds are
+those the log records in the window (on `generic_then_specialized` the
+specialized ones are background builds); pipelines are the frame batches. The
+R18 reference is the rest median tick (1.4 - 1.6 ms): budget 11.4 - 11.6 ms.
+The edits:
+
+- material: a material set unlit (the first whose key changes: Titanium,
+  Vespa_Headlight.001);
+- preset: the shadow filter `pcf_4x4` to `hard`;
+- texture: a content library texture into the emissive slot of a lit
+  material (Floor, White_Wine.001; the default scene imports
+  `SM_Deccer_Cubes_Textured.glb` for its texture first), measured in runs of
+  its own;
+- light add / remove: an unshadowed point light. The default scene's four
+  directional lights shade in loops, so `LIGHT_COUNT_POINT_NOT_SHADOWMAPPED`
+  goes from 0 to 1; Bistro's 43 lights shade clustered, where no light count
+  reaches the key;
+- cluster: the automatic threshold (16 lights). The default scene gets 12
+  lights unmeasured and the 17th measured (loops to clustered), then loses it;
+  Bistro loses 27 lights in one deletion (clustered to loops), then gets one
+  back.
+
+| scene | edit | specialized_only ms | builds, pipelines | generic_then_specialized ms | builds, pipelines |
+|---|---|---|---|---|---|
+| default | material | 49.0 (45.6-49.5) | 1 S, 1 in 20 ms | 329.0 (319.1-330.0) | 1 G, 1 in 292 ms |
+| default | preset | 145.1 (139.3-145.2) | 3 S, 3 in 78 ms | 425.9 (424.8-433.0) | 3 G, 3 in 362 ms |
+| default | texture | 105.4 (104.0-135.0) | 1 S, 1 in 84 ms | 378.9 (371.4-384.5) | 1 G, 1 in 342 ms |
+| default | light add | 229.0 (222.9-239.8) | 5 S, 5 in 105 ms | 2.1 (2.0-2.8) | none |
+| default | light remove | 1.6 (1.6-1.7) | none | 1.6 (1.6-1.7) | none |
+| default | cluster up | 255.9 (238.2-258.2) | 5 S, 5 in 136 ms | 695.5 (686.8-709.2) | 5 G, 5 in 556 ms |
+| default | cluster down | 2.0 (2.0-2.8) | none | 2.1 (2.1-2.7) | none |
+| Bistro | material | 54.9 (49.5-56.4) | 1 S, 1 in 19 ms | 375.4 (359.9-383.9) | 1 G, 1 in 314 ms |
+| Bistro | preset | 312.3 (303.5-316.8) | 6 S, 6 in 178 ms | 578.2 (568.9-579.7) | 4 G, 5 in 460 ms |
+| Bistro | texture | 203.3 (196.6-205.0) | 1 S, 1 in 166 ms | 359.9 (354.1-359.9) | 1 G, 1 in 315 ms |
+| Bistro | light add / remove | 2.0 / 2.1 | none | 2.9 / 2.4 | none |
+| Bistro | cluster down | 252.8 (247.7-259.5) | 6 S, 6 in 108 ms | 542.5 (539.0-557.9) | 4 G, 5 in 432 ms |
+| Bistro | cluster up | 2.4 (2.4-3.0) | none | 2.5 (2.5-3.1) | none |
+
+(S: specialized variants built in the frame; G: generic shaders built in the
+frame.)
+
+- R18 holds only for the edits that need no new key: a light removed, a
+  threshold crossed back to keys that exist, and every light edit in a
+  clustered scene. Every edit that makes a key exceeds it on both paths.
+- A synchronous specialized key costs its SPIR-V compile (20 - 35 ms) and
+  its pipelines: 18 - 20 ms for an unlit color pipeline, 84 ms (default) and
+  166 ms (Bistro) for a lit textured one. The default scene's light add
+  compiles its five keys one after another (about 22 ms each, 110 ms of the
+  229 ms frame) and then makes their five pipelines in one batch; alone such
+  a pipeline takes 18 ms, five together 90 - 99 ms each.
+- Where the generic edit frame goes (a per-pipeline timing prototype,
+  reverted): the frame builds the new generic key's shader synchronously
+  (R10; SPIR-V 25 - 35 ms, as a specialized one) and its color pipelines in
+  the frame batch, where the driver takes 290 - 345 ms for one generic
+  `Polygon Fill` pipeline and 350 - 500 ms each when five are made together.
+  The specialized variant then builds in the background in 20 - 100 ms. The
+  stand-in costs more than the variant it stands in for. With `BXDF_MODEL`
+  literal in the generic shaders (a class token prototype, reverted) the
+  generic batches fall by about half (preset 362 to 210 ms, cluster up 556
+  to 290 ms), with the six light counts literal too the preset batch falls to
+  162 ms; the generic pipelines stay about twice the specialized ones.
+- A light count edit is the one edit the generic path wins: the light counts
+  are run-time axes, so the new keys resolve on the generic shader that drew
+  the scene at startup, whose color pipelines exist (2.1 ms against 229 ms).
+  Every other edit changes a compile-time axis and keys a new generic shader.
+- The hybrid (specialized keys at startup, a generic stand-in for keys an
+  edit first needs) has two forms. With the stand-in built at the edit it is
+  the generic column above: slower than `specialized_only` for every edit
+  (Bistro's scene keys are built specialized at scene open, so its cluster
+  down, 542 ms against 253 ms, is this form). With the stand-ins built ahead
+  in the background (the generic shaders of the scene's color keys and their
+  color pipelines) a light count edit draws as the generic path does, 2.1
+  ms; the default scene's stand-ins are two generic shaders with one color
+  pipeline each (290 - 345 ms of driver time per pipeline, cold). Only light
+  count edits within loops mode gain: texture, material, preset and threshold
+  edits change compile-time axes.
+- Step 17's trigger is met (texture assignments of 105 - 203 ms on
+  `specialized_only`, 44 - 56 ms on an unlit material, and 360 - 380 ms on
+  the generic path), but run-time texture
+  axes do not shorten that frame: `specialized_only` builds the specialized
+  variant synchronously whatever the generic key, and on the generic path
+  the stand-in pipeline costs 315 - 345 ms. They would pay only under a
+  hybrid with the stand-ins built ahead. Step 18 is in the same position.
+- A Bistro material edit holds the main thread 17 - 18 ms on both paths,
+  outside any shader build.

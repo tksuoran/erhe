@@ -84,23 +84,6 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-19a. **Edit hitch, deciding steps 17 and 18.** `--edit` bench runs on
-    both paths measure the frame that assigns a texture (a new generic key
-    built synchronously) and the frame that changes the light count (new
-    specialized keys built synchronously on `specialized_only`; step 19:
-    a material edit 48 ms on `specialized_only`, 329 ms on the generic
-    path). If the light count frame exceeds R18 on the default path, the
-    step measures a hybrid: specialized keys at startup, a generic stand-in
-    for keys first needed by an edit. Step 17 (material texture axes: the bound sampler
-    axes, their texgen modes, `IDENTITY_TEXTURE_TRANSFORM`,
-    `NORMAL_TEXTURE_ENCODING`) is done only if that frame exceeds the R18
-    budget, and step 18 (material surface axes: detail blend, its
-    texture, noise and noise space; layer materials, height blend,
-    wetness; macro variation) only if it still does after 17. Each as
-    Part C was: two forms (D4), class (D2.1), D6 fetches, M1 part two
-    (D21.3), `--only-images`, `Shader_axis.*`,
-    `Layer_height_blend_gpu_test.*` for 18. Model: opus.
-
 20e. **Graphics pipeline libraries (D23.3; measures M4), next after
     19a** (user request of 2026-12-27). Behind
     `Device_info::use_graphics_pipeline_library`, set from
@@ -113,7 +96,22 @@ a shader uses.
     warm starts; adopted or reverted by D21.6. Verify:
     `erhe_graphics_gpu_tests` cases of the pipeline path,
     `shader_variant_verify.py --only-images --only-switch`, the bench
-    table. Model: opus.
+    table. Step 19a measured edit frames over R18 on both paths, the
+    generic shader's own pipeline costing 290 - 345 ms on NVIDIA against
+    18 - 166 ms for a specialized one (requirements "Edit stalls"): the
+    bench also measures `--edits` on both paths with the libraries.
+    Model: opus.
+20f. **Edit frames after 20e.** (1) A frame's missing keys compile in
+    parallel, as 20b does for pipelines (default light add: five 22 ms
+    compiles in a row). (2) If 20e leaves generic pipelines expensive:
+    on `specialized_only`, after the drain, the scene's color keys'
+    generic shaders and pipelines build in the background, so a light
+    count edit draws on a stand-in (2.1 ms against 229 ms). Steps 17 and
+    18 are not done: run-time texture and surface axes cannot shorten an
+    edit frame that builds synchronously (orchestrator's ruling of
+    2026-12-27, for user review). R18 for edit frames with a synchronous
+    build is open for the user (one unlit specialized key costs 45 -
+    55 ms). Model: opus.
 
 19b. **Branching against pipeline cost after the frame batch.** The
     rulings that keep the scene walk's keys specialized (step 14b) and
@@ -127,7 +125,7 @@ a shader uses.
     of 2026-12-27 ("could we use more shader branching to reduce that
     number"). Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20e: R18 as measured, the
+**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20f: R18 as measured, the
 pipeline states of 20b against the draws, what the default flip changes
 for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
@@ -171,7 +169,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.

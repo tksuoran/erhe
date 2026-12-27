@@ -3,7 +3,7 @@
 (doc/plans/shader_variant_fast_start_design.md D21.1, D21.3).
 
     python3 scripts/shader_start_bench.py --editor <tree>/bin/editor [--runs 5] [--case both|cold|warm]
-        [--scene <file>] [--edit] [--path <path>] [--draw-lists on|off] [--validation] [--vk-driver-files <icd.json>]
+        [--scene <file>] [--edit [--edits <list>]] [--path <path>] [--draw-lists on|off] [--validation] [--vk-driver-files <icd.json>]
         [--vk-layers-disable <filter>]
     python3 scripts/shader_start_bench.py --editor <tree>/bin/editor --key-census [--scene <file>]
 
@@ -22,8 +22,14 @@ shows it busy and its drain, DRAIN_IGNORED_OWNERS included), the "Startup builds
 "Session builds:" line the editor logs at exit, which holds the scene's builds), main_ms / render_ms
 over the ticks up to the drain (the JSON also over the ticks from the start to the drain, "after_start")
 and over --rest-frames ticks at rest, which start once every owner is idle,
-the GPU timers over those ticks and, with --edit, main_ms / render_ms over --edit-frames ticks after a
-material edit, a graphics preset change and a shader file edit (--edit turns the shader monitor on for the run).
+the GPU timers over those ticks and, with --edit, main_ms / render_ms / duration_ms over --edit-frames ticks
+after each edit of --edits (a comma separated subset of EDITS, made in that order; default material,preset,shader):
+material sets a material unlit, preset changes the shadow filter, texture assigns a content library texture to an
+empty slot of a material (a scene without textures imports TEXTURE_SOURCE first), light adds an unshadowed point
+light and removes it, cluster crosses the automatic clustered light shading threshold of 16 lights and back, and
+shader appends a line to standard.frag (--edit turns the shader monitor on for the run). Each edit waits for the
+drain first; its window also counts the variant builds and the pipeline batches the log records, and a second
+table prints one line per edit with its longest tick against the R18 budget (10 ms over the rest median tick).
 --path sets shader_variant_path (specialized_only, generic_then_specialized, generic_only) in the run's
 editor_settings.json copy, and --draw-lists sets use_draw_lists there (on: the draw-list renderer, off: the bucket
 path); the copy's
@@ -352,17 +358,48 @@ class Editor_run:
 
 # --- What --edit does ---------------------------------------------------------------------------------
 
+# In the order a run makes them; the shader edit rebuilds every variant, so it comes last.
+EDITS = ("material", "preset", "texture", "light", "cluster", "shader")
+DEFAULT_EDITS = "material,preset,shader"
+TEXTURE_SOURCE = os.path.join(REPO_ROOT, "res", "editor", "assets", "SM_Deccer_Cubes_Textured.glb")
+TEXTURE_SLOTS = ("emissive", "occlusion", "normal", "metallic_roughness", "base_color")
+BENCH_LIGHT = "shader_start_bench light"
+AUTOMATIC_CLUSTERED_LIGHT_COUNT = 16  # erhe::scene_renderer::automatic_clustered_light_count
+PIPELINE_BATCH = re.compile(r"(\d+) render pipeline\(s\) of a frame created (?:in turn|together) in ([\d.]+) ms")
+
+
 def count_misses():
     return read_text(os.path.join(WORK_DIR, LOG_FILE)).count("Shader_variant_cache miss:")
 
 
-def measure_window(editor, args, action):
-    """Frame times of --edit-frames ticks from the tick that runs `action`."""
+def log_size():
+    return len(read_text(os.path.join(WORK_DIR, LOG_FILE)))
+
+
+def log_builds(first):
+    """The builds the log records from offset `first` on."""
+    log = read_text(os.path.join(WORK_DIR, LOG_FILE))[first:]
+    batches = [(int(count), float(ms)) for count, ms in PIPELINE_BATCH.findall(log)]
+    return {
+        "specialized_builds": log.count("compiling new specialized variant"),
+        "generic_builds":     log.count("compiling new generic variant"),
+        "pipeline_batches":   batches,
+    }
+
+
+def measure_window(editor, args, action, name):
+    """Frame times of --edit-frames ticks from the tick that runs `action`, and the builds the log has for them."""
+    editor.wait_drained()
     editor.collect()
     first = editor.latest_tick + 1
+    first_log = log_size()
     action()
     editor.collect_until(editor.latest_tick + args.edit_frames)
-    return editor.frame_times(first, editor.latest_tick)
+    return dict(editor.frame_times(first, editor.latest_tick), name=name, **log_builds(first_log))
+
+
+def first_scene(editor):
+    return editor.call("list_scenes")["scenes"][0]["name"]
 
 
 def edit_material(editor, args):
@@ -372,10 +409,11 @@ def edit_material(editor, args):
         for material in materials:
             misses = count_misses()
             window = measure_window(editor, args, lambda: editor.call(
-                "edit_material", {"scene_name": scene["name"], "material_name": material["name"], "bxdf_model": "unlit"}))
+                "edit_material", {"scene_name": scene["name"], "material_name": material["name"], "bxdf_model": "unlit"}),
+                "material edit")
             new_variants = count_misses() - misses
             if new_variants > 0:
-                return dict(window, material=material["name"], new_variants=new_variants)
+                return [dict(window, material=material["name"], new_variants=new_variants)]
     raise RuntimeError("--edit: no material edit changed a shader key")
 
 
@@ -383,8 +421,89 @@ def change_preset(editor, args):
     current = editor.call("set_graphics_preset")["shadow_filter"]
     wanted = "hard" if current != "hard" else "pcf_2x2"
     misses = count_misses()
-    window = measure_window(editor, args, lambda: editor.call("set_graphics_preset", {"shadow_filter": wanted}))
-    return dict(window, shadow_filter=wanted, new_variants=count_misses() - misses)
+    window = measure_window(editor, args, lambda: editor.call("set_graphics_preset", {"shadow_filter": wanted}),
+                            "preset change")
+    return [dict(window, shadow_filter=wanted, new_variants=count_misses() - misses)]
+
+
+def assign_texture(editor, args):
+    """Assigns a content library texture to an empty slot of a material, slot by slot and material by material,
+    until one makes the cache build a new variant. A scene without textures imports TEXTURE_SOURCE first."""
+    scene = first_scene(editor)
+    materials = editor.call("get_scene_materials", {"scene_name": scene})["materials"]
+    textures = editor.call("get_scene_textures", {"scene_name": scene})["textures"]
+    if not textures:
+        editor.call("import_gltf", {"scene_name": scene, "path": TEXTURE_SOURCE})
+        editor.wait_drained()
+        textures = editor.call("get_scene_textures", {"scene_name": scene})["textures"]
+        if not textures:
+            raise RuntimeError(f"--edit texture: {TEXTURE_SOURCE} added no texture")
+    texture = textures[0]["id"]
+    for material in reversed(materials):  # those of the scene before the import; the material edit takes the first
+        for slot in TEXTURE_SLOTS:
+            misses = count_misses()
+            window = measure_window(editor, args, lambda: editor.call("edit_material", {
+                "scene_name": scene, "material_id": material["id"],
+                "texture_samplers": {slot: {"texture": texture}}}), "texture assign")
+            new_variants = count_misses() - misses
+            if new_variants > 0:
+                return [dict(window, material=material["name"], slot=slot, new_variants=new_variants)]
+    raise RuntimeError("--edit texture: no texture assignment changed a shader key")
+
+
+def light_shading(editor):
+    """The light shading mode of each rendered view (loops or clustered)."""
+    stats = editor.call("get_light_cluster_stats")
+    return sorted({view.get("light_shading", "?") for view in stats.get("views", [])})
+
+
+def add_light(editor, scene, index):
+    editor.call("create_light", {
+        "scene_name": scene, "name": f"{BENCH_LIGHT} {index}", "type": "point", "cast_shadow": False,
+        "intensity": 0.5, "range": 25.0, "position": [(index % 5) - 2.0, 3.0, (index // 5) - 2.0]})
+
+
+def change_lights(editor, args):
+    """Adds an unshadowed point light (a light count axis changes) and removes it again."""
+    scene = first_scene(editor)
+    misses = count_misses()
+    added = measure_window(editor, args, lambda: add_light(editor, scene, 0), "light add")
+    added.update(new_variants=count_misses() - misses, light_shading=light_shading(editor))
+    misses = count_misses()
+    removed = measure_window(editor, args, lambda: editor.call(
+        "delete_nodes", {"scene_name": scene, "names": [f"{BENCH_LIGHT} 0"]}), "light remove")
+    removed.update(new_variants=count_misses() - misses, light_shading=light_shading(editor))
+    return [added, removed]
+
+
+def cross_cluster_threshold(editor, args):
+    """Crosses the automatic clustered light shading threshold and back. A scene at or below it gets unshadowed
+    point lights up to it (unmeasured), then one more (measured) and loses that one again; a scene above it
+    loses the lights above it in one deletion (measured) and gets one light back."""
+    scene = first_scene(editor)
+    lights = editor.call("get_scene_lights", {"scene_name": scene})["lights"]
+    active = [light for light in lights if light.get("shaded", True)]
+    if len(active) <= AUTOMATIC_CLUSTERED_LIGHT_COUNT:
+        for index in range(1, AUTOMATIC_CLUSTERED_LIGHT_COUNT - len(active) + 1):
+            add_light(editor, scene, index)
+            editor.collect()
+        last = AUTOMATIC_CLUSTERED_LIGHT_COUNT - len(active) + 1
+        cross = lambda: add_light(editor, scene, last)  # noqa: E731
+        back  = lambda: editor.call("delete_nodes", {"scene_name": scene, "names": [f"{BENCH_LIGHT} {last}"]})  # noqa: E731
+        names = ("cluster up", "cluster down")
+    else:
+        surplus = [light["node"] for light in active[AUTOMATIC_CLUSTERED_LIGHT_COUNT:]]
+        cross = lambda: editor.call("delete_nodes", {"scene_name": scene, "names": surplus})  # noqa: E731
+        back  = lambda: add_light(editor, scene, 99)  # noqa: E731
+        names = ("cluster down", "cluster up")
+    windows = []
+    for name, action in zip(names, (cross, back)):
+        misses = count_misses()
+        window = measure_window(editor, args, action, name)
+        window.update(new_variants=count_misses() - misses, light_shading=light_shading(editor),
+                      light_count=len(editor.call("get_scene_lights", {"scene_name": scene})["lights"]))
+        windows.append(window)
+    return windows
 
 
 def edit_shader(editor, args):
@@ -397,8 +516,14 @@ def edit_shader(editor, args):
             handle.write("\n// shader_start_bench edit\n")  # a new source, so the reload compiles
         editor.wait_log_count(marker, before + 1)
 
-    window = measure_window(editor, args, action)
-    return dict(window, reloads=read_text(os.path.join(WORK_DIR, LOG_FILE)).count(marker) - before)
+    window = measure_window(editor, args, action, "shader edit")
+    return [dict(window, reloads=read_text(os.path.join(WORK_DIR, LOG_FILE)).count(marker) - before)]
+
+
+EDIT_FUNCTIONS = {
+    "material": edit_material, "preset": change_preset, "texture": assign_texture,
+    "light": change_lights, "cluster": cross_cluster_threshold, "shader": edit_shader,
+}
 
 
 # --- Measuring ----------------------------------------------------------------------------------------
@@ -483,9 +608,9 @@ def measure_run(args, case):
             "gpu_median_ms": {label: statistics.median(values) for label, values in samples.items()},
         }
         if args.edit:
-            result["edit_material"] = edit_material(editor, args)
-            result["change_preset"] = change_preset(editor, args)
-            result["edit_shader"]   = edit_shader(editor, args)
+            result["edits"] = []
+            for edit in args.edit_list:
+                result["edits"] += EDIT_FUNCTIONS[edit](editor, args)
     finally:
         editor.stop()
     log = read_text(os.path.join(WORK_DIR, LOG_FILE))
@@ -563,21 +688,44 @@ def table_line(results):
         builds("compute_pipelines", "compute_pipeline_ms"),
         f"{statistics.median(r['builds']['prewarm_all_ms'] for r in results):.0f}",
     ]
-    if "edit_material" in first:
-        for window in ("edit_material", "change_preset", "edit_shader"):
-            # duration_ms too: a shader reload runs on the main thread outside the main_ms and render_ms terms.
-            cells += [times(window), spread(results, lambda r: r[window]["duration_ms"]["max"])]
     return "| " + " | ".join(cells) + " |"
 
 
-def table_header(edit):
+def table_header():
     cells = ["machine", "driver", "driver cache", "case", "scene", "path", "runs", "start s", "drain s",
              "to drain: main ms med / max", "to drain: render ms med / max",
              "rest: main ms med / max", "rest: render ms med / max", "GPU ms viewport / shadows",
              "SPIR-V compiles", "SPIR-V cache hits", "shader objects", "render pipelines", "compute pipelines", "prewarm_all ms"]
-    if edit:
-        for name in ("material edit", "preset change", "shader edit"):
-            cells += [f"{name}: main ms med / max", f"{name}: render ms med / max", f"{name}: longest tick ms"]
+    return "| " + " | ".join(cells) + " |\n|" + "---|" * len(cells)
+
+
+def edit_table_lines(results):
+    """One line per edit window: its longest tick (duration_ms, which also holds work outside main_ms and
+    render_ms, such as a shader reload) against the R18 budget of 10 ms over the rest median tick."""
+    first = results[0]
+    lines = []
+    for index, window in enumerate(first.get("edits", [])):
+        windows = [r["edits"][index] for r in results]
+        over = [w["duration_ms"]["max"] - r["rest"]["duration_ms"]["median"] for w, r in zip(windows, results)]
+        batches = " + ".join(f"{count} in {ms:.0f} ms" for count, ms in window["pipeline_batches"]) or "-"
+        cells = [
+            first["case"], first["scene"], first["path"], window["name"],
+            spread(results, lambda r, i=index: r["edits"][i]["duration_ms"]["max"]),
+            spread(results, lambda r, i=index: r["edits"][i]["main_ms"]["max"]),
+            spread(results, lambda r, i=index: r["edits"][i]["render_ms"]["max"]),
+            f"{statistics.median(over):.1f}", "yes" if max(over) <= 10.0 else "no",
+            f"{statistics.median(w['specialized_builds'] for w in windows):g}",
+            f"{statistics.median(w['generic_builds'] for w in windows):g}",
+            batches, " ".join(window.get("light_shading", [])) or "-",
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+    return lines
+
+
+def edit_table_header():
+    cells = ["case", "scene", "path", "edit", "longest tick ms", "main ms max", "render ms max",
+             "over rest median ms", "R18", "specialized builds", "generic builds", "pipeline batches (first run)",
+             "light shading"]
     return "| " + " | ".join(cells) + " |\n|" + "---|" * len(cells)
 
 
@@ -668,7 +816,9 @@ def main():
     parser.add_argument("--runs", type=int, default=5, help="measured runs per case")
     parser.add_argument("--case", choices=("both", "cold", "warm"), default="both")
     parser.add_argument("--scene", default=None, help="scene file a startup script opens (default: the default scene)")
-    parser.add_argument("--edit", action="store_true", help="also measure a material edit, a preset change and a shader edit")
+    parser.add_argument("--edit", action="store_true", help="also measure the frames after the edits of --edits")
+    parser.add_argument("--edits", default=DEFAULT_EDITS,
+                        help=f"comma separated edits of --edit, made in the order {','.join(EDITS)} (default: {DEFAULT_EDITS})")
     parser.add_argument("--key-census", action="store_true", help="print the shader key census of one cold run")
     parser.add_argument("--rest-frames", type=int, default=300, help="frames at rest after the drain")
     parser.add_argument("--edit-frames", type=int, default=60, help="frames measured after each edit")
@@ -688,6 +838,10 @@ def main():
     args = parser.parse_args()
     if args.scene and not os.path.isfile(args.scene):
         parser.error(f"no scene file {args.scene}")
+    chosen = [edit.strip() for edit in args.edits.split(",") if edit.strip()]
+    if unknown := [edit for edit in chosen if edit not in EDITS]:
+        parser.error(f"unknown edits {unknown}; known: {','.join(EDITS)}")
+    args.edit_list = [edit for edit in EDITS if edit in chosen]
 
     if args.key_census:
         args.edit = False
@@ -695,6 +849,7 @@ def main():
         return 0
 
     lines = []
+    edit_lines = []
     for case in (("cold", "warm") if args.case == "both" else (args.case,)):
         if case == "warm":
             prime_warm(args)
@@ -704,9 +859,14 @@ def main():
             write_result(result, log, index)
             results.append(result)
         lines.append(table_line(results))
+        edit_lines += edit_table_lines(results)
     print()
-    print(table_header(args.edit))
+    print(table_header())
     print("\n".join(lines), flush=True)
+    if edit_lines:
+        print()
+        print(edit_table_header())
+        print("\n".join(edit_lines), flush=True)
     return 0
 
 

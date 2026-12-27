@@ -304,8 +304,11 @@ background work, its `Startup builds:` counts (with `--scene`, the
 timers, in `cold` cases (no `spirv_cache/` or `pipeline_cache/`, driver disk
 cache off) and `warm` cases (the caches a drained run left), `--runs` times each
 (5 by default), and prints one table line per case; `--scene <file>` opens that
-scene from a startup script, `--edit` adds the frames after a material edit, a
-graphics preset change and a shader file edit, and `--key-census` prints how
+scene from a startup script, `--edit` adds the frames after the edits
+`--edits` names (default a material edit, a graphics preset change and a shader
+file edit; also a texture assignment, a light added and removed, and the
+automatic clustered light shading threshold crossed and back), one table line
+per edit with its builds and its longest tick against the R18 budget, and `--key-census` prints how
 many distinct shader keys remain with each candidate run-time axis and each
 conversion group removed
 (`doc/plans/shader_variant_fast_start_design.md` D21). The editor runs from a
