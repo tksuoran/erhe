@@ -290,7 +290,7 @@ void window_close_event_callback(GLFWwindow* glfw_window)
     const int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     auto* const window = reinterpret_cast<Context_window*>(glfwGetWindowUserPointer(glfw_window));
     if (window != nullptr) {
-        window->handle_window_close_event(timestamp_ns);
+        window->handle_window_close_event(timestamp_ns, Close_source::window);
     }
 }
 
@@ -940,14 +940,14 @@ void Context_window::handle_window_refresh_event(int64_t timestamp_ns)
     );
 }
 
-void Context_window::handle_window_close_event(int64_t timestamp_ns)
+void Context_window::handle_window_close_event(int64_t timestamp_ns, const Close_source source)
 {
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::window_close_event,
             .timestamp_ns = timestamp_ns,
             .u = {
-                .window_close_event = {}
+                .window_close_event = { .source = source }
             }
         }
     );
@@ -1170,6 +1170,7 @@ auto Context_window::is_focused  () const -> bool { return true;  }
 auto Context_window::is_minimized() const -> bool { return false; }
 auto Context_window::is_occluded () const -> bool { return false; }
 auto Context_window::is_hidden   () const -> bool { return false; }
+void Context_window::bring_to_front() {}
 auto Context_window::is_visible  () const -> bool { return true;  }
 auto Context_window::is_fullscreen() const -> bool { return false; }
 auto Context_window::is_session_locked() const -> bool { return false; }

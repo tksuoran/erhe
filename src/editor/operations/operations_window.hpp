@@ -103,7 +103,8 @@ class Separate_selection_operation;
 // looking for a non-intersecting placement.
 enum class After_save : unsigned int {
     keep_open = 0,
-    close
+    close,
+    exit // the next scene of continue_exit()
 };
 
 enum class Add_joint_avoidance : unsigned int {
@@ -376,6 +377,8 @@ public:
     void save_scene();
     // Closes the scene, after a question when it has unsaved changes (imgui_modal_dialogs()).
     void close_scene(const std::shared_ptr<Scene_root>& scene_root);
+    // Ends the editor, after a question when a scene has unsaved changes.
+    void request_exit();
     // File > Export (Quest) / Export (PC): an Export of the target scene into its
     // editor asset and the target's prepared asset at the default location
     // (doc/editor/prepared_assets.md). The scene's source binding is unchanged.
@@ -387,7 +390,7 @@ public:
     void build_navigation_mesh();
 #endif
     // Renders pending modal confirmation dialogs (the File > Save glTF (erhe)
-    // overwrite prompt, the question before a scene closes). Called once per frame from App_windows::viewport_menu
+    // overwrite prompt, the questions before a scene closes and before the editor ends). Called once per frame from App_windows::viewport_menu
     // -- the imgui-host begin callback -- so the modal shows regardless of the
     // Operations window's own visibility.
     void imgui_modal_dialogs();
@@ -410,6 +413,11 @@ private:
     void save_scene(const std::shared_ptr<Scene_root>& scene_root, After_save after_save);
     void save_confirm_dialog();
     void close_confirm_dialog();
+    void exit_confirm_dialog();
+    // Saves the next scene of m_exit_scenes; after the last one the editor ends.
+    void continue_exit();
+    void cancel_exit();
+    [[nodiscard]] auto get_save_refusal(const Scene_root& scene_root) const -> std::string;
 
     void async_for_selected_nodes_with_mesh(std::function<void(Mesh_operation_parameters&&)> op, bool selection_aware = false);
 
@@ -693,6 +701,15 @@ private:
     // The scene whose close waits for an answer; pinned to one imgui host like the overwrite confirmation.
     std::shared_ptr<Scene_root>    m_close_confirm_scene_root{};
     ImGuiContext*                  m_close_confirm_imgui_context{nullptr};
+
+    enum class Exit_state : unsigned int {
+        none = 0,
+        asking,
+        saving
+    };
+    Exit_state                              m_exit_state{Exit_state::none};
+    std::vector<std::weak_ptr<Scene_root>>  m_exit_scenes; // changed ones, not saved yet
+    ImGuiContext*                           m_exit_confirm_imgui_context{nullptr};
 
     Make_mesh_config m_make_mesh_config{};
     Asset_fetch_source m_bistro_fetch_source        {get_bistro_fetch_source()};

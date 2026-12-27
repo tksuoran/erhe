@@ -4040,6 +4040,9 @@ void Operations::save_scene(const std::shared_ptr<Scene_root>& scene_root, const
     const std::string refusal = get_prepared_run_refusal(*scene_root, "Save");
     if (!refusal.empty()) {
         m_context.operation_stack->note_refusal(refusal);
+        if (after_save == After_save::exit) {
+            cancel_exit();
+        }
         return;
     }
     const std::filesystem::path path = resolve_scene_save_path(*scene_root);
@@ -4136,12 +4139,18 @@ void Operations::save_scene_to_file(Scene_root& scene_root, const std::filesyste
             .source_binding = source_binding,
             .on_finished    = [this, weak_scene_root = scene_root.weak_from_this(), name = scene_root.get_name(), path, after_save](const Scene_save_result& result) {
                 if (!result.saved) {
+                    if (after_save == After_save::exit) {
+                        cancel_exit();
+                    }
                     return; // the service shows why; a scene that was to close stays open
                 }
                 log_operations->info("Scene '{}' saved to '{}'", name, erhe::file::to_string(path));
                 const std::shared_ptr<Scene_root> saved_scene_root = weak_scene_root.lock();
                 if ((after_save == After_save::close) && saved_scene_root) {
                     static_cast<void>(saved_scene_root->request_close(*m_context.app_message_bus));
+                }
+                if (after_save == After_save::exit) {
+                    continue_exit();
                 }
             }
         }
@@ -4167,6 +4176,9 @@ void Operations::on_items_removed(const Removed_items& removed)
 void Operations::on_close_scene(const std::shared_ptr<Scene_root>& scene_root)
 {
     if (m_save_confirm_scene_root == scene_root) {
+        if (m_save_confirm_after_save == After_save::exit) {
+            cancel_exit();
+        }
         m_save_confirm_scene_root.reset();
         m_save_confirm_imgui_context = nullptr;
     }
@@ -4193,6 +4205,7 @@ void Operations::imgui_modal_dialogs()
 {
     save_confirm_dialog();
     close_confirm_dialog();
+    exit_confirm_dialog();
 }
 
 void Operations::close_scene(const std::shared_ptr<Scene_root>& scene_root)
@@ -4221,7 +4234,7 @@ void Operations::close_confirm_dialog()
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
     if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         const bool        is_only_scene = m_context.app_scenes->get_scene_roots().size() == 1;
-        const std::string refusal       = get_prepared_run_refusal(*m_close_confirm_scene_root, "Save");
+        const std::string refusal       = get_save_refusal(*m_close_confirm_scene_root);
         ImGui::Text(is_only_scene ? "The scene '%s' has unsaved changes." : "The scene '%s' may have unsaved changes.", m_close_confirm_scene_root->get_name().c_str());
         ImGui::TextUnformatted("Undo does not bring back a closed scene.");
         if (!refusal.empty()) {
@@ -4253,6 +4266,107 @@ void Operations::close_confirm_dialog()
     }
 }
 
+auto Operations::get_save_refusal(const Scene_root& scene_root) const -> std::string
+{
+    const std::string refusal = get_prepared_run_refusal(scene_root, "Save");
+    return refusal.empty() ? m_context.operation_stack->get_play_refusal("Save") : refusal;
+}
+
+void Operations::request_exit()
+{
+    if (m_exit_state != Exit_state::none) {
+        return;
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (m_context.operation_stack->has_unsaved_changes(*scene_root)) {
+            m_exit_scenes.push_back(scene_root);
+        }
+    }
+    if (m_exit_scenes.empty()) {
+        m_context.close_requested = true;
+        return;
+    }
+    m_exit_state                 = Exit_state::asking;
+    m_exit_confirm_imgui_context = nullptr;
+}
+
+void Operations::continue_exit()
+{
+    while (!m_exit_scenes.empty()) {
+        const std::shared_ptr<Scene_root> scene_root = m_exit_scenes.back().lock();
+        m_exit_scenes.pop_back();
+        if (scene_root && !scene_root->is_close_requested()) {
+            save_scene(scene_root, After_save::exit);
+            return;
+        }
+    }
+    // Asks again when a scene was edited while another one was saved.
+    m_exit_state = Exit_state::none;
+    request_exit();
+}
+
+void Operations::cancel_exit()
+{
+    m_exit_state = Exit_state::none;
+    m_exit_scenes.clear();
+    m_exit_confirm_imgui_context = nullptr;
+}
+
+void Operations::exit_confirm_dialog()
+{
+    if (m_exit_state != Exit_state::asking) {
+        return;
+    }
+    constexpr const char* title = "Save changes before exiting?";
+    if (m_exit_confirm_imgui_context == nullptr) {
+        m_exit_confirm_imgui_context = ImGui::GetCurrentContext();
+        ImGui::OpenPopup(title);
+    } else if (ImGui::GetCurrentContext() != m_exit_confirm_imgui_context) {
+        return;
+    }
+    bool save    = false;
+    bool discard = false;
+    bool cancel  = true; // also when Escape closed the popup
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const bool is_only_scene = m_context.app_scenes->get_scene_roots().size() == 1;
+        ImGui::TextUnformatted(is_only_scene ? "This scene has unsaved changes:" : "These scenes may have unsaved changes:");
+        std::string refusal;
+        for (const std::weak_ptr<Scene_root>& entry : m_exit_scenes) {
+            const std::shared_ptr<Scene_root> scene_root = entry.lock();
+            if (scene_root) {
+                ImGui::BulletText("%s", scene_root->get_name().c_str());
+                if (refusal.empty()) {
+                    refusal = get_save_refusal(*scene_root);
+                }
+            }
+        }
+        if (!refusal.empty()) {
+            ImGui::TextUnformatted(refusal.c_str());
+        }
+        ImGui::Separator();
+        ImGui::BeginDisabled(!refusal.empty());
+        save = ImGui::Button((m_exit_scenes.size() > 1) ? "Save All" : "Save");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        discard = ImGui::Button("Don't Save");
+        ImGui::SameLine();
+        cancel = ImGui::Button("Cancel");
+        if (save || discard || cancel) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (save) {
+        m_exit_state = Exit_state::saving;
+        continue_exit();
+    } else if (discard) {
+        m_context.close_requested = true;
+    } else if (cancel) {
+        cancel_exit();
+    }
+}
+
 void Operations::save_confirm_dialog()
 {
     if (!m_save_confirm_scene_root) {
@@ -4278,6 +4392,9 @@ void Operations::save_confirm_dialog()
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel")) {
+            if (m_save_confirm_after_save == After_save::exit) {
+                cancel_exit();
+            }
             m_save_confirm_scene_root.reset();
             m_save_confirm_imgui_context = nullptr;
             ImGui::CloseCurrentPopup();
@@ -4285,6 +4402,9 @@ void Operations::save_confirm_dialog()
         ImGui::EndPopup();
     } else {
         // The modal was dismissed without choosing (e.g. Esc): treat as Cancel.
+        if (m_save_confirm_after_save == After_save::exit) {
+            cancel_exit();
+        }
         m_save_confirm_scene_root.reset();
         m_save_confirm_imgui_context = nullptr;
     }

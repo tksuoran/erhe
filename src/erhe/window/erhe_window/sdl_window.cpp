@@ -435,6 +435,18 @@ auto Context_window::is_occluded() const -> bool
     return (SDL_GetWindowFlags(window) & SDL_WINDOW_OCCLUDED) != 0;
 }
 
+void Context_window::bring_to_front()
+{
+    auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
+    if (window == nullptr) {
+        return;
+    }
+    if (is_minimized()) {
+        SDL_RestoreWindow(window);
+    }
+    SDL_RaiseWindow(window);
+}
+
 auto Context_window::is_hidden() const -> bool
 {
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
@@ -816,6 +828,8 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 
     const bool primary = s_window_count == 0;
     if (primary) {
+        // Else each close of the last window is reported as a quit too.
+        SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
 #if defined(ERHE_OS_LINUX)
         SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR, "1");
         SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_PREFER_LIBDECOR, "1");
@@ -1634,15 +1648,12 @@ void Context_window::handle_sdl_event(void* sdl_event)
             }
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED: {
                 //// log_window_event->info("SDL_EVENT_WINDOW_CLOSE_REQUESTED");
-                handle_window_close_event(timestamp);
+                handle_window_close_event(timestamp, Close_source::window);
                 break;
             }
             case SDL_EVENT_QUIT: {
-                // SDL posts SDL_EVENT_QUIT when the last window closes and when
-                // SIGINT / SIGTERM is received (SDL installs signal handlers by
-                // default). Map it to a window close event so Ctrl+C and
-                // `kill <pid>` shut the application down cleanly.
-                handle_window_close_event(timestamp);
+                // SIGINT, SIGTERM, Cmd+Q (doc/erhe/window.md "Close events").
+                handle_window_close_event(timestamp, Close_source::quit);
                 break;
             }
             case SDL_EVENT_WILL_ENTER_BACKGROUND: {
@@ -1974,14 +1985,14 @@ void Context_window::handle_window_refresh_event(int64_t timestamp)
     );
 }
 
-void Context_window::handle_window_close_event(int64_t timestamp)
+void Context_window::handle_window_close_event(int64_t timestamp, const Close_source source)
 {
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::window_close_event,
             .timestamp_ns = timestamp,
             .u = {
-                .window_close_event = {}
+                .window_close_event = { .source = source }
             }
         }
     );

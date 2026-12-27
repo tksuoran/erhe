@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -76,6 +77,27 @@ TEST(Device_input, injected_and_close_events_pass_while_ignored)
     const std::vector<Input_event>& events = window.get_input_events();
     EXPECT_EQ(count(events, Input_event_type::mouse_move_event),   1);
     EXPECT_EQ(count(events, Input_event_type::window_close_event), 1);
+}
+
+TEST(Close_event, says_whether_the_window_or_the_program_is_to_end)
+{
+    Context_window window{make_configuration(Device_input::accept)};
+    for (const auto& [sdl_type, source] : {
+        std::pair{SDL_EVENT_WINDOW_CLOSE_REQUESTED, erhe::window::Close_source::window},
+        std::pair{SDL_EVENT_QUIT,                   erhe::window::Close_source::quit}
+    }) {
+        SDL_Event close{};
+        close.type = sdl_type;
+        ASSERT_TRUE(SDL_PushEvent(&close)) << SDL_GetError();
+        window.poll_events();
+        const std::vector<Input_event>& events = window.get_input_events();
+        ASSERT_EQ(count(events, Input_event_type::window_close_event), 1);
+        for (const Input_event& event : events) {
+            if (event.type == Input_event_type::window_close_event) {
+                EXPECT_EQ(event.u.window_close_event.source, source);
+            }
+        }
+    }
 }
 
 TEST(Device_input, switch_leaves_no_hover_behind_and_accepts_again)

@@ -116,8 +116,7 @@ void App_windows::viewport_menu(erhe::imgui::Imgui_host& imgui_host)
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("File")) {
             if (ImGui::MenuItem("Exit")) {
-                int64_t timestamp_ns = 0; // TODO
-                m_context.context_window->handle_window_close_event(timestamp_ns);
+                m_context.operations->request_exit();
             }
             ImGui::EndMenu();
         }

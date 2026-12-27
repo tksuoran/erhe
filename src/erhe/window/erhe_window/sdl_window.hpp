@@ -93,6 +93,7 @@ public:
     void get_cursor_position              (float& xpos, float& ypos);
     void get_cursor_relative_hold_position(float& xpos, float& ypos);
     void set_title                        (const std::string& title);
+    void bring_to_front                   (); // restores a minimized window
     void set_visible                      (bool visible);
     void set_cursor                       (Mouse_cursor cursor);
     void set_cursor_relative_hold         (bool relative_hold_enabled);
@@ -110,7 +111,7 @@ public:
     void handle_window_resize_event       (int64_t timestamp, int width, int height);
     void handle_window_scale_event        (int64_t timestamp);
     void handle_window_refresh_event      (int64_t timestamp);
-    void handle_window_close_event        (int64_t timestamp);
+    void handle_window_close_event        (int64_t timestamp, Close_source source);
     void handle_window_focus_event        (int64_t timestamp, bool focused);
     void handle_cursor_enter_event        (int64_t timestamp, bool entered);
     void handle_file_drop_event           (int64_t timestamp, std::vector<std::filesystem::path>&& paths);

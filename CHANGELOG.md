@@ -66,6 +66,13 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::imgui`: `Window_imgui_host::enable_ui_scaling()` lets the style and the layout follow the UI font size;
   `Imgui_renderer::on_font_config_changed()` takes a `Layout_scaling` (default `keep`), and `begin_layout_scaling()` /
   `end_layout_scaling()` enclose an edit of several steps. New: `Imgui_renderer::get_ui_font_size()`, `Imgui_host::get_ui_scale()`.
+- `erhe::window`: `Window_close_event::source` (`Close_source` `window` or `quit`) says whether the window or the program is to
+  end; `Context_window::bring_to_front()` restores a minimized window and raises it.
+
+### Changed
+
+- `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
+  close event, not two.
 
 ### Changed
 
