@@ -1,5 +1,5 @@
 {
-    "_version": 28,
+    "_version": 29,
     "camera_controls": {
         "invert_x": false,
         "invert_y": false,
@@ -734,9 +734,11 @@
         "hotbar_icon_size": 80
     },
     "threading": {
-        "_version": 6,
+        "_version": 7,
         "thread_count": 0,
         "background_thread_count": 4,
+        "shader_variant_build_count": 0,
+        "shader_variant_switch_limit": 64,
         "background_apply_soft_limit_ms": 2,
         "render_thread": "dedicated_thread",
         "imgui_overlap": true,
@@ -754,6 +756,7 @@
     "mouse_wheel_direction": "platform_default",
     "post_processing": true,
     "use_draw_lists": true,
+    "shader_variant_path": "generic_then_specialized",
     "exclude_unlit_primitives": true,
     "geometry_edit_mode": "fork",
     "transform_mode": "extrude_group_normal",
