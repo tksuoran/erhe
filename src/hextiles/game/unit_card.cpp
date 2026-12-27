@@ -35,12 +35,12 @@ constexpr float bar_height   = 8.0f;
     return place;
 }
 
-void draw_bar(const Card_bar& bar, const Touch_place& line)
+void draw_bar(const Card_bar& bar, const Touch_place& line, const float font_size_dp, const fmt::format_string<const int&, const int&> numbers)
 {
     const float  gap         = dp(8.0f);
     const float  width       = line.get_size().x;
     const float  height      = line.get_size().y;
-    const float  label_width = 0.24f * width;
+    const float  label_width = std::max(0.24f * width, std::ceil(ImGui::CalcTextSize("Moves").x * font_size_dp / line_size) + dp(6.0f)); // the widest label
     const float  text_width  = 0.33f * width;
     const float  bar_width   = width - label_width - text_width - gap;
     const float  share       = std::clamp(static_cast<float>(bar.value) / static_cast<float>(std::max(1, bar.max_value)), 0.0f, 1.0f);
@@ -49,7 +49,7 @@ void draw_bar(const Card_bar& bar, const Touch_place& line)
     const ImVec2 max         {min.x + bar_width, y + dp(bar_height)};
     const float  rounding    = 0.5f * dp(bar_height);
 
-    fitted_text(make_place(line.min.x, line.min.y, label_width - dp(4.0f), height), line_size, ImVec2{0.0f, 0.5f}, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], bar.label);
+    fitted_text(make_place(line.min.x, line.min.y, label_width - dp(4.0f), height), font_size_dp, ImVec2{0.0f, 0.5f}, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], bar.label);
     ImDrawList* const draw_list = ImGui::GetWindowDrawList();
     draw_list->AddRectFilled(min, max, IM_COL32_BLACK, rounding);
     if (share > 0.0f) {
@@ -58,8 +58,8 @@ void draw_bar(const Card_bar& bar, const Touch_place& line)
         draw_list->PopClipRect();
     }
     std::array<char, 32> text;
-    *fmt::format_to_n(text.data(), text.size() - 1, "{} of {}", bar.value, bar.max_value).out = '\0';
-    fitted_text(make_place(max.x + gap, line.min.y, text_width, height), line_size, ImVec2{0.0f, 0.5f}, bar.is_low ? warning_color : ImGui::GetStyle().Colors[ImGuiCol_Text], text.data());
+    *fmt::format_to_n(text.data(), text.size() - 1, numbers, bar.value, bar.max_value).out = '\0';
+    fitted_text(make_place(max.x + gap, line.min.y, text_width, height), font_size_dp, ImVec2{0.0f, 0.5f}, bar.is_low ? warning_color : ImGui::GetStyle().Colors[ImGuiCol_Text], text.data());
 }
 
 }
@@ -86,8 +86,61 @@ auto get_health_text_color(const int value, const int max_value) -> ImVec4
     return ImVec4{0.37f + (0.63f * std::min(1.0f, 2.0f - (2.0f * share))), 0.30f + (0.58f * std::min(1.0f, 2.0f * share)), 0.35f, 1.0f};
 }
 
-void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, const float room_dp)
+namespace {
+
+void compact_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, const float room_dp)
 {
+    constexpr float compact_image_width  = 56.0f;
+    constexpr float compact_image_height = 40.0f;
+    constexpr float compact_title_size   = 18.0f;
+    constexpr float compact_line_size    = 15.0f;
+    constexpr float column_gap           = 12.0f;
+
+    const ImVec4* const colors = ImGui::GetStyle().Colors;
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float  width  = ImGui::GetContentRegionAvail().x - dp(room_dp);
+    const float  left   = corner.x + (card.has_image ? dp(compact_image_width + 8.0f) : 0.0f);
+    const float  right  = corner.x + width;
+    const float  gap    = dp(column_gap);
+
+    // The name has the room that it needs, up to six tenths of the line
+    const float title_height = get_line_height(compact_title_size);
+    const float title_width  = std::min(std::ceil(ImGui::CalcTextSize(card.title.data()).x * compact_title_size / line_size) + 1.0f, (card.place[0] != '\0') ? (0.6f * (right - left)) : (right - left));
+    fitted_text(make_place(left, corner.y, title_width, title_height), compact_title_size, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_Text], card.title.data());
+    if (card.place[0] != '\0') {
+        const float place_x = left + title_width + gap;
+        fitted_text(make_place(place_x, corner.y, right - place_x, title_height), place_size, ImVec2{1.0f, 0.5f}, colors[ImGuiCol_TextDisabled], card.place.data());
+    }
+    float       y            = corner.y + title_height;
+    const float bar_line     = get_line_height(compact_line_size);
+    const float column_width = 0.5f * (right - left - gap);
+    for (std::size_t i = 0; i < card.bar_count; ++i) {
+        const float x = left + (((i % 2) == 1) ? (column_width + gap) : 0.0f);
+        draw_bar(card.bars[i], make_place(x, y, column_width, bar_line), compact_line_size, "{}/{}");
+        if (((i % 2) == 1) || (i + 1 == card.bar_count)) {
+            y += bar_line;
+        }
+    }
+    if (card.state[0] != '\0') {
+        fitted_text(make_place(left, y, right - left, get_line_height(place_size)), place_size, ImVec2{0.0f, 0.5f}, card.is_warning ? warning_color : waiting_color, card.state.data());
+        y += get_line_height(place_size);
+    }
+    if (card.has_image) {
+        y = std::max(y, corner.y + dp(compact_image_height));
+        tile_renderer.draw_unit_tile(card.image, glm::vec2{corner.x + (0.5f * dp(compact_image_width)), 0.5f * (corner.y + y)}, dp(compact_image_height));
+    }
+    ImGui::SetCursorScreenPos(corner);
+    ImGui::Dummy(ImVec2{width, y - corner.y});
+}
+
+}
+
+void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, const Info_density density, const float room_dp)
+{
+    if (density == Info_density::compact) {
+        compact_card_imgui(tile_renderer, card, room_dp);
+        return;
+    }
     const ImVec2 corner = ImGui::GetCursorScreenPos();
     const float  width  = ImGui::GetContentRegionAvail().x - dp(room_dp);
     const float  left   = card.has_image ? dp(text_x) : 0.0f;
@@ -100,7 +153,7 @@ void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, const 
     const ImVec4* const colors = ImGui::GetStyle().Colors;
     fitted_text(next_line(get_line_height(title_size)), title_size, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_Text], card.title.data());
     for (std::size_t i = 0; i < card.bar_count; ++i) {
-        draw_bar(card.bars[i], next_line(get_line_height(line_size)));
+        draw_bar(card.bars[i], next_line(get_line_height(line_size)), line_size, "{} of {}");
     }
     if (card.has_image) {
         const float middle = corner.y + (0.5f * std::max(dp(image_height), y - corner.y));

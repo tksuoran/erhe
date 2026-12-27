@@ -118,7 +118,7 @@ void fitted_text(const Touch_place& place, float font_size_dp, ImVec2 align, con
 void draw_arrow(ImVec2 center, float length, float turn_degrees, const ImVec4& color);
 
 // A part of the window that scrolls by itself and wraps its texts. Call end_region() also when it is false.
-[[nodiscard]] auto begin_region(const char* name, const Dp_rectangle& region) -> bool;
+[[nodiscard]] auto begin_region(const char* name, const Dp_rectangle& region, float padding_dp = 8.0f) -> bool;
 void end_region();
 
 } // namespace hextiles

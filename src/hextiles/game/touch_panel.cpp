@@ -507,8 +507,9 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice,
     const std::array<std::pair<const char*, const ImVec4*>, 4> lines{{{title, notice.title_color}, {notice.detail, &dim_color}, {notice.hint, &get_text_color()}, {notice.extra, &warning_color}}};
 
     // As high as its texts, up to the region, where it scrolls
-    const float padding    = dp(10.0f);
-    const float gap        = dp(4.0f);
+    const bool  is_compact = m_touch_ui.get_layout().info_density == Info_density::compact;
+    const float padding    = dp(is_compact ? 4.0f : 10.0f);
+    const float gap        = dp(is_compact ? 1.0f : 4.0f);
     const float width      = dp(region.size.x);
     const float text_width = width - (2.0f * padding) - ImGui::GetStyle().ScrollbarSize - (has_cancel ? (dp(cancel_width) + gap) : 0.0f);
     float       height     = -gap;
@@ -559,6 +560,11 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice,
     return height_dp;
 }
 
+auto Touch_panel::get_info_padding() const -> float
+{
+    return (m_touch_ui.get_layout().info_density == Info_density::compact) ? 4.0f : 8.0f;
+}
+
 void Touch_panel::unit_info_imgui(const Dp_rectangle& whole_region)
 {
     constexpr float notice_gap       = 8.0f;
@@ -572,11 +578,11 @@ void Touch_panel::unit_info_imgui(const Dp_rectangle& whole_region)
             return;
         }
     }
-    if (begin_region("##unit_info", region)) {
+    if (begin_region("##unit_info", region, get_info_padding())) {
         if (m_game.get_control().get_aim().mode == Order_mode::load) {
             m_selection_window.load_choice_imgui();
         } else {
-            m_selection_window.unit_info_imgui();
+            m_selection_window.unit_info_imgui(m_touch_ui.get_layout().info_density);
         }
     }
     end_region();
@@ -591,6 +597,14 @@ auto Touch_panel::choose_button(const char* const label, const Dp_rectangle& reg
     const Touch_place    place     {region};
     const bool           is_pressed{hexagon_button(label, place, colors, held, nullptr)};
     const Button_colors& shown     {ImGui::IsItemActive() ? held : colors};
+    ImFont* const        icon_font {m_imgui_renderer.material_design_font()};
+    if ((icon != nullptr) && (region.size.x < (1.5f * region.size.y))) { // as a command: the icon over the text
+        if (icon_font != nullptr) {
+            draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + (0.32f * place.get_size().y)}, 0.38f * place.get_size().y, shown.symbol, icon);
+        }
+        fitted_text(get_hexagon_line_place(place, 0.67f, 0.26f), 14.0f, ImVec2{0.5f, 0.5f}, shown.text, label);
+        return is_pressed;
+    }
     const float          room      {dp(symbol_size) + dp(4.0f)};
     Touch_place          text      {get_hexagon_text_place(place)};
     const float          width     {std::min(ImGui::CalcTextSize(label).x, std::max(1.0f, text.get_size().x - room))};
@@ -599,7 +613,6 @@ auto Touch_panel::choose_button(const char* const label, const Dp_rectangle& reg
     text.max.x = text.min.x + width + 1.0f;
     fitted_text(text, 16.0f, ImVec2{0.5f, 0.5f}, shown.text, label);
     const ImVec2 center{(side == Symbol_side::left) ? (x + (0.5f * dp(symbol_size))) : (text.max.x + room - (0.5f * dp(symbol_size))), place.get_center().y};
-    ImFont* const icon_font = m_imgui_renderer.material_design_font();
     if (icon == nullptr) {
         draw_arrow(center, dp(symbol_size), (side == Symbol_side::left) ? -90.0f : 90.0f, shown.symbol);
     } else if (icon_font != nullptr) {

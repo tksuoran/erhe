@@ -2702,6 +2702,7 @@ def png_size(path):
 
 
 TOUCH_SIZE_DP = 48
+PHONE_TAB_SIZE_DP = 32  # of the tabs and lists in the panel of an upright phone
 COMPACT_SIZE_DP = 40  # of the seldom used tabs and of Prev, Skip and Next (ruling U12)
 COMPACT_ITEMS = {("Panel", label) for label in ("Unit", "City", "Reports", "Game", "Prev", "Skip", "Next")} | {("Lists", "Units"), ("Lists", "Cities")}
 # Items with an id that no finger presses, by (page, label), with the reason
@@ -2721,7 +2722,9 @@ def small_items(view, page):
         is_scroll_bar = item["label"] == "" and min(width, height) <= 8.01
         if item["window"] not in (page, "popup") or is_scroll_bar or (page, item["label"]) in NOT_PRESSED:
             continue
-        least_height = COMPACT_SIZE_DP if (page, item["label"]) in COMPACT_ITEMS else TOUCH_SIZE_DP
+        is_tab = page == "Lists" or (page == "Panel" and item["label"] in ("Unit", "City", "Reports", "Game"))
+        is_phone = view["touch"]["regions"]["panel"][0] == 0 and view["touch"]["regions"]["panel"][2] < 640
+        least_height = PHONE_TAB_SIZE_DP if is_tab and is_phone else (COMPACT_SIZE_DP if (page, item["label"]) in COMPACT_ITEMS else TOUCH_SIZE_DP)
         if width < TOUCH_SIZE_DP - 0.01 or height < least_height - 0.01:
             small.append(f"{item['window']}: {item['label'] or item['position']} ({width:.0f} x {height:.0f} dp)")
     return small
@@ -3212,6 +3215,12 @@ def check_touch_upright(player, setting):
     check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "End Turn", "Unit", "City", "Reports", "Game", *COMMANDS], f"Unit tab {setting}")
     check_item_sizes(view, "Lists", ["Units", "Cities"], f"lists {setting}")
     player.screenshot("114_touch_upright_unit")
+    view = tap_panel(player, "Go To")
+    player.screenshot("117_touch_upright_go_to")
+    view = tap_panel(player, "Go To")
+    selected = view["selected_unit"]
+    view = tap_panel(player, "Skip")
+    check(view["selected_unit"] != selected, f"Skip goes on to another unit {setting}")
 
     count = view["touch"]["press_count"]
     view = tap_panel(player, "Reports")

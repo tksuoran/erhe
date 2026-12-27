@@ -327,8 +327,17 @@ TEST(Touch_layout, upright_screens)
         EXPECT_NEAR(layout.lists_window.right(), layout.tabs[0].position.x, 0.01f);
         EXPECT_NEAR(layout.tabs[3].right(),      screen.x, 0.01f);
         EXPECT_GE  (layout.tabs[0].size.x,       60.0f - 0.01f);
-        EXPECT_GE  (layout.info.size.y,          100.0f - 0.01f);
-        EXPECT_GE  (layout.city_info.size.y,     100.0f - 0.01f);
+        const bool is_phone = layout.info_density == Info_density::compact;
+        EXPECT_EQ  (is_phone, screen.x < 640.0f);
+        EXPECT_GE  (layout.info.size.y,          is_phone ? 71.99f : 100.0f);
+        EXPECT_GE  (layout.city_info.size.y,     is_phone ? 87.99f : 100.0f);
+        if (is_phone) { // Skip is left of Hide, and the thumb needs nothing in the lower right corner
+            EXPECT_LE  (layout.panel.size.y,     430.0f);
+            EXPECT_NEAR(layout.tabs[0].size.y,   32.0f, 0.01f);
+            EXPECT_NEAR(layout.commands[9].position.x - layout.skip.right(), 4.0f, 0.01f);
+            EXPECT_NEAR(layout.skip.position.y + (0.5f * layout.skip.size.y), layout.commands[9].position.y + (0.5f * layout.commands[9].size.y), 0.01f);
+            EXPECT_GE  (layout.next.size.x,      72.0f);
+        }
         EXPECT_GE  (layout.info.size.x,          264.0f);
         expect_apart({layout.menu_button, layout.map_notices, layout.panel});
 

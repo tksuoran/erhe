@@ -58,7 +58,7 @@ public:
     void on_change(); // of the view or the selection
 
     // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
-    void unit_info_imgui  (); // the card of the selected unit, the units of its hex and the rest of its values
+    void unit_info_imgui  (Info_density density); // the card of the selected unit, the units of its hex and the rest of its values
     void load_choice_imgui(); // the units that the selected carrier can load
     void questions_imgui  (); // the popups
     void ask_disband      ();

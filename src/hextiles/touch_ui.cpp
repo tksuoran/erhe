@@ -38,9 +38,9 @@ constexpr ImVec4 disabled_fill  {0.118f, 0.145f, 0.184f, 1.0f};
 constexpr ImVec4 disabled_border{0.227f, 0.271f, 0.333f, 1.0f};
 constexpr ImVec4 disabled_text  {0.455f, 0.514f, 0.596f, 1.0f};
 constexpr ImVec4 dark_text      {0.030f, 0.024f, 0.012f, 1.0f};
-constexpr ImVec4 go_fill        {0.500f, 0.310f, 0.020f, 1.0f};
-constexpr ImVec4 go_border      {0.910f, 0.720f, 0.200f, 1.0f};
-constexpr ImVec4 go_text        {1.000f, 0.950f, 0.720f, 1.0f};
+constexpr ImVec4 go_fill        {0.360f, 0.230f, 0.680f, 1.0f};
+constexpr ImVec4 go_border      {0.720f, 0.620f, 1.000f, 1.0f};
+constexpr ImVec4 go_text        {1.000f, 1.000f, 1.000f, 1.0f};
 
 ImFont* strong_text_font{nullptr};
 
@@ -316,11 +316,11 @@ void draw_arrow(const ImVec2 center, const float length, const float turn_degree
     draw_list->AddQuadFilled    (turn(shaft[0]), turn(shaft[1]), turn(shaft[2]), turn(shaft[3]), packed_color);
 }
 
-auto begin_region(const char* const name, const Dp_rectangle& region) -> bool
+auto begin_region(const char* const name, const Dp_rectangle& region, const float padding_dp) -> bool
 {
     const Touch_place place{region};
     ImGui::SetCursorScreenPos(place.min);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, dp(8.0f)});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, dp(padding_dp)});
     const bool is_shown = ImGui::BeginChild(name, place.get_size(), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoSavedSettings);
     ImGui::PopStyleVar();
     ImGui::PushTextWrapPos(0.0f);

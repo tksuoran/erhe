@@ -97,7 +97,7 @@ void Touch_panel::city_info_imgui(const Dp_rectangle& whole_region)
             return;
         }
     }
-    if (begin_region("##city_info", region)) {
+    if (begin_region("##city_info", region, get_info_padding())) {
         city_content_imgui(get_city_view());
     }
     end_region();
@@ -113,7 +113,7 @@ void Touch_panel::city_content_imgui(const City_view& city)
         const bool   is_own = city.city != no_unit_id;
         const ImVec2 corner = ImGui::GetCursorScreenPos();
         const float  width  = ImGui::GetContentRegionAvail().x;
-        unit_card_imgui(tile_renderer, city.card, is_own ? (rename_size + 4.0f) : 0.0f);
+        unit_card_imgui(tile_renderer, city.card, m_touch_ui.get_layout().info_density, is_own ? (rename_size + 4.0f) : 0.0f);
         if (is_own) {
             const ImVec2 after = ImGui::GetCursorScreenPos();
             Touch_place  place{Dp_rectangle{}};
@@ -155,9 +155,16 @@ void Touch_panel::production_imgui(const City_view& city)
         colored_line((city.pause_turns_left > 0) ? ImGui::GetStyle().Colors[ImGuiCol_Text] : warning_color, city.makes.data());
         return;
     }
-    const ImVec2 corner = ImGui::GetCursorScreenPos();
-    ImGui::Indent(dp(text_x));
+    const ImVec2 corner     = ImGui::GetCursorScreenPos();
+    const bool   is_compact = m_touch_ui.get_layout().info_density == Info_density::compact; // without the image, and in one line
+    if (!is_compact) {
+        ImGui::Indent(dp(text_x));
+    }
     ImGui::TextUnformatted(city.makes.data());
+    if (is_compact) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", city.ready.data());
+    }
     const ImVec2 bar  = ImGui::GetCursorScreenPos();
     const float  size = ImGui::GetContentRegionAvail().x;
     ImGui::Dummy(ImVec2{size, dp(bar_height)});
@@ -166,6 +173,9 @@ void Touch_panel::production_imgui(const City_view& city)
     draw_list->AddRectFilled(bar, ImVec2{bar.x + size, bar.y + dp(bar_height)}, IM_COL32_BLACK, dp(0.5f * bar_height));
     if (share > 0.0f) {
         draw_list->AddRectFilled(bar, ImVec2{bar.x + std::max(dp(2.0f), std::round(share * size)), bar.y + dp(bar_height)}, ImGui::GetColorU32(new_color), dp(0.5f * bar_height));
+    }
+    if (is_compact) {
+        return;
     }
     ImGui::TextUnformatted(city.ready.data());
     ImGui::Unindent(dp(text_x));

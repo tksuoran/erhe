@@ -126,6 +126,7 @@ public:
 
 private:
     void tabs_imgui      (const Touch_layout& layout);
+    [[nodiscard]] auto get_info_padding() const -> float; // dp, above and below the content
     void unit_info_imgui (const Dp_rectangle& whole_region);
     void next_unit_imgui (const Touch_layout& layout);
     [[nodiscard]] auto next_imgui(const Dp_rectangle& previous, const Dp_rectangle& next) -> std::optional<Search_direction>; // the pressed one

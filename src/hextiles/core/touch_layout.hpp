@@ -29,6 +29,12 @@ constexpr int         product_column_count = 3;
 [[nodiscard]] auto get_hexagon_point_width(glm::vec2 size) -> float; // of the triangle at the left and at the right end
 [[nodiscard]] auto is_in_hexagon          (glm::vec2 position, glm::vec2 size, glm::vec2 point) -> bool;
 
+enum class Info_density : unsigned int
+{
+    usual,
+    compact // the card has its values side by side, for a low info region
+};
+
 // The places of everything in the touch interface, in dp from the top left of the window (doc/hextiles.md "Touch interface")
 class Touch_layout
 {
@@ -44,8 +50,9 @@ public:
     Dp_rectangle map_notices;  // the map below that row, or below the menu button
     Dp_rectangle end_turn;     // in the lower left corner of every tab
     Dp_rectangle info;         // of the unit
+    Info_density info_density{Info_density::usual}; // of info and city_info
     Dp_rectangle previous;
-    Dp_rectangle skip;         // half a hexagon higher than the two beside it
+    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on a phone held upright left of the western command
     Dp_rectangle next;
     Dp_rectangle honeycomb;    // around the directions and the commands, hexagons whose rectangles overlap
     Dp_rectangle center;       // the hexagon in the middle, for the image of the unit

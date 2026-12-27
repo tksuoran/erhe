@@ -1532,8 +1532,9 @@ A game has four windows with fixed places:
 | Map | `Map_window` | all the rest, over the whole height; only the menu button and Lists cover it, and it keeps its size when the tab changes |
 
 A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button.
-From 640 dp of width on, a tablet, the info regions and End Turn stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has the info region over the honeycomb, whose corners have
-Prev, Next, End Turn and Skip. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
+From 640 dp of width on, a tablet, the info regions and End Turn stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has a low panel of 426 dp on every screen (`place_narrow_upright_panel()`): tabs of 32 dp, an info region of 72 dp and the honeycomb, whose upper corners have
+Prev and Next and the lower left one End Turn. The lower right corner is empty, since the thumb of the right hand does not reach it; Skip stands left of Hide, and the honeycomb gives way to the right for it.
+The card there is `Info_density::compact`: the place beside the name, two bars in a line, and on the City tab the production in one line. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
 The program lays everything out anew when the screen is turned (`Screen_orientation::any`); the rotation lock of the device decides whether it is.
 
 | Tab | Regions from top to bottom | Content |
@@ -1556,7 +1557,7 @@ honeycomb: Skip is half a hexagon higher (22 dp), the points reach between each 
 The products of the City tab have the same pattern with hexagons of 48 dp (`get_product_place()`). The tabs and the rows of units and lists are rectangles.
 
 The buttons of the pages, the Game tab, the recap, the notices and the questions are hexagons too: `push_button()` (`game/ui_style.hpp`) is `ImGui::Button()` in desktop mode and in touch mode a
-hexagon 48 dp high or higher, as wide as its text and the two points need unless a width is given. Its look is neutral, or gold for the step that goes on (Connect, Continue, Open Lobby, Start).
+hexagon 48 dp high or higher, as wide as its text and the two points need unless a width is given. Its look is neutral, or that of `Button_look::go` for the step that goes on (Connect, Continue, Open Lobby, Start).
 A stepper has a hexagon for minus and plus and its value between them. Switches, fields, lists that open, table rows and headers and tabs are no buttons and keep their shape.
 
 The honeycomb is as wide as the panel. The directions are as close to the middle of the panel as `info` allows, which keeps 216 dp for the card and two units. End Turn is a regular hexagon of 64 dp in the corner beside
@@ -1636,7 +1637,7 @@ without an end shows one from north to south. The tile is a bit dimmed, and dark
 A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. A command that is not possible now
 tells why in the notice when it is tapped (`Command_state::reason`, made by `Touch_panel::update_orders()` when the view or the selection changes).
 
-`Button_look::go` (End Turn and the main button of a page) is light yellow text on dark amber with a yellow outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
+`Button_look::go` (End Turn and the main button of a page) is white text on violet with a light outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
 
 A button that a finger has pressed answers with the slight vibration of the keys of the on-screen keyboard (`Touch_ui::answer_press()`, `vibrate_for_press()`), when the device has a motor and its own setting for touch vibration is on. A drag, a tap
 on the map and a text field do not.

@@ -241,11 +241,11 @@ constexpr ImVec4 ammunition_color{0.700f, 0.740f, 0.800f, 1.0f};
 
 }
 
-void Selection_window::unit_info_imgui()
+void Selection_window::unit_info_imgui(const Info_density density)
 {
     const Player_view* const             view     = m_source->get_view();
     const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
-    unit_card_imgui(m_tile_renderer, m_card);
+    unit_card_imgui(m_tile_renderer, m_card, density);
     if ((view == nullptr) || !position.has_value()) {
         ImGui::TextDisabled("Tap a unit or a city, or Next for the first unit that can still move.");
         return;
