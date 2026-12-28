@@ -2758,7 +2758,7 @@ private:
                 return false;
             }
             std::map<std::string, lightusd::Property> properties = model->props;
-            std::set<std::string>                     table;
+            lightusd::prim::ParsePropertyTable        table;
             std::string                               error;
             // An op the order names that one of the prim's arcs supplies is
             // resolved against the arc targets first, so that the stack is the
@@ -7146,7 +7146,7 @@ private:
             return;
         }
         std::map<std::string, lightusd::Property> properties = spec.props();
-        std::set<std::string>                     table;
+        lightusd::prim::ParsePropertyTable        table;
         std::vector<lightusd::XformOp>            usd_ops;
         std::string                               error;
         // An `over` authors arcs of its own the way any prim does, so an op

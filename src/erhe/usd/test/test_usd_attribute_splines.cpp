@@ -8,7 +8,7 @@
 #include "erhe_scene/xform.hpp"
 #include "erhe_usd/usd.hpp"
 
-#include "spline-eval.hh"
+#include "core/spline-eval.hh"
 
 #include <gtest/gtest.h>
 
