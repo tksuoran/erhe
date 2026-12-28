@@ -32,6 +32,12 @@ constexpr float c_least_center_share = 0.25f; // of the dockspace, per axis
     return !root->IsFloatingNode() || !root->IsLeafNode() || (root->Windows.Size > 1);
 }
 
+// ImGuiDockNode::HasCentralNodeChild, which ImGui has only after the first frame with the node
+[[nodiscard]] auto holds_central_node(const ImGuiDockNode* const node) -> bool
+{
+    return (node != nullptr) && (node->IsCentralNode() || holds_central_node(node->ChildNodes[0]) || holds_central_node(node->ChildNodes[1]));
+}
+
 [[nodiscard]] auto has_layout_of_its_own(const ImGuiWindow& window) -> bool
 {
     constexpr ImGuiWindowFlags not_floating = ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip;
@@ -58,6 +64,16 @@ void Ui_layout_scaler::capture(const ImGuiID root_dock_id)
     capture_floating_windows();
 }
 
+void Ui_layout_scaler::capture_loaded(const ImGuiID root_dock_id)
+{
+    capture(root_dock_id);
+    const ImGuiDockNode* const root = ImGui::DockBuilderGetNode(root_dock_id);
+    if (root != nullptr) { // the floating windows have places in the viewport of then
+        m_work_position = root->Pos;
+        m_work_size     = root->Size;
+    }
+}
+
 void Ui_layout_scaler::capture_panels(const ImGuiDockNode* const root)
 {
     m_dockspace_size = root->Size;
@@ -68,20 +84,22 @@ void Ui_layout_scaler::capture_panels(const ImGuiDockNode* const root)
     while (node->IsSplitNode()) {
         const ImGuiDockNode* const child_0 = node->ChildNodes[0];
         const ImGuiDockNode* const child_1 = node->ChildNodes[1];
-        if (child_0->HasCentralNodeChild == child_1->HasCentralNodeChild) {
+        const bool                 is_center_0 = holds_central_node(child_0);
+        if (is_center_0 == holds_central_node(child_1)) {
             break;
         }
-        const ImGuiDockNode* const center = child_0->HasCentralNodeChild ? child_0 : child_1;
-        const ImGuiDockNode* const panel  = child_0->HasCentralNodeChild ? child_1 : child_0;
+        const ImGuiDockNode* const center = is_center_0 ? child_0 : child_1;
+        const ImGuiDockNode* const panel  = is_center_0 ? child_1 : child_0;
         is_in_grid = is_in_grid || node->IsCrossSplitEngaged();
         const int axis = static_cast<int>(node->SplitAxis);
+        const bool has_size = panel->IsVisible && (panel->Size[axis] > 0.0f); // a loaded node has none before its first frame
         m_panels.push_back(
             Panel{
                 .id         = panel->ID,
                 .axis       = axis,
                 .size_ref   = panel->SizeRef[axis],
-                .size       = panel->IsVisible ? panel->Size[axis] : panel->SizeRef[axis],
-                .is_shown   = panel->IsVisible && center->IsVisible,
+                .size       = has_size ? panel->Size[axis] : panel->SizeRef[axis],
+                .is_shown   = has_size && center->IsVisible,
                 .is_in_grid = is_in_grid
             }
         );

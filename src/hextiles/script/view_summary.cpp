@@ -76,7 +76,7 @@ namespace {
     const std::optional<Sound> loop   = sounds.get_loop();
     const std::size_t          count  = sounds.get_played_count();
     nlohmann::json summary{
-        {"is_muted",     game.get_view_settings().sound == Sound_mode::off},
+        {"is_on",        game.get_view_settings().sound == Sound_mode::on},
         {"volume",       game.get_view_settings().volume},
         {"device",       c_str(game.get_sound_state())},
         {"loop",         loop.has_value() ? to_json(loop.value()) : nlohmann::json{}},

@@ -96,6 +96,7 @@ private:
     void draw_root_window   ();
     void capture_layout();
     void apply_style   ();
+    void add_layout_font_size_handler();
 
     erhe::window::Context_window&                m_context_window;
     erhe::graphics::Device&                      m_graphics_device;
@@ -119,6 +120,7 @@ private:
     float            m_captured_font_size      {0.0f};
     bool             m_is_layout_scaling_open  {false}; // between begin_layout_scaling() and end_layout_scaling()
     bool             m_is_layout_pending       {false};
+    float            m_loaded_font_size        {0.0f}; // of a layout that was read and not compared with the font yet
 };
 
 } // namespace erhe::imgui

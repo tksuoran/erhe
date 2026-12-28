@@ -18,7 +18,9 @@
 #include <imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <iterator>
+#include <utility>
 
 namespace erhe::imgui {
 
@@ -42,6 +44,7 @@ Window_imgui_host::Window_imgui_host(
     register_input("viewport texture", erhe::rendergraph::Rendergraph_node_key::viewport_texture);
 
     imgui_renderer.use_as_backend_renderer_on_context(m_imgui_context);
+    add_layout_font_size_handler();
 
     ImGuiIO& io     = m_imgui_context->IO;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;  // Enable Keyboard Controls
@@ -263,6 +266,14 @@ void Window_imgui_host::draw_root_window()
         }
         m_running_dock_operations.clear();
     }
+    if (m_loaded_font_size > 0.0f) {
+        const float loaded_font_size = std::exchange(m_loaded_font_size, 0.0f);
+        if ((m_style_font_size > 0.0f) && (loaded_font_size != m_imgui_renderer.get_ui_font_size())) {
+            m_layout_scaler.capture_loaded(m_root_dock_id);
+            m_captured_font_size = loaded_font_size;
+            m_is_layout_pending  = true;
+        }
+    }
     if (m_is_layout_pending) {
         m_is_layout_pending = false;
         const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -440,6 +451,29 @@ void Window_imgui_host::begin_layout_scaling()
 void Window_imgui_host::end_layout_scaling()
 {
     m_is_layout_scaling_open = false;
+}
+
+// The layout file has the font size that its layout is for
+void Window_imgui_host::add_layout_font_size_handler()
+{
+    ImGuiSettingsHandler handler;
+    handler.TypeName   = "UiFont";
+    handler.TypeHash   = ImHashStr(handler.TypeName);
+    handler.UserData   = this;
+    handler.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler* const self, const char*) -> void* { return self->UserData; };
+    handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* const entry, const char* const line) -> void {
+        float size = 0.0f;
+        if ((std::sscanf(line, "Size=%f", &size) == 1) && (size >= 1.0f) && (size <= 1000.0f)) {
+            static_cast<Window_imgui_host*>(entry)->m_loaded_font_size = size;
+        }
+    };
+    handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* const self, ImGuiTextBuffer* const buffer) -> void {
+        const Window_imgui_host& host = *static_cast<const Window_imgui_host*>(self->UserData);
+        if (host.m_style_font_size > 0.0f) {
+            buffer->appendf("[%s][Layout]\nSize=%g\n\n", self->TypeName, host.m_imgui_renderer.get_ui_font_size());
+        }
+    };
+    ImGui::AddSettingsHandler(&handler);
 }
 
 void Window_imgui_host::capture_layout()

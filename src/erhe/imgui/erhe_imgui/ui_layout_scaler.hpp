@@ -14,7 +14,8 @@ class Ui_layout_scaler
 {
 public:
     // Both need the context of the layout as the current one.
-    void capture(ImGuiID root_dock_id);
+    void capture       (ImGuiID root_dock_id);
+    void capture_loaded(ImGuiID root_dock_id); // a layout that comes from a file and was in no frame yet
     void apply  (ImVec2 dockspace_size, float factor);
 
 private:

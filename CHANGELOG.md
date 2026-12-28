@@ -16,6 +16,12 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A USD file keeps the locks of your items and which plants move in the wind.
 
+#### hextiles
+
+- The windows and their spacing follow the scale of the display and UI Font Size, also at the first start.
+- **Options > Sound Effects** takes the place of Mute Sound.
+- The pictures of the manual are sharp on every display.
+
 #### All programs
 
 - Each archive has a `README.txt` that says how to start the program, where your files are, and where to report a problem.
@@ -26,6 +32,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::usd`: a save writes the locks and the other flags of the user, and `load_usd()` reads them (`doc/erhe/usd.md` "Item flags").
   Version 0.1.0 opens such a file and takes the flags too, but an item with `lock_edit` misses the `erhe:` values that it
   reads after the lock, for example `erhe:Mesh:shadow_cast`; a save with that version then drops them.
+- `erhe::imgui`: the layout file of a `Window_imgui_host` with UI scaling has the font size of its layout, which is scaled when it is read with another one (`doc/erhe/imgui.md` "UI scale").
 - `erhe::imgui`: `Imgui_settings::strong_font` and `Imgui_renderer::strong_font()`, a heavier weight of the primary font for a program that names one.
 - `erhe::window`: `Window_configuration::screen_orientation`, `landscape` as before or `any` (`doc/erhe/window.md` "Orientation of the screen"), and `turn_emulated_screen()` for tests.
 - `erhe::window`: `Context_window::has_native_window()` (`doc/erhe/window.md` "Background").

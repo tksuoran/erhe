@@ -75,9 +75,9 @@ Hextiles_settings::Hextiles_settings()
     }
 }
 
-void Hextiles_settings::apply_ui_font(erhe::imgui::Imgui_renderer& imgui_renderer)
+void Hextiles_settings::apply_ui_font(erhe::imgui::Imgui_renderer& imgui_renderer, const erhe::imgui::Layout_scaling layout_scaling)
 {
-    imgui_renderer.on_font_config_changed(imgui);
+    imgui_renderer.on_font_config_changed(imgui, layout_scaling);
     set_ui_font_size(imgui.scale_factor * imgui.font_size);
     set_pixels_per_dp(imgui.scale_factor);
     if ((get_ui_mode() == Ui_mode::touch) && (style != nullptr)) {

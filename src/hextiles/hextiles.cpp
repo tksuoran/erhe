@@ -226,7 +226,10 @@ public:
         m_settings.style              = &m_imgui_windows.get_window_imgui_host()->get_imgui_context()->Style;
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
         m_settings.imgui.scale_factor = get_ui_scale();
-        m_settings.apply_ui_font(m_imgui_renderer);
+        m_settings.apply_ui_font(m_imgui_renderer, erhe::imgui::Layout_scaling::keep); // the layout file has its font size
+        if (get_ui_mode() == Ui_mode::desktop) {
+            m_imgui_windows.get_window_imgui_host()->enable_ui_scaling(default_ui_font_size);
+        }
         m_tile_renderer.request_terrain_set(m_menu_window.get_game().get_view_settings().tile_set); // loaded at the start of the first frame
 
         m_window.set_title(
@@ -309,7 +312,8 @@ public:
     {
         m_gesture_recognizer.set_pixels_per_dp(input_event.u.window_scale_event.scale);
         m_settings.imgui.scale_factor = get_ui_scale();
-        m_settings.apply_ui_font(m_imgui_renderer);
+        m_imgui_renderer.end_layout_scaling(); // Settings can have closed during a drag of its font size
+        m_settings.apply_ui_font(m_imgui_renderer, erhe::imgui::Layout_scaling::scale);
         update_touch_layout();
         m_is_text_font_old = true;
         return true;
@@ -338,7 +342,7 @@ public:
         const float ui_scale = get_ui_scale();
         if (ui_scale != m_settings.imgui.scale_factor) {
             m_settings.imgui.scale_factor = ui_scale;
-            m_settings.apply_ui_font(m_imgui_renderer);
+            m_settings.apply_ui_font(m_imgui_renderer, erhe::imgui::Layout_scaling::scale);
         }
         const erhe::window::Window_area safe_area = m_window.get_safe_area();
         m_touch_ui.update_layout(
@@ -631,8 +635,8 @@ public:
         }
         ImGui::SetItemTooltip("%s", c_fuel_warning_tooltip);
         ImGui::Separator();
-        if (ImGui::MenuItem(c_mute_label, nullptr, settings.sound == Sound_mode::off)) {
-            settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;
+        if (ImGui::MenuItem(c_sound_label, nullptr, settings.sound == Sound_mode::on)) {
+            settings.sound = (settings.sound == Sound_mode::on) ? Sound_mode::off : Sound_mode::on;
             game.set_view_settings(settings);
             game.save_view_settings();
         }

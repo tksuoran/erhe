@@ -2435,7 +2435,7 @@ def check_animated_player(host):
     sounds = view["sounds"]
     check(is_sound(sounds["loop"], "march", amiga_rate(74)) and sounds["played"][-1]["is_loop"], f"the sound of the selected engineers loops: {sounds['loop']}")
     check(len([sound for sound in sounds["played"] if is_sound(sound, "march", amiga_rate(74))]) >= 2, "it has started again for another engineers")
-    check(sounds["device"] == "closed" and not sounds["is_muted"] and sounds["volume"] == 70, "--headless opens no sound device")
+    check(sounds["device"] == "closed" and sounds["is_on"] and sounds["volume"] == 70, "--headless opens no sound device")
 
     target = next(n["location"] for n in view["neighbors"] if n["use"] == "move")
     view = host.play({"presentation_time": 2.0}, click_hex(target, "right"), {"point_map": {"x": 5, "y": 5}})
@@ -2488,7 +2488,7 @@ def check_animated_player(host):
 
 
 def check_sound_options(host):
-    """Keeps the sound muted, with another volume."""
+    """Leaves the sound off, with another volume."""
     select_unit(host, cities(host.view)[0])
     loop = host.view["sounds"]["loop"]
     count = host.view["sounds"]["played_count"]
@@ -2496,16 +2496,16 @@ def check_sound_options(host):
     host.play(click("Options"), {"wait": {"item": "Volume"}}, {"enter": {"item": "Volume", "text": "35"}}, {"screenshot": host._path("44_sound_options.png")})
     view = host.play({"key": "escape"})
     check((view["sounds"]["volume"], view["sounds"]["loop"], view["sounds"]["played_count"]) == (35, loop, count), "Volume 35 changes the loudness and not the sound")
-    host.play(click("Options"), {"wait": {"item": "Mute Sound"}}, click("Mute Sound"))
+    host.play(click("Options"), {"wait": {"item": "Sound Effects"}}, click("Sound Effects"))
     view = host.play({"key": "escape"})
-    check(view["sounds"]["is_muted"] and view["sounds"]["loop"] is None, "Mute Sound ends it")
+    check(not view["sounds"]["is_on"] and view["sounds"]["loop"] is None, "Sound Effects off ends it")
 
 
 def check_missing_device(player):
     """A computer without a sound device: the game goes on, and what would be heard is the same."""
     player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": PARAMETERS}}, {"wait": {"state": "lobby"}})
     view = player.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
-    check(not view["sounds"]["is_muted"] and view["sounds"]["volume"] == 70, "another working directory has the sound on")
+    check(view["sounds"]["is_on"] and view["sounds"]["volume"] == 70, "another working directory has the sound on")
     engineers = units_of_type(view, "Engineers")[0]
     select_unit(player, engineers)
     sounds = player.view["sounds"]
@@ -2607,9 +2607,9 @@ def check_animation(host, client, players):
         watcher.play(click("Options"), {"wait": {"item": item}}, click(item))
     view = watcher.play({"key": "escape"})
     check(view["animation"]["is_on"] and view["animation"]["is_pulse"], "and they can be switched on again")
-    check(view["sounds"]["is_muted"] and view["sounds"]["volume"] == 35 and view["sounds"]["played_count"] == 0 and view["sounds"]["device"] == "closed",
-          "the sound is still muted, and no device is opened for it")
-    watcher.play(click("Options"), {"wait": {"item": "Mute Sound"}}, click("Mute Sound"), {"key": "escape"})
+    check(not view["sounds"]["is_on"] and view["sounds"]["volume"] == 35 and view["sounds"]["played_count"] == 0 and view["sounds"]["device"] == "closed",
+          "the sound is still off, and no device is opened for it")
+    watcher.play(click("Options"), {"wait": {"item": "Sound Effects"}}, click("Sound Effects"), {"key": "escape"})
     check_animated_replay(watcher)
     check(watcher.quit() == 0, "the new process ends without a failed step")
 
@@ -2907,7 +2907,7 @@ def check_touch_pages(player):
 
     view = player.play(tap("Settings", window="Menu"))
     check(view["touch"]["page"] == "Settings", "a tap on Settings opens its page")
-    check_item_sizes(view, "Settings", ["Back", "UI Font Size +", "Reset", "Tile Set", "Mute Sound"])
+    check_item_sizes(view, "Settings", ["Back", "UI Font Size +", "Reset", "Tile Set", "Sound Effects"])
     view = player.play(tap("Tile Set", window="Settings"))
     check_item_sizes(view, "Settings", ["Reset", "Back"], "Settings page under the list of Tile Set")
     check(any(item["window"] == "popup" and item["label"] == "Classic" for item in view["item_rects"]), "the list of Tile Set is open and measured")
@@ -3104,12 +3104,12 @@ def touch_setting(player, name):
         "Pulse Selected Unit":            lambda: view["animation"]["is_pulse"],
         "Play Recap When My Turn Starts": lambda: view["recap"]["is_at_turn_start"],
         "Warn Before Fuel Runs Out":      lambda: view["fuel_warning"],
-        "Mute Sound":                     lambda: view["sounds"]["is_muted"],
+        "Sound Effects":                  lambda: view["sounds"]["is_on"],
     }[name]()
 
 
 TOUCH_SWITCHES = ("Move Point Marks", "Health Bars", "City Production", "City Names", "Use SVG Icons", "Fuel Range",
-                  "Animate Moves and Battles", "Pulse Selected Unit", "Play Recap When My Turn Starts", "Warn Before Fuel Runs Out", "Mute Sound")
+                  "Animate Moves and Battles", "Pulse Selected Unit", "Play Recap When My Turn Starts", "Warn Before Fuel Runs Out", "Sound Effects")
 
 
 def host_bot_game(player, parameters=SHORT_GAME_PARAMETERS):

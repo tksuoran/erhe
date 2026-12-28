@@ -181,9 +181,8 @@ is generic docking code, independent of erhe.
 A change of the UI font size zooms the whole desktop UI. A program opts in
 with `Window_imgui_host::enable_ui_scaling(style_font_size)`: the style of the
 context, as it is at the call, is for a UI font of that many pixels. The editor
-does so (16 pixels); hextiles scales the sizes in its code itself and bfxr its
-style, so they do not opt in and `on_font_config_changed()` changes only their
-text. The effective size is `Imgui_renderer::get_ui_font_size()`, the font size
+and hextiles in desktop mode do so (16 pixels); bfxr scales its style itself, so
+it does not opt in and `on_font_config_changed()` changes only its text. The effective size is `Imgui_renderer::get_ui_font_size()`, the font size
 of the settings times the scale of the display, so both changes take the same
 path.
 
@@ -194,9 +193,13 @@ path.
   present values; other edits of the style editor last until the next change.
 - **Layout.** `Imgui_renderer::on_font_config_changed(settings, layout_scaling)`
   takes `Layout_scaling::scale` for a change the user sees, and `keep` (the
-  default) when the layout has the size of the font already: a start reads the
-  dock and window sizes of the font size that was saved with them.
-  `Ui_layout_scaler` stores the layout before the change and applies the factor
+  default) when the layout has the size of the font already or comes from the
+  layout file, as at a start.
+- **The layout file** has the font size of its layout, `[UiFont][Layout]` with
+  `Size=<pixels>`. When it is another one than that of the program, the layout is
+  scaled in the first frame, so a committed layout fits every display. A file
+  without the entry is taken as it is.
+- **How.** `Ui_layout_scaler` stores the layout before the change and applies the factor
   to it in the next frame, right before `ImGui::DockSpace()`.
 - **An edit of many steps** is enclosed in `begin_layout_scaling()` and
   `end_layout_scaling()`: every step scales the layout stored at the begin, so a

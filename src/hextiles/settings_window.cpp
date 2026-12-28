@@ -39,7 +39,7 @@ Settings_window::Settings_window(
 void Settings_window::set_font_size(const float font_size)
 {
     m_settings.imgui.font_size = font_size;
-    m_settings.apply_ui_font(m_imgui_renderer);
+    m_settings.apply_ui_font(m_imgui_renderer, erhe::imgui::Layout_scaling::scale);
     View_settings view_settings = m_game.get_view_settings();
     view_settings.ui_font_size = font_size;
     m_game.set_view_settings(view_settings);
@@ -193,8 +193,8 @@ void Settings_window::sound_imgui()
 {
     ImGui::SeparatorText("Sound");
     View_settings settings = m_game.get_view_settings();
-    if (switch_row(c_mute_label, settings.sound == Sound_mode::off)) {
-        settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;
+    if (switch_row(c_sound_label, settings.sound == Sound_mode::on)) {
+        settings.sound = (settings.sound == Sound_mode::on) ? Sound_mode::off : Sound_mode::on;
         store(settings);
     }
     if (stepper_row(m_entry, "Volume", settings.volume, 0, 100, 10)) {
@@ -248,8 +248,15 @@ void Settings_window::content_imgui()
     ImGui::SeparatorText("User Interface");
     float font_size = m_settings.imgui.font_size;
     ImGui::SetNextItemWidth(get_field_width(140.0f));
-    if (ImGui::DragFloat("UI Font Size", &font_size, 0.1f, smallest_ui_font_size, largest_ui_font_size, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
+    const bool is_changed = ImGui::DragFloat("UI Font Size", &font_size, 0.1f, smallest_ui_font_size, largest_ui_font_size, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemActivated()) {
+        m_imgui_renderer.begin_layout_scaling(); // back at the first size, the windows are as they were
+    }
+    if (is_changed) {
         set_font_size(font_size);
+    }
+    if (ImGui::IsItemDeactivated()) {
+        m_imgui_renderer.end_layout_scaling();
     }
     if (ImGui::IsItemDeactivatedAfterEdit()) {
         m_game.save_view_settings();
