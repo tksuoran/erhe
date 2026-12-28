@@ -10,8 +10,8 @@ Stability: stable
 The Vulkan backend implements the `erhe::graphics` abstraction layer on top of
 Vulkan 1.3. It is feature-complete: the `editor`, `example`, `hello_swap` and
 `hextiles` executables run on it, and it is the backend used for the
-OpenXR / Quest path. It targets desktop drivers (AMD, NVIDIA, Intel), MoltenVK
-and KosmicKrisp on macOS, and Android / Quest mobile drivers. It runs cleanly
+OpenXR / Quest path. It targets desktop drivers (AMD, NVIDIA, Intel),
+KosmicKrisp on macOS (MoltenVK is not supported), and Android / Quest mobile drivers. It runs cleanly
 under `VK_LAYER_KHRONOS_validation` with core, synchronization, and
 best-practices checks enabled.
 
@@ -35,9 +35,7 @@ scripts\configure_vs2026_vulkan.bat
 CMake option `ERHE_GRAPHICS_API=vulkan` defines `ERHE_GRAPHICS_API_VULKAN` and
 forces `ERHE_SPIRV=ON` (the backend always needs glslang for GLSL-to-SPIR-V).
 Vulkan entry points are loaded through `volk`; device memory is managed by VMA
-(Vulkan Memory Allocator); the portability-subset structs are made visible by
-the `VK_ENABLE_BETA_EXTENSIONS` private compile definition on the
-`erhe_graphics` target.
+(Vulkan Memory Allocator).
 
 ## File structure
 
@@ -88,8 +86,8 @@ and an optional `Vulkan_external_creators` (the OpenXR hook, see
    queue-family suitability; the version in use follows from the device.
 4. Property + feature queries via `vkGetPhysicalDeviceProperties2` /
    `vkGetPhysicalDeviceFeatures2` (driver properties, depth/stencil resolve
-   properties, multiview properties, portability subset, descriptor indexing
-   properties, maintenance3 properties, 16-bit storage, float16/int8, timeline semaphore, Vulkan 1.1 / 1.3 features),
+   properties, multiview properties, descriptor indexing properties,
+   maintenance3 properties, 16-bit storage, float16/int8, timeline semaphore, Vulkan 1.1 / 1.3 features),
    then the requirement check, which can refuse the device.
 5. `vkCreateDevice` with a single graphics queue (plus a present queue when a
    surface exists).
@@ -241,19 +239,6 @@ capped at `INT_MAX` before being stored in signed fields (drivers report
 - Depth/stencil resolve modes from
   `VkPhysicalDeviceDepthStencilResolveProperties` (defaulting to
   `SAMPLE_ZERO` when a driver reports none)
-
-### Portability subset (MoltenVK)
-
-When `VK_KHR_portability_subset` is advertised, its feature and property structs
-are queried and stored, and `vkCreateDevice` enables every portability feature
-the device reports (a portability-subset device treats a feature it was not
-created with as unsupported). Only MoltenVK advertises the extension;
-KosmicKrisp does not. `Device_info::use_constant_alpha_color_blend_factors`
-mirrors `constantAlphaColorBlendFactors`. When it is not advertised the device is treated as fully
-featured: every portability feature flag is forced to `VK_TRUE` and properties
-are set to non-constraining defaults (e.g. `minVertexInputBindingStrideAlignment = 1`),
-so call sites can read these structs unconditionally. MoltenVK also forces the
-multi-draw-indirect emulation path because MSL has no `gl_DrawID` equivalent.
 
 ## Frame lifecycle and command buffers
 

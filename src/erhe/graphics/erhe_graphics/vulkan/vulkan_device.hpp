@@ -88,7 +88,6 @@ public:
     bool m_VK_EXT_load_store_op_none            {false};
     bool m_VK_KHR_push_descriptor               {false};
     bool m_VK_KHR_draw_indirect_count           {false};
-    bool m_VK_KHR_portability_subset            {false};
     bool m_VK_EXT_fragment_density_map          {false};
     bool m_VK_EXT_fragment_density_map2         {false};
     bool m_VK_KHR_acceleration_structure        {false};
@@ -539,7 +538,6 @@ public:
     // observes VK_ERROR_DEVICE_LOST, before aborting. Defined in
     // vulkan_device_debug.cpp.
     void report_device_fault(const char* site);
-    [[nodiscard]] auto get_portability_subset_features  () const -> const VkPhysicalDevicePortabilitySubsetFeaturesKHR&;
     [[nodiscard]] auto get_acceleration_structure_properties() const -> const VkPhysicalDeviceAccelerationStructurePropertiesKHR&;
     [[nodiscard]] auto get_memory_type                  (uint32_t memory_type_index) const -> const VkMemoryType&;
     [[nodiscard]] auto get_pipeline_cache               () const -> VkPipelineCache;
@@ -876,14 +874,6 @@ private:
     VkPhysicalDeviceDriverProperties               m_driver_properties{};
     VkPhysicalDeviceDepthStencilResolveProperties  m_depth_stencil_resolve_properties{};
     VkPhysicalDeviceMemoryProperties2              m_memory_properties{};
-    // Portability subset features/properties as queried from the physical
-    // device. When VK_KHR_portability_subset is NOT advertised we treat the
-    // device as fully featured: every feature flag is forced to VK_TRUE and
-    // properties are set to values that impose no extra constraints. Vulkan
-    // backend classes can therefore consult these structs unconditionally
-    // instead of repeating the extension check at every call site.
-    VkPhysicalDevicePortabilitySubsetFeaturesKHR   m_portability_subset_features{};
-    VkPhysicalDevicePortabilitySubsetPropertiesKHR m_portability_subset_properties{};
 
     // Acceleration structure limits. Chained into the properties2 query only
     // when VK_KHR_acceleration_structure is advertised; otherwise stays at

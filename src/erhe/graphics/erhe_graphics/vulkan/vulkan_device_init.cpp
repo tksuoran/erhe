@@ -1,6 +1,3 @@
-// VK_ENABLE_BETA_EXTENSIONS is set as a PRIVATE compile definition for the
-// erhe_graphics target (see CMakeLists.txt) so the portability-subset structs
-// are visible everywhere in this library, not just in this translation unit.
 #include "erhe_graphics/vulkan/vulkan_descriptor_set_allocator.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_file/file.hpp"
@@ -937,19 +934,6 @@ Device_impl::Device_impl(
     if (is_vulkan_1_2 || m_device_extensions.m_VK_KHR_depth_stencil_resolve) {
         properties_chain = &m_depth_stencil_resolve_properties;
     }
-    // When VK_KHR_portability_subset is supported we chain the properties
-    // struct into the property2 query below. When it is NOT supported we
-    // leave m_portability_subset_properties at "no constraints" defaults
-    // (alignment 1) so call sites can read the value unconditionally.
-    m_portability_subset_properties = VkPhysicalDevicePortabilitySubsetPropertiesKHR{
-        .sType                                = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_PROPERTIES_KHR,
-        .pNext                                = nullptr,
-        .minVertexInputBindingStrideAlignment = 1u
-    };
-    if (m_device_extensions.m_VK_KHR_portability_subset) {
-        m_portability_subset_properties.pNext = properties_chain;
-        properties_chain                      = &m_portability_subset_properties;
-    }
     // Acceleration structure limits (scratch buffer offset alignment, max
     // instance/primitive counts). Chained only when the extension is present;
     // the conservative 256 default keeps call sites unconditional.
@@ -1034,18 +1018,8 @@ Device_impl::Device_impl(
     log_context->info("  Device name         = {}",          properties.deviceName);
     log_context->info("  maxMultiviewViewCount     = {}",    query_multiview_properties.maxMultiviewViewCount);
     log_context->info("  maxMultiviewInstanceIndex = {}",    query_multiview_properties.maxMultiviewInstanceIndex);
-    // Detach m_portability_subset_properties / m_acceleration_structure_properties
-    // from the local property chain so they stay self-contained structs for
-    // downstream queries.
-    m_portability_subset_properties.pNext     = nullptr;
+    // Detached from the local property chain: it stays a self-contained struct for downstream queries.
     m_acceleration_structure_properties.pNext = nullptr;
-    if (m_device_extensions.m_VK_KHR_portability_subset) {
-        log_context->info("Vulkan portability subset properties:");
-        log_context->info(
-            "  minVertexInputBindingStrideAlignment = {}",
-            m_portability_subset_properties.minVertexInputBindingStrideAlignment
-        );
-    }
 
     VkPhysicalDeviceFeatures2 query_device_features{
         .sType    = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
@@ -1394,34 +1368,6 @@ Device_impl::Device_impl(
         }
     }
 
-    // When VK_KHR_portability_subset is NOT advertised the device is fully
-    // featured by definition, so we synthesise an all-VK_TRUE struct here.
-    // When it IS advertised we chain into the features2 query and the driver
-    // overwrites the per-bit defaults below.
-    m_portability_subset_features = VkPhysicalDevicePortabilitySubsetFeaturesKHR{
-        .sType                                  = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR,
-        .pNext                                  = nullptr,
-        .constantAlphaColorBlendFactors         = VK_TRUE,
-        .events                                 = VK_TRUE,
-        .imageViewFormatReinterpretation        = VK_TRUE,
-        .imageViewFormatSwizzle                 = VK_TRUE,
-        .imageView2DOn3DImage                   = VK_TRUE,
-        .multisampleArrayImage                  = VK_TRUE,
-        .mutableComparisonSamplers              = VK_TRUE,
-        .pointPolygons                          = VK_TRUE,
-        .samplerMipLodBias                      = VK_TRUE,
-        .separateStencilMaskRef                 = VK_TRUE,
-        .shaderSampleRateInterpolationFunctions = VK_TRUE,
-        .tessellationIsolines                   = VK_TRUE,
-        .tessellationPointMode                  = VK_TRUE,
-        .triangleFans                           = VK_TRUE,
-        .vertexAttributeAccessBeyondStride      = VK_TRUE,
-    };
-    if (m_device_extensions.m_VK_KHR_portability_subset) {
-        query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&m_portability_subset_features);
-        query_features_chain_last        = query_features_chain_last->pNext;
-    }
-
     vkGetPhysicalDeviceFeatures2(m_vulkan_physical_device, &query_device_features);
     if (!is_vulkan_1_2) {
         query_vulkan_11_features.shaderDrawParameters = query_shader_draw_parameters_features.shaderDrawParameters;
@@ -1539,30 +1485,6 @@ Device_impl::Device_impl(
         (m_frame_pacing_tier == Frame_pacing_tier::slop_servo) ? "S (slop-servo fallback)" :
                                                                  "OFF"
     );
-
-    // Detach m_portability_subset_features from the local feature chain so
-    // its pNext doesn't dangle after locals here go out of scope.
-    m_portability_subset_features.pNext = nullptr;
-
-    if (m_device_extensions.m_VK_KHR_portability_subset) {
-        const VkPhysicalDevicePortabilitySubsetFeaturesKHR& p = m_portability_subset_features;
-        log_context->info("Vulkan portability subset features:");
-        log_context->info("  constantAlphaColorBlendFactors         = {}", p.constantAlphaColorBlendFactors         == VK_TRUE);
-        log_context->info("  events                                 = {}", p.events                                 == VK_TRUE);
-        log_context->info("  imageViewFormatReinterpretation        = {}", p.imageViewFormatReinterpretation        == VK_TRUE);
-        log_context->info("  imageViewFormatSwizzle                 = {}", p.imageViewFormatSwizzle                 == VK_TRUE);
-        log_context->info("  imageView2DOn3DImage                   = {}", p.imageView2DOn3DImage                   == VK_TRUE);
-        log_context->info("  multisampleArrayImage                  = {}", p.multisampleArrayImage                  == VK_TRUE);
-        log_context->info("  mutableComparisonSamplers              = {}", p.mutableComparisonSamplers              == VK_TRUE);
-        log_context->info("  pointPolygons                          = {}", p.pointPolygons                          == VK_TRUE);
-        log_context->info("  samplerMipLodBias                      = {}", p.samplerMipLodBias                      == VK_TRUE);
-        log_context->info("  separateStencilMaskRef                 = {}", p.separateStencilMaskRef                 == VK_TRUE);
-        log_context->info("  shaderSampleRateInterpolationFunctions = {}", p.shaderSampleRateInterpolationFunctions == VK_TRUE);
-        log_context->info("  tessellationIsolines                   = {}", p.tessellationIsolines                   == VK_TRUE);
-        log_context->info("  tessellationPointMode                  = {}", p.tessellationPointMode                  == VK_TRUE);
-        log_context->info("  triangleFans                           = {}", p.triangleFans                           == VK_TRUE);
-        log_context->info("  vertexAttributeAccessBeyondStride      = {}", p.vertexAttributeAccessBeyondStride      == VK_TRUE);
-    }
 
     bool debug_callback_registered = false;
     if (m_instance_extensions.m_VK_EXT_debug_utils) {
@@ -1998,16 +1920,6 @@ Device_impl::Device_impl(
         if (set_vulkan_11_features.multiviewGeometryShader            == VK_TRUE) log_debug->debug("Enabled feature multiviewGeometryShader");
         if (set_vulkan_11_features.multiviewTessellationShader        == VK_TRUE) log_debug->debug("Enabled feature multiviewTessellationShader");
         if (set_vulkan_11_features.shaderDrawParameters               == VK_TRUE) log_debug->debug("Enabled feature shaderDrawParameters");
-    }
-
-    // A portability-subset device (MoltenVK) treats every portability feature
-    // not enabled here as unsupported; enable each one the device reports.
-    VkPhysicalDevicePortabilitySubsetFeaturesKHR set_portability_subset_features = m_portability_subset_features;
-    set_portability_subset_features.pNext = nullptr;
-    if (m_device_extensions.m_VK_KHR_portability_subset) {
-        set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_portability_subset_features);
-        set_features_chain_last        = set_features_chain_last->pNext;
-        log_debug->debug("Enabled portability subset features as queried");
     }
 
     VkPhysicalDeviceVulkan13Features set_vulkan_13_features{
@@ -2550,7 +2462,6 @@ Device_impl::Device_impl(
     m_info.use_persistent_buffers      = true;
     m_info.use_clip_distance           = (qf.shaderClipDistance == VK_TRUE);
     m_info.use_depth_clamp             = (qf.depthClamp         == VK_TRUE);
-    m_info.use_constant_alpha_color_blend_factors = (m_portability_subset_features.constantAlphaColorBlendFactors == VK_TRUE);
     m_info.shader_float16              = (set_shader_float16_int8_features.shaderFloat16 == VK_TRUE);
     m_info.shader_int8                 = (set_shader_float16_int8_features.shaderInt8    == VK_TRUE);
     m_info.shader_denorm_flush_to_zero_float16 = (query_float_controls_properties.shaderDenormFlushToZeroFloat16 == VK_TRUE);

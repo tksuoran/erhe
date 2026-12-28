@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# macOS Ninja configure for the Vulkan backend (MoltenVK), a Debug build: what CI builds beside the Xcode Metal tree.
+# macOS Ninja configure for the Vulkan backend (KosmicKrisp), a Debug build: what CI builds beside the Xcode Metal tree.
 # Xcode variant: configure_xcode_vulkan.sh. Options of the caller come last, so they win.
 
 set -e

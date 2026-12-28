@@ -1137,13 +1137,6 @@ auto Device_impl::query_device_extensions(
     // either way.
     check_device_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,                  device_extensions_out.m_VK_EXT_memory_budget                 , 1.0f);
 
-    // VK_KHR_portability_subset must be enabled whenever the physical device
-    // advertises it (Vulkan spec VUID-VkDeviceCreateInfo-pProperties-04451).
-    // MoltenVK always does, because it is a portability implementation.
-    // Using the literal name keeps us independent of vulkan_beta.h /
-    // VK_ENABLE_BETA_EXTENSIONS gating of VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME.
-    check_device_extension("VK_KHR_portability_subset",                          device_extensions_out.m_VK_KHR_portability_subset            , 0.0f);
-
     if (!device_extensions_out.m_VK_KHR_load_store_op_none) {
         check_device_extension(VK_EXT_LOAD_STORE_OP_NONE_EXTENSION_NAME,             device_extensions_out.m_VK_EXT_load_store_op_none            , 2.0f);
     }
@@ -1373,11 +1366,6 @@ auto Device_impl::has_device_fault_report() const -> bool
 auto Device_impl::get_device_extensions() const -> const Device_extensions&
 {
     return m_device_extensions;
-}
-
-auto Device_impl::get_portability_subset_features() const -> const VkPhysicalDevicePortabilitySubsetFeaturesKHR&
-{
-    return m_portability_subset_features;
 }
 
 auto Device_impl::get_acceleration_structure_properties() const -> const VkPhysicalDeviceAccelerationStructurePropertiesKHR&

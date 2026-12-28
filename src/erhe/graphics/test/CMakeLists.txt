@@ -195,8 +195,6 @@ if (_gpu_tests_supported)
 
     if (ERHE_GRAPHICS_API STREQUAL "vulkan")
         target_sources(${_gpu_target} PRIVATE test_descriptor_bindings_vulkan.cpp test_texture_heap_vulkan.cpp)
-        # vulkan_device.hpp has members of the portability subset types
-        set_source_files_properties(test_descriptor_bindings_vulkan.cpp PROPERTIES COMPILE_DEFINITIONS VK_ENABLE_BETA_EXTENSIONS)
     endif ()
 
     # GL-specific worker-context tests: worker-side texture upload and
