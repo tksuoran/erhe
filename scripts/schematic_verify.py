@@ -2673,7 +2673,7 @@ def check_handles(editor, work):
     script(node, offset=1.0, release=False)
     check("and it moves with the wall mid-drag", near(handle(top_node)["position"], [0.5, 3.0, 0.0]), str(handle(top_node)))
     script(node, "cancel")
-    itself = add_value(editor, scene, "float", {"value": 0.0}, [-1200.0, 700.0])
+    itself = add_value(editor, scene, "float", {"value": 1.0}, [-1200.0, 700.0])  # at 0 the linked handle would be at the place of the other one
     text = refused(editor, "schematic_connect", {"scene_name": scene, "source_node_id": vector, "source_slot": 0, "sink_node_id": node, "sink_slot": slot_of(next(n for n in Schematic(editor, scene).nodes if n["id"] == node), "origin")})
     check("its own value cannot feed its origin inside the graph", "cycle" in text, text)
 
