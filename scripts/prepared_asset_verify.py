@@ -1741,18 +1741,16 @@ def phase_settings(args, work, source, source_images, source_hit):
         usd_path = os.path.join(settings_dir, "usd_scene.usda")
         with open(usd_path, "w") as handle:
             handle.write('#usda 1.0\n\ndef Xform "root"\n{\n}\n')
-        # A build without a USD library (ERHE_USD_LIBRARY none) opens no USD scene.
-        opened = editor.refusal("open_scene", {"path": usd_path}) is None
-        deadline = time.monotonic() + 30.0
-        while opened and ("usd_scene.usda" not in editor.scene_names()) and (time.monotonic() < deadline):
-            pass
-        if opened and ("usd_scene.usda" in editor.scene_names()):
-            editor.wait_idle()
-            refusal = editor.refusal("prepare_scene", {"scene_name": "usd_scene.usda", "target": "pc"})
-            check("Export of a USD-backed scene is refused", (refusal is not None) and ("is USD-backed" in refusal), (refusal or "")[:200])
-            editor.close("usd_scene.usda")
+        # A build without a USD library (ERHE_USD_LIBRARY none) refuses a USD scene.
+        try:
+            usd_scene = editor.call("open_scene", {"path": usd_path})["scene_name"]
+        except RuntimeError as error:
+            skip("the refusal of an Export of a USD scene", f"open_scene refuses it: {str(error)[:200]}")
         else:
-            skip("the refusal of an Export of a USD scene", "this build opens no USD scene")
+            editor.wait_scene(usd_scene, 30.0)
+            refusal = editor.refusal("prepare_scene", {"scene_name": usd_scene, "target": "pc"})
+            check("Export of a USD-backed scene is refused", (refusal is not None) and ("is USD-backed" in refusal), (refusal or "")[:200])
+            editor.close(usd_scene)
     finally:
         editor.stop()
 
