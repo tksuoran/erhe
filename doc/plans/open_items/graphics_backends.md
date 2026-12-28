@@ -66,6 +66,10 @@ Read first: the backend's document (`doc/erhe/vulkan_backend.md`,
   `Fragment_invocation_capture_test.counts_per_pipeline_bind_range` reads
   a quarter of the expected fragment shader invocations (64 for 256, 4 for
   16, 1 for 4), so `erhe_graphics_gpu_tests` fails under `ctest` there.
+  On Windows (AMD) it fails in about 1 of 200 repeats.
+- `tinybvh`: `Shared_edge_ray.HitsOneOfTheTwoTriangles` of
+  `erhe_raytrace_tests` fails (122 missed rays at 1.7 m, 702 at 900 m). Only the
+  `bvh` backend has the edge tolerance (`doc/erhe/raytrace.md` "Shared edges").
 - MoltenVK: the SPIRV-Cross inline-precise-helper fix has to reach a MoltenVK
   release (`doc/plans/apple_gpu_shader_gap.md`); swapchain min image
   count per present mode is untested on MoltenVK.
