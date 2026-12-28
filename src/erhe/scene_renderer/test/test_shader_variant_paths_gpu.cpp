@@ -39,6 +39,7 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/scene_host.hpp"
 #include "erhe_task/executor.hpp"
+#include "erhe_task/task.hpp"
 #include "erhe_task/task_log.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -54,6 +55,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -928,13 +930,21 @@ TEST_F(Shader_variant_paths, frame_builds_its_missing_keys_together)
 // On generic_then_specialized a frame builds a key whose generic shader is not built specialized, never its generic.
 TEST_F(Shader_variant_paths, frame_builds_missing_generic_key_specialized)
 {
+    // The frame starts the background build of the generic shader: its only thread is held until the count is read.
+    const std::unique_ptr<tf::Executor> background_executor = erhe::task::make_executor(erhe::task::Executor_create_info{.name = "Held build", .thread_count = 1});
+    std::promise<void>                  count_is_read;
+    erhe::task::spawn(*background_executor, [gate = count_is_read.get_future().share()]() { gate.wait(); });
+
     make_draw_list_scene(m_executor.get());
     use_generic_then_specialized();
+    m_cache->set_build_executor(*background_executor, 1);
     const std::array<uint8_t, 4> texel = draw_frame(1, Frame_pipelines::frame_shaders);
     EXPECT_NE(texel, c_clear_rgba8);
     EXPECT_EQ(m_cache->get_counts().generic, 0u) << "no generic shader built in the frame";
+    count_is_read.set_value();
     m_cache->frame_boundary(1);
     m_cache->wait_for_builds();
+    m_cache->set_build_executor(*m_executor, 1);
     const Shader_variant_counts counts = m_cache->get_counts();
     EXPECT_EQ(counts.generic,   1u) << "the key's generic shader follows in the background";
     EXPECT_EQ(counts.published, 1u) << "the specialized variant drawn at once";

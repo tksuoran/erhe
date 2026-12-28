@@ -100,10 +100,6 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
 - The id renderer's region-scan readback sometimes returns 0 entries
   (`gate_id.py` JSON varies run to run).
 
-- `Shader_variant_paths.frame_builds_missing_generic_key_specialized` (`erhe_scene_renderer_gpu_tests`) fails in half of the runs or
-  more on Windows, Release (10 of 12): `get_counts().generic` is 1 right after the frame. Likely the background build registers the
-  generic shader before the test reads the count. Make the test hold the executor, or find that the frame does build it.
-
 ## Needs another platform or hardware
 
 - **27.** Transparent shadows (tinted light through leaf materials, cutouts and
