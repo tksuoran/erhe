@@ -46,6 +46,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "texture_graph/embedded_descriptor.hpp"
 #include "graph_editor/embedded_group.hpp"
+#include "level/level_kits.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
 #include "texture_graph/texture_graph.hpp"
@@ -3728,6 +3729,9 @@ auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> 
     // so the entries' prim paths address them.
     scene_root->apply_variant_selections(context);
     settle_schematic(*scene_root);
+    if (context.level_kits != nullptr) {
+        context.level_kits->refresh_scene(scene_root, {}); // the wind of a plant comes with its kit brush
+    }
 
     Async_raytrace_kickoff_operation raytrace_kickoff{scene_root, std::move(mesh_node_items)};
     raytrace_kickoff.execute(context);

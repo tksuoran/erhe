@@ -1597,7 +1597,9 @@ def save_with_unsaved_graph(exe, work, extension):
     editor.save(scene, scene_path)
     editor.close(scene)
     scene = editor.load(scene_path)
-    problem = files.pieces_of(editor, scene)["wide"]["problem"]  # a USD file gives the pieces meshes of their own
+    editor.wait_idle()
+    piece = files.pieces_of(editor, scene)["wide"]
+    check(f"{extension}: the piece of the opened scene follows its kit", piece["follows_kit"], json.dumps(piece))
     show_graph(editor, scene)
     session.set(session.input("width"), name="breadth")
     editor.wait_idle()
@@ -1608,8 +1610,9 @@ def save_with_unsaved_graph(exe, work, extension):
     editor.kill()
     editor = pav.Editor(exe, workdir)
     scene = editor.load(scene_path)
+    editor.wait_idle()
     piece = files.pieces_of(editor, scene)["wide"]
-    check(f"{extension}: after a save of the scene alone and a kill the piece is of the shape of the file", piece["problem"] == problem and piece.get("parameters", {}).get("breadth") == 2.5 and width_of(piece) == 2.5, json.dumps(piece))
+    check(f"{extension}: after a save of the scene alone and a kill the piece is of the shape of the file", piece["follows_kit"] and piece.get("parameters", {}).get("breadth") == 2.5 and width_of(piece) == 2.5, json.dumps(piece))
     if extension == ".gltf":
         save_other_graphs(editor, scene, scene_path, file_path)
     editor.stop()

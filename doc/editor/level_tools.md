@@ -4689,8 +4689,8 @@ after the file is read:
 
 So `finish_open_scene_gltf()` (`parsers/gltf.cpp`), the tail of every
 erhe-authored glTF open (`load_scene`, File > Load Scene, `--scene`, the
-asynchronous load included), calls `Level_kits::refresh_scene()` once the nodes
-are in the scene. It queues the scene's pieces, and
+asynchronous load included), and `open_scene_usd()` call
+`Level_kits::refresh_scene()` once the nodes are in the scene. It queues the scene's pieces, and
 `Level_kits::update_scene_refreshes()` refreshes them over the following
 frames: each frame refreshes the pieces in order until the next one would
 make a new brush, at most one of those, so a level of many distinct pieces
