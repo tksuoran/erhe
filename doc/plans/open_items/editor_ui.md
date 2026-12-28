@@ -10,7 +10,7 @@ physics: `doc/editor/physics.md`.
 ## Needs another platform or hardware
 
 - Found while the editor manual was written (2026-12-26, played with mouse and keys in a headless editor):
-  - A renamed scene keeps its old file name, and there is no Save As.
+  - A renamed scene keeps its old file name.
   - Add Default Scene is several undo steps (lights, floor, solids); after one undo, adding again makes a second floor.
   - Ctrl+D leaves the original selected on top of the copy; Ctrl+V pastes below the last selected item even after Escape.
   - Box3D (not the releases, which use Jolt): a solid with too many hull points (octahedron after two Catmull-Clark) gets
@@ -47,6 +47,9 @@ physics: `doc/editor/physics.md`.
 
 ## An agent can close
 
+- Save As for scenes in the user interface: the service has it (`Scene_save_source_binding::set_source`), only MCP
+  `save_scene` with `path` and `set_as_source` reaches it. With it the refusal of a terrain container that did not read
+  (`c_unreadable_advice` in `terrain_store.cpp`) can name it again.
 - Mesh normal and tangent frame editing: `doc/plans/mesh_normal_editing.md`;
   every step is built, the "Open" points of the steps are left.
 

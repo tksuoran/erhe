@@ -57,6 +57,8 @@ using erhe::asset_store::Write_transaction;
 namespace {
 
 constexpr const char*      c_container_extension   = ".erhe_terrain";
+// What the user can do about a container that did not read: the window has no save of a scene to another path.
+constexpr const char*      c_unreadable_advice     = "restore or repair it with its -journal and open the scene again, or close with Don't Save";
 constexpr std::string_view items_record_name       = "terrain.items";
 constexpr std::string_view save_serial_record_name = "terrain.save_serial";
 constexpr std::string_view save_token_record_name  = "terrain.save_token";
@@ -835,7 +837,7 @@ enum class Container_check : unsigned int
     }
     return (rollback == Journal_rollback::failed)
         ? fmt::format(
-            "the journal of a save that did not finish could not be rolled back ({}); keep the file '{}-journal' beside it, the terrains are not complete without it",
+            "the journal of a save that did not finish could not be rolled back ({}); keep '{}-journal' beside it",
             error, get_terrain_container_name(container)
         )
         : std::string{};
@@ -1049,7 +1051,7 @@ auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& sc
     const std::string* const unreadable = system.find_unreadable_reason(container);
     if (unreadable != nullptr) {
         out_result.outcome = Terrain_store_outcome::refused;
-        out_result.reason  = fmt::format("'{}' {} - it is left as it is; save the scene to another path to store its terrains", out_result.container_name, *unreadable);
+        out_result.reason  = fmt::format("'{}': {}; {}", out_result.container_name, *unreadable, c_unreadable_advice);
         log_store_problem(out_result, scene_root.get_name());
         return {};
     }
@@ -1653,8 +1655,8 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
     if (problem_count > 0) {
         note_open_problem(fmt::format("had {} items that did not read when the scene opened", problem_count));
         log_terrain->error(
-            "Terrain container '{}': {} items did not read; Save Scene leaves the file as it is (save the scene to another path to store the terrains that loaded)",
-            container_text, problem_count
+            "Terrain container '{}': {} items did not read; Save Scene leaves the file as it is; {}",
+            container_text, problem_count, c_unreadable_advice
         );
     }
     log_terrain->info(

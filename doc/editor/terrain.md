@@ -1572,7 +1572,8 @@ replaces; a save writes the whole container beside the user's scene.
   shows it too (`Terrain_store_result::get_notice()`). A
   terrain edit marks its dirty set; whether the scene has unsaved changes
   follows from its undo entry (`doc/editor/operations.md` "Unsaved changes").
-- Save Scene to another path (Save As) writes a complete container there
+- A save to another path (MCP `save_scene` with `path`; the window has no
+  Save As) writes a complete container there
   carrying the scene's id: a save does not change the scene id, so both
   scene files and both containers carry the same one, and each container
   is found by its own file's name. When the open did not read the container
@@ -1634,7 +1635,9 @@ replaces; a save writes the whole container beside the user's scene.
   any problem above is reported at the open, and the scene opens without
   the terrains it could not read. The container is marked unreadable, and
   every later Save Scene to it refuses the terrain store and leaves the
-  file byte for byte; a save to another path stores the terrains that
+  file byte for byte. The refusal says what the user can do: restore or
+  repair the container and its `-journal` and open the scene again, or close
+  the scene with Don't Save. A save to another path stores the terrains that
   loaded there, and its result names the terrains stored without regions.
 - The container is open only inside a save's write phase and inside the
   open: no scene holds it, so nothing keeps it locked after a save, an open
