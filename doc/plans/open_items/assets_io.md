@@ -31,6 +31,8 @@ save: `doc/editor/scene_serialization.md`.
 - A `.gltf` save on Windows replaces a read-only `.bin`: the write of several files moves the old one aside first
   (`src/erhe/file/erhe_file/file.cpp`). A comment at `find_write_target()` says that Windows refuses it.
 - File > "Save glTF (standard)" tells of a failure in the log only (`export_gltf_to()` in `operations_window.cpp`).
+- The editor does not compile with `ERHE_GLTF_LIBRARY=none` (`scripts/configure_xcode_vulkan_minimal.sh`): `gltf_none.hpp` lacks types that it
+  uses, for example `Gltf_gpu_vertex_formats` and `Gltf_material_override`. No CI job builds it: complete the header, or drop the option.
 
 ## Needs another platform or hardware
 
