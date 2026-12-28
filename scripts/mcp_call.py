@@ -53,7 +53,7 @@ def get_server_port_default():
     return int(value) if value else None
 
 
-def rpc(port, method, params, timeout_s=30, server_port=None):
+def rpc(port, method, params, timeout_s=720, server_port=None):
     if server_port is None:
         server_port = get_server_port_default()
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")

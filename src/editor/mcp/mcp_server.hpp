@@ -921,13 +921,14 @@ private:
     // process_queued_requests drops it without mutating editor state, and
     // handle_tools_call answers its client "Request timed out". Both decide
     // on the request's Request_progress under its mutex, so they agree.
-    static constexpr std::chrono::seconds k_request_timeout{5};
+    // 5 s; on the deterministic clock 10 min, a guard against a hang: a check does not depend on the machine's speed.
+    [[nodiscard]] static auto get_request_timeout() -> std::chrono::seconds;
 
     // Tool info cache
     std::mutex                  m_tools_mutex;
     std::vector<Mcp_tool_info>  m_tool_infos;
 
-    // A request expires k_request_timeout after its last progress (doc/agents/mcp_ui_driving.md
+    // A request expires get_request_timeout() after its last progress (doc/agents/mcp_ui_driving.md
     // "Standing rules"); shared by the main thread and the HTTP thread that waits for it.
     class Request_progress
     {
@@ -948,7 +949,7 @@ private:
         std::shared_ptr<Request_progress>             progress{std::make_shared<Request_progress>()};
         int                                           wait_frames_remaining{-1}; // wait_frames, main thread only; -1 before its first pass
     };
-    // True (and the request marked abandoned) when it has gone k_request_timeout without progress.
+    // True (and the request marked abandoned) when it has gone get_request_timeout() without progress.
     [[nodiscard]] static auto expire_if_stalled(Request_progress& progress, std::chrono::steady_clock::time_point now) -> bool;
     // As expire_if_stalled; a request that has not expired is marked running until end_running.
     [[nodiscard]] static auto start_unless_stalled(Request_progress& progress, std::chrono::steady_clock::time_point now) -> bool;
@@ -968,7 +969,7 @@ private:
     std::vector<std::unique_ptr<Queued_request>>     m_request_queue;
     // True once process_queued_requests() has run: the main loop is
     // draining the queue, so a tools/call can be answered inside
-    // k_request_timeout. GET /health reports 200 only then (503
+    // get_request_timeout(). GET /health reports 200 only then (503
     // "starting" before), because the HTTP thread is up seconds before
     // the first frame and a client that treats "listening" as "ready"
     // has its first calls expire. Guarded by m_queue_mutex.
@@ -983,7 +984,7 @@ private:
     // m_defer_current_request instead of returning a result;
     // process_queued_requests then parks the request in m_deferred_requests
     // and re-runs it on the next frame's pass, ahead of newly queued
-    // requests. The k_request_timeout expiry check bounds repeated deferral
+    // requests. The get_request_timeout() expiry check bounds repeated deferral
     // (e.g. a minimized window that never renders).
     bool                                             m_defer_current_request{false};
     std::vector<std::unique_ptr<Queued_request>>     m_deferred_requests;

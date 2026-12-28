@@ -18,7 +18,7 @@
 //   ERHE_MCP_TEST_AUTH_PORT       default 3744
 //   ERHE_MCP_TEST_TOKEN_FILE      default: the compiled-in test token file
 //   ERHE_MCP_TEST_TIMEOUT_S       default 30  (/health wait for an editor started elsewhere)
-//   ERHE_MCP_TEST_LAUNCH_TIMEOUT_S default 180 (/health wait for a self-launched editor)
+//   ERHE_MCP_TEST_LAUNCH_TIMEOUT_S default 600 (/health wait for a self-launched editor)
 
 #include "editor_launcher.hpp"
 #include "pfm_image.hpp"
@@ -71,6 +71,10 @@ auto env_or_int(const char* name, int fallback) -> int
     }
 }
 
+// Only a hang reaches these: no test result depends on the speed of the machine (doc/testing.md "No timing in tests").
+constexpr std::chrono::minutes c_hang_guard  {10};
+constexpr std::chrono::minutes c_client_guard{12}; // the editor answers first
+
 class Mcp_client
 {
 public:
@@ -78,8 +82,8 @@ public:
         : m_client{host, port}
     {
         m_client.set_connection_timeout(5, 0);
-        m_client.set_read_timeout      (10, 0);
-        m_client.set_write_timeout     (10, 0);
+        m_client.set_read_timeout      (c_client_guard);
+        m_client.set_write_timeout     (c_client_guard);
     }
 
     auto wait_for_ready(int timeout_seconds) -> bool
@@ -158,10 +162,10 @@ private:
 // Helpers defined after the test fixture (see below).
 void advance_frames(Mcp_client& client, int frames);
 [[nodiscard]] auto scene_names(Mcp_client& client) -> std::vector<std::string>;
-[[nodiscard]] auto wait_until_idle(Mcp_client& client, int timeout_ms) -> bool;
+[[nodiscard]] auto wait_until_idle(Mcp_client& client) -> bool;
 void finish_scene_close_checks(Mcp_client& client);
 [[nodiscard]] auto read_log_from(const std::filesystem::path& log_path, std::uintmax_t offset) -> std::string;
-[[nodiscard]] auto save_and_wait(Mcp_client& client, const char* tool, const json& arguments, int timeout_ms) -> Mcp_client::Tool_result;
+[[nodiscard]] auto save_and_wait(Mcp_client& client, const char* tool, const json& arguments) -> Mcp_client::Tool_result;
 
 // The scene every test runs in is created by Mcp_env::prepare(), from
 // this asset (textures for the texture tests) plus a material of its own.
@@ -226,7 +230,7 @@ public:
         // An editor started elsewhere (ctest fixture, by hand) may still be
         // coming up: give it the configured wait. Only then launch one.
         if (!m_client->wait_for_ready(timeout_s)) {
-            const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 180);
+            const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 600);
             if (!mcp_test::launch_editor(host, port, launch_timeout_s, {}, {}, {})) {
                 GTEST_LOG_(ERROR) << "MCP server not reachable at " << host << ":" << port
                                   << " and no editor could be launched.";
@@ -275,7 +279,7 @@ public:
             GTEST_LOG_(ERROR) << "import_gltf failed: " << import_res.text;
             return false;
         }
-        if (!wait_until_idle(*m_client, 60000)) {
+        if (!wait_until_idle(*m_client)) {
             GTEST_LOG_(ERROR) << "import of " << c_textured_gltf << " did not settle within 60 s";
             return false;
         }
@@ -372,7 +376,7 @@ protected:
 
     // Apply an edit and poll until the predicate holds against fresh material details.
     template <typename Predicate>
-    void edit_and_wait(const json& edit_args, Predicate pred, int timeout_ms = 3000)
+    void edit_and_wait(const json& edit_args, Predicate pred)
     {
         Mcp_env& env = Mcp_env::get();
         json full = edit_args;
@@ -381,7 +385,7 @@ protected:
         Mcp_client::Tool_result r = env.client().call_tool("edit_material", full);
         ASSERT_FALSE(r.is_error) << "edit_material returned error: " << r.text;
 
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{timeout_ms};
+        const auto deadline = std::chrono::steady_clock::now() + c_hang_guard;
         while (std::chrono::steady_clock::now() < deadline) {
             // Each reading is an MCP call, served in a later frame than the one before.
             json details = material_details();
@@ -389,8 +393,7 @@ protected:
                 return;
             }
         }
-        FAIL() << "Edit did not become visible within " << timeout_ms
-               << "ms. Last details: " << material_details().dump(2);
+        FAIL() << "Edit did not become visible. Last details: " << material_details().dump(2);
     }
 
     static auto approx_equal(double a, double b, double eps = 1e-4) -> bool
@@ -460,7 +463,7 @@ TEST_F(Mcp_test, save_scene_is_asynchronous_and_reports_through_get_save_status)
     EXPECT_EQ(queued.payload.value("state", ""), "pending");
     EXPECT_EQ(queued.payload.value("tool", ""), "save_scene");
 
-    Mcp_client::Tool_result done = save_and_wait(client, "save_scene", json{{"scene_name", env.scene_name()}, {"path", path.string()}}, 60000);
+    Mcp_client::Tool_result done = save_and_wait(client, "save_scene", json{{"scene_name", env.scene_name()}, {"path", path.string()}});
     ASSERT_FALSE(done.is_error) << done.text;
     EXPECT_EQ(done.payload.value("state", ""), "done");
     EXPECT_TRUE(done.payload.value("saved", false));
@@ -509,7 +512,7 @@ TEST_F(Mcp_test, fast_failing_load_reports_its_reason_in_failed_loads)
     for (const std::filesystem::path& path : {truncated, bad_magic}) {
         Mcp_client::Tool_result queued = client.call_tool("load_scene", json{{"path", path.string()}});
         ASSERT_FALSE(queued.is_error) << queued.text;
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
 
         Mcp_client::Tool_result status = client.call_tool("get_async_status", json::object());
         ASSERT_FALSE(status.is_error) << status.text;
@@ -613,7 +616,7 @@ TEST_F(Mcp_test, get_async_status_reports_background_work)
             (counts.value("running", std::size_t{1}) != 0) ||
             (counts.value("ready",   std::size_t{1}) != 0);
     };
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
+    const auto deadline = std::chrono::steady_clock::now() + c_hang_guard;
     Mcp_client::Tool_result status;
     std::string             busy_owner;
     do {
@@ -731,7 +734,7 @@ TEST_F(Mcp_test, undo_of_delete_and_reparent_restores_exact_transforms)
     };
 
     ASSERT_FALSE(client.call_tool("create_node", json{{"scene_name", scene}, {"name", "undo_xf_holder"}, {"position", {0.9, 2.0, -3.0}}}).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     ASSERT_FALSE(client.call_tool("set_node_transform", json{
         {"scene_name", scene}, {"node_name", "undo_xf_holder"},
         {"rotation_xyzw", {0.0, 0.3826834, 0.0, 0.9238795}}, {"scale", {2.0, 1.3, 2.0}}
@@ -740,12 +743,12 @@ TEST_F(Mcp_test, undo_of_delete_and_reparent_restores_exact_transforms)
         {"scene_name", scene}, {"shape", "box"}, {"name", "undo_xf_mesh"}, {"parent_node_name", "undo_xf_holder"},
         {"position", {4.0, 0.5, 1.0}}, {"rotation_xyzw", {0.258819, 0.0, 0.0, 0.9659258}}, {"motion_mode", "none"}
     }).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     Mcp_client::Tool_result child = client.call_tool("create_node", json{
         {"scene_name", scene}, {"name", "undo_xf_child"}, {"parent_node_name", "undo_xf_mesh"}, {"position", {4.5, 1.0, 1.25}}
     });
     ASSERT_FALSE(child.is_error) << child.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     const json mesh_before  = transforms("undo_xf_mesh");
     const json child_before = transforms("undo_xf_child");
@@ -758,25 +761,25 @@ TEST_F(Mcp_test, undo_of_delete_and_reparent_restores_exact_transforms)
         } else {
             ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
         }
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
         EXPECT_TRUE(client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "undo_xf_child"}}).is_error)
             << "the delete left the child of the deleted mesh in the scene, cycle " << cycle;
         ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
         EXPECT_EQ(transforms("undo_xf_mesh").dump(),  mesh_before.dump())  << "cycle " << cycle;
         EXPECT_EQ(transforms("undo_xf_child").dump(), child_before.dump()) << "cycle " << cycle;
     }
 
     // A reparent keeps the world transform; its undo puts back the local one.
     ASSERT_FALSE(client.call_tool("reparent_item", json{{"scene_name", scene}, {"item_name", "undo_xf_child"}, {"parent_name", "undo_xf_holder"}}).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_EQ(transforms("undo_xf_child").at("parent"), "undo_xf_holder");
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_EQ(transforms("undo_xf_child").dump(), child_before.dump()) << "reparent undo";
 
     client.call_tool("delete_nodes", json{{"scene_name", scene}, {"names", {"undo_xf_holder"}}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 }
 
 // Mesh component selection commands (doc/editor/mesh_component_selection.md):
@@ -1210,12 +1213,12 @@ TEST_F(Mcp_test, scene_close_closes_its_viewports_and_keeps_one_empty_without_sh
     const auto close_scene = [&client](const std::string& scene) {
         const Mcp_client::Tool_result close = client.call_tool("close_scene", json{{"scene_name", scene}});
         ASSERT_FALSE(close.is_error) << close.text;
-        ASSERT_TRUE(wait_until_idle(client, 60000));
+        ASSERT_TRUE(wait_until_idle(client));
     };
     const auto create_scene = [&client](std::string& out_scene) {
         const std::vector<std::string> before = scene_names(client);
         client.call_tool("create_scene", json::object());
-        ASSERT_TRUE(wait_until_idle(client, 60000));
+        ASSERT_TRUE(wait_until_idle(client));
         for (const std::string& name : scene_names(client)) {
             if (std::find(before.begin(), before.end(), name) == before.end()) {
                 out_scene = name;
@@ -1275,7 +1278,7 @@ TEST_F(Mcp_test, scene_close_closes_its_viewports_and_keeps_one_empty_without_sh
         {"scene_name", third}, {"type", "spot"}, {"name", "shadow light"}, {"position", {0.0, 4.0, 0.0}}, {"cast_shadow", true}
     });
     ASSERT_FALSE(light.is_error) << light.text;
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     advance_frames(client, 4);
     const Mcp_client::Tool_result lights = client.call_tool("get_scene_lights", json{{"scene_name", third}});
     ASSERT_FALSE(lights.is_error) << lights.text;
@@ -1302,7 +1305,7 @@ TEST_F(Mcp_test, close_scene_with_a_copied_styled_material_reports_no_leak)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     Mcp_client::Tool_result assign = client.call_tool("assign_mesh_material", json{
         {"scene_name",    scene},
         {"mesh_name",     "styled box"},
@@ -1348,7 +1351,7 @@ void close_scene_with_an_assigning_graph(const char* const output_type)
         return result.payload;
     };
     call("create_graph_texture", json{{"name", "assigned graph"}, {"scene_name", scene}});
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     const json color  = call("texture_graph_add_node", json{{"type", "uniform"}});
     const json output = call("texture_graph_add_node", json{{"type", output_type}});
     ASSERT_TRUE(color.contains("id") && output.contains("id"));
@@ -1357,16 +1360,16 @@ void close_scene_with_an_assigning_graph(const char* const output_type)
         {"node_id",    output["id"]},
         {"parameters", {{"name", "assigned bake"}, {"assign", true}, {"material", "Titanium"}}}
     });
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     // The bake resolves the material, in a frame after the editor is first idle.
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{30};
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + c_hang_guard;
     std::string users;
     do {
         ASSERT_FALSE(client.call_tool("wait_frames", json{{"frames", 1}}).is_error);
         users = call("query_asset_manager", json::object()).dump();
     } while ((users.find("output material") == std::string::npos) && (std::chrono::steady_clock::now() < deadline));
     ASSERT_NE(users.find("output material"), std::string::npos) << users;
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     ASSERT_NO_FATAL_FAILURE(finish_scene_close_checks(client));
 
     const std::filesystem::path log_path = std::filesystem::path{ERHE_MCP_TEST_REPO_ROOT} / "logs" / "log.txt";
@@ -1399,7 +1402,7 @@ TEST_F(Mcp_test, a_drag_that_the_channel_locks_refuse_leaves_the_gizmo_at_the_no
 
     const Mcp_client::Tool_result shape = client.call_tool("create_shape", json{{"scene_name", scene}, {"shape", "box"}, {"name", "locked box"}, {"motion_mode", "none"}});
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     const json id = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "locked box"}}).payload["id"];
     for (const json& arguments : {
         json{{"scene_name", scene}, {"ids", {id}}, {"flags", {"lock_rotation_x", "lock_rotation_y", "lock_rotation_z"}}},
@@ -1465,7 +1468,7 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
             });
             ASSERT_FALSE(shape.is_error) << shape.text;
         }
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
         json box_ids = json::array();
         Mcp_client::Tool_result nodes = client.call_tool("get_scene_nodes", json{{"scene_name", scene}});
         ASSERT_FALSE(nodes.is_error) << nodes.text;
@@ -1518,7 +1521,7 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
             ASSERT_FALSE(close.is_error) << close.text;
         }
 
-        ASSERT_TRUE(wait_until_idle(client, 60000)) << "cycle " << cycle << ": work did not settle after the close";
+        ASSERT_TRUE(wait_until_idle(client)) << "cycle " << cycle << ": work did not settle after the close";
         const std::vector<std::string> names = scene_names(client);
         EXPECT_EQ(std::find(names.begin(), names.end(), scene), names.end()) << "cycle " << cycle << ": '" << scene << "' is still open";
         Mcp_client::Tool_result history = client.call_tool("get_undo_redo_stack", json::object());
@@ -1545,7 +1548,7 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     const auto facet_count = [&client, &scene]() -> int {
         Mcp_client::Tool_result details = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "after the cycles box"}});
         EXPECT_FALSE(details.is_error) << details.text;
@@ -1555,7 +1558,7 @@ TEST_F(Mcp_test, scene_close_and_reset_with_mesh_operations_and_import_in_flight
     const int facets_before = facet_count();
     Mcp_client::Tool_result subdivide = client.call_tool("catmull_clark", json{{"scene_name", scene}, {"node_name", "after the cycles box"}});
     ASSERT_FALSE(subdivide.is_error) << subdivide.text;
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_GT(facets_before, 0);
     EXPECT_EQ(facet_count(), 4 * facets_before) << "the subdivision of a box in the new scene did not apply";
 
@@ -2092,18 +2095,18 @@ TEST_F(Mcp_test, document_edits_record_one_undo_entry_each)
     // The reply's payload goes to out_payload.
     auto check_one_entry_into = [&](const std::string& tool, const json& arguments, json& out_payload) {
         SCOPED_TRACE(tool);
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
         const std::size_t depth0 = undo_depth();
         const Mcp_client::Tool_result result = client.call_tool(tool, arguments);
         ASSERT_FALSE(result.is_error) << result.text;
         out_payload = result.payload;
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
         EXPECT_EQ(undo_depth(), depth0 + 1);
         ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
         EXPECT_EQ(undo_depth(), depth0);
         ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
         EXPECT_EQ(undo_depth(), depth0 + 1);
     };
     auto check_one_entry = [&](const std::string& tool, const json& arguments) {
@@ -2250,10 +2253,10 @@ TEST_F(Mcp_test, document_edits_record_one_undo_entry_each)
         const json closed_positions = layout_child_positions();
         EXPECT_NE(closed_positions, open_positions);
         ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
         EXPECT_EQ(layout_child_positions(), open_positions);
         ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
         EXPECT_EQ(layout_child_positions(), closed_positions);
         check_one_entry("level_set_layout", json{{"scene_name", scene}, {"layout_id", path_layout.at("id")}, {"pattern", {{"orientation", "tangent"}}}});
         // A plain curve node made a path layout in place.
@@ -2290,7 +2293,7 @@ TEST_F(Mcp_test, document_edits_record_one_undo_entry_each)
     // The undo restores the camera edit's values.
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     const Mcp_client::Tool_result restored = client.call_tool("get_scene_cameras", json{{"scene_name", scene}});
     for (const json& camera : restored.payload.at("cameras")) {
         if (camera.at("id").get<std::size_t>() == camera_id) {
@@ -2600,7 +2603,7 @@ TEST_F(Mcp_test, edit_material_rejects_nan_opacity)
     const std::string body = R"({"jsonrpc":"2.0","id":"test","method":"tools/call","params":{"name":"edit_material","arguments":{"scene_name":")" + env.scene_name() + R"(","material_name":")" + env.material_name() + R"(","opacity":NaN}}})";
 
     httplib::Client c{env_or("ERHE_MCP_TEST_HOST", "127.0.0.1"), env_or_int("ERHE_MCP_TEST_PORT", 3743)};
-    c.set_read_timeout(10, 0);
+    c.set_read_timeout(c_client_guard);
     httplib::Result res = c.Post("/mcp", body, "application/json");
 
     // The server may return:
@@ -2631,7 +2634,7 @@ TEST_F(Mcp_test, edit_material_rejects_nan_opacity)
 TEST_F(Mcp_test, jsonrpc_numeric_id_round_trips)
 {
     httplib::Client c{env_or("ERHE_MCP_TEST_HOST", "127.0.0.1"), env_or_int("ERHE_MCP_TEST_PORT", 3743)};
-    c.set_read_timeout(10, 0);
+    c.set_read_timeout(c_client_guard);
     const json req = {
         {"jsonrpc", "2.0"},
         {"id",      7},
@@ -2654,7 +2657,7 @@ TEST_F(Mcp_test, jsonrpc_numeric_id_round_trips)
 TEST_F(Mcp_test, notification_is_acknowledged_without_response)
 {
     httplib::Client c{env_or("ERHE_MCP_TEST_HOST", "127.0.0.1"), env_or_int("ERHE_MCP_TEST_PORT", 3743)};
-    c.set_read_timeout(10, 0);
+    c.set_read_timeout(c_client_guard);
     const json req = {
         {"jsonrpc", "2.0"},
         {"method",  "notifications/initialized"}
@@ -2709,7 +2712,7 @@ TEST_F(Mcp_test, queue_overflow_returns_busy_error)
     for (int i = 0; i < kRequestCount; ++i) {
         threads.emplace_back([&]() {
             httplib::Client c{host, port};
-            c.set_read_timeout(10, 0);
+            c.set_read_timeout(c_client_guard);
             json req = {
                 {"jsonrpc", "2.0"},
                 {"id",      "queue-overflow"},
@@ -2874,7 +2877,7 @@ TEST_F(Mcp_test, a_save_over_an_instanced_file_is_refused)
     const std::string inner = (directory / "inner.glb").string();
     const std::string outer = (directory / "outer.glb").string();
     const auto save = [&client](const std::string& scene, const std::string& path) -> Mcp_client::Tool_result {
-        return save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}}, 60000);
+        return save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}});
     };
     const auto make_scene_with = [&client](const std::string& path) -> std::string {
         const std::vector<std::string> before = scene_names(client);
@@ -2883,7 +2886,7 @@ TEST_F(Mcp_test, a_save_over_an_instanced_file_is_refused)
         for (const std::string& name : scene_names(client)) {
             if (std::find(before.begin(), before.end(), name) == before.end()) {
                 EXPECT_FALSE(client.call_tool("instantiate_prefab", json{{"scene_name", name}, {"path", path}}).is_error);
-                EXPECT_TRUE(wait_until_idle(client, 60000));
+                EXPECT_TRUE(wait_until_idle(client));
                 return name;
             }
         }
@@ -2935,18 +2938,18 @@ TEST_F(Mcp_test, a_lightmap_set_baked_after_a_save_carries_the_id_of_the_scene_f
     ASSERT_FALSE(scene.empty());
     const Mcp_client::Tool_result shape = client.call_tool("create_shape", json{{"scene_name", scene}, {"shape", "box"}, {"motion_mode", "none"}});
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     client.call_tool("set_item_property", json{{"scene_name", scene}, {"item_id", shape.payload.at("node_id")}, {"property", "lightmapped"}, {"value", "true"}});
     client.call_tool("select_items", json{{"scene_name", scene}, {"ids", {shape.payload.at("node_id")}}}); // makes the scene the active one
 
-    const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}, {"set_as_source", true}}, 60000);
+    const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}, {"set_as_source", true}});
     ASSERT_FALSE(saved.is_error) << saved.text;
     std::ifstream     scene_stream{path, std::ios::binary};
     const std::string scene_bytes{std::istreambuf_iterator<char>{scene_stream}, std::istreambuf_iterator<char>{}};
 
     const Mcp_client::Tool_result prepared = client.call_tool("lightmap_prepare_tiles", json{{"scene_name", scene}});
     ASSERT_FALSE(prepared.is_error) << prepared.text;
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     const Mcp_client::Tool_result baked = client.call_tool("lightmap_bake_to_disk", json::object());
     if (baked.is_error && (baked.text.find("not available") != std::string::npos)) {
         client.call_tool("reset_editor_state", json::object());
@@ -2989,7 +2992,7 @@ TEST_F(Mcp_test, a_usd_save_over_an_instanced_file_is_refused)
     const std::vector<std::string> before = scene_names(client);
     const Mcp_client::Tool_result  opened = client.call_tool("load_scene", json{{"path", outer}});
     ASSERT_FALSE(opened.is_error) << opened.text;
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     std::string scene;
     for (const std::string& name : scene_names(client)) {
         if (std::find(before.begin(), before.end(), name) == before.end()) {
@@ -3000,12 +3003,12 @@ TEST_F(Mcp_test, a_usd_save_over_an_instanced_file_is_refused)
         GTEST_SKIP() << "the editor is built without USD";
     }
 
-    Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", inner}}, 60000);
+    Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", inner}});
     EXPECT_TRUE(saved.is_error) << "a scene was saved over the file it instances";
     EXPECT_NE(saved.text.find("contain itself"), std::string::npos) << saved.text;
     EXPECT_EQ(std::filesystem::file_size(inner), inner_size);
 
-    saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", outer}}, 60000);
+    saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", outer}});
     EXPECT_FALSE(saved.is_error) << "a reference to a prim beside the instance was refused: " << saved.text;
 
     client.call_tool("reset_editor_state", json::object());
@@ -3095,7 +3098,7 @@ protected:
         const int   timeout_s          = env_or_int("ERHE_MCP_TEST_TIMEOUT_S", 30);
         if (!mcp_test::wait_for_editor(m_host, m_port, timeout_s) && !s_launch_attempted) {
             s_launch_attempted = true;
-            const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 180);
+            const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 600);
             ASSERT_TRUE(mcp_test::launch_editor(m_host, m_port, launch_timeout_s, m_token_file, m_token, {}))
                 << "no auth-enabled editor at " << m_host << ":" << m_port << " and none could be launched";
         }
@@ -3111,7 +3114,7 @@ protected:
     auto post(const std::optional<std::string>& bearer, const json& body) -> httplib::Result
     {
         httplib::Client client{m_host, m_port};
-        client.set_read_timeout(10, 0);
+        client.set_read_timeout(c_client_guard);
         if (bearer.has_value()) {
             client.set_default_headers({{"Authorization", "Bearer " + bearer.value()}});
         }
@@ -3187,7 +3190,7 @@ void advance_frames(Mcp_client& client, int frames)
 // before its own close as well: an earlier scene's line is not its verdict.
 void finish_scene_close_checks(Mcp_client& client)
 {
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     advance_frames(client, 64); // the watchdog checks 60 idle frames after a close
 }
 
@@ -3199,9 +3202,9 @@ void finish_scene_close_checks(Mcp_client& client)
 }
 
 // True once get_async_status reports the editor idle on two consecutive reads.
-[[nodiscard]] auto wait_until_idle(Mcp_client& client, const int timeout_ms) -> bool
+[[nodiscard]] auto wait_until_idle(Mcp_client& client) -> bool
 {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{timeout_ms};
+    const auto deadline = std::chrono::steady_clock::now() + c_hang_guard;
     int idle_reads = 0;
     while (std::chrono::steady_clock::now() < deadline) {
         advance_frames(client, 2);
@@ -3219,14 +3222,14 @@ void finish_scene_close_checks(Mcp_client& client)
 // poll get_save_status for its job until it is done or failed. Returns the
 // final job object (state "done": saved true, path, file_bytes, ...), or the
 // save call's own error result.
-[[nodiscard]] auto save_and_wait(Mcp_client& client, const char* tool, const json& arguments, const int timeout_ms) -> Mcp_client::Tool_result
+[[nodiscard]] auto save_and_wait(Mcp_client& client, const char* tool, const json& arguments) -> Mcp_client::Tool_result
 {
     Mcp_client::Tool_result queued = client.call_tool(tool, arguments);
     if (queued.is_error || !queued.payload.contains("job_id")) {
         return queued;
     }
     const json job_arguments = json{{"job_id", queued.payload["job_id"]}};
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{timeout_ms};
+    const auto deadline = std::chrono::steady_clock::now() + c_hang_guard;
     Mcp_client::Tool_result status = queued;
     while (std::chrono::steady_clock::now() < deadline) {
         status = client.call_tool("get_save_status", job_arguments);
@@ -3275,7 +3278,7 @@ void finish_scene_close_checks(Mcp_client& client)
     }
     client.call_tool("import_gltf", json{{"scene_name", scene}, {"path", c_undo_ref_gltf}});
     // The import scans and parses on workers and queues its operation after that.
-    return wait_until_idle(client, 60000) ? scene : std::string{};
+    return wait_until_idle(client) ? scene : std::string{};
 }
 
 [[nodiscard]] auto first_animation_name(Mcp_client& client, const std::string& scene) -> std::string
@@ -3344,7 +3347,7 @@ TEST_F(Mcp_test, undo_of_open_scene_clears_the_animation_target)
     advance_frames(client, 10);
     // open_scene scans and parses on workers: the scene exists once the
     // load and the Scene_open_operation it queues have settled.
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     std::string scene;
     for (const std::string& name : scene_names(client)) {
@@ -3381,7 +3384,7 @@ TEST_F(Mcp_test, ik_drag_solves_a_bone_chain_and_records_one_undo_entry)
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     using Position = std::array<float, 3>;
     auto joint_positions = [](const json& payload) -> std::vector<Position> {
@@ -3496,7 +3499,7 @@ TEST_F(Mcp_test, ik_drag_path_and_solve_from)
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     using Position = std::array<float, 3>;
     auto joint_positions = [](const json& payload) -> std::vector<Position> {
@@ -3663,7 +3666,7 @@ TEST_F(Mcp_test, ik_drag_pole_alignment_ease_in)
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     using Vec = std::array<float, 3>;
     auto sub   = [](const Vec& a, const Vec& b) -> Vec { return Vec{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
@@ -3846,7 +3849,7 @@ TEST_F(Mcp_test, ik_drag_mid_chain_drag_pin_chain_end)
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     using Vec  = std::array<float, 3>;
     using Quat = std::array<float, 4>; // x, y, z, w
@@ -3979,7 +3982,7 @@ TEST_F(Mcp_test, select_bones_modes_and_flip_bone_names_undo)
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     auto selected_names = [&client, &scene]() -> std::vector<std::string> {
         std::vector<std::string> names;
@@ -4092,7 +4095,7 @@ TEST_F(Mcp_test, clear_pose_respects_locks_and_paste_pose_flipped_mirrors_the_ar
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     using Vec  = std::array<float, 3>;
     using Quat = std::array<float, 4>; // x, y, z, w
@@ -4254,7 +4257,7 @@ TEST_F(Mcp_test, rig_rest_rotation_is_the_ik_limits_frame_and_posing_stops_the_a
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     using Quat = std::array<float, 4>; // x, y, z, w
     auto as_quat = [](const json& q) -> Quat { return Quat{q[0].get<float>(), q[1].get<float>(), q[2].get<float>(), q[3].get<float>()}; };
@@ -4536,14 +4539,14 @@ TEST_F(Mcp_test, unskinned_skeleton_keeps_its_bones_and_connected_children_follo
 
     // Save, close, reopen: the bones, the tail and the connection persist.
     const std::string path = (std::filesystem::temp_directory_path() / "erhe_mcp_unskinned_skeleton.glb").string();
-    Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}}, 60000);
+    Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}});
     ASSERT_FALSE(saved.is_error) << saved.text;
     client.call_tool("close_scene", json{{"scene_name", scene}});
     advance_frames(client, 4);
     Mcp_client::Tool_result opened = client.call_tool("open_scene", json{{"path", path}});
     ASSERT_FALSE(opened.is_error) << opened.text;
     advance_frames(client, 10);
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     const std::string reopened = opened.payload.value("scene_name", "");
     ASSERT_FALSE(reopened.empty());
     auto id_in = [&client, &reopened](const char* name) -> int {
@@ -4575,7 +4578,7 @@ TEST_F(Mcp_test, rig_tail_defaults_to_the_skinned_inference_and_is_refused_on_a_
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     auto details = [&client, &scene](const char* node_name) -> json {
         Mcp_client::Tool_result result = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", node_name}});
@@ -4781,7 +4784,7 @@ TEST_F(Mcp_test, bone_structure_verbs_are_refused_on_a_bound_bone)
 
     const std::string scene = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     auto undo_depth = [&client]() -> std::size_t {
         return client.call_tool("get_undo_redo_stack", json::object()).payload.at("undo").size();
@@ -4918,7 +4921,7 @@ TEST_F(Mcp_test, bone_display_properties_reshape_and_recolor_the_proxy)
     // bind-affecting Rig.tail and Rig.rest_*).
     const std::string figure = import_into_new_scene(client);
     ASSERT_FALSE(figure.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     const int joint_id = client.call_tool("get_node_details", json{{"scene_name", figure}, {"node_name", "arm_joint_L_2"}}).payload.value("id", 0);
     for (const std::pair<const char*, json>& write : std::vector<std::pair<const char*, json>>{
         {"Rig.display_shape", "stick"}, {"Rig.display_color_mode", "custom"}, {"Rig.display_color", "0 1 0"}
@@ -5830,7 +5833,7 @@ TEST_F(Mcp_test, injected_key_event_runs_the_bound_undo_command)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
 
     std::size_t undo_before = 0;
     std::size_t redo_before = 0;
@@ -5902,7 +5905,7 @@ TEST_F(Mcp_test, injected_pointer_click_selects_the_mesh_under_it)
         })}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
 
     client.call_tool("select_items", json{{"scene_name", env.scene_name()}, {"paths", json::array()}});
     advance_frames(client, 2);
@@ -5983,17 +5986,17 @@ TEST_F(Mcp_test, create_joint_without_a_connected_node_joins_the_world)
         {"scene_name", scene}, {"shape", "box"}, {"name", "joint_world_box"}, {"motion_mode", "dynamic"}, {"position", {0.0, 5.0, 0.0}}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     ASSERT_FALSE(client.call_tool("create_node", json{
         {"scene_name", scene}, {"name", "joint_world_anchor"}, {"parent_node_name", "joint_world_box"}, {"position", {0.0, 5.5, 0.0}}
     }).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     Mcp_client::Tool_result selected = client.call_tool("select_items", json{{"scene_name", scene}, {"paths", {"joint_world_box"}}});
     ASSERT_FALSE(selected.is_error) << selected.text;
 
     Mcp_client::Tool_result joint = client.call_tool("create_joint", json{{"scene_name", scene}, {"node_name", "joint_world_anchor"}});
     ASSERT_FALSE(joint.is_error) << joint.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     Mcp_client::Tool_result details = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "joint_world_anchor"}});
     ASSERT_FALSE(details.is_error) << details.text;
     ASSERT_EQ(details.payload.at("joints").size(), 1u) << details.text;
@@ -6117,7 +6120,7 @@ namespace {
             position_z + (forward_z * distance)
         })}
     });
-    return !shape.is_error && wait_until_idle(client, 10000);
+    return !shape.is_error && wait_until_idle(client);
 }
 
 } // anonymous namespace
@@ -6379,14 +6382,18 @@ TEST_F(Mcp_test, a_save_during_a_gesture_leaves_no_state)
     std::array<float, 3> before{};
     ASSERT_TRUE(node_world_position(client, env.scene_name(), box_name, before));
 
-    const auto save_during = [&](const char* const tool, const json& arguments) -> Mcp_client::Tool_result {
+    // A gesture that begins during a save is refused: the save waits until it has begun.
+    const auto save_during = [&](const char* const tool, const json& arguments, const std::function<bool()>& has_begun) -> Mcp_client::Tool_result {
         Mcp_client::Tool_result result;
         std::thread             other{[&]() {
             Mcp_client gesture_client{host, port};
             result = gesture_client.call_tool(tool, arguments);
         }};
-        client.call_tool("wait_frames", json{{"frames", 10}});
-        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", env.scene_name()}, {"path", path}}, 60000);
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + c_hang_guard;
+        while (!has_begun() && (std::chrono::steady_clock::now() < deadline)) {
+            // Each reading is served in a later frame than the one before.
+        }
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", env.scene_name()}, {"path", path}});
         EXPECT_FALSE(saved.is_error) << tool << ": " << saved.text;
         other.join();
         return result;
@@ -6397,12 +6404,17 @@ TEST_F(Mcp_test, a_save_during_a_gesture_leaves_no_state)
         {"to",     json::array({viewport.center_x() + 40.0f, viewport.center_y()})},
         {"button", "middle"},
         {"frames", 100}
+    }, [&client]() -> bool {
+        return client.call_tool("get_input_state", json::object()).payload["gesture"].value("injected", 0) > 0;
     });
     EXPECT_FALSE(mouse.is_error) << mouse.text;
     const Mcp_client::Tool_result state = client.call_tool("get_input_state", json::object());
     EXPECT_TRUE(state.payload.at("buttons").empty()) << state.text;
 
-    const Mcp_client::Tool_result drag = save_during("drag_selection", json{{"translation", {1.0, 0.0, 0.0}}, {"frames", 200}});
+    const Mcp_client::Tool_result drag = save_during("drag_selection", json{{"translation", {1.0, 0.0, 0.0}}, {"frames", 200}}, [&]() -> bool {
+        std::array<float, 3> now{};
+        return node_world_position(client, env.scene_name(), box_name, now) && (now[0] != before[0]);
+    });
     advance_frames(client, 4);
     std::array<float, 3> after{};
     ASSERT_TRUE(node_world_position(client, env.scene_name(), box_name, after));
@@ -6431,7 +6443,7 @@ TEST_F(Mcp_test, key_press_runs_the_bound_undo_command)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
 
     // The pointer has to be over the viewport, or ImGui captures the keyboard
     // and the chord never reaches erhe::commands.
@@ -6547,7 +6559,7 @@ TEST_F(Mcp_test, set_command_bindings_replaces_the_default_chord)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
     Mcp_client::Tool_result moved = client.call_tool("inject_input_events", json{
         {"events", json::array({pointer_into_viewport(viewport, 0)})}
     });
@@ -6695,7 +6707,7 @@ TEST_F(Mcp_test, get_imgui_items_lists_the_hierarchy_rows)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
 
     Mcp_client::Tool_result items = client.call_tool("get_imgui_items", json{
         {"window", hierarchy_title},
@@ -6739,7 +6751,7 @@ TEST_F(Mcp_test, imgui_item_rect_center_is_a_click_target)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
 
     client.call_tool("select_items", json{{"scene_name", env.scene_name()}, {"paths", json::array()}});
     advance_frames(client, 2);
@@ -6803,7 +6815,7 @@ TEST_F(Mcp_test, key_press_ctrl_a_selects_the_focused_tree)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
 
     client.call_tool("select_items", json{{"scene_name", env.scene_name()}, {"paths", json::array()}});
     advance_frames(client, 2);
@@ -7057,7 +7069,7 @@ TEST_F(Mcp_test, help_manual_counts_the_request_of_an_unattended_run)
     {
         Mcp_client client{host, port};
         ASSERT_FALSE(client.wait_for_ready(1)) << "something already answers on port " << port;
-        const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 180);
+        const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 600);
         ASSERT_TRUE(mcp_test::launch_editor(host, port, launch_timeout_s, {}, {}, directory.string()));
 
         const auto manual = [&]() -> json {
@@ -7172,7 +7184,7 @@ TEST_F(Mcp_test, add_default_scene_button_fills_the_active_scene)
         Mcp_client::Tool_result click = client.call_tool("imgui_click", json{{"window", "Operations"}, {"label", "Add Default Scene"}});
         ASSERT_FALSE(click.is_error) << click.text;
         advance_frames(client, 6);
-        ASSERT_TRUE(wait_until_idle(client, 30000));
+        ASSERT_TRUE(wait_until_idle(client));
     };
 
     client.call_tool("reset_editor_state", json::object());
@@ -7198,7 +7210,7 @@ TEST_F(Mcp_test, add_default_scene_button_fills_the_active_scene)
 
     for (int step = 0; step < 5; ++step) { // floor and solids, before them lights, floor and solids
         ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
     }
     EXPECT_EQ(count_types(scene), empty_counts);
 
@@ -7254,7 +7266,7 @@ TEST_F(Mcp_test, close_of_a_changed_scene_asks_first)
     EXPECT_FALSE(has_unsaved_changes()) << "a new scene";
 
     ASSERT_FALSE(client.call_tool("create_shape", json{{"shape", "box"}, {"scene_name", scene}}).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_TRUE(has_unsaved_changes());
 
     ASSERT_NO_FATAL_FAILURE(click_close(scene));
@@ -7272,9 +7284,9 @@ TEST_F(Mcp_test, close_of_a_changed_scene_asks_first)
 
     scene = create_new_scene(client);
     ASSERT_FALSE(client.call_tool("create_shape", json{{"shape", "box"}, {"scene_name", scene}}).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_FALSE(has_unsaved_changes()) << "after the undo";
     ASSERT_NO_FATAL_FAILURE(click_close(scene));
     EXPECT_FALSE(is_asked());
@@ -7300,7 +7312,7 @@ TEST_F(Mcp_test, exit_with_a_changed_scene_asks_first)
     const std::string scene = create_new_scene(client);
     ASSERT_FALSE(scene.empty());
     ASSERT_FALSE(client.call_tool("create_shape", json{{"shape", "box"}, {"scene_name", scene}}).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", "##MainMenuBar"}, {"label", "File"}}).is_error);
     ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", "File###Menu_00"}, {"label", "Exit"}}).is_error);
@@ -7594,7 +7606,7 @@ TEST_F(Mcp_test, property_row_is_addressable_by_its_label)
         {"motion_mode", "none"}
     });
     ASSERT_FALSE(shape.is_error) << shape.text;
-    ASSERT_TRUE(wait_until_idle(client, 10000)) << "create_shape did not settle";
+    ASSERT_TRUE(wait_until_idle(client)) << "create_shape did not settle";
 
     Mcp_client::Tool_result selected = client.call_tool("select_items", json{
         {"scene_name", env.scene_name()},
@@ -8016,43 +8028,6 @@ void pin_medium_shadow_preset(Mcp_client& client, const float shadow_depth_bias_
     advance_frames(client, 4);
 }
 
-// tools/call that re-issues the call while the server answers "Request
-// timed out" / "Server busy" (a render spans frames; the first one of a
-// shader_debug variant also compiles its shaders). Only for idempotent
-// tools: a timed-out request still runs.
-[[nodiscard]] auto call_tool_retrying_timeouts(Mcp_client& client, const std::string& name, const json& arguments, const int timeout_s) -> Mcp_client::Tool_result
-{
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{timeout_s};
-    while (true) {
-        const json response = client.rpc("tools/call", json{{"name", name}, {"arguments", arguments}});
-        if (response.is_object() && response.contains("error")) {
-            const std::string message = response["error"].value("message", std::string{});
-            const bool        busy    = (message.find("timed out") != std::string::npos) || (message.find("Server busy") != std::string::npos);
-            if (busy && (std::chrono::steady_clock::now() < deadline)) {
-                // A timed-out request still runs; the retry queues behind it, a frame later.
-                client.call_tool("wait_frames", json{{"frames", 1}});
-                continue;
-            }
-        }
-        Mcp_client::Tool_result out;
-        if (!response.is_object() || !response.contains("result")) {
-            ADD_FAILURE() << "tools/call '" << name << "' failed: " << response.dump();
-            out.is_error = true;
-            return out;
-        }
-        const json& result = response["result"];
-        out.is_error = result.value("isError", false);
-        if (result.contains("content") && result["content"].is_array() && !result["content"].empty()) {
-            out.text = result["content"][0].value("text", "");
-            json parsed = json::parse(out.text, nullptr, false);
-            if (!parsed.is_discarded()) {
-                out.payload = std::move(parsed);
-            }
-        }
-        return out;
-    }
-}
-
 // load_scene (File > Load Scene) and wait for the scene to be listed and
 // its content to settle. Returns the scene name, empty on failure.
 [[nodiscard]] auto load_scene_and_wait(Mcp_client& client, const char* path) -> std::string
@@ -8063,12 +8038,12 @@ void pin_medium_shadow_preset(Mcp_client& client, const float shadow_depth_bias_
         return {};
     }
     const std::string scene    = result.payload.value("scene_name", "");
-    const auto        deadline = std::chrono::steady_clock::now() + std::chrono::seconds{120};
+    const auto        deadline = std::chrono::steady_clock::now() + c_hang_guard;
     while (std::chrono::steady_clock::now() < deadline) {
         advance_frames(client, 2);
         const std::vector<std::string> names = scene_names(client);
         if (std::find(names.begin(), names.end(), scene) != names.end()) {
-            EXPECT_TRUE(wait_until_idle(client, 60000)) << path << " did not settle";
+            EXPECT_TRUE(wait_until_idle(client)) << path << " did not settle";
             return scene;
         }
     }
@@ -8127,14 +8102,14 @@ public:
     world_args["shader_debug"] = 36;
     world_args["color_format"] = "rgba32f";
     world_args["path"]         = world_path.generic_string();
-    Mcp_client::Tool_result world_render = call_tool_retrying_timeouts(client, "render_scene_image", world_args, 120);
+    Mcp_client::Tool_result world_render = client.call_tool("render_scene_image", world_args);
     EXPECT_FALSE(world_render.is_error) << label << ": " << world_render.text;
 
     json visibility_args = args;
     visibility_args["shader_debug"]       = 30;
     visibility_args["shadow_debug_light"] = light_name;
     visibility_args["path"]               = visibility_path.generic_string();
-    Mcp_client::Tool_result visibility_render = call_tool_retrying_timeouts(client, "render_scene_image", visibility_args, 120);
+    Mcp_client::Tool_result visibility_render = client.call_tool("render_scene_image", visibility_args);
     EXPECT_FALSE(visibility_render.is_error) << label << ": " << visibility_render.text;
 
     // The light must be shadow-mapped in that render, or mode 30 reads 1
@@ -8392,7 +8367,7 @@ TEST_F(Mcp_test, chained_mesh_operations_each_apply_to_the_result_of_the_one_bef
 
     const std::size_t mesh = create_mesh_node(client, scene, name, 3.0);
     ASSERT_NE(mesh, 0u);
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     const auto facet_count = [&client, &scene, &name]() -> int {
         Mcp_client::Tool_result details = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", name}});
         EXPECT_FALSE(details.is_error) << details.text;
@@ -8409,7 +8384,7 @@ TEST_F(Mcp_test, chained_mesh_operations_each_apply_to_the_result_of_the_one_bef
         ASSERT_FALSE(subdivide.is_error) << subdivide.text;
         expected *= 4;
     }
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_EQ(facet_count(), expected);
 
     for (int i = 0; i < step_count; ++i) {
@@ -8466,7 +8441,7 @@ TEST_F(Mcp_test, graph_material_name_resolves_in_the_scene_of_the_graph)
     ASSERT_FALSE(client.call_tool("set_node_graph_mesh", json{
         {"scene_name", scene}, {"node_name", "material name node"}, {"graph_mesh", "material name graph"}
     }).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     std::size_t mesh = 0;
     Mcp_client::Tool_result nodes = client.call_tool("get_scene_nodes", json{{"scene_name", scene}});
@@ -8647,7 +8622,7 @@ TEST_F(Mcp_test, graph_canvas_layout_edits_are_undoable)
     const int  output = add_node("output");
     const json link{{"source_node_id", box}, {"source_slot", 0}, {"sink_node_id", output}, {"sink_slot", 0}};
     ASSERT_FALSE(client.call_tool("geometry_graph_connect", link).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 30000));
+    ASSERT_TRUE(wait_until_idle(client));
     advance_frames(client, 10);
     const std::size_t depth = undo_depth();
 
@@ -8934,7 +8909,7 @@ public:
     auto build(const char* const tool, json arguments) -> json
     {
         const json reply = call(tool, std::move(arguments));
-        EXPECT_TRUE(wait_until_idle(m_client, 10000)) << tool;
+        EXPECT_TRUE(wait_until_idle(m_client)) << tool;
         return reply;
     }
 
@@ -8995,7 +8970,7 @@ public:
         std::filesystem::remove_all(m_directory, ignored);
         std::filesystem::create_directories(m_directory, ignored);
         m_path = (m_directory / (std::string{stem} + ".glb")).string();
-        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", m_path}}, 60000);
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", m_path}});
         EXPECT_FALSE(saved.is_error) << saved.text;
         m_name = load_scene_and_wait(client, m_path.c_str());
     }
@@ -9029,12 +9004,12 @@ public:
         : Physics_play_scene{client, scene}
     {
         call("create_shape", json{{"shape", "box"}, {"name", "play_top"}, {"position", {0.3, 5.0, -2.0}}, {"rotation_xyzw", {0.258819, 0.0, 0.0, 0.9659258}}, {"motion_mode", "dynamic"}});
-        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        EXPECT_TRUE(wait_until_idle(m_client));
         call("create_node", json{{"name", "play_link"}, {"parent_node_name", "play_top"}, {"position", {1.7, 5.5, -2.0}}});
-        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        EXPECT_TRUE(wait_until_idle(m_client));
         call("set_node_transform", json{{"node_name", "play_link"}, {"rotation_xyzw", {0.0, 0.3826834, 0.0, 0.9238795}}});
         call("create_shape", json{{"shape", "box"}, {"name", "play_bottom"}, {"parent_node_name", "play_link"}, {"position", {3.1, 6.0, -2.0}}, {"motion_mode", "dynamic"}});
-        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        EXPECT_TRUE(wait_until_idle(m_client));
         // It falls at a pace of its own: beside an equal fall of its parent its local transform can stay the same.
         call("edit_physics_body", json{{"node_name", "play_bottom"}, {"gravity_factor", 0.5}});
         // Nothing wakes the bodies but the play.
@@ -9081,9 +9056,9 @@ TEST_F(Mcp_test, physics_play_revert_restores_exact_transforms_and_records_nothi
 
     // A redo entry that a recorded operation would drop.
     chain.call("create_node", json{{"name", "play_redo"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     const json before = chain.transforms();
     const json stacks = chain.stacks();
@@ -9182,18 +9157,18 @@ TEST_F(Mcp_test, physics_stopped_bodies_follow_node_edits)
         {"follow_non_physical",  "kinematic_non_physical",   {-32.0, 4.0, 0.0}, {-33.0, 5.0, 2.0}}
     }};
     chain.call("create_node", json{{"name", "follow_root"},   {"position", {-20.0, 4.0, 10.0}}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.call("create_node", json{{"name", "follow_middle"}, {"position", {-20.0, 4.0, 10.0}}, {"parent_node_name", "follow_root"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     for (const Body& body : bodies) {
         chain.call("create_shape", json{{"shape", "box"}, {"name", body.name}, {"position", body.start}, {"motion_mode", "static"}});
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
         chain.call("edit_physics_body", json{{"node_name", body.name}, {"motion_mode", body.motion_mode}});
         const std::string child = std::string{body.name} + "_child";
         chain.call("create_shape", json{
             {"shape", "box"}, {"name", child}, {"position", {body.start[0], 4.0, 10.0}}, {"motion_mode", "static"}, {"parent_node_name", "follow_middle"}
         });
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
         chain.call("edit_physics_body", json{{"node_name", child}, {"motion_mode", body.motion_mode}});
         EXPECT_EQ(chain.call("get_physics_state", json{{"node_name", child}}).at("motion_mode"), body.motion_mode);
     }
@@ -9267,16 +9242,16 @@ TEST_F(Mcp_test, physics_stopped_joint_bodies_moved_apart_play_without_a_kick)
     Mcp_client&        client = env.client();
     Physics_play_chain chain{client, env.scene_name()};
     chain.call("create_physics_joint_settings", json{{"name", "apart_ball"}, {"limits", json::array({json{{"linear_axes", {true, true, true}}, {"min", 0.0}, {"max", 0.0}}})}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.call("create_shape", json{{"shape", "box"}, {"name", "apart_post"}, {"position", {30.0, 8.0, 0.0}}, {"motion_mode", "static"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.call("create_shape", json{{"shape", "box"}, {"name", "apart_bob"}, {"position", {32.0, 8.0, 0.0}}, {"motion_mode", "dynamic"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.call("create_node", json{{"name", "apart_post_frame"}, {"parent_node_name", "apart_post"}, {"position", {31.0, 8.0, 0.0}}});
     chain.call("create_node", json{{"name", "apart_bob_frame"},  {"parent_node_name", "apart_bob"},  {"position", {31.0, 8.0, 0.0}}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.call("create_joint", json{{"node_name", "apart_bob_frame"}, {"connected_node_name", "apart_post_frame"}, {"settings_name", "apart_ball"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     const auto anchor_gap = [&chain]() -> double {
         const json state = chain.call("get_joint_constraint_state", json::object());
@@ -9438,7 +9413,7 @@ TEST_F(Mcp_test, operations_buttons_add_and_flip_a_joint)
         ASSERT_FALSE(client.call_tool("imgui_scroll_to_item", target).is_error) << label;
         const Mcp_client::Tool_result click = client.call_tool("imgui_click", target);
         ASSERT_FALSE(click.is_error) << click.text;
-        ASSERT_TRUE(wait_until_idle(client, 10000)) << "no reply after the press of " << label;
+        ASSERT_TRUE(wait_until_idle(client)) << "no reply after the press of " << label;
     };
     ASSERT_FALSE(client.call_tool("set_window_visibility", json{{"title", "Operations"}, {"visible", true}, {"focus", true}}).is_error);
     advance_frames(client, 4);
@@ -9471,7 +9446,7 @@ TEST_F(Mcp_test, physics_stopped_scenes_stand_still)
     Mcp_client&                    client = env.client();
     const std::vector<std::string> before = scene_names(client);
     ASSERT_FALSE(client.call_tool("create_scene", json::object()).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     std::string made;
     for (const std::string& name : scene_names(client)) {
         if (std::find(before.begin(), before.end(), name) == before.end()) {
@@ -9689,7 +9664,7 @@ TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
 
     // A play with a player ends with a revert only.
     const json player = chain.call("character_create", json{{"position", {8.0, 1.0, 8.0}}}).at("node_id");
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.play_for(2);
     expect_refusal("game_play", json{{"player_node_id", player}}, "already playing");
     EXPECT_EQ(chain.call("get_physics_play_state", json::object()).at("player_node_id"), nullptr);
@@ -9709,7 +9684,7 @@ TEST_F(Mcp_test, physics_play_refusals_name_their_cause)
     EXPECT_TRUE (results.at(0).at("ok").get<bool>()) << in_flight.text;
     EXPECT_FALSE(results.at(1).at("ok").get<bool>()) << in_flight.text;
     EXPECT_NE(results.at(1).at("result").dump().find("have not finished"), std::string::npos) << in_flight.text;
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
 }
 
 // doc/editor/operations.md "While a scene plays": one tool of each kind of edit is refused and changes nothing.
@@ -9720,9 +9695,9 @@ TEST_F(Mcp_test, physics_play_refuses_edits_of_every_kind)
     const std::string  scene  = env.scene_name();
     Physics_play_chain chain{client, scene};
     chain.call("create_node", json{{"name", "play_shelf"}, {"position", {4.0, 1.0, -3.0}}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error); // something to redo
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     // Names, ids and parents: the poses move while the scene plays.
     const auto structure = [&chain]() -> std::string {
@@ -9793,7 +9768,7 @@ TEST_F(Mcp_test, physics_play_refuses_edits_of_every_kind)
     EXPECT_EQ(chain.transforms().dump(), before.dump());
     EXPECT_EQ(chain.stacks().dump(), stacks.dump());
     ASSERT_FALSE(client.call_tool("redo", json::object()).is_error) << "the history under the play moved";
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 }
 
 TEST_F(Mcp_test, physics_play_refuses_a_batch_with_an_edit)
@@ -9834,7 +9809,7 @@ TEST_F(Mcp_test, physics_play_admits_the_transport_and_refuses_a_key)
     Mcp_client&       client = Mcp_env::get().client();
     const std::string scene  = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     const std::string animation = first_animation_name(client, scene);
     ASSERT_FALSE(animation.empty()) << "test glTF carries no animation";
     Physics_play_chain chain{client, scene};
@@ -9917,14 +9892,14 @@ TEST_F(Mcp_test, physics_play_refuses_a_scripted_drag_and_a_pull_leaves_locked_n
     chain.call("create_node", json{{"name", "play_shelf"}, {"position", {4.0, 1.0, -3.0}}});
     chain.call("character_create", json{{"name", "play_walker"}, {"position", {8.0, 6.0, 8.0}}});
     chain.call("create_shape", json{{"shape", "box"}, {"name", "play_bob"}, {"position", {-6.0, 3.0, 0.0}}, {"motion_mode", "dynamic"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.call("set_item_property", json{{"item_name", "play_walker"}, {"property", "lock_viewport_transform"}, {"value", true}});
     const json free_axis  = json{{"linear_axes", {true, false, false}}, {"min", -2.0}, {"max", 2.0}};
     const json fixed_axes = json{{"linear_axes", {false, true, true}},  {"min", 0.0},  {"max", 0.0}};
     chain.call("create_physics_joint_settings", json{{"name", "play_slider"}, {"limits", json::array({free_axis, fixed_axes})}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     chain.call("create_joint", json{{"node_name", "play_bob"}, {"settings_name", "play_slider"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     const auto local = [&chain](const char* const name) -> json {
         return chain.call("get_node_details", json{{"node_name", name}}).at("local_transform");
@@ -9974,7 +9949,7 @@ TEST_F(Mcp_test, physics_play_refuses_a_terrain_texture_coordinate_job)
     Mcp_client&        client = env.client();
     Physics_play_chain chain{client, env.scene_name()};
     chain.call("terrain_create", json{{"name", "play_ground"}, {"region_size", 64}, {"position", {100.0, 0.0, 100.0}}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     ASSERT_EQ(chain.call("select_items", json{{"paths", {"play_ground"}}}).value("selected_count", 0), 1);
     ASSERT_FALSE(client.call_tool("set_window_visibility", json{{"title", "Properties"}, {"visible", true}, {"focus", true}}).is_error);
     advance_frames(client, 8);
@@ -10013,7 +9988,7 @@ TEST_F(Mcp_test, physics_play_refuses_a_terrain_texture_coordinate_job)
     click_generate();
     EXPECT_TRUE(job().is_null()) << job().dump();
     chain.call("physics_stop", json{{"result", "revert"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_EQ(chain.stacks().dump(), stacks.dump());
     click_generate();
     EXPECT_FALSE(job().is_null()) << "the same click once no scene plays";
@@ -10022,7 +9997,7 @@ TEST_F(Mcp_test, physics_play_refuses_a_terrain_texture_coordinate_job)
         advance_frames(client, 10);
     }
     EXPECT_EQ(job().at("state"), "finished");
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 }
 
 // Held operations wait for the last stop (doc/editor/operations.md "While a scene plays").
@@ -10035,7 +10010,7 @@ TEST_F(Mcp_test, physics_play_of_a_second_scene_starts_beside_a_held_operation)
     Physics_play_chain first {client, env.scene_name()};
     Physics_play_chain second{client, second_name};
     first.call("terrain_create", json{{"name", "held_ground"}, {"region_size", 64}, {"position", {100.0, 0.0, 100.0}}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     first.call("terrain_generate_texture_coordinates", json{{"terrain_name", "held_ground"}, {"method", "area_transport"}, {"hold", true}});
     const std::size_t depth         = first.stacks().at("undo").size();
     const json        second_before = second.transforms();
@@ -10060,7 +10035,7 @@ TEST_F(Mcp_test, physics_play_of_a_second_scene_starts_beside_a_held_operation)
     EXPECT_EQ(status().at("held_operations"), 1) << "the second scene still plays";
     EXPECT_EQ(first.stacks().at("undo").size(), depth);
     second.call("physics_stop", json{{"result", "revert"}});
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_EQ(status().at("held_operations"), 0);
     EXPECT_EQ(first.stacks().at("undo").size(), depth + 1);
     EXPECT_EQ(second.transforms().dump(), second_before.dump());
@@ -10074,7 +10049,7 @@ TEST_F(Mcp_test, physics_play_revert_leaves_animation_playback_alone)
     Mcp_client&       client = Mcp_env::get().client();
     const std::string scene  = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     const std::string animation = first_animation_name(client, scene);
     ASSERT_FALSE(animation.empty()) << "test glTF carries no animation";
     Physics_play_chain chain{client, scene};
@@ -10276,7 +10251,7 @@ TEST_F(Mcp_test, physics_exclusivity_follows_undo_and_redo)
     const json body     = json{{"item_name", "free"}, {"property", "Node_physics.motion_mode"}, {"value", "Dynamic"}};
     const auto step     = [&client](const char* const tool) {
         ASSERT_FALSE(client.call_tool(tool, json::object()).is_error) << tool;
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
     };
 
     scene.key("free", json{"translation"});
@@ -10318,7 +10293,7 @@ TEST_F(Mcp_test, physics_exclusivity_refuses_the_paste_of_an_animation_of_a_body
     EXPECT_EQ(scene.call("get_scene_animations", json::object()).at("animations").size(), 2u) << "a paste that breaks nothing";
     for (int i = 0; i < 2; ++i) { // the paste, the key with its animation
         ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
     }
     EXPECT_TRUE(scene.call("get_scene_animations", json::object()).at("animations").empty());
     scene.build("set_item_property", json{{"item_name", "free"}, {"property", "Pickup.enabled"}, {"value", true}});
@@ -10383,7 +10358,7 @@ public:
     {
         const Mcp_client::Tool_result result = m_client.call_tool(tool, json::object());
         EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
-        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        EXPECT_TRUE(wait_until_idle(m_client));
         advance_frames(m_client, 2);
     }
     auto channels() -> json
@@ -10562,7 +10537,7 @@ TEST_F(Mcp_test, animation_ik_drag_at_a_paused_pose_adopts_and_gives_back)
     Mcp_client&       client = Mcp_env::get().client();
     const std::string scene  = import_into_new_scene(client);
     ASSERT_FALSE(scene.empty()) << "could not create a scene to import into";
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     const std::string animation = first_animation_name(client, scene);
     ASSERT_FALSE(animation.empty()) << "test glTF carries no animation";
     const auto call = [&client, &scene](const char* const tool, json arguments) -> json {
@@ -10572,7 +10547,7 @@ TEST_F(Mcp_test, animation_ik_drag_at_a_paused_pose_adopts_and_gives_back)
         return result.payload;
     };
     const auto settle = [&client]() {
-        EXPECT_TRUE(wait_until_idle(client, 10000));
+        EXPECT_TRUE(wait_until_idle(client));
         advance_frames(client, 3);
     };
     // Every transform value of the arm: what shows, from where, and what is authored.
@@ -10745,7 +10720,7 @@ TEST_F(Mcp_test, animation_create_key_is_one_undo_entry)
 
     // The camera the editor adds to a file without one is saved once it is keyed, and no more when the key is undone.
     client.call_tool("open_scene", json{{"path", c_undo_ref_gltf}});
-    ASSERT_TRUE(wait_until_idle(client, 60000));
+    ASSERT_TRUE(wait_until_idle(client));
     std::string opened;
     for (const std::string& name : scene_names(client)) {
         if (name.find("RiggedFigure") != std::string::npos) {
@@ -10758,7 +10733,7 @@ TEST_F(Mcp_test, animation_create_key_is_one_undo_entry)
     ASSERT_EQ(cameras.size(), 1u);
     const std::filesystem::path path = std::filesystem::temp_directory_path() / "erhe_animation_key_camera.glb";
     const auto saves_the_camera = [&client, &opened, &path]() -> bool {
-        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", opened}, {"path", path.string()}}, 60000);
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", opened}, {"path", path.string()}});
         EXPECT_FALSE(saved.is_error) << saved.text;
         std::ifstream     file{path, std::ios::binary};
         const std::string bytes{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
@@ -10769,10 +10744,10 @@ TEST_F(Mcp_test, animation_create_key_is_one_undo_entry)
     scene.build("animation_create_key", json{{"items", {cameras.at(0).at("name")}}, {"properties", {"fov_y"}}, {"time", 0.0}});
     EXPECT_TRUE(saves_the_camera());
     ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_FALSE(saves_the_camera()) << "the undo left the camera authored";
     ASSERT_FALSE(client.call_tool("redo", json::object()).is_error);
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_TRUE(saves_the_camera());
     std::error_code ignored;
     std::filesystem::remove(path, ignored);
@@ -11610,7 +11585,7 @@ TEST_F(Mcp_test, animation_key_behind_a_queued_removal_leaves_nothing_behind)
             }}
         }
     );
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
     EXPECT_NE(read_log_from(log_path, log_offset).find("Autokey: 'Rise' is in no open scene"), std::string::npos);
     EXPECT_EQ(scene.depth(), depth + 2) << "the removal and the edit stand";
     EXPECT_NE(scene.local_transform("free").dump(), authored.dump());
@@ -11858,7 +11833,7 @@ TEST_F(Mcp_test, animation_sequence_survives_a_save)
         EXPECT_FALSE(edited.is_error) << edited.text;
         advance_frames(client, 4);
         EXPECT_TRUE(is_scene_dirty(client, file.get_name())) << tool << arguments.dump();
-        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", file.get_name()}, {"path", file.get_path()}}, 60000);
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", file.get_name()}, {"path", file.get_path()}});
         EXPECT_FALSE(saved.is_error) << saved.text;
     };
     edit_and_save("sequence_edit", json{{"scene_name", file.get_name()}, {"action", "edit_clip"}, {"clip", 0}, {"start", 0.125}});
@@ -11964,7 +11939,7 @@ TEST_F(Mcp_test, physics_exclusivity_refuses_a_player_play_behind_an_animated_ca
     const json camera = scene.call("get_game_state", json::object()).at("camera").at("node_id");
     scene.call("game_stop", json::object());
     ASSERT_TRUE(camera.is_number()) << "no viewport shows the new scene";
-    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_TRUE(wait_until_idle(client));
 
     const std::string name = scene.call("get_node_details", json{{"node_id", camera}}).at("name").get<std::string>();
     scene.key(name.c_str(), json{"rotation"});
@@ -12057,7 +12032,7 @@ public:
     {
         build("delete_nodes", json{{"names", json::array({"free"})}});
         EXPECT_FALSE(m_client.call_tool("import_gltf", json{{"scene_name", m_scene}, {"path", m_file.get_path()}}).is_error);
-        EXPECT_TRUE(wait_until_idle(m_client, 60000));
+        EXPECT_TRUE(wait_until_idle(m_client));
         advance_frames(m_client, 4);
     }
 
@@ -12096,7 +12071,7 @@ public:
     void step(const char* const tool)
     {
         EXPECT_FALSE(m_client.call_tool(tool, json::object()).is_error) << tool;
-        EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        EXPECT_TRUE(wait_until_idle(m_client));
     }
 
     void expect_play_refused(const std::string& text)
@@ -12377,7 +12352,7 @@ TEST_F(Mcp_test, physics_exclusivity_create_physics_body_records_one_undo_entry)
     Exclusivity_scene scene{client};
     const auto        step = [&client](const char* const tool) {
         ASSERT_FALSE(client.call_tool(tool, json::object()).is_error) << tool;
-        ASSERT_TRUE(wait_until_idle(client, 10000));
+        ASSERT_TRUE(wait_until_idle(client));
     };
     const auto        node = [&scene]() {
         return json{scene.call("get_item_properties", json{{"item_name", "free"}}), scene.call("get_node_details", json{{"node_name", "free"}})}.dump();
@@ -12504,7 +12479,7 @@ TEST_F(Mcp_Shader_variants, set_graphics_settings_shader_variant_path_builds_in_
     ASSERT_FALSE(render.is_error) << render.text;
 
     // The shader_variants owner, not background_idle: other owners' statistics take minutes on a cold SPIR-V cache.
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300};
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + c_hang_guard;
     bool drained = false;
     json variants;
     while (!drained && (std::chrono::steady_clock::now() < deadline)) {

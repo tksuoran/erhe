@@ -931,7 +931,7 @@ auto Mcp_server::action_reset_editor_state(const json& args) -> std::string
 
     // Second and later passes: the scene closes queued below run from the
     // message bus pump, one frame per pass; keep deferring until every scene
-    // is gone. The k_request_timeout expiry check bounds the wait.
+    // is gone. The get_request_timeout() expiry check bounds the wait.
     if (m_reset_pending) {
         if ((m_context.app_scenes != nullptr) && !m_context.app_scenes->get_scene_roots().empty()) {
             m_defer_current_request = true;

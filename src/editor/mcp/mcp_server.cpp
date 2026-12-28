@@ -2,6 +2,7 @@
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
 #include "mcp/mcp_server.hpp"
+#include "ai_driver.hpp"
 #include "mcp/mcp_auth_token.hpp"
 #include "mcp/mcp_http_server.hpp"
 #include "json_read.hpp"
@@ -505,15 +506,15 @@ auto Mcp_server::handle_tools_call(
         m_request_queue.push_back(std::move(queued));
     }
 
-    // Wait until k_request_timeout after the request's last progress; a request that
+    // Wait until get_request_timeout() after the request's last progress; a request that
     // progresses (frame by frame) moves that deadline on.
     while (true) {
         std::chrono::steady_clock::time_point deadline;
         {
             std::lock_guard<std::mutex> lock{progress->mutex};
             deadline = progress->running
-                ? (std::chrono::steady_clock::now() + k_request_timeout)
-                : (progress->last_progress_at + k_request_timeout);
+                ? (std::chrono::steady_clock::now() + get_request_timeout())
+                : (progress->last_progress_at + get_request_timeout());
         }
         if (result_future.wait_until(deadline) == std::future_status::ready) {
             break;
@@ -577,10 +578,15 @@ namespace {
 
 } // anonymous namespace
 
+auto Mcp_server::get_request_timeout() -> std::chrono::seconds
+{
+    return is_deterministic_clock() ? std::chrono::minutes{10} : std::chrono::seconds{5};
+}
+
 auto Mcp_server::expire_if_stalled(Request_progress& progress, const std::chrono::steady_clock::time_point now) -> bool
 {
     std::lock_guard<std::mutex> lock{progress.mutex};
-    if (!progress.abandoned && !progress.running && ((now - progress.last_progress_at) >= k_request_timeout)) {
+    if (!progress.abandoned && !progress.running && ((now - progress.last_progress_at) >= get_request_timeout())) {
         progress.abandoned = true;
     }
     return progress.abandoned;
@@ -589,7 +595,7 @@ auto Mcp_server::expire_if_stalled(Request_progress& progress, const std::chrono
 auto Mcp_server::start_unless_stalled(Request_progress& progress, const std::chrono::steady_clock::time_point now) -> bool
 {
     std::lock_guard<std::mutex> lock{progress.mutex};
-    if (!progress.abandoned && ((now - progress.last_progress_at) >= k_request_timeout)) {
+    if (!progress.abandoned && ((now - progress.last_progress_at) >= get_request_timeout())) {
         progress.abandoned = true;
     }
     progress.running = !progress.abandoned;

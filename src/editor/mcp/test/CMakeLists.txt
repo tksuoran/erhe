@@ -98,7 +98,7 @@ function(erhe_add_mcp_editor_fixture fixture port environment)
     set_tests_properties(${_start} PROPERTIES
         FIXTURES_SETUP "${fixture}"
         ENVIRONMENT    "ERHE_MCP_TEST_PORT=${port};${environment}"
-        TIMEOUT        240
+        TIMEOUT        1500
         LABELS         "editor"
         RESOURCE_LOCK  "gpu_device"
     )
@@ -109,7 +109,7 @@ function(erhe_add_mcp_editor_fixture fixture port environment)
     set_tests_properties(${_stop} PROPERTIES
         FIXTURES_CLEANUP "${fixture}"
         ENVIRONMENT      "ERHE_MCP_TEST_PORT=${port};${environment}"
-        TIMEOUT          150
+        TIMEOUT          1500
         LABELS           "editor"
         RESOURCE_LOCK    "gpu_device"
     )

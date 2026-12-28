@@ -29,8 +29,8 @@ DEFAULT_PORT = int(os.environ.get("ERHE_MCP_PORT", "3743"))
 IMGUI_CTRL = ["super"] if sys.platform == "darwin" else ["ctrl"]
 
 # How long a call may take: a tool works on the editor's main thread, and one that makes a large mesh or a terrain takes
-# over 10 s in a Debug build. Only an editor that hangs reaches it.
-DEFAULT_TIMEOUT_S = 60.0
+# over 10 s in a Debug build. Only an editor that hangs reaches it; the editor's own limit in a check is 600 s.
+DEFAULT_TIMEOUT_S = 720.0
 
 # The server closes a connection idle for its keep-alive timeout (5 s, httplib's default). One idle for this long is
 # opened anew before a request, so that no request meets the close; a request is never sent twice.

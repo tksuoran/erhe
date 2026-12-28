@@ -96,6 +96,24 @@ another case already covers are left out:
   one avoidable step (a bounding sphere of 33 000 points on a sphere, a
   lattice of 4 million samples), not the thing under test.
 
+## No timing in tests
+
+No test result depends on how fast the machine is:
+
+- A test waits for a condition that is reported: an MCP reply, a condition
+  variable, a future. It never sleeps for a time, and never takes "nothing
+  happened within 100 ms" as proof.
+- To check a state before another thread moves on, the test holds that thread
+  with a gate (a `std::promise`) and lets it go after the check.
+- A timeout is a guard that only a hang reaches: minutes. The editor's limit of
+  an MCP request is 10 minutes on the deterministic clock, 5 s without it.
+- A class whose subject is a time limit takes its clock as a parameter, and
+  the test moves the time.
+- UI, drag, animation and physics run on the deterministic clock ("Verify
+  scripts"). Only benchmarks and tests of the wall clock itself run without.
+- A test that fails under load and passes alone is a bug of the test or of the
+  program. Keep its log until the cause is found.
+
 ## `mcp_server_tests`
 
 `mcp_server_tests` is a pure HTTP client of the editor's MCP server, so under

@@ -43,7 +43,7 @@ int main(int argc, char** argv)
             return mcp_test::start_editor_and_wait(
                 env_or    ("ERHE_MCP_TEST_HOST", "127.0.0.1"),
                 env_or_int("ERHE_MCP_TEST_PORT", 3743),
-                env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 180),
+                env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 600),
                 env_or    ("ERHE_MCP_TEST_TOKEN_FILE", "")
             );
         }

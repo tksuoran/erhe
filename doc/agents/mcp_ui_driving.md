@@ -141,7 +141,9 @@ these rather than clicking at a guessed offset. See
   the injected window events reach; a rendertarget host keeps its own click
   state. `double` presses its second click at once, so it chains;
   `inject_input_events` is injected as given.
-- **A request expires 5 s after its last progress.** A queued MCP request
+- **A request expires 5 s after its last progress**, on the deterministic
+  clock after 10 minutes, so that a check does not depend on the speed of the
+  machine (the limits below are those of an interactive session). A queued MCP request
   that is not answered within 5 s of its last progress is dropped and
   answered "Request timed out". A request that advances frame by frame -
   `wait_frames`, an input gesture while it injects events or holds a press as

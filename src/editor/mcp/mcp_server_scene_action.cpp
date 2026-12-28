@@ -4115,7 +4115,7 @@ auto Mcp_server::action_advance_time(const json& args) -> std::string
 }
 
 // Returns after the given number of frames; each pass is progress, so only a single frame over
-// k_request_timeout expires it (doc/agents/mcp_ui_driving.md "Standing rules").
+// get_request_timeout() expires it (doc/agents/mcp_ui_driving.md "Standing rules").
 auto Mcp_server::action_wait_frames(const json& args) -> std::string
 {
     constexpr int64_t c_max_wait_frames = c_max_request_frames;

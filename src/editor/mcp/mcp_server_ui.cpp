@@ -98,7 +98,7 @@ using namespace mcp_server_detail;
 namespace {
 
 // A gesture may span at most this many frames. The MCP request timeout is five
-// seconds (Mcp_server::k_request_timeout) and a deferred pass costs one editor
+// seconds (Mcp_server::get_request_timeout()) and a deferred pass costs one editor
 // frame, so a longer gesture would be dropped mid-way rather than answered.
 constexpr int         c_max_frame_offset = 120;
 constexpr std::size_t c_max_events       = 256;

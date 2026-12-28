@@ -71,6 +71,16 @@ sets `ERHE_AUTOMATED_TEST=1`, which `editor_build.py` does: the editor then
 ignores the user's mouse and keyboard and says so in its title and status bar
 (`doc/agents/editor_runs.md` "Headless runs", "Automated test mode").
 
+## Tests do not depend on timing
+
+No test result depends on how fast the machine is (user, 2026-12-28: "tests
+should not be affected by timings, and all 'wait for X time' in tests is
+banned"). A test waits for a reported condition, or holds the other thread
+with a gate; a timeout is a guard against a hang, minutes long. UI and drag
+tests run on the deterministic clock. A test that fails under load and passes
+alone has a bug, or the program has: keep the log and find it
+(`doc/testing.md` "No timing in tests").
+
 ## Waiting for the editor: no time-based sleeps
 
 Code that drives the editor (verify scripts, tests, agent shell loops) never
