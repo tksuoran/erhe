@@ -4,7 +4,8 @@ Stability: experimental
 
 `src/hextiles` is a turn based strategy game for 2 - 4 players on a hex map, each on their own computer. Its rules and
 design are in [plans/hextiles_mvp.md](plans/hextiles_mvp.md), the rules from R16 on in [plans/hextiles_features.md](plans/hextiles_features.md). Who plays the game reads the manual,
-[hextiles_manual.md](hextiles_manual.md); this document is for who changes it.
+[hextiles_manual.md](hextiles_manual.md), or [hextiles_android_manual.md](hextiles_android_manual.md) with a touch screen; this document is for who changes it.
+[hextiles_changes_from_powerbattle.md](hextiles_changes_from_powerbattle.md) lists what differs from the original.
 
 ## Sources
 
@@ -179,8 +180,8 @@ Reports marked New came during the turns of the others; End Turn marks them as r
 Units slide from hex to hex, and an explosion plays on each unit that was damaged or destroyed. Nothing waits for that: a click on the
 map or a key of the game ends what still runs, and the next move of a unit joins its slide. The selected unit pulses: full opacity
 for 0.7 seconds, then down to a third and back within 0.3. The Options menu of the menu bar has both: Animate Moves and Battles, and
-Pulse Selected Unit, without which the unit blinks. Mute Sound, Volume and Warn Before Fuel Runs Out are there too. Menu > Settings has UI Font Size ("Size of the user interface") and
-Tile Set, the images of the terrain ("Drawing the map"). All All are kept, with the View menu and the grid of the Settings page ("Pages"), in `state/hextiles/view.json` (`View_settings_store`). G changes the grid until the program ends and does not keep it.
+Pulse Selected Unit, without which the unit blinks. Sound Effects, Volume and Warn Before Fuel Runs Out are there too. Menu > Settings has UI Font Size ("Size of the user interface") and
+Tile Set, the images of the terrain ("Drawing the map"). All are kept, with the View menu and the grid of the Settings page ("Pages"), in `state/hextiles/view.json` (`View_settings_store`). G changes the grid until the program ends and does not keep it.
 That file and `connection.json` beside it are written anew at the start when a value in them cannot be used, with a copy and a notice
 ([erhe/file.md](erhe/file.md) "Damaged files"); an automated run leaves them. Both have a `version` (`settings_file_version`); one that a newer version of the game wrote is read, and not written.
 
@@ -1508,6 +1509,7 @@ of the screen (10 MiB each), the icons of the map (17 MiB), the unit icons of th
 
 Menu > Settings has UI Font Size, 16 unless changed, which is kept with the other view settings (`View_settings::ui_font_size`). The font has this size times the scale of the display
 (`Context_window::get_scale_factor()`), also after the window has come to a display with another scale. `Hextiles_settings::apply_ui_font()` gives it to ImGui and to `ui_scale.hpp`.
+On the desktop the spacing of ImGui and the docked and floating windows follow the font size too ([erhe/imgui.md](erhe/imgui.md) "UI scale"): the committed layout is for a font of 16 pixels, and a first start on a display with a scale of 2 has windows of twice the width.
 
 The widths, gaps and buttons in the code of the windows are written for a font of 24 pixels and go through `scaled()`. The images of tiles and units have a whole number of pixels for each texel
 (`get_image_texel_size()`, rounded up), so ask `Tile_renderer::get_image_size()` for their size. The names of cities on the map grow with the zoom up to a size that follows the font. The zoom of the map does not depend on the scale.
@@ -1878,7 +1880,7 @@ selection and the moments of "Animation"; `Sound_player` (`game/sound_player.hpp
 - `audio_loop` of `Unit_type` is the number of the effect (`sound_effects`). The pitch is that of the Amiga: 3546895 samples per second
   divided by the period, which is 125 + 20 * `audio_frequency`, and 1000 for an explosion. The sample rate in a WAV file is not
   used. `Sample_reader` (`play/sample_reader.hpp`) holds each sample until the next one, as the Amiga does, and repeats a loop without a gap.
-- Muted and at volume 0 nothing is started.
+- With Sound Effects off and at volume 0 nothing is started.
 
 The sound device is opened at the first sound. Without one the log has an info line of `hextiles.sound` and the game goes on in
 silence. `Sound_player` mixes in the thread of the device; a mutex protects what the mixer plays from the main thread. Sounds are made and freed outside of it, attached and detached under it, so that the device never waits for the allocator. The device is closed
@@ -1895,7 +1897,8 @@ a key needs a row there. The six groups have colors that stay apart for red-gree
 
 ## The manual
 
-[hextiles_manual.md](hextiles_manual.md) is the source of `doc/manual.html`, one file with its pictures inside, which a package has beside
+There are two manuals with one form: [hextiles_manual.md](hextiles_manual.md) for the desktop packages and [hextiles_android_manual.md](hextiles_android_manual.md) for the
+Android one, whose controls and pictures are others. The rules are told in both, so a changed rule changes both. Each is the source of `doc/manual.html`, one file with its pictures inside, which a package has beside
 `res/` and `config/`. Manual in the menu, Help > Manual and the button of the Help window give it to the browser of the system (`Manual`, `manual.hpp`, `erhe::window::open_file_in_browser()`). It is
 looked for once, at the start. Without the file, as in a build tree, the three are disabled and a text says why: an item that is
 missing would leave a player who reads "Manual" somewhere without an answer. An automated run counts the openings and logs the URL, and starts no browser.
@@ -1907,8 +1910,17 @@ pictures from them, with `ERHE_DETERMINISTIC_CLOCK=1`, a held animation, and fix
 same machine. Pandoc converts the text, since it knows the Markdown of GitHub with its tables and heading links, makes the
 table of contents, and only one machine needs it: the others get the finished file (`scripts/package.py --manual hextiles=<file>`).
 
+`python3 scripts/hextiles_android_manual.py` has the same options and makes `build/hextiles_android_manual/manual.html`. It plays the touch interface of the desktop
+program on the screen of a phone (`--touch --tablet 360x780@<scale>`) with taps alone, and needs no device. The package gets the file with
+`scripts/hextiles_android.py build --manual <file>` ([android.md](android.md) "The manual").
+
+No picture is resampled. Each one is taken once for each kind of screen (`DENSITIES`: from which `devicePixelRatio` on, and the scale of the interface),
+in a window of the same size in dp, and the page shows the form for the screen of the reader at a whole number of screen pixels for each picture pixel
+([editor/editor.md](editor/editor.md) "The manual"). The script fails when the forms of a picture differ in size by more than 8 % (`MAX_SIZE_DIFFERENCE`). The desktop pictures have a scale of 1.25 and 2 in a
+window 1472 dp wide, which fits a browser on a screen of 1920 pixels and on a Retina display of a laptop; those of a phone have 1.25, 2 and 3. The zoom of the map is given in pixels for each dp, since the program does not scale it.
+
 `--wiki <clone>`, of the editor's script too, also writes the manual as a page of the GitHub wiki into a clone of `erhe.wiki`:
-`Hextiles-Manual.md` or `Editor-Manual.md`, with the pictures and the icons of the tables as files in `images/hextiles-manual/` or
+`Hextiles-Manual.md`, `Hextiles-Android-Manual.md` or `Editor-Manual.md`, with the pictures and the icons of the tables as files in `images/hextiles-manual/` or
 `images/editor-manual/`. Files that the manual no longer has are removed from that directory. The script commits and pushes
 nothing: a page of the wiki is public as soon as it is pushed.
 

@@ -134,11 +134,20 @@ def make_caption(caption):
     return shown, html.escape(re.sub(r"\*\*|</?kbd>", "", caption), quote=True)
 
 
+def get_forms(picture):
+    """The forms of a picture as (devicePixelRatio, PNG or WebP file as bytes, size), from the smallest ratio on. A picture
+    is such a list, whose first ratio is 1, or one form alone as (file, size)."""
+    return picture if isinstance(picture, list) else [(1, *picture)]
+
+
 def make_figure(name, caption, pictures):
-    data, (width, height) = pictures[name]
     shown, plain = make_caption(caption)
-    return (f'<figure><img width="{width}" height="{height}" alt="{plain}" src="data:{get_media_type(data)};base64,{base64.b64encode(data).decode("ascii")}">'
-            f"<figcaption>{shown}</figcaption></figure>")
+    images = []
+    for index, (ratio, data, (width, height)) in enumerate(get_forms(pictures[name])):
+        source = f'data:{get_media_type(data)};base64,{base64.b64encode(data).decode("ascii")}'
+        # The script shows the form for the screen; without it there is the first one
+        images.append(f'<img data-ratio="{ratio}" width="{width}" height="{height}" alt="{plain}" {"data-src" if index else "src"}="{source}"{" hidden" if index else ""}>')
+    return f"<figure>{''.join(images)}<figcaption>{shown}</figcaption></figure>"
 
 
 STYLE = """
@@ -159,13 +168,15 @@ nav > ul { columns: 19rem; column-gap: 2rem; padding-left: 0; list-style: none; 
 nav > ul > li { break-inside: avoid; margin-bottom: .5rem; }
 nav li li { color: var(--soft); }
 figure { margin: 1.75rem calc(50% - 50vw + 1rem); text-align: center; }
-figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: .25rem; }
+figure img[hidden] { display: none; }
+figure img:not([hidden]) { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: .25rem; }
 figure.exact img, figure.full img { image-rendering: pixelated; }
 figure.full { overflow-x: auto; }
 figure.full img { max-width: none; cursor: zoom-out; }
 figure.reduced img { cursor: zoom-in; }
 figure.reduced figcaption::after { content: " (Reduced to fit the window: click the picture for its full size.)"; }
 @media print { figure { margin-left: 0 !important; margin-right: 0 !important; } figure img { width: auto !important; height: auto !important; max-width: 100% !important; image-rendering: auto !important; } figure figcaption::after { content: none !important; } }
+@media (max-width: 30rem) { figure { margin-left: -1rem; margin-right: -1rem; } figcaption { padding: 0 1rem; } }
 figcaption { max-width: 44rem; margin: .5rem auto 0; color: var(--soft); font-size: .9rem; }
 kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: .25rem; background: var(--shade); padding: .05em .4em; font: .85em system-ui, sans-serif; white-space: nowrap; }
 code { background: var(--shade); border-radius: .2rem; padding: .1em .3em; font-size: .9em; }
@@ -181,18 +192,31 @@ thead th { vertical-align: bottom; }
 img.icon { width: 1.75rem; height: 1.5rem; vertical-align: middle; }
 """
 
-# Every picture of the page has the same whole number of screen pixels per picture pixel ("The manual" of doc/editor/editor.md).
+# A picture is shown in the form for the screen, at a whole number of screen pixels per picture pixel ("The manual" of doc/editor/editor.md).
 SCRIPT = """
 "use strict";
 const SLACK = 0.004; // of a screen pixel: the browser cuts a length to 1/64 or 1/60 pixel, and the size stays whole
-const figures = Array.from(document.querySelectorAll("figure"), figure => ({figure, image: figure.querySelector("img"), full: false}));
+const figures = Array.from(document.querySelectorAll("figure"), figure => ({figure, images: Array.from(figure.querySelectorAll("img")), full: false}));
+
+function choose(images, ratio) { // the form of the largest ratio that the screen has
+  const chosen = images.filter(image => Number(image.dataset.ratio) <= ratio).pop() || images[0];
+  if (chosen.dataset.src) {
+    chosen.src = chosen.dataset.src;
+    delete chosen.dataset.src;
+  }
+  for (const image of images) {
+    image.hidden = image !== chosen;
+  }
+  return chosen;
+}
 
 function fit() {
   const ratio  = window.devicePixelRatio;
-  const blocks = Math.max(1, Math.floor(ratio)); // screen pixels per picture pixel, the same for every picture
   const rooms  = figures.map(entry => entry.figure.clientWidth);
   figures.forEach((entry, index) => {
-    const {figure, image} = entry;
+    const {figure, images} = entry;
+    const image  = choose(images, ratio);
+    const blocks = Math.max(1, Math.floor(ratio / Number(image.dataset.ratio))); // screen pixels per picture pixel
     const width  = (image.getAttribute("width")  * blocks + SLACK) / ratio;
     const height = (image.getAttribute("height") * blocks + SLACK) / ratio;
     const fits   = width <= rooms[index];
@@ -210,7 +234,9 @@ function watch() { // the ratio changes with the zoom, the text size of the syst
 }
 
 for (const entry of figures) {
-  entry.image.addEventListener("click", () => { entry.full = !entry.full; fit(); });
+  for (const image of entry.images) {
+    image.addEventListener("click", () => { entry.full = !entry.full; fit(); });
+  }
 }
 window.addEventListener("resize", fit);
 fit();
@@ -307,7 +333,7 @@ def write_wiki(text, page_name, version_line, pictures, tables, directory):
     files = {}
 
     def make_wiki_figure(match):
-        data, (width, _) = pictures[match[1]]
+        _, data, (width, _) = get_forms(pictures[match[1]])[0]
         shown, plain = make_caption(captions[match[1]])
         file = f"{match[1]}.{'webp' if get_media_type(data) == 'image/webp' else 'png'}"
         files[file] = data

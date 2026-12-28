@@ -1467,8 +1467,10 @@ each with a directory of its own that has the resources of a package and the com
 - the page is larger than 8 MiB.
 
 The browser does not resample the pictures: a script in the page (`SCRIPT` of `scripts/manual_common.py`, for the manual of
-hextiles too) gives all of them one scale, a whole number of screen pixels per picture pixel: `devicePixelRatio` rounded
-down, so 1 below a ratio of 2. The ratio is not the scaling of the display alone: the zoom of the page counts, and Firefox
+hextiles too) shows each at a whole number of screen pixels per picture pixel. A picture can have several forms, taken at
+other scales of the interface (`get_forms()`): the page shows the one with the largest ratio that the screen has, at
+`devicePixelRatio` divided by that ratio and rounded down. The pictures of the editor have one form, for a ratio of 1, so
+they have a scale of 1 below a ratio of 2. The ratio is not the scaling of the display alone: the zoom of the page counts, and Firefox
 adds the text size of Windows. A picture that is wider than the window is shrunk and its caption says so; a click shows it
 in full with a scroll bar. Without JavaScript and in print the style alone sizes them.
 

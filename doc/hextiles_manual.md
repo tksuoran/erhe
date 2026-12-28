@@ -102,7 +102,7 @@ selected, and **Reports** lists what has happened. Below the map, **Hex Info** d
 pointer.
 
 To move the map, drag it with the right mouse button, or press <kbd>W</kbd>, <kbd>A</kbd>, <kbd>S</kbd>, or
-<kbd>D</kbd>. To zoom, turn the mouse wheel, or press <kbd>.</kbd> or <kbd>,</kbd>.
+<kbd>D</kbd>. To zoom, turn the mouse wheel, or press <kbd>,</kbd> or <kbd>.</kbd>.
 
 ### Make units
 
@@ -676,7 +676,7 @@ The keys work whenever you are not typing text and no question is open.
 | <kbd>M</kbd> <!-- keys: Game.demolish --> | Demolish; then click the hex, or press the key again for the unit's own hex |
 | <kbd>Escape</kbd> <!-- keys: Game.cancel_demolition --> | Cancel the demolition |
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <!-- keys: Map.scroll_up Map.scroll_left Map.scroll_down Map.scroll_right --> | Scroll the map |
-| <kbd>.</kbd> <kbd>,</kbd> <!-- keys: Map.zoom_in Map.zoom_out --> | Zoom in and out |
+| <kbd>,</kbd> <kbd>.</kbd> <!-- keys: Map.zoom_in Map.zoom_out --> | Zoom in and out |
 | <kbd>G</kbd> <!-- keys: Map.grid_cycle --> | Show one of two grids, or none |
 | <kbd>F1</kbd> <!-- keys: Help.toggle --> | Open or close the **Help** window |
 
@@ -697,7 +697,7 @@ The mouse does the following:
 **UI Font Size** makes the text, and with it all the windows, larger or smaller. **Tile Set** selects the look of the
 terrain, if you have more than one tile set.
 
-The **Options** menu has the other settings: **Mute Sound** and **Volume**, **Animate Moves and Battles**,
+The **Options** menu has the other settings: **Sound Effects** and **Volume**, **Animate Moves and Battles**,
 **Pulse Selected Unit**, and **Warn Before Fuel Runs Out**.
 
 ## The editors

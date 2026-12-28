@@ -12,6 +12,8 @@ import base64
 import concurrent.futures
 import html
 import json
+import math
+import os
 import re
 import shutil
 import subprocess
@@ -35,6 +37,13 @@ SHOWN_PLACE = {"addresses": ["192.168.1.5"], "port": 34567}
 SETTLE_MOVES = 5    # of the pointer: enough frames for the background of a question to become dark
 CORNER      = {"point_window": {"x": 1300, "y": 6}} # the empty part of the menu bar: no tooltip
 
+# Every picture is taken once for each kind of screen: (devicePixelRatio from which the page shows it, scale of the interface).
+# The window has the same size in dp each time, so that both show the same. The whole window fits 1:1 into a browser on a
+# screen of 1920 pixels, and on a Retina display of a laptop.
+WINDOW_SIZE      = "1472x832"
+TALL_WINDOW_SIZE = "1472x1080" # for pictures of single windows, which have room for all that they hold
+DENSITIES        = ((1, 1.25), (2, 2))
+
 
 # ------------------------------------------------------------------------------------------------------------------------
 # The program
@@ -52,12 +61,13 @@ class Seen:
 class Program(hextiles_verify.Player):
     """One hextiles without a window. Every answer adds to what was seen."""
 
-    def __init__(self, seen, executable, directory, name, environment=None):
+    def __init__(self, seen, executable, directory, name, scale, size=TALL_WINDOW_SIZE, environment=None, arguments=()):
         hextiles_verify.make_working_directory(str(directory))
         (Path(directory) / "doc").mkdir(exist_ok=True)
         (Path(directory) / "doc" / "manual.html").touch() # so that the item of the menu is as in a package
-        super().__init__(name, str(executable), str(directory), "manual", environment={"TZ": "UTC", "ERHE_DETERMINISTIC_CLOCK": "1", **(environment or {})})
-        self.seen = seen
+        super().__init__(name, str(executable), str(directory), "manual", arguments=("--tablet", f"{size}@{scale:g}", *arguments), environment={"TZ": "UTC", "ERHE_DETERMINISTIC_CLOCK": "1", **(environment or {})})
+        self.seen  = seen
+        self.scale = scale
 
     def receive(self):
         try:
@@ -81,7 +91,7 @@ class Program(hextiles_verify.Player):
     # Pictures
 
     def picture(self, name, *windows, map_area=None):
-        """Takes a picture: of these windows, or of the middle of the map in this size; else of everything."""
+        """Takes a picture: of these windows, or of the middle of the map in this size in dp; else of everything."""
         path = self._path(name + ".png")
         self.play(*[CORNER] * SETTLE_MOVES, {"screenshot": path})
         with Image.open(path) as image:
@@ -90,12 +100,15 @@ class Program(hextiles_verify.Player):
                 places = [self.get_window_place(window) for window in windows]
                 image  = image.crop((min(p[0] for p in places), min(p[1] for p in places), max(p[2] for p in places), max(p[3] for p in places)))
                 if len(windows) == 1:
-                    image = cut_empty_end(image)
+                    image = cut_empty_end(image, self.scale)
             elif map_area:
                 x0, y0, x1, y1 = self.get_window_place("Map")
-                x, y  = (x0 + x1) // 2, (y0 + 20 + y1) // 2 # below the title
-                image = image.crop((x - map_area[0] // 2, y - map_area[1] // 2, x + map_area[0] // 2, y + map_area[1] // 2))
-            picture = encode_picture(image)
+                x, y  = (x0 + x1) // 2, (y0 + round(20 * self.scale) + y1) // 2 # below the title
+                half_width, half_height = (round(size * self.scale / 2) for size in map_area)
+                image = image.crop((x - half_width, y - half_height, x + half_width, y + half_height))
+            self.add_picture(name, encode_picture(image))
+
+    def add_picture(self, name, picture):
         if name in self.seen.pictures:
             raise Manual_error(f"two pictures are named {name}")
         self.seen.pictures[name] = picture
@@ -149,19 +162,23 @@ class Program(hextiles_verify.Player):
         self.play({"wait": {"min_turn": turn + 1, "own_turn": True}}, {"presentation_time": 5.0}, CORNER)
 
     def show(self, location, zoom, x=0, y=0):
-        self.play({"map_view": {"x": location[0], "y": location[1], "zoom": zoom, "offset": [x, y]}}, CORNER)
+        """The offset is in dp. A pixel of the terrain has a whole number of pixels, near zoom for each dp."""
+        self.play({"map_view": {"x": location[0], "y": location[1], "zoom": math.floor(zoom * self.scale + 0.5), "offset": [round(x * self.scale), round(y * self.scale)]}}, CORNER)
+
+    def zoom_map(self, zoom):
+        self.show(self.view["map_window"]["center_tile"], zoom)
 
 
-def cut_empty_end(image):
+def cut_empty_end(image, scale):
     """Without the empty rows at the bottom of a window."""
     width, height = image.size
-    inner = image.crop((8, 0, width - 24, height)) # without the border and the corner to drag
-    end   = height - 24
+    inner = image.crop((round(8 * scale), 0, width - round(24 * scale), height)) # without the border and the corner to drag
+    end   = height - round(24 * scale)
     empty = inner.crop((0, end, inner.width, end + 1)).tobytes()
     row   = end
     while row > 0 and inner.crop((0, row - 1, inner.width, row)).tobytes() == empty:
         row -= 1
-    return image if end - row < 60 else image.crop((0, 0, width, min(height, row + 10)))
+    return image if end - row < 60 * scale else image.crop((0, 0, width, min(height, row + round(10 * scale))))
 
 
 # ------------------------------------------------------------------------------------------------------------------------
@@ -202,7 +219,6 @@ def pictures_of_first_game(new_program):
     p.play({"key": "f1"}, {"wait": {"item": "Manual"}}, CORNER)
     p.picture("help", "Help")
     p.play({"key": "f1"}, CORNER)
-    p.picture("first-turn")
     p.play(click("Cities", "Game"), CORNER)
     p.picture("first-cities", "Cities")
     p.play(click("Cities", "Game"), CORNER)
@@ -240,6 +256,15 @@ def pictures_of_first_game(new_program):
     p.play(click("Cities", "Game"), click("Units", "Game"), CORNER)
     p.picture("units", "Units")
     p.quit()
+
+
+def picture_of_first_turn(new_program):
+    p = new_program("first_turn", size=WINDOW_SIZE)
+    p.host(**FIRST_GAME)
+    p.add_bot()
+    p.start()
+    p.zoom_map(3)
+    p.picture("first-turn")
 
 
 def pictures_of_battle(new_program):
@@ -409,7 +434,7 @@ OBSERVED_GAME_TIMEOUT_S = 1200 # four minutes on lavapipe with four cores
 
 
 def pictures_of_observing(new_program):
-    p = new_program("observing")
+    p = new_program("observing", size=WINDOW_SIZE)
     p.host(role="observer", player_limit=2, turn_limit=60, map="one_land_mass", map_size="64x36", parameters={"seed": 14, "starting_city_count": 4, "protection_turn_count": 2, "max_turn_count": 60})
     p.add_bot(1)
     p.add_bot(2)
@@ -420,6 +445,7 @@ def pictures_of_observing(new_program):
     p.picture("replays", "Replays")
     p.play(click("Open", "Replays"), {"wait": {"reviewing": True, "replay": True}}, CORNER)
     p.play(click("Battle >", "Replay"), {"replay_to": p.view["replay"]["end"] // 2}, click("Battle >", "Replay"), {"presentation_time": 5.0}, CORNER)
+    p.zoom_map(3)
     p.picture("replay")
 
 
@@ -443,11 +469,16 @@ def pictures_of_the_rest(new_program):
     p.play(click("Battle Oracle", "Menu"), {"wait": {"item": "H. Panzer attacks Infantry"}}, click("H. Panzer attacks Infantry", "Battle Oracle"), CORNER)
     p.picture("oracle", "Battle Oracle")
     p.play(click("Close", "Battle Oracle"), {"wait": {"item": "Map Editor"}})
-    for button, item in (("Map Editor", "Generator"), ("Terrain Editor", "Save"), ("Unit Editor", "Save")):
+    for button, item in (("Terrain Editor", "Save"), ("Unit Editor", "Save")):
         p.play(click(button, "Menu"), {"wait": {"item": item}}, CORNER)
-        if button == "Map Editor":
-            p.picture("map-editor")
         p.play(click("Back to Menu"), {"wait": {"item": "Map Editor"}})
+
+
+def picture_of_map_editor(new_program):
+    p = new_program("map_editor", size=WINDOW_SIZE)
+    p.play({"wait": {"item": "Map Editor"}}, click("Map Editor", "Menu"), {"wait": {"item": "Generator"}}, CORNER)
+    p.zoom_map(3)
+    p.picture("map-editor")
 
 
 def press_end_turn(program):
@@ -455,36 +486,57 @@ def press_end_turn(program):
     program.play(click("End Turn", "Game"), *([{"wait": {"item": "End Anyway"}}, click("End Anyway")] if is_idle else []))
 
 
-GROUPS = [pictures_of_first_game, pictures_of_battle, pictures_of_sea_and_air, pictures_of_observing, pictures_of_the_rest]
+GROUPS = [pictures_of_observing, pictures_of_battle, pictures_of_first_game, pictures_of_sea_and_air, pictures_of_the_rest, picture_of_first_turn, picture_of_map_editor] # the longest first
 
 
-def take_pictures(executable, work, groups=None):
-    """Everything that the programs show, from all groups."""
-    seen = Seen()
+def take_pictures(executable, work, groups=None, densities=DENSITIES, program_class=Program):
+    """Everything that the programs show, from all groups. Each picture has a form for each density."""
+    seen_by_ratio = {ratio: Seen() for ratio, _ in densities}
 
-    def run(group):
+    def run(group, ratio, scale):
         programs = []
 
-        def new_program(name, directory=None, environment=None):
-            program = Program(seen, executable, work / (directory or name), name, environment)
+        def new_program(name, directory=None, **options):
+            program = program_class(seen_by_ratio[ratio], executable, work / f"{directory or name}_{ratio}", name, scale, **options)
             programs.append(program)
             return program
         try:
             group(new_program)
         except Exception as error:
-            raise Manual_error(f"{group.__name__}(): {error}") from error
+            raise Manual_error(f"{group.__name__}() at a scale of {scale:g}: {error}") from error
         finally:
             for program in programs:
                 program.stop()
 
-    with concurrent.futures.ThreadPoolExecutor(2) as executor: # a group has two programs at most
-        futures = [executor.submit(run, group) for group in groups or GROUPS]
+    with concurrent.futures.ThreadPoolExecutor(max(2, min(5, (os.cpu_count() or 2) // 2))) as executor: # a group has two programs at most, of which one waits
+        futures = [executor.submit(run, group, ratio, scale) for group in groups or GROUPS for ratio, scale in densities]
         try:
             for future in concurrent.futures.as_completed(futures):
                 future.result()
         except Manual_error:
             executor.shutdown(wait=False, cancel_futures=True) # those that have not begun
             raise
+    return join_forms(seen_by_ratio, dict(densities))
+
+
+MAX_SIZE_DIFFERENCE = 0.08 # of the forms of a picture, in dp: lengths and the zoom of the map are whole numbers of pixels
+
+
+def join_forms(seen_by_ratio, scales):
+    """One Seen, whose pictures are lists of forms (manual_common.get_forms())."""
+    seen = Seen()
+    for ratio, other in seen_by_ratio.items():
+        seen.names |= other.names
+        seen.keys.update(other.keys)
+        for name, (data, size) in other.pictures.items():
+            seen.pictures.setdefault(name, []).append((ratio, data, size))
+    errors = []
+    for name, forms in sorted(seen.pictures.items()):
+        sizes = [[length / scales[ratio] for length in size] for ratio, _, size in forms]
+        if len(forms) != len(scales) or any(max(lengths) > (1 + MAX_SIZE_DIFFERENCE) * min(lengths) for lengths in zip(*sizes)):
+            errors.append(f"{name}: " + ", ".join(f"{width:.0f} x {height:.0f} dp" for width, height in sizes))
+    if errors:
+        raise Manual_error("the forms of these pictures do not show the same:\n  " + "\n  ".join(errors))
     return seen
 
 
@@ -626,23 +678,24 @@ def get_key_name(key):
     return KEY_NAMES.get(key, " ".join(word.capitalize() for word in key.split(" ")))
 
 
-def build(arguments, work):
+def build(arguments, work, source=SOURCE, wiki_page="Hextiles-Manual", groups=None, densities=DENSITIES, program_class=Program, tables=None, has_keys=True):
     executable = (ROOT / arguments.hextiles).resolve()
     if not executable.is_file():
         raise Manual_error(f"there is no {executable}: build hextiles, or name it with --hextiles")
     check_pandoc()
     version_line = subprocess.run([str(executable), "--version"], capture_output=True, text=True, check=True).stdout.strip()
-    text         = SOURCE.read_text(encoding="utf-8")
-    seen         = take_pictures(executable, work)
-    keys         = {command: [get_key_name(key) for key in command_keys] for command, command_keys in seen.keys.items()}
-    write_manual(text, SOURCE, arguments.output, version_line, seen.pictures, TABLES, seen.names, keys, work, MODIFIERS, UNLISTED_COMMANDS,
-                 wiki=arguments.wiki and ("Hextiles-Manual", arguments.wiki))
+    text         = source.read_text(encoding="utf-8")
+    seen         = take_pictures(executable, work, groups, densities, program_class)
+    keys         = {command: [get_key_name(key) for key in command_keys] for command, command_keys in seen.keys.items()} if has_keys else {}
+    write_manual(text, source, arguments.output, version_line, seen.pictures, tables or TABLES, seen.names, keys, work, MODIFIERS, UNLISTED_COMMANDS,
+                 wiki=arguments.wiki and (wiki_page, arguments.wiki))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(description=__doc__, default_output=DEFAULT_OUTPUT, **options):
+    """The options are those of build()."""
+    parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hextiles", type=Path, default=Path(hextiles_verify.default_hextiles()), help="the program (default: ERHE_HEXTILES, or that of a build tree)")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="the HTML file (default: build/hextiles_manual/manual.html)")
+    parser.add_argument("--output", type=Path, default=default_output, help=f"the HTML file (default: {default_output.relative_to(ROOT).as_posix()})")
     parser.add_argument("--work", type=Path, help="directory for the runs, which stays with their logs (default: a temporary one that is removed)")
     parser.add_argument("--wiki", type=Path, metavar="CLONE", help="also write the manual as a page of the GitHub wiki into this clone of it")
     arguments = parser.parse_args()
@@ -650,12 +703,12 @@ def main():
         if arguments.work:
             shutil.rmtree(arguments.work / "runs", ignore_errors=True)
             (arguments.work / "runs").mkdir(parents=True)
-            build(arguments, (arguments.work / "runs").resolve())
+            build(arguments, (arguments.work / "runs").resolve(), **options)
         else:
             with tempfile.TemporaryDirectory(prefix="hextiles_manual_") as directory:
-                build(arguments, Path(directory).resolve())
+                build(arguments, Path(directory).resolve(), **options)
     except Manual_error as error:
-        print(f"hextiles_manual.py: {error}", file=sys.stderr)
+        print(f"{Path(sys.argv[0]).name}: {error}", file=sys.stderr)
         return 1
     return 0
 
