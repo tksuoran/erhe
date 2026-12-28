@@ -87,6 +87,7 @@ For the program of a release package: --packaged leaves the directories empty, s
 
 import argparse
 import concurrent.futures
+import ctypes
 import json
 import math
 import os
@@ -5091,7 +5092,8 @@ def check_turns_of_the_computer(executable, base_directory):
     directory = base_directory + "_recap"
     make_working_directory(directory)
     shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
-    player = Player("Ann", executable, directory, "hextiles_verify_recap", plays_recap=True)
+    # A step without a report is held for three frames: by the time of the system a slow program is past the recap before a reply
+    player = Player("Ann", executable, directory, "hextiles_verify_recap", environment={"ERHE_DETERMINISTIC_CLOCK": "1"}, plays_recap=True)
     agent = None
     try:
         port = find_free_port()
@@ -7460,7 +7462,10 @@ def finish_launcher(process, output_path, timeout=LAUNCHER_TIMEOUT_S):
     try:
         code = process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
-        process.send_signal(signal.SIGINT)  # only the process that this script started
+        if sys.platform == "win32":
+            process.kill()  # only the process that this script started; Windows sends no SIGINT to one process
+        else:
+            process.send_signal(signal.SIGINT)
         code = process.wait(timeout=60)
         check(False, f"the launcher did not end in {timeout} s")
     with open(output_path, encoding="utf-8") as file:
@@ -7501,18 +7506,51 @@ def wait_for_no_process(pids, timeout_s=30):
     deadline = time.monotonic() + timeout_s
     alive = list(pids)
     while alive and time.monotonic() < deadline:
-        alive = [pid for pid in alive if os.path.exists(f"/proc/{pid}") and not is_zombie(pid)]
+        alive = [pid for pid in alive if is_running(pid)]
         if alive:
             threading.Event().wait(0.1)
     return alive
 
 
-def is_zombie(pid):
+def is_running(pid):
+    """Whether a process that the launcher started still runs; a zombie does not."""
+    if sys.platform == "win32":
+        return is_running_on_windows(pid)
+    if sys.platform.startswith("linux"):
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as file:
+                return file.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return False
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=60).stdout.strip()
+    return state != "" and not state.startswith("Z")
+
+
+def is_running_on_windows(pid):
+    """Windows gives the pid of an ended process to a new one soon, so the name of the program counts too."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.OpenProcess.argtypes = (ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32)
+    kernel32.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+    kernel32.QueryFullProcessImageNameW.argtypes = (ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_uint32))
+    kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
+    PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE, WAIT_TIMEOUT, ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER = 0x1000, 0x100000, 0x102, 5, 87
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid)
+    if not handle:
+        # No process has the pid, or one that ends or is of the system: a running one of this user can be opened
+        if ctypes.get_last_error() in (ERROR_INVALID_PARAMETER, ERROR_ACCESS_DENIED):
+            return False
+        raise ctypes.WinError(ctypes.get_last_error())
     try:
-        with open(f"/proc/{pid}/stat", encoding="utf-8") as file:
-            return file.read().rsplit(")", 1)[1].split()[0] == "Z"
-    except OSError:
-        return True
+        if kernel32.WaitForSingleObject(handle, 0) != WAIT_TIMEOUT:
+            return False
+        size = ctypes.c_uint32(32768)
+        name = ctypes.create_unicode_buffer(size.value)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return os.path.basename(name.value).lower().startswith(("python", "hextiles"))
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def check_dry_run(host, directory):
@@ -7639,9 +7677,23 @@ def start_and_signal(thread):
     start(thread)
     started.append(thread)
     if len(started) == 1:
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)
 threading.Thread.start = start_and_signal
 sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+# Windows sends no SIGTERM to another process: the launcher raises it itself when the file of the first argument is there
+SIGNAL_AT_A_FILE = """
+import os, runpy, signal, sys, threading
+stop_path = sys.argv[1]
+def wait_and_signal():
+    while not os.path.exists(stop_path):
+        threading.Event().wait(0.1)
+    signal.raise_signal(signal.SIGTERM)
+threading.Thread(target=wait_and_signal, daemon=True).start()
+sys.argv = sys.argv[2:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
@@ -7660,7 +7712,11 @@ def check_launcher_out_and_stop(host, directory):
     """A game of three: an agent that finds no place, one that is out, a launcher that is stopped, and one that takes the game up again."""
     port = find_free_port()
     names = ("Ann", "Bob", "Cid")
-    process, output_path = run_launcher(host, directory, port, "--agents", "3", "--time-limit-minutes", "5")
+    stop_path = directory + ".stop"
+    if os.path.exists(stop_path):
+        os.remove(stop_path)
+    raises_signal = sys.platform == "win32"
+    process, output_path = run_launcher(host, directory, port, "--agents", "3", "--time-limit-minutes", "5", launcher=("-c", SIGNAL_AT_A_FILE, stop_path, LAUNCHER) if raises_signal else ())
     processes = [process]
     try:
         host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": 3, "parameters": FOUR_PLAYERS_PARAMETERS}}, {"wait": {"state": "lobby"}})
@@ -7677,7 +7733,11 @@ def check_launcher_out_and_stop(host, directory):
         wait_for_output(process, output_path, "Bob: session 1 ended")
         turn = host.play({"wait": {"replay": True}})["replay"]["end"]
         host.play({"wait": {"min_replay_end": turn + 10}})
-        process.send_signal(signal.SIGTERM)
+        if raises_signal:
+            with open(stop_path, "w", encoding="ascii"):
+                pass
+        else:
+            process.send_signal(signal.SIGTERM)
         code, text = finish_launcher(process, output_path, 60)
         table = parse_launcher_table(text)
         check("Bob: session 2" not in text and table["Bob"]["ended"] == "out", "the session of a player who is out is not started again")
