@@ -11,8 +11,9 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
-- `lock_edit` of materials, styles, brushes, physics library items, animations, sequences, skins, graphs and textures is lost in
-  a glTF scene, and nothing says so; a USD file keeps it or reports it (`doc/erhe/usd.md` "Item flags").
+- A folder that `create_scope` makes outside the content library is gone after a glTF save and open.
+- `doc/gltf_extensions/schema/ERHE_material.schema.json` has no channel "none", which the writer emits.
+- An instance with several arcs, or one that references its own file, comes back from a glTF scene with other content.
 - Physics joint settings get other names when `src/erhe/usd/test/data/physics.usda` is opened in the editor, saved as USD and
   opened again: "Physics Joints" becomes "Physics_Joints", and "Swing" a second "Hinge_settings". Seen, cause not known.
 - Export cancel (`doc/editor/scene_serialization.md` "Cancelling"): not yet run
