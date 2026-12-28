@@ -17,7 +17,7 @@
 
 #if defined(ERHE_OS_WINDOWS)
 #   include <chrono>
-#   include <thread>
+#   include <vector>
 #else
 #   include <sys/resource.h>
 #   include <unistd.h>
@@ -288,21 +288,31 @@ TEST_F(Write_file_via_temp_test, a_failed_replace_keeps_the_old_file)
     EXPECT_EQ(entry_count(), 1u) << "the temporary file is removed";
 }
 
-// A virus scanner lets go of the file after a moment: the replace waits for that (doc/erhe/file.md "Writing a file").
+// A virus scanner lets go of the file after a moment: the last step of a write waits for that (doc/erhe/file.md "Writing a file").
 TEST_F(Write_file_via_temp_test, a_target_that_is_held_for_a_moment_is_replaced)
 {
     ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"original bytes"}));
     std::FILE* const holder = _wfopen(m_path.wstring().c_str(), L"rb");
     ASSERT_NE(holder, nullptr);
-    std::thread scanner{
-        [holder]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds{30});
+    const std::filesystem::path temp_path = m_directory / "own.tmp";
+    ASSERT_TRUE(erhe::file::write_file_via_temp(temp_path, std::string_view{"new"}));
+    using namespace std::chrono_literals;
+    using Waits = std::vector<std::chrono::milliseconds>;
+    Waits      waits;
+    const auto wait = [&waits](const std::chrono::milliseconds time) -> void { waits.push_back(time); };
+    EXPECT_FALSE(erhe::file::rename_file_with_wait(temp_path, m_path, wait)) << "held for longer than the waits";
+    EXPECT_EQ(waits, (Waits{10ms, 20ms, 40ms, 80ms, 160ms}));
+    EXPECT_EQ(read_back(), "original bytes");
+
+    waits.clear();
+    const auto wait_for_scanner = [&waits, holder](const std::chrono::milliseconds time) -> void {
+        waits.push_back(time);
+        if (waits.size() == 2) {
             std::fclose(holder);
         }
     };
-    const bool ok = erhe::file::write_file_via_temp(m_path, std::string_view{"new"});
-    scanner.join();
-    EXPECT_TRUE(ok);
+    EXPECT_TRUE(erhe::file::rename_file_with_wait(temp_path, m_path, wait_for_scanner));
+    EXPECT_EQ(waits, (Waits{10ms, 20ms}));
     EXPECT_EQ(read_back(), "new");
 }
 #endif

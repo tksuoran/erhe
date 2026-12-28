@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
@@ -42,6 +43,9 @@ public:
 
 // Moves 'from' over 'to' in one rename (logged on failure).
 [[nodiscard]] auto rename_file(const std::filesystem::path& from, const std::filesystem::path& to) -> bool;
+// The same with every wait for a file that is held open through 'wait' (a test seam; only Windows waits).
+using Wait_function = std::function<void(std::chrono::milliseconds)>;
+[[nodiscard]] auto rename_file_with_wait(const std::filesystem::path& from, const std::filesystem::path& to, const Wait_function& wait) -> bool;
 
 // Writes several files through temporaries, all or none (doc/erhe/file.md
 // "Writing several files"); the order given is the order they move in.

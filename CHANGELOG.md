@@ -53,6 +53,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   the one that a test moves (`doc/erhe/time.md` "Clock").
 - `erhe::net`: `Client::set_clock()` and `Server::set_clock()`, and a `Clock` for the constructors of `Port_mapping` and `Request_limit`;
   the steady clock by default (`doc/erhe/net.md` "Tests").
+- `erhe::file`: `rename_file_with_wait()`, `rename_file()` with the wait for a file that is held open as an argument, for a test.
+- `erhe::graphics`: `IPresent_calibration_presenter::now()`, the clock of `run_present_calibration()`, `Frame_time_recorder::now()` by default.
 - `erhe::net`: `Datagram_socket` and `get_broadcast_addresses()` (`doc/erhe/net.md` "Datagrams").
 - `erhe::net`: `get_network_state()` tells whether this computer has a network and is in that of a host (`doc/erhe/net.md`).
 - `erhe::log`: `initialize_log_sinks()` takes a `Log_file`; `always` writes `logs/log.txt` on Android too (`doc/erhe/log.md`).

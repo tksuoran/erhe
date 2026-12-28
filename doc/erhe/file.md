@@ -30,7 +30,8 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 - `write_files_via_temp(files)` -- Several `File_write {path, bytes}`, all or none (see
   "Writing several files").
 - `rename_file(from, to)` -- One rename replacing `to` (`MoveFileExW` as above on
-  Windows, `std::filesystem::rename` elsewhere), logged on failure.
+  Windows, `std::filesystem::rename` elsewhere), logged on failure. `rename_file_with_wait(from, to, wait)` calls `wait`
+  between the tries, so a test sees the waits without waiting.
 - `Positional_file_reader` -- A read-only handle for positional reads: `read_at(offset, out)` keeps no shared file position, so any number of threads read through one handle at once without a lock (`ReadFile` with an `OVERLAPPED` offset on Windows, `pread` elsewhere). Owners close it as soon as their reads are done: an open handle can keep a save from renaming over the file on Windows. Tests: `test_positional_file_reader.cpp`.
 - `to_string(path)` / `from_string(str)` -- Convert between `filesystem::path` and `string`.
 - `check_is_existing_non_empty_regular_file(description, path)` -- Validate a file path.

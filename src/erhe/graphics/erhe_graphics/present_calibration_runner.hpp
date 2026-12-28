@@ -41,6 +41,8 @@ public:
     // How many presents may be queued before the oldest one's feedback is
     // due (the swapchain image / drawable pool size).
     [[nodiscard]] virtual auto get_queue_depth() const -> std::size_t = 0;
+    // The clock of every time here; a test has one of its own.
+    [[nodiscard]] virtual auto now() const -> double;
 };
 
 // Runs the grid, request window and deadline phases and fills the result's

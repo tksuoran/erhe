@@ -3,14 +3,14 @@
 // with the ProMotion properties measured on Metal and MoltenVK (request
 // window 1.0 ... 1.75 T before the target, deadline about 2.1 T), including
 // a coarse deadline pass the compositor displays a refresh late as a whole.
-// The probes run in real time on a 4 ms grid (about a second per test).
+// The time is that of the model: it passes only when the model waits.
 
 #include "erhe_graphics/present_calibration.hpp"
 #include "erhe_graphics/present_calibration_runner.hpp"
-#include "erhe_frame_pacing/frame_time_recorder.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -23,11 +23,6 @@ using erhe::graphics::Present_calibration;
 using erhe::graphics::Present_calibration_probe_feedback;
 
 constexpr double s_period = 0.004;
-
-auto now() -> double
-{
-    return erhe::frame_pacing::Frame_time_recorder::now();
-}
 
 // Displays an image at the first vsync at or after (request time + request
 // latch), and no earlier than deadline after its GPU end, and after the
@@ -49,15 +44,12 @@ public:
         // Swapchain backpressure: an image is free once the one presented
         // queue depth presents earlier has been displayed.
         if (m_entries.size() >= get_queue_depth()) {
-            erhe::graphics::present_calibration_wait_until(m_entries[m_entries.size() - get_queue_depth()].presented_time);
+            wait_until(m_entries[m_entries.size() - get_queue_depth()].presented_time);
         }
         if (commit_time > 0.0) {
-            erhe::graphics::present_calibration_wait_until(commit_time);
+            wait_until(commit_time);
         }
-        // The GPU end is the commit time the runner asked for: the test
-        // process's sleeps overshoot by up to a period on a 4 ms grid, which
-        // the model must not read as compositor behaviour.
-        const double gpu_end = (commit_time > 0.0) ? commit_time : now();
+        const double gpu_end = (commit_time > 0.0) ? commit_time : m_now;
         double displayed = vsync_at_or_after(gpu_end + deadline);
         if (request_time > 0.0) {
             displayed = std::max(displayed, vsync_at_or_after(request_time + request_latch));
@@ -83,13 +75,21 @@ public:
 
     auto get_queue_depth() const -> std::size_t override { return 3; }
 
+    auto now() const -> double override { return m_now; }
+
 private:
+    void wait_until(const double time)
+    {
+        m_now = std::max(m_now, time);
+    }
+
     auto vsync_at_or_after(const double time) const -> double
     {
         return phase + (std::ceil(((time - phase) / s_period) - 1.0e-6) * s_period);
     }
 
     std::vector<Present_calibration_probe_feedback> m_entries;
+    double m_now               {1000.0};
     double m_last_displayed    {0.0};
     int    m_requested         {0};
 };

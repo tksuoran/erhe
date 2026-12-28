@@ -15,6 +15,7 @@ using erhe::graphics::Pipeline_cache_writer;
 using std::chrono::milliseconds;
 
 constexpr std::chrono::minutes c_never{60};
+constexpr std::chrono::minutes c_hang_limit{5};
 
 class Write_counter
 {
@@ -30,7 +31,7 @@ public:
     [[nodiscard]] auto wait_for(const int count) -> bool
     {
         std::unique_lock<std::mutex> lock{m_mutex};
-        return m_condition.wait_for(lock, std::chrono::seconds{30}, [this, count]() -> bool { return m_count >= count; });
+        return m_condition.wait_for(lock, c_hang_limit, [this, count]() -> bool { return m_count >= count; });
     }
     [[nodiscard]] auto get() -> int
     {

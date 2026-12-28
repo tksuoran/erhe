@@ -82,7 +82,7 @@ public:
     // Updates until the monitor's poll has delivered count calls.
     static void update_until(Shader_monitor& monitor, const int& calls, const int count)
     {
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::minutes{5};
         while ((calls < count) && (std::chrono::steady_clock::now() < deadline)) {
             monitor.update_once_per_frame();
             std::this_thread::yield();

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <mutex>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -681,12 +682,22 @@ void remove_temp(const std::filesystem::path& temp_path)
     };
 }
 
-[[nodiscard]] auto move_file(const std::filesystem::path& from, const std::filesystem::path& to, std::string& out_reason) -> bool
+void sleep_for(const std::chrono::milliseconds time)
+{
+    std::this_thread::sleep_for(time);
+}
+
+[[nodiscard]] auto move_file(
+    const std::filesystem::path&          from,
+    const std::filesystem::path&          to,
+    std::string&                          out_reason,
+    [[maybe_unused]] const Wait_function& wait = sleep_for
+) -> bool
 {
 #if defined(ERHE_OS_WINDOWS)
     // A virus scanner or an indexer can hold the target open for a moment (doc/erhe/file.md "Writing a file")
-    constexpr int   attempt_count = 6;
-    constexpr DWORD first_wait_ms = 10;
+    constexpr int                       attempt_count = 6;
+    constexpr std::chrono::milliseconds first_wait{10};
     for (int attempt = 0; attempt < attempt_count; ++attempt) {
         if (MoveFileExW(from.wstring().c_str(), to.wstring().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
             return true;
@@ -698,7 +709,7 @@ void remove_temp(const std::filesystem::path& temp_path)
             return false;
         }
         if ((attempt + 1) < attempt_count) {
-            Sleep(first_wait_ms << attempt);
+            wait(first_wait * (1 << attempt));
         }
     }
     return false;
@@ -778,8 +789,13 @@ auto replace_file_with_temp(const std::filesystem::path& temp_path, const std::f
 
 auto rename_file(const std::filesystem::path& from, const std::filesystem::path& to) -> bool
 {
+    return rename_file_with_wait(from, to, sleep_for);
+}
+
+auto rename_file_with_wait(const std::filesystem::path& from, const std::filesystem::path& to, const Wait_function& wait) -> bool
+{
     std::string reason;
-    if (!move_file(from, to, reason)) {
+    if (!move_file(from, to, reason, wait)) {
         if (log_file) log_file->error("rename_file(): moving '{}' to '{}' failed: {}", to_string(from), to_string(to), reason);
         return false;
     }

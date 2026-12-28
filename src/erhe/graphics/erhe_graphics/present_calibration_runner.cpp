@@ -52,6 +52,11 @@ auto now() -> double
 
 IPresent_calibration_presenter::~IPresent_calibration_presenter() noexcept = default;
 
+auto IPresent_calibration_presenter::now() const -> double
+{
+    return erhe::graphics::now();
+}
+
 void present_calibration_wait_until(const double time)
 {
     for (;;) {
@@ -79,7 +84,7 @@ auto run_present_calibration(
     if (nominal_period <= 0.0) {
         return fail("no display refresh period");
     }
-    const double      start_time  = now();
+    const double      start_time  = presenter.now();
     const std::size_t queue_depth = std::max<std::size_t>(1, presenter.get_queue_depth());
 
     // 1. Grid: back-to-back plain presents; consecutive displays are whole
@@ -90,7 +95,7 @@ auto run_present_calibration(
     {
         std::size_t checked = 0;
         while (displayed.size() < s_grid_presents) {
-            if ((now() - start_time) > s_window_shown_bound) {
+            if ((presenter.now() - start_time) > s_window_shown_bound) {
                 return fail("no presentation feedback (window occluded or not yet shown?)");
             }
             presenter.service_window();
@@ -158,7 +163,7 @@ auto run_present_calibration(
             lead = std::max(lead, probe.commit_margin);
         }
         const double spacing      = std::max(2.0, std::floor(lead / period) + 1.0) * period;
-        const double first_target = next_vsync_after(now() + lead + (0.5 * period));
+        const double first_target = next_vsync_after(presenter.now() + lead + (0.5 * period));
         std::vector<std::pair<std::size_t, double>> issued; // (probe index, target)
         for (std::size_t i = 0; i < probes.size(); ++i) {
             const Probe&         probe  = probes[i];
@@ -172,7 +177,7 @@ auto run_present_calibration(
         for (std::size_t i = 0; i < probes.size(); ++i) {
             const Probe& probe = probes[i];
             const auto [index, target] = issued[i];
-            const Present_calibration_probe_feedback entry = presenter.wait(index, (target + (4.0 * period) + s_feedback_timeout) - now());
+            const Present_calibration_probe_feedback entry = presenter.wait(index, (target + (4.0 * period) + s_feedback_timeout) - presenter.now());
             Present_calibration_sample record{
                 .phase             = probe.phase,
                 .target_time       = target,
@@ -193,7 +198,7 @@ auto run_present_calibration(
                 break;
             }
         }
-        return (now() - start_time) <= s_wall_clock_bound;
+        return (presenter.now() - start_time) <= s_wall_clock_bound;
     };
 
     // 2. Request window: complete early, sweep the request offset.
@@ -375,7 +380,7 @@ auto run_present_calibration(
         result.request_offset * 1000.0, result.request_offset / period,
         result.deadline_offset * 1000.0, result.deadline_offset / period,
         result.samples.size(), early_in_deadline, discarded_passes,
-        (now() - start_time) * 1000.0
+        (presenter.now() - start_time) * 1000.0
     );
     return nullptr;
 }
