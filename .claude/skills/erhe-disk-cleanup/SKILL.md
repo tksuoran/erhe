@@ -103,13 +103,20 @@ does not replace the user's yes.
   unused, and is it still what was agreed?
 - One command for each path, written out in full. No variable, no `*`, no
   `find -delete` over a tree, no `git clean -x`: that one takes `res/`,
-  `state/` and `memory-bank/local/` along.
+  `state/` and `memory-bank/local/` along. For many directories: a list file of
+  exactly what was agreed, and a small script that checks each line (a full path
+  of the expected form, no link, not among the ones to keep, the agreed number
+  of lines) before it removes the first one.
+- `git status` in a checkout writes its index, so the directory looks young and
+  in use afterwards. Look at the newest file before you believe the date.
 - A link: remove the link (`rm <link>`, without a slash at the end), not what it
   points to.
 - Worktrees: only `git worktree remove <path>`, without `--force`. It refuses
   when there are changes; then show them to the user. Ignored files do not stop
   it: copy what is worth keeping out of `logs/` and `memory-bank/local/` first.
-  A directory that is gone already: `git worktree prune`.
+  It also refuses a worktree with submodules: check it by hand, remove the
+  directory, then `git worktree prune`, as for a directory that is gone already.
+  The worktree can belong to another repository (`cat <path>/.git`).
 - The branch of a removed worktree: `git cherry origin/main <branch>` first;
   lines with `+` are commits that main lacks. `git branch -d`; `-D` only with
   the user's yes for that branch, after naming those commits. Remote branches
