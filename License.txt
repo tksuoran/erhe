@@ -439,7 +439,10 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Used for:  USD reading and writing
         License:   Apache-2.0
         Copyright: Copyright (c) 2020-2023 Syoyo Fujita, 2024-present Light Transport Entertainment Inc.
-        File:      LICENSE of the package, LICENSE.3rdparty of the package
+        File:      LICENSE of the package, LICENSE.3rdparty of the package, src/external/textools/ptex/LICENSE
+                   of the package, src/external/textools/ptex/NOTICE of the package,
+                   src/external/tinyobjloader-c/LICENSE of the package, src/external/tinyvdb/LICENSE.tinyvdb
+                   of the package
 
  * Line intersection (softSurfer)
         Origin:    <https://wiki.secondlife.com/wiki/Geometric>

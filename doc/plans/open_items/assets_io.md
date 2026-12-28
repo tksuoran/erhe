@@ -57,6 +57,8 @@ save: `doc/editor/scene_serialization.md`.
   may queue a selection operation.
 - The `git stash` entry with the `ERHE_pvs` column rewrite is superseded;
   drop it when the user agrees.
+- LightUSD 1.0 deprecates the API that `erhe::usd` uses (`LIGHTUSD_NATIVE_PRODUCT legacy` in the root `CMakeLists.txt`):
+  find out what `lightusd::next` lacks of what `usd_import.cpp` and `usd_export.cpp` use, then plan the port.
 - USD features verified headless only (Asset Browser import / save,
   references and instances, styles from class prims, variants, skinning,
   graphs, folders, physics, animation, DrawModes):

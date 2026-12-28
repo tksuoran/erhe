@@ -2121,13 +2121,12 @@ escapes a quote or backslash at the places LightUSD misreads.
 
 LightUSD (Apache 2.0, C++17, dependency-free) through `CPMAddPackage` in the
 root `CMakeLists.txt`, linked as `lightusd::lightusd_static`. The pin is a tag
-on the `erhe-fixes` branch of the erhe fork `tksuoran/LightUSD`, which carries
+of the erhe fork `tksuoran/LightUSD` (v1.0.0 plus patches), which carries
 the build fixes, Tydra behavior, USDA parsing and writer type conformance
 upstream does not have yet - each one named where the behavior it produces is
-described below. The pin is a tag rather than the branch name, so the build
-does not move when the branch does, and the fork is dropped once an upstream
-release carries the same fixes. `GIT_SHALLOW` is off because a shallow clone
-cannot fetch a raw commit id.
+described below. The fork is dropped once an upstream
+release carries the same fixes. `LIGHTUSD_NATIVE_PRODUCT` is `legacy`: erhe
+uses the API that LightUSD 1.0 deprecates in favor of the rewrite `next`.
 
 Tydra, the composition cache (`LIGHTUSD_WITH_PCP`) and the OpenVDB reader
 (`LIGHTUSD_WITH_USDVOL`) are enabled. Every other optional module is off, for

@@ -1181,18 +1181,19 @@ if (${ERHE_USD_LIBRARY} STREQUAL "lightusd")
     set(CMAKE_CXX_EXTENSIONS        NO)
     CPMAddPackage(
         NAME              LightUSD
-        # erhe fork of lighttransport/LightUSD, carrying MSVC / Visual Studio
-        # 2026 build fixes, Tydra behavior fixes, USDA parse fixes and writer
-        # type conformance that upstream does not have yet (branch erhe-fixes;
-        # doc/erhe/usd.md names what each one is). Pinned to a tag on
-        # that branch rather than to the branch name, so the build does not
-        # move when the branch does. Drop the fork once an upstream release
-        # carries the same fixes.
-        GIT_TAG           erhe-2026-09-14d
+        # erhe fork of lighttransport/LightUSD v1.0.0, carrying MSVC / Visual
+        # Studio 2026 build fixes, Tydra behavior fixes, USDA parse fixes and
+        # writer type conformance that upstream does not have yet
+        # (doc/erhe/usd.md names what each one is). Drop the fork once an
+        # upstream release carries the same fixes.
+        GIT_TAG           erhe-2026-12-28
         GIT_SHALLOW       FALSE
         #GITHUB_REPOSITORY lighttransport/LightUSD
         GITHUB_REPOSITORY tksuoran/LightUSD
         OPTIONS
+            # erhe uses the API that LightUSD 1.0 calls legacy and deprecates;
+            # its default product "next" is a rewrite with another API.
+            "LIGHTUSD_NATIVE_PRODUCT legacy"
             # Tydra (the renderer-friendly scene converter) and the
             # composition cache are what erhe wants; every other optional
             # module is off. The image, audio, texture-tool and file-format
