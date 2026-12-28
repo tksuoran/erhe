@@ -7,6 +7,7 @@
 #include "map.hpp"
 #include "page_parts.hpp"
 #include "page_window.hpp"
+#include "random.hpp"
 
 #include <chrono>
 #include <memory>
@@ -82,6 +83,7 @@ public:
     [[nodiscard]] auto get_page_body(const Touch_layout& layout) const -> const Dp_rectangle& override;
 
     void open            (); // shows the window with a new seed
+    void set_random_seed (uint64_t seed); // the new seeds of the window are the numbers of this one from here on
     void on_lobby_changed();
     void set_settings    (const std::string& player_name, int port, int player_limit);
     void set_role        (Host_role role); // with the map, the protection and the cities that suit it, where nothing else was set
@@ -190,6 +192,7 @@ private:
     std::string              m_invited_place;   // address and port of the last invitation that was copied
     std::string              m_internet_place;  // the same, of the last one for players elsewhere
 
+    std::optional<Random> m_seed_source; // of set_random_seed(), else the system
     std::unique_ptr<Map> m_land_map; // of the seed, once a generated map was chosen
 
     // What the seed and the other parameters give on the map

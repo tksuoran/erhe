@@ -113,6 +113,12 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("map_view"  )) { return run_map_view  (step.at("map_view"  )); }
     if (step.contains("map_sprites")) { return run_map_sprites(step.at("map_sprites")); }
     if (step.contains("map_markers")) { return run_map_markers(step.at("map_markers")); }
+    if (step.contains("random_seed")) {
+        const uint64_t seed = step.at("random_seed").get<uint64_t>();
+        m_context.menu_window.get_map_editor().get_map_generator().set_seed(seed);
+        m_context.menu_window.get_game().get_host_window().set_random_seed(seed);
+        return Step_state::done;
+    }
     if (step.contains("tile_set"   )) { return run_tile_set   (step.at("tile_set"   )); }
     if (step.contains("point_map" )) { return run_point_map (step.at("point_map" )); }
     if (step.contains("point_window")) { return run_point_window(step.at("point_window")); }

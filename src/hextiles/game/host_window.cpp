@@ -303,10 +303,20 @@ auto Host_window::is_generated() const -> bool
     return m_map_choice != Map_choice::map_editor;
 }
 
+void Host_window::set_random_seed(const uint64_t seed)
+{
+    m_seed_source.emplace(seed);
+    roll_seed();
+}
+
 void Host_window::roll_seed()
 {
-    std::random_device random_device;
-    m_parameters.seed = (static_cast<uint64_t>(random_device()) << 32u) | static_cast<uint64_t>(random_device());
+    if (m_seed_source.has_value()) {
+        m_parameters.seed = m_seed_source.value().next();
+    } else {
+        std::random_device random_device;
+        m_parameters.seed = (static_cast<uint64_t>(random_device()) << 32u) | static_cast<uint64_t>(random_device());
+    }
     if (is_generated()) {
         make_land_map();
     }

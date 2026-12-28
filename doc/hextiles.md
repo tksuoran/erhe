@@ -1929,7 +1929,7 @@ missing would leave a player who reads "Manual" somewhere without an answer. An 
 `python3 scripts/hextiles_manual.py [--hextiles <program>] [--output <file>] [--work <directory>] [--wiki <clone>]` (with `scripts/manual_common.py`, which
 checks and converts the text of any program's manual) makes it in about half a minute, by default as
 `build/hextiles_manual/manual.html`. It needs pandoc and Pillow. It plays five short games with the script steps below and takes the
-pictures from them, on the deterministic clock ("Clock"), with a held animation, and fixed seeds, start times and addresses: the same program and text make the same bytes on the
+pictures from them, on the deterministic clock ("Clock"), with a held animation, and fixed seeds (also `random_seed`), start times and addresses: the same program and text make the same bytes on the
 same machine. Pandoc converts the text, since it knows the Markdown of GitHub with its tables and heading links, makes the
 table of contents, and only one machine needs it: the others get the finished file (`scripts/package.py --manual hextiles=<file>`).
 
@@ -2044,6 +2044,7 @@ until no command is on its way. Use `paste` for an invitation: the log has the t
 | `{"drag_map": {"from": {"x", "y"}, "to": {"x", "y"}}}` | Drags with the right button from one pixel of the map window to another, which scrolls the map |
 | `{"map_sprites": [{"x", "y", "offset": [x, y], "shape": [x, y], "opacity", "scale"}]}` | Replaces the sprites of "Drawing the map": the hex, the offset from it in texels, and the place of the image in the tileset. `"unit_tile"` in place of `"shape"` is the image of a unit, an icon with Use SVG Icons |
 | `{"map_markers": [{"x", "y", "shape", "color", "side"}]}` | Replaces the markers of the map: the hex, `corners`, `dot` or `edge`, the color as 0xAABBGGRR and the side of an edge (0 to 5); a game replaces them again when its view changes |
+| `{"random_seed": <seed>}` | What the windows draw at random comes from this seed: the Location of Map Generator, and each new Seed of Host Game. For pictures that are always the same, as the first step |
 | `{"tile_set": "<name>"}` | Sets and stores Tile Set as its widget does, and is done when the set is loaded; a name with no readable set gives `classic` |
 | `{"point_window": {"x", "y"}}` | Moves the pointer to a pixel of the program window |
 | `{"presentation_time": <seconds>}` | The time of the animation goes on by this and stands still from then on, while the game goes on; `"run"` lets it run again |

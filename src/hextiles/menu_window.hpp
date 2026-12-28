@@ -68,6 +68,7 @@ public:
     [[nodiscard]] auto get_game         () -> Game&;
     [[nodiscard]] auto get_help_window  () -> Help_window&;
     [[nodiscard]] auto get_manual       () -> Manual&;
+    [[nodiscard]] auto get_map_editor() -> Map_editor&;
     [[nodiscard]] auto get_oracle_window() -> Oracle_window&;
     [[nodiscard]] auto get_settings_window() -> Settings_window&;
 

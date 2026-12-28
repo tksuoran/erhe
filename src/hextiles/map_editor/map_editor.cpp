@@ -203,6 +203,11 @@ void Map_editor::render()
     m_map_window.print(text, location);
 }
 
+auto Map_editor::get_map_generator() -> Map_generator&
+{
+    return m_map_generator;
+}
+
 auto Map_editor::get_map() -> Map*
 {
     return m_map;

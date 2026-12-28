@@ -188,6 +188,11 @@ auto Menu_window::get_settings_window() -> Settings_window&
     return m_settings_window;
 }
 
+auto Menu_window::get_map_editor() -> Map_editor&
+{
+    return m_map_editor;
+}
+
 auto Menu_window::get_oracle_window() -> Oracle_window&
 {
     return m_oracle_window;
