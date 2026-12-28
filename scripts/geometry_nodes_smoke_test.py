@@ -2325,6 +2325,36 @@ def section_parameter_abuse():
     check(S, "undo and redo of the edits after it", out_payload(math_node).get("value") == 8.0, str(out_payload(math_node)))
     check(S, "editor alive after parameter abuse", len(get_graph()["nodes"]) == 1)
 
+    # (-1) ^ 0.5 is a NaN radius: the nodes that hand the mesh to Geogram refuse it, no node draws it, and the run goes on.
+    fresh_graph()
+    radius = add_node("math")["id"]
+    set_param(radius, {"operation": 4, "a": -1.0, "b": 0.5})
+    ball = add_node("mesh_sphere")["id"]
+    box = add_node("mesh_box")["id"]
+    repair = add_node("repair")["id"]
+    boolean = add_node("mesh_boolean")["id"]
+    after = add_node("passthrough")["id"]
+    lattice = add_node("lattice")["id"]
+    output = add_node("output")["id"]
+    mark = log_size()
+    connect(radius, 0, ball, 0)
+    connect(ball, 0, lattice, 0)
+    connect(ball, 0, output, 0)
+    connect(ball, 0, repair, 0)
+    connect(box, 0, boolean, 0)
+    connect(ball, 0, boolean, 1)
+    connect(box, 0, after, 0)
+    graph = get_graph()
+    for node_id, text in ((repair, "the mesh has a point that is not finite"), (boolean, "the second mesh has a point that is not finite")):
+        warnings = node_by_id(graph, node_id).get("warnings", [])
+        check(S, f"'{text}' is a warning of the node", any(text in warning for warning in warnings) and geometry_counts(node_id) is None, str(warnings))
+    for name, node_id in (("the sphere", ball), ("the output", output)):
+        warnings = node_by_id(graph, node_id).get("warnings", [])
+        check(S, f"{name} tells that the mesh is not drawn", any("Not drawn: the mesh has a point that is not finite" in warning for warning in warnings), str(warnings))
+    check(S, "the nodes after it are evaluated", geometry_counts(after) is not None and geometry_counts(lattice) is not None and "evaluation failed" not in log_tail(mark), log_tail(mark)[-400:])
+    set_param(radius, {"a": 1.0})
+    check(S, "a finite radius gives the repaired mesh again", geometry_counts(repair) is not None and not any(node_by_id(get_graph(), node_id).get("warnings") for node_id in (ball, repair, boolean, lattice, output)), str(geometry_counts(repair)))
+
 
 def section_output_physics_edges():
     """Output node physics under the asset model: the physics flags travel

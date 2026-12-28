@@ -1099,9 +1099,14 @@ TEST(Geometry_graph_nodes, a_mesh_that_is_not_finite_is_a_problem_of_the_node)
     EXPECT_EQ(repair .get_output(0).get_geometry(), nullptr);
     EXPECT_EQ(boolean.get_output(0).get_geometry(), nullptr);
     EXPECT_NE(after  .get_output(0).get_geometry(), nullptr);
+    EXPECT_TRUE(ball.get_mesh_problem().starts_with("Not drawn: the mesh has a point that is not finite")) << ball.get_mesh_problem();
+    for (const Geometry_graph_node* const node : {&repair, &boolean, &box, &after}) {
+        EXPECT_EQ(node->get_mesh_problem(), "") << node->get_name();
+    }
 
     radius.read_parameters({{"operation", static_cast<int>(Math_node::Math_operation::power)}, {"a", 1.0f}, {"b", 0.5f}});
     test.graph.evaluate();
+    EXPECT_EQ(ball   .get_mesh_problem(), "");
     EXPECT_EQ(repair .get_evaluation_problem(), "");
     EXPECT_EQ(boolean.get_evaluation_problem(), "");
     EXPECT_NE(repair .get_output(0).get_geometry(), nullptr);

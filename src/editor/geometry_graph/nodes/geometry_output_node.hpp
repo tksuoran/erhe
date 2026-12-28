@@ -53,6 +53,7 @@ public:
     [[nodiscard]] auto is_scene_output() const -> bool override;
     void imgui   () override;
     void on_removed_from_graph() override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override; // the mesh problem
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
 

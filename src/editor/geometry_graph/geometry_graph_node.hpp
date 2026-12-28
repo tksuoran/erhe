@@ -158,6 +158,10 @@ public:
     void note_refused_parameters(const std::string& refusal);
     [[nodiscard]] auto get_refused_parameters() const -> const std::string&; // the shown text; empty: none
 
+    // Why no mesh is drawn of an output of the node, or of what the Output node gets; it shows below the content. Empty: none.
+    void find_mesh_problem(); // on the evaluation worker, after evaluate()
+    [[nodiscard]] auto get_mesh_problem() const -> const std::string&;
+
     // Why the last evaluation gave no value although the node makes one: a kit shape is refused for it. Empty: none.
     [[nodiscard]] virtual auto get_evaluation_problem() const -> std::string { return {}; }
 
@@ -346,6 +350,9 @@ protected:
     // What the preview shows: the first geometry or part output, a part as its mesh. On the evaluation worker.
     [[nodiscard]] virtual auto make_preview_payload() -> Geometry_payload;
 
+    // Whether a mesh can be drawn; if not, sets the mesh problem.
+    [[nodiscard]] auto check_drawable(const Geometry_payload& payload) -> bool;
+
     // Whether a warning the node shows says the use problem too.
     [[nodiscard]] virtual auto tells_use_problem() -> bool;
 
@@ -361,6 +368,7 @@ protected:
     std::string                   m_content_key;
     std::string                   m_use_problem;
     std::string                   m_refused_parameters;
+    std::string                   m_mesh_problem; // goes with the output payloads
     std::size_t                   m_log_source_id{0};
     std::uint64_t                 m_output_revision{0};
     std::optional<double>         m_evaluate_ms; // shadow side until adopt_evaluation_state()

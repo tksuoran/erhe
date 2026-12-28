@@ -19,6 +19,7 @@
 #include "erhe_graphics/device.hpp"
 #include "erhe_asset_store/key.hpp"
 #include "erhe_defer/defer.hpp"
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/operation_timing.hpp"
 #include "erhe_graph/link.hpp"
@@ -387,6 +388,34 @@ auto Geometry_graph_node::get_refused_parameters() const -> const std::string&
     return m_refused_parameters;
 }
 
+auto Geometry_graph_node::check_drawable(const Geometry_payload& payload) -> bool
+{
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
+    const GEO::index_t vertex = geometry ? erhe::geometry::find_non_finite_vertex(geometry->get_mesh()) : GEO::NO_INDEX;
+    if (vertex == GEO::NO_INDEX) {
+        return true;
+    }
+    m_mesh_problem = fmt::format("Not drawn: the mesh has a point that is not finite (vertex {})", vertex);
+    log_graph_editor->warn("{} node: {}", get_name(), m_mesh_problem);
+    return false;
+}
+
+void Geometry_graph_node::find_mesh_problem()
+{
+    m_mesh_problem.clear();
+    const etl::vector<erhe::graph::Pin, erhe::graph::max_pin_count>& pins = get_output_pins();
+    for (std::size_t slot = 0, end = pins.size(); slot < end; ++slot) {
+        if ((pins[slot].get_key() == Geometry_pin_key::geometry) && !check_drawable(get_output(slot))) {
+            return;
+        }
+    }
+}
+
+auto Geometry_graph_node::get_mesh_problem() const -> const std::string&
+{
+    return m_mesh_problem;
+}
+
 auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
 {
     std::vector<std::string> warnings;
@@ -413,6 +442,9 @@ void Geometry_graph_node::after_node_content(App_context& context)
     }
     if (!m_refused_parameters.empty()) {
         graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_refused_parameters.c_str());
+    }
+    if (!m_mesh_problem.empty()) {
+        graph_wrapped_text(ImVec4{1.0f, 0.5f, 0.2f, 1.0f}, m_mesh_problem.c_str());
     }
     // Houdini-style display ("D") / ghost ("G") designation badges. Hidden
     // for scene outputs (designating the output is a no-op), for nodes
@@ -588,6 +620,7 @@ void Geometry_graph_node::copy_residency(const Geometry_graph_node& from)
     m_output_revision = from.m_output_revision;
     m_input_released  = from.m_input_released;
     m_output_released = from.m_output_released;
+    m_mesh_problem    = from.m_mesh_problem;
     if (from.m_preview_missing) {
         mark_preview_missing();
     } else {
@@ -652,7 +685,7 @@ void Geometry_graph_node::build_preview_primitive(
     const Geometry_payload                          shown        = make_preview_payload();
     const std::shared_ptr<erhe::geometry::Geometry> source       = shown.get_geometry();
     const erhe::primitive::Normal_style             normal_style = shown.normal_style;
-    if (!source || (source->get_mesh().facets.nb() == 0)) {
+    if (!source || (source->get_mesh().facets.nb() == 0) || (erhe::geometry::find_non_finite_vertex(source->get_mesh()) != GEO::NO_INDEX)) {
         return;
     }
 

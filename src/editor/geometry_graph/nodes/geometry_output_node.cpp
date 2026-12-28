@@ -164,6 +164,11 @@ auto Geometry_output_node::is_scene_output() const -> bool
     return true;
 }
 
+auto Geometry_output_node::get_evaluation_problem() const -> std::string
+{
+    return get_mesh_problem();
+}
+
 void Geometry_output_node::evaluate(Geometry_graph& graph)
 {
     pull_inputs();
@@ -189,19 +194,20 @@ void Geometry_output_node::evaluate(Geometry_graph& graph)
         const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
         return geometry && (geometry->get_mesh().facets.nb() > 0);
     };
+    m_mesh_problem.clear();
     Graph_mesh_bake_geometry baked;
-    if (has_facets(source)) {
+    if (has_facets(source) && check_drawable(source)) {
         baked.geometry     = graph.get_render_geometries()->get(source.get_geometry());
         baked.normal_style = source.normal_style;
     }
-    if (has_facets(ghost_source)) {
+    if (has_facets(ghost_source) && check_drawable(ghost_source)) {
         // Never one object for both: an edit of the mesh in the scene reaches every mesh that has its geometry.
         baked.ghost_geometry = (ghost_source.get_geometry() == source.get_geometry())
             ? make_render_geometry(*ghost_source.get_geometry())
             : graph.get_render_geometries()->get(ghost_source.get_geometry());
         baked.ghost_normal_style = ghost_source.normal_style;
     }
-    static_cast<void>(build_baked_products(baked));
+    m_evaluated_complete = build_baked_products(baked) && m_mesh_problem.empty(); // a bake that lacks a mesh is not stored
 }
 
 auto Geometry_output_node::build_baked_products(const Graph_mesh_bake_geometry& baked) -> bool

@@ -297,6 +297,9 @@ namespace {
     if (!node.get_refused_parameters().empty()) {
         warnings.push_back(node.get_refused_parameters());
     }
+    if (!node.get_mesh_problem().empty()) {
+        warnings.push_back(node.get_mesh_problem());
+    }
     if (!warnings.empty()) {
         result["warnings"] = warnings;
     }

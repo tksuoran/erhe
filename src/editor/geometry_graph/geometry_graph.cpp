@@ -293,6 +293,7 @@ void Geometry_graph::evaluate()
             }
             const std::chrono::steady_clock::time_point evaluate_begin = std::chrono::steady_clock::now();
             geometry_graph_node->evaluate(*this);
+            geometry_graph_node->find_mesh_problem();
             geometry_graph_node->set_evaluate_ms(Node_timer::milliseconds_since(evaluate_begin));
             geometry_graph_node->mark_evaluated();
             geometry_graph_node->clear_dirty();

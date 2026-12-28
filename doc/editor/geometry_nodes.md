@@ -581,6 +581,10 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   cannot take (`doc/erhe/geogram.md` "Input check"), for example with a NaN
   radius, gives repair and `mesh_boolean` no output and a warning
   (`get_evaluation_problem()`); the rest of the graph is evaluated.
+- **A mesh with a point that is not finite is not drawn**: a node that puts it
+  out has no preview and tells why below its content and in the `warnings` of
+  its MCP summary (`get_mesh_problem()`). The Output node tells the same of the
+  mesh it gets, publishes no mesh, and does not store the bake.
 - **Combiners and values**: join, math, float / integer / vector / bool
   constants, passthrough, and `transform_from_node`
   (`doc/editor/geometry_graph_transform_from_node.md`).
