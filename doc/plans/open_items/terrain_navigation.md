@@ -24,6 +24,9 @@ sections an item names), `memory-bank/topics/terrain.md`.
   background_idle" failed once on 2026-11-29 and passed on every rerun; a
   timing dependence in the cancel path of the texture coordinate job or in
   the check, not looked into.
+- `terrain_verify.py`, "uv: undo removes the coordinates and the checker is the planar image bit for bit" failed in one run on
+  Windows (287 of 288, the groups after `save`; not repeated). Supposed: the two images are drawn with a generic and a
+  specialized shader variant, which differ slightly; `settle()` of `normal_edit_verify.py` waits for the variants.
 
 ## Needs the user
 

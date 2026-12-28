@@ -150,9 +150,9 @@ one support carrying 1,000 items.
 
 ## Needs another platform or hardware
 
-- `scripts/kit_shape_files_verify.py` on an ARM Mac: three collision hulls differ between
-  the C++ shape and its shape file (43 and 42 points, 53 and 52 points, a reach of 0.00830
-  and 0.00898), while the meshes are the same; equal on x86. The cause is not known.
+- `scripts/kit_shape_files_verify.py`: collision hulls differ between the C++ shape and its shape file, three on an ARM Mac (43
+  and 42 points, 53 and 52 points, a reach of 0.00830 and 0.00898; the meshes are the same), one on Windows (43 and 42 points,
+  in 2 checks, with Jolt). The first report found them equal on x86. The cause is not known.
 - `editor_level_tests` `Kit_texcoords.*` on macOS arm64 and on Linux with Jolt:
   the scallop shell no longer sits on the K6 limit; run on Linux with Box3D
   only.

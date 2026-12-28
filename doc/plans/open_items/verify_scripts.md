@@ -33,6 +33,13 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   user's `config/editor/` of the working tree: with `attach_to_surface` on,
   `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails. Start
   it on the committed settings.
+- `save_overlap_verify.py`, "glb paint 0 - 3" fails with a Release editor on Windows (0 drags ran during the save) and passes
+  in Debug (193 of 193). Supposed: the glb save ends before the two drags fit; `--nodes` makes it longer (not tried).
+- `Mcp_test.get_async_status_reports_background_work` failed once: after its 60 s `scene_payload_release` had 2 queued, with 90
+  shader variants queued. It failed so before with a cold SPIR-V cache (`doc/plans/detail_blend_weight_implementation.md`).
+  Supposed: the compiles hold the release back; not traced.
+- `scripts/creations/creation_2_crystal_garden.py` stops at the geometry node type "sphere", which is "mesh_sphere" since
+  43407b3ce; its "cone" is "mesh_cone". `creation_1_conway_cathedral.py` uses "sphere" and "torus" too (read, not run).
 
 ## Needs another platform or hardware
 
@@ -46,6 +53,12 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   `res/editor/scenes/` while the running editor still holds the stores
   open after `close_scene`, which Windows refuses (WinError 32). The files
   stay behind (gitignored).
+- `geometry_nodes_smoke_test.py` on Windows: 8 of 2518 checks fail, a PermissionError (file in use) at the end of a section. The first
+  are `bake_transform_inputs`, `bake_producer_inputs`, `shape_group` and `link_types`; the others are of `group_*` and `bake_*`.
+  Supposed: the script removes its temporary directory while the editor still holds the store of a closed scene.
+- `kit_shape_graph_verify.py` on Windows: 4 checks fail, two in `--only-edit` (a directory that is not writable), two in
+  `--only-home` (a user directory that cannot be made). Supposed: `os.chmod` does not make a directory read-only there, so the
+  write succeeds and the next check meets its result. The script has to refuse the write in another way.
 - `Mcp_test.mouse_drag_on_a_transform_handle_moves_the_selection` fails
   with the committed config on the macOS windowed Debug tree
   `build_xcode_metal` (2026-12-05: `moved_x` 0.036, the threshold 0.05,

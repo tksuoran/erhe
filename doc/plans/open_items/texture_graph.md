@@ -60,6 +60,12 @@ model.
   `shard_fbm` by one block; the Linux sweep of 2026-12-14 (283 of 1473 checks
   fail, 254 of them check 5) ran against older references.
 
+- `texture_graph_smoke_test.py`, section `stored_bakes`, failed 2 of 1176 checks in one whole run on Windows ("that load stores
+  nothing", "and stores them": 63 -> 65 items); the section alone passed twice, another editor's whole run once. The cause is
+  not known. Supposed: the editor stored two items after the script had read the keys of the save.
+- `texture_graph_node_verify.py --only-nodes shape`, check 5, Shape = Rays: the mean is 0.460 on AMD (Windows), 0.400 in the
+  reference recorded on Metal; it fails on NVIDIA (Linux) too. The node has no seed, so it is not the known difference of the hashes; the cause is not known.
+
 ## Needs the user
 
 - **40.** Material Maker parity, node by node: cracked clay matches; the user's

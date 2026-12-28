@@ -52,6 +52,8 @@ physics: `doc/editor/physics.md`.
 
 ## Needs the user
 
+- The viewport toolbar with the snap settings takes two rows in the default layout (a viewport 1276 pixels wide in a window of
+  1920) and three or more in the four view (`doc/plans/editor_manual.md` F2): the user judges whether that stays.
 - On Quest, a scene saved with its sky on shows the sky and hides the camera
   passthrough; new scenes start with the sky off
   (`doc/editor/settings_codegen_scene_reference.md` "Scene settings and their
