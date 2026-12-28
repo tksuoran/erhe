@@ -315,16 +315,14 @@ scene, and `import_gltf` of the saved file into another scene, which places
 the file's nodes under an import root. `scripts/scene_roundtrip_verify.py`
 checks both.
 
-**R26.** USD save carries the pole exactly as far as it carries the rest of
-the rest of the `Ik.*` values, which is not at all: the USD writer has a
-form for `Node_physics` and `Joint` (through the physics description),
-the composition arcs of a prim, `Draw_mode` (`GeomModelAPI`) and
-`Geometry_graph_mesh` (the `erhe:scene` block), and none for rig data.
-`begin_scene_save_usd` (`parsers/usd.cpp`) counts the nodes holding a local `Ik.*`
-or `Rig.*` value (`count_rig_value_holders` over `has_local_ik_value` and
-`has_local_rig_value`, `skeleton_editing.md` R2) and logs one warning per
-save naming that count, stating that USD has no form for IK settings and
-rest transforms and that they are not written.
+**R26.** A USD save does not carry the pole: no custom attribute names an
+object. The other `Ik.*` and the `Rig.*` values travel as `erhe:Ik:*` and
+`erhe:Rig:*` attributes of a node that is a prim. A joint of a skeleton is no
+prim in USD but an entry of the skeleton's arrays, so its values are lost. The
+bone mark is lost on a bone that no skin lists; a skin marks its joints again.
+`begin_scene_save_usd` (`parsers/usd.cpp`) names the nodes whose rig data
+is lost (`name_lost_rig_values`) in one entry of the save's lost content
+(`doc/editor/operations.md` "Unsaved changes").
 A USD form for rig data is Phase 4 work, with the persistent constraint
 model.
 
@@ -439,8 +437,8 @@ against.
   (`doc/gltf_extensions/ERHE_node.md`), written in
   `gltf_extensions_export.cpp` and `erhe::gltf`
   (`gltf_fastgltf.{hpp,cpp}`, `gltf_item_flags.{hpp,cpp}`) and read in
-  `gltf_extensions_import.cpp`. `begin_scene_save_usd` (`parsers/usd.cpp`) logs
-  the count of nodes holding IK values, which USD has no form for.
+  `gltf_extensions_import.cpp`. `begin_scene_save_usd` (`parsers/usd.cpp`) names
+  the nodes whose IK values a USD file does not hold (R26).
 - Acceptance verification - `scripts/ik_pole_verify.py`, criteria 1 to 9
   and 12; the reload legs also run in
   `scripts/scene_roundtrip_verify.py`.

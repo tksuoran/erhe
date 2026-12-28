@@ -273,6 +273,8 @@ TEST_F(Lens_cone_samples, a_channel_usd_cannot_carry_is_named_in_the_save_warnin
     save_arguments.animations            = loaded.data.animations;
     const erhe::usd::Usd_save_result save_result = erhe::usd::save_usda(save_arguments);
     EXPECT_NE(save_result.warning.find("shadow_range"), std::string::npos) << save_result.warning;
+    ASSERT_EQ(save_result.lost_content.size(), 1u);
+    EXPECT_NE(save_result.lost_content.front().find("shadow_range"), std::string::npos) << save_result.lost_content.front();
 }
 
 } // namespace

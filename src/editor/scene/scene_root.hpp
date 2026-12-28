@@ -309,6 +309,10 @@ public:
     // Read through Operation_stack::has_unsaved_changes(). Main thread.
     [[nodiscard]] auto get_saved_point()       -> Saved_point&       { return m_saved_point; }
     [[nodiscard]] auto get_saved_point() const -> const Saved_point& { return m_saved_point; }
+    // What the last save of this session found that the file cannot hold, one entry each; Close and Exit ask about it
+    // (doc/editor/operations.md "Unsaved changes"). Main thread.
+    void set_lost_content(const std::vector<std::string>& entries) { m_lost_content = entries; }
+    [[nodiscard]] auto get_lost_content() const -> const std::vector<std::string>& { return m_lost_content; }
     // Clears this scene_root's registration state without touching the
     // App_scenes registry. Called by ~App_scenes while it tears down its
     // own list, so that the later ~Scene_root does not try to unregister
@@ -870,6 +874,7 @@ private:
     bool                                            m_closed{false}; // guarded by item_host_mutex
     bool                                            m_save_in_progress{false};
     Saved_point                                     m_saved_point;
+    std::vector<std::string>                        m_lost_content;
 
     // Applies wind forces to wind-receptive dynamic bodies; called once per
     // fixed step from update_physics_simulation_fixed_step() before the world

@@ -1795,7 +1795,7 @@ def section_7(rig: Rig):
             offset = log_size()
             e.c.save("save_scene", {"scene_name": usd_scene, "path": usd_path})
             e.wait_idle()
-            warned = "carry IK settings" in log_since(offset)
+            warned = "bone mark, IK settings" in log_since(offset)
             check_true("7.3 saving as USD logs that IK settings are not written", warned and os.path.isfile(usd_path),
                        f"warned={warned} file={os.path.isfile(usd_path)}")
 

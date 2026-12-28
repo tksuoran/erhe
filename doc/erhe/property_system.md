@@ -2205,8 +2205,8 @@ Ik_settings_data`, a plain record of one node's effective values that the
 IK drag's `resolve_ik_constraint()` fills once per chain joint, and through
 `get_ik_pole_target` / `set_ik_pole_target` for the reference, which the
 record does not hold. `has_local_ik_value` answers "does this node hold
-any local `Ik.*` value", which the USD writer counts because USD has no
-form for rig data.
+any local `Ik.*` value", with which a USD save names the joints whose values
+the file does not hold.
 
 The generic section draws every row.
 A `Property_row_action` registered by `Properties` on

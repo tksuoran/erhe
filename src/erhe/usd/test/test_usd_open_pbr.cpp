@@ -318,6 +318,26 @@ TEST_F(Open_pbr_export, an_anisotropic_and_transmissive_material_writes_both_ter
     EXPECT_TRUE(has_line_with(block, "custom float2 erhe:Material:roughness"));
 }
 
+// The network cannot say it, the file can: a warning, and nothing is lost.
+TEST_F(Open_pbr_export, a_roughness_the_network_cannot_carry_is_no_lost_content)
+{
+    erhe::primitive::Material* material = material_at(root, "root/materials/Anisotropic");
+    ASSERT_NE(material, nullptr);
+    const glm::vec2 roughness{0.2f, 0.6f};
+    material->set_value(erhe::primitive::Material::roughness_property, roughness);
+    const erhe::usd::Usd_save_result saved = erhe::usd::save_usda(save_arguments);
+    ASSERT_TRUE(saved.error.empty()) << saved.error;
+    EXPECT_NE(saved.warning.find("rougher along Y"), std::string::npos) << saved.warning;
+    EXPECT_TRUE(saved.lost_content.empty()) << saved.lost_content.front();
+
+    const std::shared_ptr<erhe::scene::Node> reloaded_root = std::make_shared<erhe::scene::Xform>("reloaded_root");
+    const erhe::usd::Usd_load_result         reloaded      = load(written_path, reloaded_root);
+    ASSERT_TRUE(reloaded.error.empty()) << reloaded.error;
+    erhe::primitive::Material* reloaded_material = material_at(reloaded_root, "root/materials/Anisotropic");
+    ASSERT_NE(reloaded_material, nullptr);
+    EXPECT_EQ(reloaded_material->get_value(erhe::primitive::Material::roughness_property), roughness);
+}
+
 TEST_F(Open_pbr_export, a_material_the_preview_surface_carries_writes_no_open_pbr_network)
 {
     // `Both` is isotropic and not transmissive: one terminal, one shader.

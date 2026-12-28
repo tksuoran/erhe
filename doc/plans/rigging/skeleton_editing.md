@@ -395,8 +395,8 @@ hands-on pass (`interactive_test_pass.md`).
   never read the pose buffer, covered by
   `Mcp_test.clear_pose_respects_locks_and_paste_pose_flipped_mirrors_the_arm`
   and `Mcp_test.rig_rest_rotation_is_the_ik_limits_frame_and_posing_stops_the_animation`.
-- The USD save's "not written" warning counts nodes holding a local `Rig.*`
-  value together with the `Ik.*` holders (`pole_target.md` R26).
+- A USD save names the skeleton joints whose local `Rig.*` or `Ik.*` values the
+  file does not hold (`pole_target.md` R26).
 - R1: `erhe::scene::Node::bone_property` is the bridged `bone` flag property
   (Properties: Rig > Bone, on every node), and `bone` is a persistent glTF
   flag name (`gltf_item_flags.cpp`). `Xformable::handle_flag_bits_update`
@@ -441,8 +441,8 @@ hands-on pass (`interactive_test_pass.md`).
   selections, the names and that Flip Names is one undo step Ctrl+Z reverts
   (sections A, B), and Clear Rotation / Clear Location with a locked channel
   and Copy Pose + Paste Pose Flipped from the left arm onto the right, each
-  one undo step Ctrl+Z reverts, and the USD save warning for a local
-  `Rig.rest_rotation` (section C). It closes the scenes it opened before the
+  one undo step Ctrl+Z reverts, and the USD save of the rest transform of
+  a bone that no skin lists (section C). It closes the scenes it opened before the
   editor exits, so the editor's window-visibility file is left as found.
 - R5-R9 (slice C, structure): `create_bone`, `extrude_bones`,
   `subdivide_bones`, `delete_bones` (`Bone_delete_mode::delete_bones` /

@@ -814,8 +814,8 @@ void Scene_save_service::finish_job(bool& ok, Scene_save_result& result)
         result.file_bytes    = export_report.prepared_asset_bytes;
         result.export_report = std::move(export_report);
     } else if (ok && m_running_usd_save) {
-        // A limit of the format that no later save lifts: shown, but Close and Exit go on.
         append_text(result.warning, get_scene_save_warning(*m_running_usd_save));
+        result.lost_content = get_scene_save_lost_content(*m_running_usd_save);
         m_warning = result.warning;
         finish_scene_save_usd(m_context, *m_running_usd_save);
         if (m_running_request.source_binding == Scene_save_source_binding::set_source) {
@@ -896,6 +896,7 @@ void Scene_save_service::finish_running()
         if (result.report.terrain_store.is_problem()) {
             append_text(result.unsaved_edits, terrain_notice);
         }
+        m_running_scene_root->set_lost_content(result.lost_content);
         if (!result.unsaved_edits.empty()) {
             m_running_scene_root->get_saved_point().note_change_beyond_history(); // an undo cannot make the scene like its file
         }

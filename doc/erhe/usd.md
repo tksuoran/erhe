@@ -1663,6 +1663,32 @@ second `write()` is refused with an error.
   the file is replaced; `Usd_save_result::error` names the meshes and their
   sources.
 
+### Lost content
+
+`Usd_save_result::warning` has everything the writer reports.
+`Usd_save_result::lost_content` is the part of it that a reload does not give
+back, one entry each: a prim, a value, a binding or keys that the file does not
+have. Each entry names its prim, node or material. In `usd_export.cpp`
+`add_loss()` reports such content and `add_note()` the rest, which the file
+says another way or the scene has no use for:
+
+- a material rougher along Y than along X: `erhe:Material:roughness` has the
+  exact pair;
+- a brush without a geometry, which has none to lose;
+- a graph value of a type without a USD form, written as a string;
+- a graph format without a node id prefix;
+- the result geometry of a graph, which the graph makes again;
+- keys of the spot angles of a light that is no spot, and of the planes and
+  the field of view of a camera's other projection;
+- a display color beside vertex colors, which are what the mesh is drawn with;
+- the scale of a joint's frame, which a joint does not use;
+- a skeleton that skins no mesh: its joints are prims below it, and the arrays
+  that a skin would give are left out;
+- a transform override on an item without a transform.
+
+Two items of one prim that author the same value lose nothing, and neither do
+keys with another interpolation than linear when there is one key.
+
 ### Layer content
 
 - Prim layout. The root node is not a prim: an erhe item path excludes the

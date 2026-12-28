@@ -128,6 +128,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include <simdjson.h>
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <chrono>
 #include <cstdlib>
@@ -2177,6 +2178,13 @@ void name_usd_schematic_nodes(
     }
 }
 
+// Content of the scene that the saved file does not have (Usd_save_result::lost_content).
+void add_loss(std::vector<std::string>& out_lost_content, const std::filesystem::path& path, std::string text)
+{
+    log_parsers->warn("save_scene_usd '{}': {}", erhe::file::to_string(path), text);
+    out_lost_content.push_back(std::move(text));
+}
+
 // The scene's geometry graphs as the scene block carries them: one entry per
 // graph the tree binds or designates something in. A graph with neither is
 // not written - its NodeGraph prim says everything there is to say about it.
@@ -2184,11 +2192,12 @@ void name_usd_schematic_nodes(
     const Content_library&                               content_library,
     const erhe::scene::Node&                             root_node,
     const std::map<const erhe::Item_base*, std::string>& planned_paths,
-    const std::filesystem::path&                         path
+    const std::filesystem::path&                         path,
+    std::vector<std::string>&                            out_lost_content
 ) -> nlohmann::json
 {
     std::map<const Graph_mesh*, std::vector<std::string>> bound_prims;
-    const auto walk = [&bound_prims, &planned_paths, &path](const erhe::Hierarchy& parent, const auto& self) -> void {
+    const auto walk = [&bound_prims, &planned_paths, &path, &out_lost_content](const erhe::Hierarchy& parent, const auto& self) -> void {
         for (const std::shared_ptr<erhe::Hierarchy>& child : parent.get_children()) {
             const erhe::scene::Node* node = dynamic_cast<const erhe::scene::Node*>(child.get());
             if (node != nullptr) {
@@ -2196,9 +2205,9 @@ void name_usd_schematic_nodes(
                 if (data.has_value() && data.value().graph_mesh) {
                     const std::string prim_path = planned_item_path(planned_paths, *node);
                     if (prim_path.empty()) {
-                        log_parsers->warn(
-                            "save_scene_usd '{}': prim '{}' sources its mesh from geometry graph '{}' and is not written - the binding is dropped",
-                            erhe::file::to_string(path), node->get_name(), data.value().graph_mesh->get_name()
+                        add_loss(
+                            out_lost_content, path,
+                            fmt::format("prim '{}' sources its mesh from geometry graph '{}' and is not written - the binding is dropped", node->get_name(), data.value().graph_mesh->get_name())
                         );
                     } else {
                         bound_prims[data.value().graph_mesh.get()].push_back(prim_path);
@@ -2238,9 +2247,9 @@ void name_usd_schematic_nodes(
         }
         const std::string graph_path = planned_item_path(planned_paths, *graph_mesh.get());
         if (graph_path.empty()) {
-            log_parsers->warn(
-                "save_scene_usd '{}': geometry graph '{}' is not written - its bindings are dropped",
-                erhe::file::to_string(path), graph_mesh->get_name()
+            add_loss(
+                out_lost_content, path,
+                fmt::format("geometry graph '{}' is not written - its bindings are dropped", graph_mesh->get_name())
             );
             continue;
         }
@@ -2897,21 +2906,33 @@ void collect_usd_draw_modes(
     );
 }
 
-// The nodes of the tree holding a local Ik.* or Rig.* value
-// (doc/plans/rigging/pole_target.md R26, skeleton_editing.md R2). USD has no
-// form for rig data, so the save names the count and writes none of it.
-[[nodiscard]] auto count_rig_value_holders(erhe::scene::Node& root_node) -> std::size_t
+// Names the nodes whose rig data the file does not have (doc/plans/rigging/pole_target.md R26): the Ik.* and Rig.* values
+// of a joint, an array entry of its skeleton and no prim, a pole target, and the bone mark, which a skin gives its joints.
+[[nodiscard]] auto name_lost_rig_values(erhe::scene::Node& root_node) -> std::string
 {
-    std::size_t count = 0;
-    root_node.for_each<erhe::scene::Xformable>(
-        [&count](erhe::scene::Xformable& prim) -> bool {
-            if (has_local_ik_value(prim) || has_local_rig_value(prim)) {
-                ++count;
+    std::set<const erhe::scene::Node*> joints;
+    root_node.for_each<erhe::scene::Mesh>(
+        [&joints](erhe::scene::Mesh& mesh) -> bool {
+            if (mesh.skin && mesh.skin->skin_data.skeleton) {
+                for (const std::shared_ptr<erhe::scene::Node>& joint : mesh.skin->skin_data.joints) {
+                    joints.insert(joint.get());
+                }
             }
             return true;
         }
     );
-    return count;
+    std::string names;
+    root_node.for_each<erhe::scene::Xformable>(
+        [&joints, &names](erhe::scene::Xformable& prim) -> bool {
+            const bool is_joint     = joints.contains(&prim);
+            const bool is_lost_bone = is_joint ? (has_local_ik_value(prim) || has_local_rig_value(prim)) : erhe::scene::is_bone(&prim);
+            if (is_lost_bone || (prim.has_local_value(Ik::pole_target_property.get()) && get_ik_pole_target(prim))) {
+                names += fmt::format("{}'{}'", names.empty() ? "" : ", ", prim.get_name());
+            }
+            return true;
+        }
+    );
+    return names;
 }
 
 // The physics world's gravity as the file's `PhysicsScene` prim states it.
@@ -3776,6 +3797,8 @@ namespace {
 
 void collect_usd_references(
     const std::shared_ptr<erhe::Hierarchy>&                 prim,
+    const std::filesystem::path&                            path,
+    std::vector<std::string>&                               out_lost_content,
     const std::vector<erhe::usd::Usd_save_variant_set>&     variant_sets,
     std::vector<erhe::usd::Usd_save_prim_references>&       out_references,
     std::vector<erhe::usd::Usd_save_point_instancer>&       out_point_instancers
@@ -3864,6 +3887,8 @@ void collect_point_instancer_prototypes(
 // added, removed or reordered in the tree is what the file gets.
 void collect_usd_point_instancers(
     const std::shared_ptr<erhe::scene::Point_instancer>&    instancer,
+    const std::filesystem::path&                            path,
+    std::vector<std::string>&                               out_lost_content,
     const std::vector<erhe::usd::Usd_save_variant_set>&     variant_sets,
     std::vector<erhe::usd::Usd_save_prim_references>&       out_references,
     std::vector<erhe::usd::Usd_save_point_instancer>&       out_point_instancers
@@ -3877,16 +3902,18 @@ void collect_usd_point_instancers(
     for (const std::shared_ptr<erhe::Hierarchy>& child : instancer->get_children()) {
         if (!is_point_instancer_instance(child)) {
             // A prototype: a prim of its own, and its arcs are written.
-            collect_usd_references(child, variant_sets, out_references, out_point_instancers);
+            collect_usd_references(child, path, out_lost_content, variant_sets, out_references, out_point_instancers);
             continue;
         }
         const std::shared_ptr<erhe::scene::Node> instance = std::dynamic_pointer_cast<erhe::scene::Node>(child);
         const std::size_t proto_index = find_instance_prototype_index(*instancer.get(), prototypes, *instance.get());
         if (proto_index >= prototypes.size()) {
-            log_parsers->warn(
-                "point instancer '{}': instance '{}' does not reference any of its prototypes - it is not written",
-                instancer->get_name(),
-                instance->get_name()
+            add_loss(
+                out_lost_content, path,
+                fmt::format(
+                    "point instancer '{}': instance '{}' does not reference any of its prototypes - it is not written",
+                    instancer->get_name(), instance->get_name()
+                )
             );
             continue;
         }
@@ -3933,6 +3960,8 @@ void collect_usd_point_instancers(
 
 void collect_usd_references(
     const std::shared_ptr<erhe::Hierarchy>&                 prim,
+    const std::filesystem::path&                            path,
+    std::vector<std::string>&                               out_lost_content,
     const std::vector<erhe::usd::Usd_save_variant_set>&     variant_sets,
     std::vector<erhe::usd::Usd_save_prim_references>&       out_references,
     std::vector<erhe::usd::Usd_save_point_instancer>&       out_point_instancers
@@ -3945,7 +3974,7 @@ void collect_usd_references(
     const std::shared_ptr<erhe::scene::Point_instancer> point_instancer =
         std::dynamic_pointer_cast<erhe::scene::Point_instancer>(prim);
     if (point_instancer) {
-        collect_usd_point_instancers(point_instancer, variant_sets, out_references, out_point_instancers);
+        collect_usd_point_instancers(point_instancer, path, out_lost_content, variant_sets, out_references, out_point_instancers);
         return;
     }
 
@@ -3973,7 +4002,7 @@ void collect_usd_references(
         }
     }
     for (const std::shared_ptr<erhe::Hierarchy>& child : prim->get_children()) {
-        collect_usd_references(child, variant_sets, out_references, out_point_instancers);
+        collect_usd_references(child, path, out_lost_content, variant_sets, out_references, out_point_instancers);
     }
 }
 
@@ -4018,6 +4047,7 @@ void collect_usd_brushes(
 void collect_usd_variant_sets(
     Scene_root&                                        scene_root,
     const std::filesystem::path&                       path,
+    std::vector<std::string>&                          out_lost_content,
     std::vector<erhe::usd::Usd_save_variant_set>&      out_variant_sets
 )
 {
@@ -4029,9 +4059,9 @@ void collect_usd_variant_sets(
             continue;
         }
         if (set.unsupported_opinion_count > 0) {
-            log_parsers->warn(
-                "save_scene_usd '{}': variant set '{}' on '{}': {} opinions erhe has no place for are not written",
-                erhe::file::to_string(path), set.set_name, set.get_prim_path(), set.unsupported_opinion_count
+            add_loss(
+                out_lost_content, path,
+                fmt::format("variant set '{}' on '{}': {} opinions erhe has no place for are not written", set.set_name, set.get_prim_path(), set.unsupported_opinion_count)
             );
         }
         erhe::usd::Usd_save_variant_set save_set{};
@@ -4047,9 +4077,9 @@ void collect_usd_variant_sets(
             for (const Variant_prim& variant_prim : variant.prims) {
                 const std::shared_ptr<erhe::Item_base> item = resolve_variant_prim(set, variant_prim.relative_path);
                 if (!item) {
-                    log_parsers->warn(
-                        "save_scene_usd '{}': variant '{}' of set '{}' on '{}' adds '{}', which is no longer in the scene - the prim is not written",
-                        erhe::file::to_string(path), variant.name, set.set_name, set.get_prim_path(), variant_prim.authored_name
+                    add_loss(
+                        out_lost_content, path,
+                        fmt::format("variant '{}' of set '{}' on '{}' adds '{}', which is no longer in the scene - the prim is not written", variant.name, set.set_name, set.get_prim_path(), variant_prim.authored_name)
                     );
                     continue;
                 }
@@ -4063,9 +4093,9 @@ void collect_usd_variant_sets(
             for (const Variant_binding& binding : variant.bindings) {
                 const std::shared_ptr<erhe::primitive::Material> material = binding.material.lock();
                 if (!material) {
-                    log_parsers->warn(
-                        "save_scene_usd '{}': variant '{}' of set '{}' on '{}' binds a material that is no longer in the editor - the binding is not written",
-                        erhe::file::to_string(path), variant.name, set.set_name, set.get_prim_path()
+                    add_loss(
+                        out_lost_content, path,
+                        fmt::format("variant '{}' of set '{}' on '{}' binds a material that is no longer in the editor - the binding is not written", variant.name, set.set_name, set.get_prim_path())
                     );
                     continue;
                 }
@@ -4102,7 +4132,8 @@ namespace {
 [[nodiscard]] auto collect_usd_library_textures(
     const Content_library&                           content_library,
     const std::set<const erhe::graphics::Texture*>& slot_textures,
-    const std::filesystem::path&                     path
+    const std::filesystem::path&                     path,
+    std::vector<std::string>&                        out_lost_content
 ) -> nlohmann::json
 {
     nlohmann::json entries = nlohmann::json::array();
@@ -4117,9 +4148,9 @@ namespace {
         const std::filesystem::path* const source = texture->get_source_path();
         std::error_code                    error_code;
         if ((source == nullptr) || source->empty() || !std::filesystem::is_regular_file(*source, error_code)) {
-            log_parsers->warn(
-                "save_scene_usd '{}': library texture '{}' has no source image file - it is not written",
-                erhe::file::to_string(path), texture->get_name()
+            add_loss(
+                out_lost_content, path,
+                fmt::format("library texture '{}' has no source image file - it is not written", texture->get_name())
             );
             continue;
         }
@@ -4150,6 +4181,7 @@ public:
     std::unique_ptr<erhe::usd::Usd_save> usd_save; // the captured scene
     std::string                          error;
     std::string                          warning;
+    std::vector<std::string>             lost_content;
 };
 
 Usd_scene_save::Usd_scene_save() = default;
@@ -4182,9 +4214,11 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
 
     // Before the arcs: a prim's arc that one of its variant blocks authored is
     // written inside that block, so collecting the arcs needs the table.
-    collect_usd_variant_sets(scene_root, path, save_arguments.variant_sets);
+    collect_usd_variant_sets(scene_root, path, save->impl->lost_content, save_arguments.variant_sets);
     for (const std::shared_ptr<erhe::Hierarchy>& child : root_node->get_children()) {
-        collect_usd_references(child, save_arguments.variant_sets, save_arguments.references, save_arguments.point_instancers);
+        collect_usd_references(
+            child, path, save->impl->lost_content, save_arguments.variant_sets, save_arguments.references, save_arguments.point_instancers
+        );
     }
     // The domes the file this scene was opened from authored: written back as
     // the `DomeLight` prims they were. A scene that read none writes none -
@@ -4269,6 +4303,9 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
             }
             const erhe::graphics::Texture* texture = sampler.texture_reference->get_referenced_texture();
             const std::filesystem::path*   source  = (texture != nullptr) ? texture->get_source_path() : nullptr;
+            if (texture != nullptr) {
+                slot_textures.insert(texture); // the writer reports the slot of one without a file
+            }
             if ((source == nullptr) || source->empty()) {
                 // A generated texture has no bytes on disk, so USD has no
                 // asset path to name (doc/erhe/usd.md).
@@ -4278,7 +4315,6 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
                 );
                 continue;
             }
-            slot_textures.insert(texture);
             save_arguments.textures.push_back(
                 erhe::usd::Usd_save_texture{
                     .material_index = material_index,
@@ -4307,17 +4343,9 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
     // the plan below, which turns each item into a path.
     collect_usd_draw_modes(*root_node.get(), save_arguments.draw_modes);
 
-    // IK settings and rest transforms (doc/plans/rigging/pole_target.md R26,
-    // skeleton_editing.md R2): USD has no form for rig data, so the bones'
-    // Ik.* values - locks, limits, stiffness, rest orientation, pole target
-    // and pole angle - and Rig.* rest transforms are not written. A USD form is
-    // Phase 4 work (doc/plans/rigging/rigging_tools.md).
-    const std::size_t rig_values_count = count_rig_value_holders(*root_node.get());
-    if (rig_values_count > 0) {
-        log_parsers->warn(
-            "save_scene_usd '{}': {} node(s) carry IK settings or rest transforms (Ik.*, Rig.*), which USD has no form for - they are not written",
-            erhe::file::to_string(path), rig_values_count
-        );
+    const std::string lost_rig_values = name_lost_rig_values(*root_node.get());
+    if (!lost_rig_values.empty()) {
+        add_loss(save->impl->lost_content, path, fmt::format("rig data (bone mark, IK settings, pole target or rest transform) of {} is not written", lost_rig_values));
     }
 
     // The editor's scene state, in the JSON shape the glTF ERHE_scene block
@@ -4358,12 +4386,14 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
         }
         if (content_library) {
             const nlohmann::json graph_meshes = collect_usd_graph_mesh_states(
-                *content_library.get(), *root_node.get(), planned_paths, path
+                *content_library.get(), *root_node.get(), planned_paths, path, save->impl->lost_content
             );
             if (!graph_meshes.empty()) {
                 scene_json["graph_meshes"] = graph_meshes;
             }
-            const nlohmann::json library_textures = collect_usd_library_textures(*content_library.get(), slot_textures, path);
+            const nlohmann::json library_textures = collect_usd_library_textures(
+                *content_library.get(), slot_textures, path, save->impl->lost_content
+            );
             if (!library_textures.empty()) {
                 scene_json["textures"] = library_textures;
             }
@@ -4399,6 +4429,11 @@ auto get_scene_save_warning(const Usd_scene_save& save) -> const std::string&
     return save.impl->warning;
 }
 
+auto get_scene_save_lost_content(const Usd_scene_save& save) -> const std::vector<std::string>&
+{
+    return save.impl->lost_content;
+}
+
 auto write_scene_save_usd(Usd_scene_save& save) -> bool
 {
     ERHE_PROFILE_FUNCTION();
@@ -4407,8 +4442,13 @@ auto write_scene_save_usd(Usd_scene_save& save) -> bool
     const erhe::usd::Usd_save_result result = save.impl->usd_save->write();
     if (!result.warning.empty()) {
         log_parsers->warn("save_scene_usd '{}': {}", erhe::file::to_string(path), result.warning);
-        save.impl->warning = result.warning;
     }
+    // What the collection found first, then what the writer found.
+    save.impl->warning = fmt::format(
+        "{}{}{}",
+        fmt::join(save.impl->lost_content, "; "), (save.impl->lost_content.empty() || result.warning.empty()) ? "" : "; ", result.warning
+    );
+    save.impl->lost_content.insert(save.impl->lost_content.end(), result.lost_content.begin(), result.lost_content.end());
     if (!result.error.empty()) {
         log_parsers->error("save_scene_usd '{}' failed: {}", erhe::file::to_string(path), result.error);
         save.impl->error = result.error;
@@ -4489,8 +4529,9 @@ auto open_scene_usd(App_context&, const std::filesystem::path& path) -> std::sha
 class Usd_scene_save::Impl
 {
 public:
-    std::string error;
-    std::string warning;
+    std::string              error;
+    std::string              warning;
+    std::vector<std::string> lost_content;
 };
 
 Usd_scene_save::Usd_scene_save() = default;
@@ -4515,6 +4556,11 @@ auto get_scene_save_error(const Usd_scene_save& save) -> const std::string&
 auto get_scene_save_warning(const Usd_scene_save& save) -> const std::string&
 {
     return save.impl->warning;
+}
+
+auto get_scene_save_lost_content(const Usd_scene_save& save) -> const std::vector<std::string>&
+{
+    return save.impl->lost_content;
 }
 
 void finish_scene_save_usd(App_context&, Usd_scene_save&)

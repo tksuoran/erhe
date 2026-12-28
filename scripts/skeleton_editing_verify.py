@@ -405,16 +405,16 @@ def posing_checks(figure: Figure):
 
 
 def usd_warning_check(e: Editor, opened, log_path):
-    """Local Rig.* values are counted by the USD save's 'not written' warning, as Ik.* values are."""
+    """A USD file holds the Rig.* values of a bone that no skin lists, but not its bone mark, and the save says so."""
     usd_fixture = os.path.join(editor_build.REPO_ROOT, USD_PATH)
     if not usd_supported(e, usd_fixture):
-        skip("C.10 USD save warning", "the editor is built without USD")
+        skip("C.10 USD save of rig values", "the editor is built without USD")
         return
     usd_scene = load_scene_file(e, usd_fixture)
     opened.append(usd_scene)
     formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
     if formats.get(usd_scene) != "usd":
-        skip("C.10 USD save warning", f"{USD_PATH} did not open as a USD scene")
+        skip("C.10 USD save of rig values", f"{USD_PATH} did not open as a USD scene")
         return
     e.call("import_gltf", {"scene_name": usd_scene, "path": ASSET_PATH})
     e.wait_idle()
@@ -426,13 +426,13 @@ def usd_warning_check(e: Editor, opened, log_path):
     e.call("select_items", {"scene_name": usd_scene, "ids": []})
     e.advance(2)
     usd_path = os.path.join(tempfile.mkdtemp(prefix="erhe_skeleton_editing_"), "rest.usda")
-    offset = log_size(log_path)
-    e.c.save("save_scene", {"scene_name": usd_scene, "path": usd_path})
+    job = e.c.save("save_scene", {"scene_name": usd_scene, "path": usd_path})
     e.wait_idle()
-    text = log_since(offset, log_path)
-    warned = ("carry IK settings or rest transforms" in text) and ("1 node(s)" in text)
-    check_true("C.10 saving as USD warns that the one created bone's Rig.* values (its rest transform) are not written",
-               warned and os.path.isfile(usd_path), f"warned={warned} file={os.path.isfile(usd_path)}")
+    lost = [entry for entry in job.get("lost_content", []) if "usd_rest_bone" in entry]
+    with open(usd_path, encoding="utf-8") as handle:
+        written = "erhe:Rig:" in handle.read()
+    check_true("C.10 saving as USD writes the created bone's Rig.* values and names the bone, whose mark is lost", written and (len(lost) == 1),
+               f"written={written} lost={lost}")
 
 
 # --- section D: foundations (R1, R3, R4) -----------------------------------

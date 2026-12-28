@@ -76,6 +76,7 @@
 #include "erhe_file/program_directories.hpp"
 #include "erhe_gltf/gltf.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_math/math_util.hpp"
@@ -2671,6 +2672,19 @@ namespace {
     return content_items;
 }
 
+[[nodiscard]] auto shorten_line(const std::string& text) -> std::string
+{
+    constexpr std::size_t max_size = 160;
+    if (text.size() <= max_size) {
+        return text;
+    }
+    std::size_t size = max_size;
+    while ((size > 0) && ((static_cast<unsigned char>(text[size]) & 0xC0u) == 0x80u)) { // inside a UTF-8 character
+        --size;
+    }
+    return text.substr(0, size) + "...";
+}
+
 } // anonymous namespace
 
 void Operations::bake_transform()
@@ -4156,7 +4170,7 @@ void Operations::save_scene_to_file(Scene_root& scene_root, const std::filesyste
                 }
                 const std::shared_ptr<Scene_root> saved_scene_root = weak_scene_root.lock();
                 if ((after_save == After_save::close) && saved_scene_root) {
-                    static_cast<void>(saved_scene_root->request_close(*m_context.app_message_bus));
+                    close_scene_without_save(saved_scene_root);
                 }
                 if (after_save == After_save::exit) {
                     continue_exit();
@@ -4195,6 +4209,10 @@ void Operations::on_close_scene(const std::shared_ptr<Scene_root>& scene_root)
         m_close_confirm_scene_root.reset();
         m_close_confirm_imgui_context = nullptr;
     }
+    if (!m_close_lost_content_scenes.empty() && (m_close_lost_content_scenes.front() == scene_root)) {
+        m_close_lost_content_imgui_context = nullptr;
+    }
+    std::erase(m_close_lost_content_scenes, scene_root);
     // imgui() re-resolves get_last_selected<Material>() into this strong
     // reference every frame; because the last-selected entry is a weak_ptr,
     // this member is what keeps it lockable - a self-sustaining pin that
@@ -4215,6 +4233,8 @@ void Operations::imgui_modal_dialogs()
     save_confirm_dialog();
     close_confirm_dialog();
     exit_confirm_dialog();
+    close_lost_content_dialog();
+    exit_lost_content_dialog();
 }
 
 void Operations::close_scene(const std::shared_ptr<Scene_root>& scene_root)
@@ -4224,7 +4244,18 @@ void Operations::close_scene(const std::shared_ptr<Scene_root>& scene_root)
         m_close_confirm_imgui_context = nullptr;
         return;
     }
-    static_cast<void>(scene_root->request_close(*m_context.app_message_bus));
+    close_scene_without_save(scene_root);
+}
+
+void Operations::close_scene_without_save(const std::shared_ptr<Scene_root>& scene_root)
+{
+    if (scene_root->get_lost_content().empty()) {
+        static_cast<void>(scene_root->request_close(*m_context.app_message_bus));
+        return;
+    }
+    if (std::find(m_close_lost_content_scenes.begin(), m_close_lost_content_scenes.end(), scene_root) == m_close_lost_content_scenes.end()) {
+        m_close_lost_content_scenes.push_back(scene_root);
+    }
 }
 
 void Operations::close_confirm_dialog()
@@ -4261,7 +4292,7 @@ void Operations::close_confirm_dialog()
             save_scene(m_close_confirm_scene_root, After_save::close);
         }
         if (discard) {
-            static_cast<void>(m_close_confirm_scene_root->request_close(*m_context.app_message_bus));
+            close_scene_without_save(m_close_confirm_scene_root);
         }
         answered = save || discard || cancel;
         if (answered) {
@@ -4272,6 +4303,129 @@ void Operations::close_confirm_dialog()
     if (answered) {
         m_close_confirm_scene_root.reset();
         m_close_confirm_imgui_context = nullptr;
+    }
+}
+
+auto Operations::ask_about_lost_content(
+    const char*                                        title,
+    const char*                                        go_on_label,
+    const std::span<const std::shared_ptr<Scene_root>> scenes,
+    ImGuiContext*&                                     imgui_context
+) -> Lost_content_answer
+{
+    if (imgui_context == nullptr) {
+        imgui_context = ImGui::GetCurrentContext();
+        ImGui::OpenPopup(title);
+    } else if (ImGui::GetCurrentContext() != imgui_context) {
+        return Lost_content_answer::none;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        imgui_context = nullptr;
+        return Lost_content_answer::keep_open; // Escape closed it
+    }
+    // The question fits the screen whatever is lost: some lines, each cut; the log has every one in full.
+    constexpr std::size_t max_scene_count = 8;
+    constexpr std::size_t max_line_count  = 8;
+    const std::size_t     shown_scenes    = std::min(scenes.size(), max_scene_count);
+    const std::size_t     lines_per_scene = std::max<std::size_t>(1, max_line_count / std::max<std::size_t>(1, shown_scenes));
+    bool                  is_shortened    = scenes.size() > shown_scenes;
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 45.0f);
+    for (const std::shared_ptr<Scene_root>& scene_root : scenes.first(shown_scenes)) {
+        const std::vector<std::string>& entries = scene_root->get_lost_content();
+        erhe::imgui::recorded_text(fmt::format("The USD file of the scene '{}' cannot hold everything:", scene_root->get_name()));
+        const std::size_t shown_lines = std::min(entries.size(), lines_per_scene);
+        for (std::size_t i = 0; i < shown_lines; ++i) {
+            const std::string line = shorten_line(entries[i]);
+            is_shortened = is_shortened || (line.size() != entries[i].size());
+            ImGui::Bullet();
+            erhe::imgui::recorded_text(line);
+        }
+        if (entries.size() > shown_lines) {
+            is_shortened = true;
+            ImGui::Bullet();
+            erhe::imgui::recorded_text(fmt::format("and {} more", entries.size() - shown_lines));
+        }
+    }
+    if (scenes.size() > shown_scenes) {
+        erhe::imgui::recorded_text(fmt::format("The files of {} more scenes cannot hold everything either.", scenes.size() - shown_scenes));
+    }
+    if (is_shortened) {
+        ImGui::TextUnformatted("logs/log.txt names everything in full.");
+    }
+    ImGui::TextUnformatted("What the file cannot hold is lost when the scene closes.");
+    ImGui::PopTextWrapPos();
+    ImGui::Separator();
+    const bool go_on = ImGui::Button(go_on_label);
+    ImGui::SameLine();
+    const bool keep_open = ImGui::Button("Keep Open");
+    if (go_on || keep_open) {
+        ImGui::CloseCurrentPopup();
+        imgui_context = nullptr;
+    }
+    ImGui::EndPopup();
+    return go_on ? Lost_content_answer::go_on : keep_open ? Lost_content_answer::keep_open : Lost_content_answer::none;
+}
+
+void Operations::close_lost_content_dialog()
+{
+    // One question at a time: a second popup would close the first.
+    const bool is_other_asked = m_save_confirm_scene_root || m_close_confirm_scene_root || (m_exit_confirm_imgui_context != nullptr);
+    if (m_close_lost_content_scenes.empty() || is_other_asked) {
+        return;
+    }
+    const Lost_content_answer answer = ask_about_lost_content(
+        "Close without what the file cannot hold?", "Close Anyway",
+        std::span<const std::shared_ptr<Scene_root>>{m_close_lost_content_scenes}.first(1), m_close_lost_content_imgui_context
+    );
+    if (answer == Lost_content_answer::none) {
+        return;
+    }
+    const std::shared_ptr<Scene_root> scene_root = m_close_lost_content_scenes.front();
+    m_close_lost_content_scenes.erase(m_close_lost_content_scenes.begin());
+    if (answer == Lost_content_answer::go_on) {
+        static_cast<void>(scene_root->request_close(*m_context.app_message_bus));
+    }
+}
+
+void Operations::exit_lost_content_dialog()
+{
+    const bool is_other_asked = m_save_confirm_scene_root || m_close_confirm_scene_root || (m_close_lost_content_imgui_context != nullptr);
+    if ((m_exit_state != Exit_state::asking_lost_content) || is_other_asked) {
+        return;
+    }
+    const std::vector<std::shared_ptr<Scene_root>> scenes = get_scenes_with_lost_content();
+    const Lost_content_answer answer = scenes.empty() // closed over MCP since
+        ? Lost_content_answer::go_on
+        : ask_about_lost_content("Exit without what the files cannot hold?", "Exit Anyway", scenes, m_exit_confirm_imgui_context);
+    if (answer == Lost_content_answer::none) {
+        return;
+    }
+    cancel_exit();
+    if (answer == Lost_content_answer::go_on) {
+        m_context.close_requested = true;
+    }
+}
+
+auto Operations::get_scenes_with_lost_content() const -> std::vector<std::shared_ptr<Scene_root>>
+{
+    std::vector<std::shared_ptr<Scene_root>> scenes;
+    for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+        if (!scene_root->get_lost_content().empty() && !scene_root->is_close_requested()) {
+            scenes.push_back(scene_root);
+        }
+    }
+    return scenes;
+}
+
+void Operations::exit_without_save()
+{
+    m_exit_scenes.clear();
+    m_exit_confirm_imgui_context = nullptr;
+    if (get_scenes_with_lost_content().empty()) {
+        m_context.close_requested = true;
+    } else {
+        m_exit_state = Exit_state::asking_lost_content;
     }
 }
 
@@ -4292,7 +4446,7 @@ void Operations::request_exit()
         }
     }
     if (m_exit_scenes.empty()) {
-        m_context.close_requested = true;
+        exit_without_save();
         return;
     }
     m_exit_state                 = Exit_state::asking;
@@ -4367,10 +4521,11 @@ void Operations::exit_confirm_dialog()
         ImGui::EndPopup();
     }
     if (save) {
-        m_exit_state = Exit_state::saving;
+        m_exit_state                 = Exit_state::saving;
+        m_exit_confirm_imgui_context = nullptr;
         continue_exit();
     } else if (discard) {
-        m_context.close_requested = true;
+        exit_without_save();
     } else if (cancel) {
         cancel_exit();
     }

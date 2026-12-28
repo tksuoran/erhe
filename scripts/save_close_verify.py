@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Close and Exit with Save hold when the save leaves edits of the user out (doc/editor/operations.md "Unsaved changes").
+"""Close and Exit with Save, when the save leaves something out (doc/editor/operations.md "Unsaved changes").
 
 In the groups close and exit the save's part that fails is the terrain container beside the scene file, each checked
 with a container of another scene (the store is refused) and with a read-only one (the store fails):
@@ -12,8 +12,12 @@ with a container of another scene (the store is refused) and with a read-only on
   shape  the part that fails is the file of a kit shape whose graph has unsaved edits, read-only here: Close, then Exit,
          keep the scene and the edits with the reason in the status bar; once the file can be written, each asks again,
          Save writes the graph and goes on, and the scene opens with the piece as it was edited
+  usd    a USD scene with curves, which its file cannot hold: a plain save warns and asks nothing; Close and Exit ask
+         after their save, Exit once for all scenes; Keep Open keeps the scenes, the other answer goes on; the question
+         comes too for a scene that is saved and unchanged, and after Don't Save; a long list is shortened; a USD scene
+         that loses nothing, or that is only opened, closes and exits without the question
 
-    py -3 scripts/save_close_verify.py [--editor <path>] [--only-close] [--only-exit] [--only-shape]
+    py -3 scripts/save_close_verify.py [--editor <path>] [--only-close] [--only-exit] [--only-shape] [--only-usd]
 
 Launches headless editors of its own. One PASS/FAIL line per check; exit code 1 when any check fails.
 """
@@ -31,11 +35,15 @@ import kit_shape_files_verify as shape_files
 import kit_shape_graph_verify as shapes
 import prepared_asset_verify as pav
 import terrain_verify as terrain
+from erhe_mcp import print_skips, skip
 from prepared_asset_verify import Editor, check
 from verify_window_layout import Window_layout
 
 CLOSE_TITLE = "Save changes before closing?"
 EXIT_TITLE  = "Save changes before exiting?"
+CLOSE_LOST  = "Close without what the file cannot hold?"
+EXIT_LOST   = "Exit without what the files cannot hold?"
+CUBE        = os.path.join(pav.REPO_ROOT, "src", "erhe", "usd", "test", "data", "cube.usda")
 TERRAIN     = dict(terrain.TERRAIN_ARGS, sample_spacing=2.0, region_size=128, region_count=[1, 1], position=[0.0, 0.0, 0.0])
 
 
@@ -107,6 +115,10 @@ def save_and_exit(editor):
 
 def is_shown(editor, text):
     return any(text in str(item.get("label", "")) for item in editor.call("get_imgui_items")["items"])
+
+
+def is_shown_in(editor, window, text):
+    return any((item.get("window") == window) and (text in str(item.get("label", ""))) for item in editor.call("get_imgui_items")["items"])
 
 
 def terrain_hash(editor, scene):
@@ -307,14 +319,172 @@ def run_shape(args, directory):
     editor.stop()
 
 
+def open_cube(editor, directory, name):
+    path = os.path.join(directory, f"{name}.usda")
+    shutil.copyfile(CUBE, path)
+    return editor.load(path)
+
+
+def move_cube(editor, scene, distance):
+    """An edit that a USD file holds."""
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": "cube", "space": "local", "translation": [distance, 0.0, 0.0]})
+    editor.wait_idle()
+
+
+def add_curve(editor, scene, name):
+    """An edit that a USD file does not hold."""
+    points = [{"position": [x, 0.0, 0.0], "in": [0.0, 0.0, 0.0], "out": [0.0, 0.0, 0.0], "kind": "corner"} for x in (0.0, 1.0)]
+    editor.call("create_curve", {"scene_name": scene, "name": name, "points": points})
+    editor.wait_idle()
+
+
+def curve_count(editor, scene):
+    return editor.call("get_curves", {"scene_name": scene})["count"]
+
+
+def wait_question(editor, title):
+    """The question `title` came after the saves; False when they ended without it."""
+    deadline = time.monotonic() + 120.0
+    while time.monotonic() < deadline:
+        wait_saves(editor)
+        if is_asked(editor, title):
+            return True
+        if not any(is_changed(editor, scene) for scene in editor.scene_names()):
+            editor.wait_frames(6)
+            return is_asked(editor, title)
+    return False
+
+
+def is_changed(editor, scene):
+    entry = list_scene(editor, scene)
+    return (entry is not None) and entry["unsaved_changes"]
+
+
+def run_usd(args, directory):
+    editor = launch(args)
+    if "USD support not built" in (editor.refusal("describe_usd_file", {"path": CUBE}) or ""):
+        editor.stop()
+        skip("usd", "this editor is built without USD (ERHE_USD_LIBRARY=none)")
+        return
+
+    scene = open_cube(editor, directory, "whole")
+    move_cube(editor, scene, 1.0)
+    job   = save_in(editor, scene, os.path.join(directory, "whole.usda"))
+    move_cube(editor, scene, 2.0)
+    asked = ask_close(editor, scene)
+    answer(editor, CLOSE_TITLE, "Save")
+    check("usd: a scene that loses nothing closes after Save without a second question",
+          asked and ("lost_content" not in job) and not is_asked(editor, CLOSE_LOST) and (list_scene(editor, scene) is None),
+          f"asked {asked}, lost {job.get('lost_content')}, {list_scene(editor, scene)}")
+
+    scene = open_cube(editor, directory, "opened")
+    asked = ask_close(editor, scene)
+    editor.wait_idle()
+    check("usd: a scene that was only opened closes without a question",
+          not asked and not is_asked(editor, CLOSE_LOST) and (list_scene(editor, scene) is None), f"asked {asked}")
+
+    scene = open_cube(editor, directory, "curve")
+    add_curve(editor, scene, "Rail")
+    job = save_in(editor, scene, os.path.join(directory, "curve.usda"))
+    editor.wait_frames(6)
+    lost = job.get("lost_content") or []
+    check("usd: a plain save warns of the curve, asks nothing and keeps the scene",
+          (len(lost) == 1) and ("Rail" in lost[0]) and (lost[0] in job.get("warning", "")) and not is_asked(editor, CLOSE_LOST)
+          and not is_asked(editor, EXIT_LOST) and (list_scene(editor, scene) is not None), str(job))
+    changed = ask_close(editor, scene)
+    asked   = is_asked(editor, CLOSE_LOST)
+    check("usd: Close of the saved, unchanged scene asks about the curve and offers no save", asked and not changed, f"asked {asked}, changed {changed}")
+    answer(editor, CLOSE_LOST, "Keep Open")
+    move_cube(editor, scene, 1.0)
+    ask_close(editor, scene)
+    answer(editor, CLOSE_TITLE, "Save")
+    asked = is_asked(editor, CLOSE_LOST)
+    named = is_shown_in(editor, CLOSE_LOST, "'Rail'")
+    check("usd: Close with Save asks once more and names the curve", asked and named, f"asked {asked}, named {named}")
+    answer(editor, CLOSE_LOST, "Keep Open")
+    entry = list_scene(editor, scene)
+    check("usd: Keep Open keeps the scene with its curve; it is saved, so it has no unsaved mark",
+          (entry is not None) and not entry["unsaved_changes"] and (curve_count(editor, scene) == 1), str(entry))
+    ask_close(editor, scene)
+    asked = is_asked(editor, CLOSE_LOST)
+    answer(editor, CLOSE_LOST, "Keep Open")
+    move_cube(editor, scene, 2.0)
+    ask_close(editor, scene)
+    answer(editor, CLOSE_TITLE, "Don't Save")
+    discarded = is_asked(editor, CLOSE_LOST)
+    answer(editor, CLOSE_LOST, "Keep Open")
+    check("usd: after Keep Open, Close asks again, also after Don't Save", asked and discarded, f"unchanged {asked}, Don't Save {discarded}")
+
+    for index in range(12):
+        add_curve(editor, scene, f"Rail_{index}_" + 200 * "x")
+    ask_close(editor, scene)
+    answer(editor, CLOSE_TITLE, "Save")
+    more    = is_shown_in(editor, CLOSE_LOST, "and 5 more")
+    window  = next(window for window in editor.call("get_imgui_windows")["windows"] if window.get("name") == CLOSE_LOST)
+    items   = [item.get("label") for item in editor.call("get_imgui_items")["items"] if item.get("window") == CLOSE_LOST]
+    answer(editor, CLOSE_LOST, "Close Anyway")
+    check("usd: 13 lost curves make a list of 8 with the number of the others, and Close Anyway closes the scene",
+          more and (window["y"] > 0) and (list_scene(editor, scene) is None), f"shortened {more}, {window}, items {items}")
+
+    scene = open_cube(editor, directory, "mcp")
+    add_curve(editor, scene, "Rail")
+    save_in(editor, scene, os.path.join(directory, "mcp.usda"))
+    editor.close(scene)
+    check("usd: MCP close_scene closes a scene that loses a curve without a question",
+          (list_scene(editor, scene) is None) and not is_asked(editor, CLOSE_LOST))
+
+    scenes = [open_cube(editor, directory, name) for name in ("exit_curve", "exit_whole", "exit_other")]
+    add_curve(editor, scenes[0], "First")
+    add_curve(editor, scenes[2], "Second")
+    move_cube(editor, scenes[1], 3.0)
+    asked = ask_exit(editor)
+    editor.call("imgui_click", {"window": EXIT_TITLE, "label": "Save All"})
+    again = wait_question(editor, EXIT_LOST)
+    named = [is_shown_in(editor, EXIT_LOST, f"'{scene}'") for scene in scenes]
+    saved = not any(is_changed(editor, scene) for scene in scenes)
+    check("usd: Exit asks once after all saves and names the two scenes that lose a curve, not the third",
+          asked and again and saved and (named == [True, False, True]),
+          f"asked {asked}, again {again}, saved {saved}, named {named}")
+    answer(editor, EXIT_LOST, "Keep Open")
+    check("usd: Keep Open keeps the editor and every scene",
+          [curve_count(editor, scene) for scene in scenes] == [1, 0, 1] and not is_asked(editor, EXIT_TITLE))
+    move_cube(editor, scenes[0], 4.0)
+    ask_exit(editor)
+    editor.call("imgui_click", {"window": EXIT_TITLE, "label": "Save All"})
+    again = wait_question(editor, EXIT_LOST)
+    editor.call("imgui_click", {"window": EXIT_LOST, "label": "Exit Anyway"})
+    code = editor.process.wait(120.0)
+    editor.is_over = True
+    check("usd: Exit asks again after the next change, and Exit Anyway ends the editor with exit code 0", again and (code == 0), f"asked {again}, exit code {code}")
+
+    editor = launch(args)
+    move_cube(editor, open_cube(editor, directory, "exit_alone"), 1.0)
+    asked, code = save_and_exit(editor)
+    check("usd: Exit with a scene that loses nothing ends the editor after Save without a second question", asked and (code == 0), f"asked {asked}, exit code {code}")
+
+    editor = launch(args)
+    scene  = open_cube(editor, directory, "exit_saved")
+    add_curve(editor, scene, "Rail")
+    save_in(editor, scene, os.path.join(directory, "exit_saved.usda"))
+    changed = ask_exit(editor)
+    asked   = is_asked(editor, EXIT_LOST)
+    answer(editor, EXIT_LOST, "Keep Open")
+    editor.call("request_exit")
+    code = editor.process.wait(120.0)
+    editor.is_over = True
+    check("usd: Exit asks for a saved, unchanged scene; MCP request_exit ends the editor without a question",
+          asked and not changed and (code == 0), f"asked {asked}, changed {changed}, exit code {code}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="headless editor to launch")
     parser.add_argument("--only-close", action="store_true")
     parser.add_argument("--only-exit", action="store_true")
     parser.add_argument("--only-shape", action="store_true")
+    parser.add_argument("--only-usd", action="store_true")
     args = parser.parse_args()
-    groups = {"close": run_close, "exit": run_exit, "shape": run_shape}
+    groups = {"close": run_close, "exit": run_exit, "shape": run_shape, "usd": run_usd}
     chosen = [name for name in groups if getattr(args, f"only_{name}")] or list(groups)
     directory = os.path.realpath(tempfile.mkdtemp(prefix="save_close_verify_"))
     try:
@@ -329,6 +499,7 @@ def main():
         shutil.rmtree(directory, ignore_errors=True)
     failed = [label for label, ok in pav.RESULTS if not ok]
     print(f"\n{len(pav.RESULTS) - len(failed)}/{len(pav.RESULTS)} checks passed, {len(failed)} failed")
+    print_skips()
     return 1 if failed else 0
 
 

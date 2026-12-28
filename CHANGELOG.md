@@ -13,6 +13,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 #### erhe editor
 
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
+- Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 
 #### All programs
 
@@ -82,6 +83,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `end_layout_scaling()` enclose an edit of several steps. New: `Imgui_renderer::get_ui_font_size()`, `Imgui_host::get_ui_scale()`.
 - `erhe::window`: `Window_close_event::source` (`Close_source` `window` or `quit`) says whether the window or the program is to
   end; `Context_window::bring_to_front()` restores a minimized window and raises it.
+- `erhe::usd`: `Usd_save_result::lost_content` lists what a reload of the written file does not give back (`doc/erhe/usd.md`
+  "Lost content"); `warning` has it too.
 
 ### Changed
 

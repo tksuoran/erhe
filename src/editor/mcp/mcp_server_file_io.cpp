@@ -751,6 +751,9 @@ auto Mcp_server::queue_save(
                 if (!result.unsaved_edits.empty()) {
                     fields["unsaved_edits"] = result.unsaved_edits;
                 }
+                if (!result.lost_content.empty()) {
+                    fields["lost_content"] = result.lost_content;
+                }
                 if (!result.usd) {
                     const json report_json = make_save_report_json(result.report);
                     for (const auto& [key, value] : report_json.items()) {

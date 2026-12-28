@@ -1356,12 +1356,14 @@ public:
 };
 
 // Result of save_usda(). `error` is non-empty exactly when the save failed;
-// `warning` collects everything the writer had to leave out.
+// `warning` collects everything the writer had to leave out or say another way;
+// `lost_content` is the part of it that a reload does not give back, one entry each.
 class Usd_save_result final
 {
 public:
-    std::string error;
-    std::string warning;
+    std::string              error;
+    std::string              warning;
+    std::vector<std::string> lost_content;
 };
 
 // Write one `.usda` layer holding the scene under Usd_save_arguments::root_node:

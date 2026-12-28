@@ -422,9 +422,9 @@ formulation adapted to swing/twist limits:
 - Prefabs / clone: entry-stored values copy with the node (D10 of
   `doc/erhe/property_system.md`), so a cloned or prefab-instantiated bone
   keeps its `Ik.*` values and names the same pole node.
-- USD has no form for rig data: `begin_scene_save_usd` counts the nodes holding a
-  local `Ik.*` value and logs one warning per save naming that count
-  (`pole_target.md` R26). A USD form is Phase 4 work.
+- A USD file does not hold the pole target, nor any `Ik.*` value of a joint of
+  a skeleton; the save names those nodes (`pole_target.md` R26). A USD form is
+  Phase 4 work.
 
 ### 7. Scope markers for the rest of Phase 2 (not in this slice)
 

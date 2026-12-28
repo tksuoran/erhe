@@ -106,8 +106,10 @@ public:
 [[nodiscard]] auto write_scene_save_usd(Usd_scene_save& save) -> bool;
 // Why the write failed; empty when it did not.
 [[nodiscard]] auto get_scene_save_error(const Usd_scene_save& save) -> const std::string&;
-// What the written file leaves out because USD or the writer has no form for it; empty when nothing.
+// What the written file leaves out or says another way because USD or the writer has no form for it; empty when nothing.
 [[nodiscard]] auto get_scene_save_warning(const Usd_scene_save& save) -> const std::string&;
+// The part of the warning that is content of the scene which the file does not have, one entry each.
+[[nodiscard]] auto get_scene_save_lost_content(const Usd_scene_save& save) -> const std::vector<std::string>&;
 // Main thread, after a successful write: the clean container record and Scene_saved_message.
 void finish_scene_save_usd(App_context& context, Usd_scene_save& save);
 

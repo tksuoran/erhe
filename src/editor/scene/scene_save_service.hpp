@@ -50,6 +50,8 @@ public:
     // Save Scene: edits of the user that no file has although the scene file is written, with the reason. The scene keeps
     // its unsaved mark, and Close and Exit do not go on (doc/editor/operations.md "Unsaved changes").
     std::string            unsaved_edits;
+    // Save Scene to USD: content of the scene that the format cannot hold, so no later save writes it. Close and Exit ask.
+    std::vector<std::string> lost_content;
     bool                   usd{false};
     Gltf_scene_save_report report;
     // An Export into the store.

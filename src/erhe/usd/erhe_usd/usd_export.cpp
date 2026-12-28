@@ -1203,15 +1203,16 @@ public:
             world.name = c_world_prim_name;
             lightusd::Prim world_prim{world};
             for (lightusd::Prim& prim : content_prims) {
-                std::string error;
+                std::string       error;
+                const std::string name{prim.element_name()};
                 if (!world_prim.add_child(std::move(prim), false, &error)) {
-                    add_warning(fmt::format("a top-level prim could not be added under '{}': {}", c_world_prim_name, error));
+                    add_loss(fmt::format("prim '{}' could not be added under '{}': {}", name, c_world_prim_name, error));
                 }
             }
             if (!m_physics_scene_name.empty() && (m_physics_scene_parent_path == fmt::format("/{}", c_world_prim_name))) {
                 std::string error;
                 if (!world_prim.add_child(write_physics_scene_prim(), false, &error)) {
-                    add_warning(fmt::format("the PhysicsScene prim could not be added: {}", error));
+                    add_loss(fmt::format("the PhysicsScene prim could not be added: {}", error));
                 }
             }
             add_collections(world_prim);
@@ -1322,15 +1323,23 @@ private:
     std::map<const erhe::scene::Animation*, std::vector<Sampled_property>> m_owned_samples;
     bool                                                                   m_writes_animation_prims{false};
     std::set<const erhe::scene::Node*>                          m_write_back_refusals;
-    bool                                                        m_warned_interpolation{false};
+    std::set<const erhe::scene::Node*>                          m_warned_interpolation;
 
-    void add_warning(const std::string& text)
+    // Something the file says another way, or that the scene has no use for.
+    void add_note(const std::string& text)
     {
         if (!m_result.warning.empty()) {
             m_result.warning += "; ";
         }
         m_result.warning += text;
         log_usd->warn("USD '{}': {}", m_arguments.path.generic_string(), text);
+    }
+
+    // Content of the scene that a reload of the file does not give back.
+    void add_loss(const std::string& text)
+    {
+        add_note(text);
+        m_result.lost_content.push_back(text);
     }
 
     // One `DomeLight` root prim per recorded dome (Usd_save_arguments::
@@ -1362,8 +1371,9 @@ private:
 
     void add_root_prim(lightusd::Stage& stage, lightusd::Prim&& prim)
     {
+        const std::string name{prim.element_name()};
         if (!stage.add_root_prim(std::move(prim), false)) {
-            add_warning("a root prim could not be added to the stage");
+            add_loss(fmt::format("root prim '{}' could not be added to the stage", name));
         }
     }
 
@@ -1390,12 +1400,13 @@ private:
     void write_erhe_properties(
         const erhe::property::Dependency_object& object,
         T&                                       typed_prim,
-        const Native_property_form               form = Native_property_form::schema_attributes
+        const Native_property_form               form    = Native_property_form::schema_attributes,
+        const erhe::Item_base* const             carrier = nullptr // whose properties the prim has already
     )
     {
         const erhe::property::Owner_type object_owner_type = object.get_property_owner_type();
         object.for_each_local_value(
-            [this, &object, object_owner_type, &typed_prim, form](
+            [this, &object, object_owner_type, &typed_prim, form, carrier](
                 const erhe::property::Dependency_property& property,
                 const erhe::property::Property_value&      value
             ) {
@@ -1415,9 +1426,16 @@ private:
                 }
                 const std::string attribute_name = fmt::format("erhe:{}:{}", owner_name, property.get_name());
                 if (typed_prim.props.find(attribute_name) != typed_prim.props.end()) {
-                    add_warning(
-                        fmt::format("'{}' is authored by more than one item of one prim - the later value is dropped", attribute_name)
-                    );
+                    const bool is_same = (carrier != nullptr) && is_local(*carrier, property) && (carrier->get_animation_base_value(property) == value);
+                    if (!is_same) {
+                        const erhe::Item_base* const item = dynamic_cast<const erhe::Item_base*>(&object);
+                        add_loss(
+                            fmt::format(
+                                "prim '{}': '{}' is authored by more than one item of the prim - the later value is dropped",
+                                (item != nullptr) ? item->get_name() : std::string{}, attribute_name
+                            )
+                        );
+                    }
                     return;
                 }
                 typed_prim.props.emplace(attribute_name, lightusd::Property{make_custom_attribute(property, value), true});
@@ -1698,7 +1716,7 @@ private:
         // from; a material without a texture gets no shading network beyond
         // its surface.
         if (m_uv_reader_materials.insert(&material).second) {
-            add_uv_reader(material_prim);
+            add_uv_reader(material_prim, material_path);
         }
 
         lightusd::UsdUVTexture uv_texture;
@@ -1749,7 +1767,7 @@ private:
 
         std::string error;
         if (!material_prim.add_child(lightusd::Prim{shader}, false, &error)) {
-            add_warning(fmt::format("texture shader '{}' could not be added: {}", shader.name, error));
+            add_loss(fmt::format("texture shader '{}' of '{}' could not be added: {}", shader.name, material_path, error));
             return {};
         }
         m_texture_shader_names[key] = shader.name;
@@ -1788,7 +1806,7 @@ private:
 
         std::string error;
         if (!material_prim.add_child(lightusd::Prim{shader}, false, &error)) {
-            add_warning(fmt::format("uv transform shader '{}' could not be added: {}", shader.name, error));
+            add_loss(fmt::format("uv transform shader '{}' of '{}' could not be added: {}", shader.name, material_path, error));
             return {};
         }
         return shader.name;
@@ -1818,7 +1836,7 @@ private:
 
         std::string error;
         if (!material_prim.add_child(lightusd::Prim{shader}, false, &error)) {
-            add_warning(
+            add_loss(
                 fmt::format("primvar reader '{}' of '{}' could not be added: {}", shader.name, material_path, error)
             );
             return false;
@@ -1831,7 +1849,7 @@ private:
         return lightusd::Path{material_path + "/" + std::string{primvar_name} + "_reader", "outputs:result"};
     }
 
-    void add_uv_reader(lightusd::Prim& material_prim)
+    void add_uv_reader(lightusd::Prim& material_prim, const std::string& material_path)
     {
         lightusd::UsdPrimvarReader_float2 reader;
         reader.varname.set_value(std::string{"st"});
@@ -1844,8 +1862,22 @@ private:
 
         std::string error;
         if (!material_prim.add_child(lightusd::Prim{shader}, false, &error)) {
-            add_warning(fmt::format("uv reader shader could not be added: {}", error));
+            add_loss(fmt::format("uv reader shader of '{}' could not be added: {}", material_path, error));
         }
+    }
+
+    // Whether the caller named a texture graph for the slot.
+    [[nodiscard]] auto has_graph_binding(const erhe::primitive::Material& material, const Usd_material_texture_slot slot) const -> bool
+    {
+        const std::map<const erhe::primitive::Material*, std::size_t>::const_iterator index = m_material_indices.find(&material);
+        return
+            (index != m_material_indices.end()) &&
+            std::any_of(
+                m_arguments.material_graph_bindings.begin(), m_arguments.material_graph_bindings.end(),
+                [&index, slot](const Usd_save_material_graph_binding& binding) -> bool {
+                    return (binding.material_index == index->second) && (binding.slot == slot) && binding.graph;
+                }
+            );
     }
 
     // A texture slot with a local value whose image the caller could not
@@ -1869,8 +1901,8 @@ private:
             if (material.get_animation_base_value(*slot.first).object == nullptr) {
                 continue;
             }
-            if (texture_of(material, slot.second) == nullptr) {
-                add_warning(
+            if ((texture_of(material, slot.second) == nullptr) && !has_graph_binding(material, slot.second)) {
+                add_loss(
                     fmt::format(
                         "material '{}' texture slot '{}' has no source file - the slot is not written",
                         material.get_name(), texture_shader_name(slot.second)
@@ -1992,7 +2024,7 @@ private:
         const glm::vec2          erhe_roughness = material.get_animation_base_value(Material::roughness_property);
         const Open_pbr_roughness roughness      = from_anisotropic_roughness(erhe_roughness);
         if (erhe_roughness.y > erhe_roughness.x) {
-            add_warning(
+            add_note(
                 fmt::format(
                     "material '{}' is rougher along Y than along X, which no OpenPBR anisotropy spells - "
                     "the network carries the X roughness alone",
@@ -2099,7 +2131,7 @@ private:
 
         std::string error;
         if (!material_prim.add_child(lightusd::Prim{shader}, false, &error)) {
-            add_warning(fmt::format("OpenPBR shader of '{}' could not be added: {}", material_path, error));
+            add_loss(fmt::format("OpenPBR shader of '{}' could not be added: {}", material_path, error));
         }
     }
 
@@ -2319,7 +2351,7 @@ private:
 
         std::string error;
         if (!material_prim.add_child(lightusd::Prim{shader}, false, &error)) {
-            add_warning(fmt::format("surface shader of '{}' could not be added: {}", material_path, error));
+            add_loss(fmt::format("surface shader of '{}' could not be added: {}", material_path, error));
         }
     }
 
@@ -2348,7 +2380,7 @@ private:
             const std::map<const erhe::Item_base*, const Usd_save_node_graph*>::const_iterator record =
                 m_node_graphs.find(binding.graph.get());
             if ((path == m_node_graph_paths.end()) || (record == m_node_graphs.end())) {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "material '{}' reads a texture graph that is no prim of the stage - the slot is not connected",
                         material.get_name()
@@ -2357,7 +2389,7 @@ private:
                 return false;
             }
             if (record->second->outputs.empty()) {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "material '{}' reads texture graph '{}', which has no interface output - the slot is not connected",
                         material.get_name(), binding.graph->get_name()
@@ -2409,7 +2441,7 @@ private:
         }
         const std::map<const erhe::primitive::Material*, std::string>::const_iterator i = m_material_paths.find(material);
         if (i == m_material_paths.end()) {
-            add_warning(
+            add_loss(
                 fmt::format("material '{}' is used but was not offered to the writer - the binding is dropped", material->get_name())
             );
             return false;
@@ -2712,7 +2744,7 @@ private:
         std::set<std::string> planned_paths;
         for (erhe::scene::Instance_override_item& entry : erhe::scene::collect_instance_override_items(carrier)) {
             if (!planned_paths.insert(entry.relative_path).second) {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "prim '{}': more than one instance holds overrides at '{}' - only the first arc's are written",
                         plan_prim.name,
@@ -2723,8 +2755,8 @@ private:
             }
             if (entry.relative_path.empty()) {
                 plan_prim.override_root.item = entry.item;
-                if (entry.transform_overridden) {
-                    add_warning(
+                if (entry.transform_overridden && !is_target_transform_superseded(carrier, *entry.item)) {
+                    add_loss(
                         fmt::format(
                             "prim '{}': the transform of an arc's target is the referencing prim's own transform - the override is not written",
                             plan_prim.name
@@ -2738,6 +2770,21 @@ private:
         }
     }
 
+    // Whether a reload gives the clone of an arc's target the identity it has: the carrier's own ops stand in for the
+    // target's (doc/erhe/usd_compatibility_design.md X1), which is how every carrier with a transform is loaded.
+    [[nodiscard]] static auto is_target_transform_superseded(const erhe::Typed& carrier, const erhe::Item_base& clone) -> bool
+    {
+        const erhe::scene::Node* const carrier_node = dynamic_cast<const erhe::scene::Node*>(&carrier);
+        const erhe::scene::Node* const clone_node   = dynamic_cast<const erhe::scene::Node*>(&clone);
+        if ((carrier_node == nullptr) || (clone_node == nullptr)) {
+            return false;
+        }
+        const bool writes_ops =
+            (carrier_node->get_xform_op_stack() != nullptr) ||
+            !is_identity(carrier_node->authored_parent_from_node_transform().get_matrix());
+        return writes_ops && is_near(clone_node->authored_parent_from_node_transform().get_matrix(), glm::mat4{1.0f});
+    }
+
     // The material bindings the clone of an arc's target holds. The clone and
     // the carrier are one prim in USD, so a mesh of one group of facets binds
     // on the carrier itself and a mesh of several binds on the `over` prim of
@@ -2749,7 +2796,7 @@ private:
         }
         const erhe::scene::Mesh* mesh = dynamic_cast<const erhe::scene::Mesh*>(entry.item);
         if (mesh == nullptr) {
-            add_warning(
+            add_loss(
                 fmt::format("prim '{}': an arc's target binds a material and is no mesh - the binding is not written", plan_prim.name)
             );
             return;
@@ -2761,7 +2808,7 @@ private:
             }
             const std::string subset_name = override_subset_name(*mesh, material.primitive_index);
             if (subset_name.empty()) {
-                add_warning(
+                add_loss(
                     fmt::format("prim '{}': an arc's target binds a group of facets that has no name - the binding is not written", plan_prim.name)
                 );
                 continue;
@@ -2784,13 +2831,22 @@ private:
             if (child_prim->get_reference()) {
                 continue; // instance content: the arc's target supplies it
             }
+            const uint64_t flags      = child_prim->get_flag_bits();
+            const bool     is_content = ((flags & erhe::Item_flags::content) != 0) || is_carried_without_content_flag(*child_prim);
+            const bool     is_derived = (flags & (erhe::Item_flags::session_only | erhe::Item_flags::render_proxy)) != 0;
+            if (!is_content || is_derived || ((child_prim->get_type() & m_arguments.excluded_item_type_bits) != 0)) {
+                continue; // no prim of a file anywhere, see plan_children()
+            }
+            if (find_variant_prim_membership(*child_prim, carrier) != nullptr) {
+                continue; // written inside its variant block
+            }
             if (!names.empty()) {
                 names += ", ";
             }
             names += child_prim->get_name();
         }
         if (!names.empty()) {
-            add_warning(
+            add_loss(
                 fmt::format(
                     "prim '{}' carries composition arcs and holds prims that are not instance content ({}) - they are not written",
                     carrier_name,
@@ -2999,7 +3055,7 @@ private:
         apply_defined_specifier(*plan_prim.item, prim);
 
         if (plan_prim.references != nullptr) {
-            write_references(prim.metas(), *plan_prim.references);
+            write_references(prim.metas(), *plan_prim.references, plan_prim.path);
         }
         write_inherits(prim, *plan_prim.item);
         write_variant_sets(prim, plan_prim);
@@ -3014,7 +3070,7 @@ private:
         for (lightusd::Prim& child_prim : child_prims) {
             std::string error;
             if (!prim.add_child(std::move(child_prim), false, &error)) {
-                add_warning(fmt::format("a child of '{}' could not be added: {}", plan_prim.name, error));
+                add_loss(fmt::format("a child of '{}' could not be added: {}", plan_prim.name, error));
             }
         }
         return prim;
@@ -3136,7 +3192,7 @@ private:
         }
         const erhe::scene::Mesh* mesh = dynamic_cast<const erhe::scene::Mesh*>(entry.item);
         if (mesh == nullptr) {
-            add_warning(
+            add_loss(
                 fmt::format("the override of '{}' binds a material to an item that is no mesh - the binding is not written", prim.name)
             );
             return;
@@ -3149,7 +3205,7 @@ private:
             }
             const std::string subset_name = override_subset_name(*mesh, material.primitive_index);
             if (subset_name.empty()) {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "the override of '{}' binds a group of facets that has no name - the binding is not written",
                         prim.name
@@ -3225,7 +3281,7 @@ private:
         for (const Override_prim& child : override_prim.children) {
             std::string error;
             if (!prim.add_child(write_override_prim(child), false, &error)) {
-                add_warning(fmt::format("an override of '{}' could not be added: {}", override_prim.name, error));
+                add_loss(fmt::format("an override of '{}' could not be added: {}", override_prim.name, error));
             }
         }
         return prim;
@@ -3294,7 +3350,7 @@ private:
     {
         const erhe::scene::Node* node = dynamic_cast<const erhe::scene::Node*>(&item);
         if (node == nullptr) {
-            add_warning(fmt::format("the transform override of '{}' is on an item that carries none", item.get_name()));
+            add_note(fmt::format("the transform override of '{}' is on an item that carries none", item.get_name()));
             return;
         }
         std::vector<lightusd::XformOp> ops;
@@ -3371,7 +3427,7 @@ private:
             dynamic_cast<const erhe::Item_base*>(style.get())
         );
         if (i == m_style_paths.end()) {
-            add_warning(
+            add_loss(
                 fmt::format("the style of '{}' is not a prim of the written scene - the inherits arc is dropped", item.get_name())
             );
             return;
@@ -3510,7 +3566,10 @@ private:
         std::vector<Variant_prim> tree;
         for (const erhe::scene::Instance_override& entry : variant.overrides) {
             if (entry.relative_path.empty()) {
-                write_variant_values(entry, usd_variant.properties(), usd_variant.metas());
+                write_variant_values(
+                    entry, usd_variant.properties(), usd_variant.metas(),
+                    fmt::format("variant '{}' of set '{}' on prim '{}'", variant.name, set.set_name, plan_prim.path)
+                );
                 continue;
             }
             Variant_prim* const prim = find_or_add_variant_path(tree, entry.relative_path);
@@ -3520,7 +3579,7 @@ private:
         }
         for (const Usd_save_variant_binding& binding : variant.bindings) {
             if (!binding.material) {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "variant '{}' of set '{}' binds no material at '{}' - the binding is not written",
                         variant.name,
@@ -3545,7 +3604,7 @@ private:
         // they came from rather than on the prim carrying the set
         // (doc/erhe/usd_compatibility_design.md C6).
         if (!variant.references.empty()) {
-            write_references(usd_variant.metas(), variant.references);
+            write_references(usd_variant.metas(), variant.references, plan_prim.path);
         }
         for (const Variant_prim& variant_prim : tree) {
             usd_variant.primChildren().push_back(write_variant_prim(variant_prim));
@@ -3579,7 +3638,7 @@ private:
         model.name = variant_prim.name;
         model.spec = lightusd::Specifier::Over;
         if (variant_prim.override_entry != nullptr) {
-            write_variant_values(*variant_prim.override_entry, model.props, model.meta);
+            write_variant_values(*variant_prim.override_entry, model.props, model.meta, fmt::format("a variant's override of prim '{}'", variant_prim.name));
         }
         const bool variant_bound = (variant_prim.material != nullptr) && add_material_binding(model.props, *variant_prim.material);
         lightusd::Prim prim{model};
@@ -3589,7 +3648,7 @@ private:
         for (const Variant_prim& child : variant_prim.children) {
             std::string error;
             if (!prim.add_child(write_variant_prim(child), false, &error)) {
-                add_warning(fmt::format("a variant prim below '{}' could not be added: {}", variant_prim.name, error));
+                add_loss(fmt::format("a variant prim below '{}' could not be added: {}", variant_prim.name, error));
             }
         }
         return prim;
@@ -3601,7 +3660,7 @@ private:
     {
         const std::map<const erhe::primitive::Material*, std::string>::const_iterator i = m_material_paths.find(&material);
         if (i == m_material_paths.end()) {
-            add_warning(
+            add_loss(
                 fmt::format("material '{}' is bound by a variant but was not written - the binding is dropped", material.get_name())
             );
             return false;
@@ -3636,7 +3695,8 @@ private:
     void write_variant_values(
         const erhe::scene::Instance_override&      entry,
         std::map<std::string, lightusd::Property>& props,
-        lightusd::PrimMetas&                       metas
+        lightusd::PrimMetas&                       metas,
+        const std::string&                         author
     )
     {
         std::string extents_hint_min;
@@ -3665,8 +3725,8 @@ private:
                 const std::optional<erhe::property::Property_value> parsed_color =
                     erhe::property::parse_value(erhe::property::Property_type::vec3, value.text);
                 if (!parsed_color.has_value()) {
-                    add_warning(
-                        fmt::format("a variant authors '{}' as '{}', which does not parse - the opinion is not written", value.name, value.text)
+                    add_loss(
+                        fmt::format("{} authors '{}' as '{}', which does not parse - the opinion is not written", author, value.name, value.text)
                     );
                     continue;
                 }
@@ -3680,13 +3740,13 @@ private:
             }
             const erhe::property::Dependency_property* property = find_property_by_qualified_name(value.name);
             if (property == nullptr) {
-                add_warning(fmt::format("a variant authors '{}', which names no property - the opinion is not written", value.name));
+                add_loss(fmt::format("{} authors '{}', which names no property - the opinion is not written", author, value.name));
                 continue;
             }
             const std::optional<erhe::property::Property_value> parsed = erhe::property::parse_value(*property, value.text);
             if (!parsed.has_value()) {
-                add_warning(
-                    fmt::format("a variant authors '{}' as '{}', which does not parse - the opinion is not written", value.name, value.text)
+                add_loss(
+                    fmt::format("{} authors '{}' as '{}', which does not parse - the opinion is not written", author, value.name, value.text)
                 );
                 continue;
             }
@@ -3735,7 +3795,7 @@ private:
     // op per arc kind, holding the arcs in the order the caller named them,
     // which is the order USD composes them in
     // (doc/erhe/usd_compatibility_design.md X1).
-    void write_references(lightusd::PrimMetas& metas, const std::vector<Usd_save_reference>& references)
+    void write_references(lightusd::PrimMetas& metas, const std::vector<Usd_save_reference>& references, const std::string& prim_path_of_carrier)
     {
         std::vector<lightusd::Reference> usd_references;
         std::vector<lightusd::Payload>   usd_payloads;
@@ -3743,7 +3803,7 @@ private:
         for (const Usd_save_reference& reference : references) {
             const std::string asset_path = to_reference_asset_path(reference.source_path, m_arguments.path);
             if (asset_path.empty() && reference.prim_path.empty()) {
-                add_warning("a composition arc names neither a file nor a prim - it is not written");
+                add_loss(fmt::format("a composition arc of prim '{}' names neither a file nor a prim - it is not written", prim_path_of_carrier));
                 continue;
             }
             const lightusd::Path prim_path = reference.prim_path.empty()
@@ -3890,7 +3950,7 @@ private:
 
         const std::map<const erhe::Item_base*, const Usd_save_brush*>::const_iterator i = m_brushes.find(&item);
         if (i == m_brushes.end()) {
-            add_warning(
+            add_loss(
                 fmt::format("brush '{}' was not offered to the writer - it is written without its geometry", prim_name)
             );
             return lightusd::Prim{model};
@@ -3912,12 +3972,12 @@ private:
             apply_material_binding_api(prim);
         }
         if (!brush.geometry) {
-            add_warning(fmt::format("brush '{}' has no geometry - the prim is written without its Mesh child", prim_name));
+            add_note(fmt::format("brush '{}' has no geometry - the prim is written without its Mesh child", prim_name));
             return prim;
         }
         std::string error;
         if (!prim.add_child(write_geometry_mesh_prim(brush.geometry, std::string{c_brush_geometry_prim_name}), false, &error)) {
-            add_warning(fmt::format("the geometry of brush '{}' could not be added: {}", prim_name, error));
+            add_loss(fmt::format("the geometry of brush '{}' could not be added: {}", prim_name, error));
         }
         return prim;
     }
@@ -3964,7 +4024,7 @@ private:
             attribute.set_value(lightusd::value::float4{v[0], v[1], v[2], v[3]});
         } else {
             if (usd_type != "string") {
-                add_warning(
+                add_note(
                     fmt::format("'{}' has no USD form for type '{}' - it is written as a string", owner, usd_type)
                 );
             }
@@ -4115,7 +4175,7 @@ private:
 
         const std::string_view node_id_prefix = node_graph_node_id_prefix(record.format);
         if (node_id_prefix.empty() && !record.nodes.empty()) {
-            add_warning(
+            add_note(
                 fmt::format("graph '{}' has format '{}', which names no node id prefix", prim_name, record.format)
             );
         }
@@ -4129,7 +4189,7 @@ private:
                     &error
                 )
             ) {
-                add_warning(fmt::format("node '{}' of graph '{}' could not be added: {}", prim_names[index], prim_name, error));
+                add_loss(fmt::format("node '{}' of graph '{}' could not be added: {}", prim_names[index], prim_name, error));
             }
         }
         if (record.geometry) {
@@ -4141,7 +4201,7 @@ private:
                     &error
                 )
             ) {
-                add_warning(fmt::format("the result geometry of graph '{}' could not be added: {}", prim_name, error));
+                add_note(fmt::format("the result geometry of graph '{}' could not be added: {}", prim_name, error));
             }
         }
         return prim;
@@ -4189,7 +4249,7 @@ private:
 
         // The BasisCurves mapping of a Curve prim is curves step 7 (doc/plans/curves.md).
         if (dynamic_cast<const erhe::scene::Curve*>(&node) != nullptr) {
-            add_warning(fmt::format("curve '{}' is written as an Xform: USD does not carry its points yet", prim_name));
+            add_loss(fmt::format("curve '{}' is written as an Xform: USD does not carry its points yet", prim_name));
         }
 
         lightusd::Prim prim =
@@ -4416,7 +4476,7 @@ private:
                 );
             }
             if (!lost.empty()) {
-                add_warning(fmt::format("animation '{}' is written without the channels the file cannot hold: {}", animation->get_name(), lost));
+                add_loss(fmt::format("animation '{}' is written without the channels the file cannot hold: {}", animation->get_name(), lost));
             }
         }
     }
@@ -4473,7 +4533,7 @@ private:
     {
         std::string error;
         if (!prim.add_child(lightusd::Prim{child}, false, &error)) {
-            add_warning(fmt::format("the prim '{}' could not be added: {}", child.name, error));
+            add_loss(fmt::format("the prim '{}' could not be added: {}", child.name, error));
         }
     }
 
@@ -4541,7 +4601,7 @@ private:
                 if (i != m_planned_paths.end()) {
                     add_relationship_property(clip_prim.props, std::string{c_clip_animation_relationship}, {i->second}, Attribute_form::custom_attribute);
                 } else {
-                    add_warning(
+                    add_loss(
                         fmt::format(
                             "sequence '{}' places the animation '{}', which is no prim of the written scene - the clip is written without it",
                             sequence.get_name(), animation->get_name()
@@ -5261,19 +5321,20 @@ private:
     // USD gives the time samples of a floating-point attribute one
     // interpolation, linear, and authors no per-attribute choice a reader
     // could pick another one from. A clip keyed any other way writes its keys
-    // and reads back linear, which the save says once.
-    void warn_once_about_interpolation(const Node_transform_channels& channels)
+    // and reads back linear, which the save says once per prim.
+    void warn_once_about_interpolation(const erhe::scene::Node& node, const Node_transform_channels& channels)
     {
-        if (m_warned_interpolation) {
+        if (m_warned_interpolation.contains(&node)) {
             return;
         }
         for (const erhe::scene::Animation_sampler* sampler : {channels.translation, channels.rotation, channels.scale}) {
-            if ((sampler != nullptr) && (sampler->interpolation_mode != erhe::scene::Animation_interpolation_mode::LINEAR)) {
-                m_warned_interpolation = true;
-                add_warning(
+            const bool has_segments = (sampler != nullptr) && (sampler->timestamps.size() > 1);
+            if (has_segments && (sampler->interpolation_mode != erhe::scene::Animation_interpolation_mode::LINEAR)) {
+                m_warned_interpolation.insert(&node);
+                add_loss(
                     fmt::format(
-                        "an edited animation interpolates its keys as {} - USD time samples are linear, and the file reads back as linear",
-                        erhe::scene::c_str(sampler->interpolation_mode)
+                        "the edited animation of prim '{}' interpolates its keys as {} - USD time samples are linear, and the file reads back as linear",
+                        node.get_name(), erhe::scene::c_str(sampler->interpolation_mode)
                     )
                 );
                 return;
@@ -5303,11 +5364,11 @@ private:
             ? write_back_driven_stack(stack, i->second, out_stack, refused)
             : write_back_baked_stack (stack, i->second, out_stack, refused);
         if (written) {
-            warn_once_about_interpolation(i->second);
+            warn_once_about_interpolation(node, i->second);
         }
         if (refused && (m_write_back_refusals.count(&node) == 0)) {
             m_write_back_refusals.insert(&node);
-            add_warning(
+            add_loss(
                 fmt::format(
                     "the edited animation of prim '{}' does not fit its authored xformOps - its samples are written as the file authored them",
                     node.get_name()
@@ -5428,7 +5489,7 @@ private:
         const std::map<const erhe::Item_base*, const Usd_save_point_instancer*>::const_iterator i =
             m_point_instancers.find(plan_prim.item);
         if (i == m_point_instancers.end()) {
-            add_warning(
+            add_loss(
                 fmt::format("point instancer '{}' was not offered to the writer - it is written without its instances", prim_name)
             );
             return lightusd::Prim{instancer};
@@ -5506,7 +5567,7 @@ private:
                     apply_material_binding_api(typed_prim.meta);
                 }
             } else {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "prim '{}': an arc's target binds a material and is written as a prim that carries no binding - the binding is not written",
                         carrier.get_name()
@@ -5533,7 +5594,7 @@ private:
         }
         // A name an `erhe:` attribute of the carrier already carries is
         // reported and dropped by write_erhe_properties itself.
-        write_erhe_properties(item, typed_prim);
+        write_erhe_properties(item, typed_prim, Native_property_form::schema_attributes, &carrier);
     }
 
     // True when the target clone's local value of `property` is what the
@@ -5549,7 +5610,10 @@ private:
             return false;
         }
         if (is_local(carrier, property)) {
-            add_warning(
+            if (carrier.get_animation_base_value(property) == override_root.get_animation_base_value(property)) {
+                return false;
+            }
+            add_loss(
                 fmt::format(
                     "prim '{}': '{}' is authored by the referencing prim and by the reference target itself - the referencing prim's value is kept",
                     carrier.get_name(),
@@ -5610,8 +5674,8 @@ private:
                 (item->get_prim_type_name() == c_skeleton_prim_type_name) &&
                 (m_skeletons.count(item) == 0)
             ) {
-                add_warning(
-                    fmt::format("skeleton '{}' skins no mesh of the scene - it is written without its joints", child->get_name())
+                add_note( // the joints are prims below it then
+                    fmt::format("skeleton '{}' skins no mesh of the scene - it is written without joint arrays", child->get_name())
                 );
                 Skeleton_record record{};
                 record.node                = node;
@@ -5629,7 +5693,7 @@ private:
         }
         const erhe::scene::Node* skeleton = skin.skin_data.skeleton.get();
         if (skeleton == nullptr) {
-            add_warning(
+            add_loss(
                 fmt::format("mesh '{}' names a skin with no skeleton prim - the mesh is written unskinned", mesh.get_name())
             );
             return;
@@ -5638,7 +5702,7 @@ private:
         if (i != m_skeletons.end()) {
             const Skeleton_record& record = i->second;
             if (skin.skin_data.joints.size() != record.joints.size()) {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "mesh '{}' binds skeleton '{}' through {} joint(s) where the skeleton was written with {} - the skeleton's joints are kept",
                         mesh.get_name(), skeleton->get_name(), skin.skin_data.joints.size(), record.joints.size()
@@ -5720,7 +5784,7 @@ private:
         for (const erhe::scene::Node* joint : record.joints) {
             const std::string token = (joint != nullptr) ? joint_token_of(*record.node, *joint) : std::string{};
             if (token.empty()) {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "skeleton '{}' has a joint that is not a prim below it - the skeleton is written without its joints",
                         record.node->get_name()
@@ -5795,7 +5859,7 @@ private:
             apply_api_schema(prim.metas(), lightusd::APISchemas::APIName::SkelBindingAPI, std::string{});
             std::string error;
             if (!prim.add_child(std::move(animation_prim.value()), false, &error)) {
-                add_warning(fmt::format("the animation of skeleton '{}' could not be added: {}", prim_name, error));
+                add_loss(fmt::format("the animation of skeleton '{}' could not be added: {}", prim_name, error));
             }
         }
         return prim;
@@ -6176,19 +6240,19 @@ private:
         return true;
     }
 
-    void append_triangle_soup(Mesh_accumulator& out, const erhe::primitive::Triangle_soup& soup)
+    void append_triangle_soup(Mesh_accumulator& out, const erhe::primitive::Triangle_soup& soup, const std::string& mesh_name)
     {
         using erhe::dataformat::Vertex_attribute;
         using erhe::dataformat::Vertex_attribute_usage;
 
         if (soup.vertex_format.streams.empty()) {
-            add_warning("a triangle soup has no vertex stream - the primitive is not written");
+            add_loss(fmt::format("a triangle soup of mesh '{}' has no vertex stream - the primitive is not written", mesh_name));
             return;
         }
         const erhe::dataformat::Vertex_stream& stream   = soup.vertex_format.streams.front();
         const Vertex_attribute*                position = stream.find_attribute(Vertex_attribute_usage::position);
         if (position == nullptr) {
-            add_warning("a triangle soup has no position attribute - the primitive is not written");
+            add_loss(fmt::format("a triangle soup of mesh '{}' has no position attribute - the primitive is not written", mesh_name));
             return;
         }
         const Vertex_attribute* normal   = stream.find_attribute(Vertex_attribute_usage::normal);
@@ -6400,7 +6464,7 @@ private:
                     m_unreadable_meshes.push_back(fmt::format("'{}' ({})", pending.name, source ? source->describe() : std::string{"no source"}));
                     return;
                 }
-                append_triangle_soup(accumulator, *soup.get());
+                append_triangle_soup(accumulator, *soup.get(), pending.name);
             }
             if (!primitive.subset_child_index.has_value()) {
                 continue;
@@ -6458,7 +6522,7 @@ private:
             return;
         }
         if (pending.display_color.has_value()) {
-            add_warning(
+            add_note( // the vertex colors are what the mesh is drawn with
                 fmt::format(
                     "'{}' authors a display color its vertex colors do not carry - the vertex colors are written and the property is lost",
                     pending.name
@@ -6563,7 +6627,6 @@ private:
         write_visibility_and_purpose(node, geom_mesh);
         write_double_sided(mesh, geom_mesh);
         write_erhe_properties(node, geom_mesh);
-        write_erhe_properties(mesh, geom_mesh);
         write_instance_root_override(node, override_root, geom_mesh);
 
         // One primitive needs no subset: the importer's remainder group is
@@ -6593,7 +6656,7 @@ private:
                 }
                 std::string error;
                 if (!prim.add_child(std::move(subset_prim), false, &error)) {
-                    add_warning(fmt::format("subset '{}' of '{}' could not be added: {}", subset.name, prim_name, error));
+                    add_loss(fmt::format("subset '{}' of '{}' could not be added: {}", subset.name, prim_name, error));
                     continue;
                 }
                 pending.primitives[i].subset_child_index = prim.children().size() - 1;
@@ -6621,7 +6684,7 @@ private:
         }
         const std::map<const erhe::Item_base*, std::string>::const_iterator i = m_skeleton_paths.find(skeleton);
         if (i == m_skeleton_paths.end()) {
-            add_warning(
+            add_loss(
                 fmt::format(
                     "mesh '{}' binds skeleton '{}', which is not a prim of the file - the mesh is written unskinned",
                     mesh.get_name(), skeleton->get_name()
@@ -6750,7 +6813,7 @@ private:
             ? ((channels.fov_x != nullptr) || (channels.fov_y != nullptr) || (channels.perspective_z_near != nullptr) || (channels.perspective_z_far != nullptr))
             : ((channels.orthographic_z_near != nullptr) || (channels.orthographic_z_far != nullptr));
         if (unwritten_lens_channels) {
-            add_warning(
+            add_note(
                 fmt::format(
                     "camera '{}' is {}, so the channels of the other projection's field of view and clip planes are not written",
                     camera.get_name(), orthographic ? "orthographic" : "perspective"
@@ -6803,7 +6866,7 @@ private:
             if (exposure > 0.0f) {
                 geom_camera.exposure.set_value(stops_from_exposure(exposure));
             } else {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "camera '{}' has exposure {}, which USD's log base-2 `exposure` cannot express - it is not written",
                         camera.get_name(),
@@ -6824,7 +6887,7 @@ private:
                     [exposure_channel](const float time) -> float { return stops_from_exposure(evaluate_scalar_channel(*exposure_channel, time)); }
                 );
             } else {
-                add_warning(
+                add_loss(
                     fmt::format(
                         "camera '{}' keys an exposure of zero or less, which USD's log base-2 `exposure` cannot express - its samples are not written",
                         camera.get_name()
@@ -6832,8 +6895,8 @@ private:
                 );
             }
         }
-        if (is_local(camera, Camera::infinite_z_far_property.get()) && camera.get_animation_base_value(Camera::infinite_z_far_property)) {
-            add_warning(
+        if (!orthographic && is_local(camera, Camera::infinite_z_far_property.get()) && camera.get_animation_base_value(Camera::infinite_z_far_property)) {
+            add_loss(
                 fmt::format(
                     "camera '{}' has an infinite far plane, which USD cannot express - clippingRange carries the finite range",
                     camera.get_name()
@@ -6843,7 +6906,6 @@ private:
 
         write_visibility_and_purpose(node, geom_camera);
         write_erhe_properties(node, geom_camera);
-        write_erhe_properties(camera, geom_camera);
         write_instance_root_override(node, override_root, geom_camera);
         return lightusd::Prim{geom_camera};
     }
@@ -6923,7 +6985,6 @@ private:
             write_light_api(light, distant_light);
             write_visibility_and_purpose(node, distant_light);
             write_erhe_properties(node, distant_light);
-            write_erhe_properties(light, distant_light);
             write_instance_root_override(node, override_root, distant_light);
             return lightusd::Prim{distant_light};
         }
@@ -6964,14 +7025,13 @@ private:
         } else {
             const Item_attribute_channels channels = get_attribute_channels(light);
             if ((channels.outer_spot != nullptr) || (channels.inner_spot != nullptr)) {
-                add_warning(
+                add_note(
                     fmt::format("light '{}' is not a spot light, so its spot angle channels are not written", light.get_name())
                 );
             }
         }
         write_visibility_and_purpose(node, sphere_light);
         write_erhe_properties(node, sphere_light);
-        write_erhe_properties(light, sphere_light);
         write_instance_root_override(node, override_root, sphere_light);
 
         lightusd::Prim prim{sphere_light};
@@ -7031,7 +7091,7 @@ private:
         }
         std::map<std::string, lightusd::Property>* props = mutable_props_of(prim);
         if (props == nullptr) {
-            add_warning(fmt::format("prim '{}' holds a draw mode that its prim class cannot carry", plan_prim.path));
+            add_loss(fmt::format("prim '{}' holds a draw mode that its prim class cannot carry", plan_prim.path));
             return;
         }
         apply_api_schema(prim, lightusd::APISchemas::APIName::GeomModelAPI, std::string{});
@@ -7594,7 +7654,7 @@ private:
         }
         std::map<std::string, lightusd::Property>* props = mutable_props_of(prim);
         if (props == nullptr) {
-            add_warning(fmt::format("prim '{}' holds physics that its prim class cannot carry", plan_prim.path));
+            add_loss(fmt::format("prim '{}' holds physics that its prim class cannot carry", plan_prim.path));
             return;
         }
         const erhe::scene::Physics_node_description& entry  = description->node_physics[plan_prim.physics_body];
@@ -7701,7 +7761,7 @@ private:
         }
         const std::string path = planned_path_of(m_arguments.physics.materials[material_index.value()].item.get());
         if (path.empty()) {
-            add_warning(
+            add_loss(
                 fmt::format("prim '{}' binds a physics material that is no prim of the tree - the binding is dropped", prim_path)
             );
             return;
@@ -7757,7 +7817,7 @@ private:
         for (const Plan_physics_child& child : plan_prim.physics_synthesized) {
             const erhe::scene::Physics_synthesized_collider& collider = description->synthesized_colliders[child.index];
             if (!collider.geometry.shape_index.has_value()) {
-                add_warning(
+                add_loss(
                     fmt::format("the synthesized collider '{}' of prim '{}' carries no implicit shape - it is not written", child.name, plan_prim.path)
                 );
                 continue;
@@ -7976,7 +8036,7 @@ private:
         // same way is what makes the second write of a file the first.
         decompose_trs(body_from_frame, translation, rotation, scale);
         if (glm::distance(scale, glm::vec3{1.0f}) > 1e-4f) {
-            add_warning(
+            add_note( // a joint does not use the scale of its frame
                 fmt::format(
                     "the joint of prim '{}' takes a frame from prim '{}', which is scaled against its body - a USD joint frame states no scale and the frame is written without it",
                     joint_path, frame_node->get_name()
@@ -8035,7 +8095,7 @@ private:
             usd_joint.body1.set(lightusd::Path{body1_path, ""});
             write_joint_frame(usd_joint, Joint_frame::second, body1_node, joint.connected_node.get(), plan_prim.path);
         } else if (joint.connected_node) {
-            add_warning(
+            add_loss(
                 fmt::format("the joint of prim '{}' names a prim that is not written - it is written with one body", plan_prim.path)
             );
         }
@@ -8196,7 +8256,7 @@ private:
         }
         std::map<std::string, lightusd::Property>* props = mutable_props_of(prim);
         if (props == nullptr) {
-            add_warning(fmt::format("prim '{}' holds a physics material that its prim class cannot carry", prim_path));
+            add_loss(fmt::format("prim '{}' holds a physics material that its prim class cannot carry", prim_path));
             return;
         }
         const erhe::scene::Physics_material_description& material = description->materials[index->second];
@@ -8246,6 +8306,7 @@ private:
     {
         lightusd::PhysicsCollisionGroup group;
         group.name = prim_name;
+        write_erhe_properties(item, group); // before the record, which has the same lists
         const std::map<const erhe::Item_base*, std::size_t>::const_iterator index = m_physics_filter_record.find(&item);
         const erhe::scene::Physics_description* description = physics_description();
         if ((description != nullptr) && (index != m_physics_filter_record.end()) && (index->second < description->collision_filters.size())) {
@@ -8277,7 +8338,6 @@ private:
                 group.filteredGroups = lightusd::RelationshipProperty{relationship};
             }
         }
-        write_erhe_properties(item, group);
         return lightusd::Prim{group};
     }
 
@@ -8389,7 +8449,13 @@ private:
             add_collections_to<lightusd::SphereLight >(prim) ||
             add_collections_to<lightusd::DistantLight>(prim);
         if (!added) {
-            add_warning("the default prim cannot hold collections - the item tags are not written");
+            std::vector<std::string> tags;
+            for (const std::pair<const std::string, std::vector<std::string>>& entry : m_tag_members) {
+                tags.push_back(entry.first);
+            }
+            add_loss(
+                fmt::format("prim '{}' cannot hold collections - the item tags are not written: {}", std::string{prim.element_name()}, fmt::join(tags, ", "))
+            );
             return;
         }
         for (const std::pair<const std::string, std::vector<std::string>>& entry : m_tag_members) {

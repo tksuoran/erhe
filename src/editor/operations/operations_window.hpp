@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -414,6 +415,9 @@ private:
     void save_confirm_dialog();
     void close_confirm_dialog();
     void exit_confirm_dialog();
+    // For scenes whose file cannot hold everything (Scene_root::get_lost_content()).
+    void close_lost_content_dialog();
+    void exit_lost_content_dialog();
     // Saves the next scene of m_exit_scenes; after the last one the editor ends.
     void continue_exit();
     void cancel_exit();
@@ -702,14 +706,35 @@ private:
     std::shared_ptr<Scene_root>    m_close_confirm_scene_root{};
     ImGuiContext*                  m_close_confirm_imgui_context{nullptr};
 
+    enum class Lost_content_answer : unsigned int {
+        none = 0, // the question stands
+        go_on,
+        keep_open
+    };
+    // One frame of the question; opens it when `imgui_context` is null.
+    [[nodiscard]] static auto ask_about_lost_content(
+        const char*                                  title,
+        const char*                                  go_on_label,
+        std::span<const std::shared_ptr<Scene_root>> scenes,
+        ImGuiContext*&                               imgui_context
+    ) -> Lost_content_answer;
+    // Closes the scene, after the question when its file cannot hold everything.
+    void close_scene_without_save(const std::shared_ptr<Scene_root>& scene_root);
+    // Ends the editor, after the question when the file of a scene cannot hold everything.
+    void exit_without_save();
+    [[nodiscard]] auto get_scenes_with_lost_content() const -> std::vector<std::shared_ptr<Scene_root>>;
+    std::vector<std::shared_ptr<Scene_root>> m_close_lost_content_scenes; // that wait to close; the first is asked about
+    ImGuiContext*                            m_close_lost_content_imgui_context{nullptr};
+
     enum class Exit_state : unsigned int {
         none = 0,
         asking,
-        saving
+        saving,
+        asking_lost_content
     };
     Exit_state                              m_exit_state{Exit_state::none};
     std::vector<std::weak_ptr<Scene_root>>  m_exit_scenes; // changed ones, not saved yet
-    ImGuiContext*                           m_exit_confirm_imgui_context{nullptr};
+    ImGuiContext*                           m_exit_confirm_imgui_context{nullptr}; // of either question of Exit
 
     Make_mesh_config m_make_mesh_config{};
     Asset_fetch_source m_bistro_fetch_source        {get_bistro_fetch_source()};
