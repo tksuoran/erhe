@@ -266,7 +266,8 @@ faces.
 
 - Click an item in the viewport, or its row in **Scene Hierarchy**. A second click on the same row clears the
   selection.
-- Hold <kbd>Ctrl</kbd> and click to add an item to the selection or to take it out again.
+- Hold <kbd>Ctrl</kbd> and click to add an item to the selection or to take it out again. On a Mac, hold Command for a
+  row in **Scene Hierarchy**.
 - <kbd>Escape</kbd> clears the selection. <kbd>Shift+Escape</kbd> brings the last one back.
 
 A row with yellow text in **Scene Hierarchy** is the item that you selected last, even if it is no longer selected.
@@ -360,8 +361,8 @@ and **Box**.
 2. Press <kbd>Escape</kbd> in the viewport, and then click a shape in the **Create** window. Yellow lines in the
    viewport show how it will look.
 3. Set its sizes below the buttons. They are in meters, and the first ones are large: the ready-made solids measure
-   between a quarter and a half of a meter. Drag a slider, or hold <kbd>Ctrl</kbd>, click it, and type a number. The
-   lines follow.
+   between a quarter and a half of a meter. Drag a slider, or hold <kbd>Ctrl</kbd> (Command
+   on a Mac), click it, and type a number. The lines follow.
 4. Click **Create Instance**.
 
 <!-- picture: create: Making a small torus. The yellow lines are the preview. -->
@@ -485,7 +486,8 @@ applies a change at once and keeps it for the next start.
 ## Keys and mouse
 
 These are the keys that this manual uses. Those for the camera, the selection, and the tools work while the pointer is
-over a viewport. On a Mac, Ctrl is the Control key, not Command, and Alt is Option.
+over a viewport. On a Mac, Ctrl is the Control key, not Command, and Alt is Option. Only for a click on a row of
+**Scene Hierarchy** or on a slider, hold Command in place of Ctrl there: Control and a click are a right click.
 
 ### The camera
 

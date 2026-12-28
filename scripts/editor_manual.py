@@ -45,6 +45,7 @@ UI_SETTINGS   = {
     "icons": {"small_icon_size": 20, "large_icon_size": 40}
 }
 WAIT_S        = 120
+WINDOW_CTRL   = "super" if sys.platform == "darwin" else "ctrl" # of a click or key in an ImGui window: Command on a Mac, where Control and a click are a right click
 CALL_S        = 900 # of one call, which waits for up to 150 frames: a runner that draws in software makes a few in a second
 PLAY_LAYOUT   = {"Physics": 0.085} # shares of the window: Play is in view
 WIDE_LAYOUT   = dict(PLAY_LAYOUT, **{"Scene Hierarchy [1]": 0.165, "Operations": 0.158, "Properties": 0.25}) # the text of the side windows fits, for pictures that have them
@@ -259,7 +260,7 @@ class Editor:
         self.hover((x1 - 4, y0 + 4))
 
     def enter_text(self, text):
-        self.key("a", *(["super"] if sys.platform == "darwin" else ["ctrl"]))
+        self.key("a", WINDOW_CTRL)
         self.call("type_text", text=text)
         self.frames()
         self.key("enter")
@@ -819,7 +820,7 @@ def pictures_of_the_screen(new_editor):
     e.frames()
     for size, value in (("Major Radius", "0.25"), ("Minor Radius", "0.08")):
         item = next(item for item in e.items("Create") if item["name"] == size)
-        e.press((round(item["x"] + 40), round(item["center_y"])), "left", "ctrl")
+        e.press((round(item["x"] + 40), round(item["center_y"])), "left", WINDOW_CTRL)
         e.enter_text(value)
     e.leave()
     e.picture("create", e.take(e.place(e.viewport()["title"])))
@@ -884,7 +885,7 @@ def pictures_of_operations(new_editor):
     labels = ["Two shapes", "Union", "Difference", "Intersection"]
     for name in labels:
         e.select_row("octahedron")
-        e.press(e.row("cube"), "left", "ctrl")
+        e.press(e.row("cube"), "left", WINDOW_CTRL)
         e.check(e.selected() == ["octahedron", "cube"], f"selected are {e.selected()}")
         if name != "Two shapes":
             e.menu("Commands", "Geometry", "CSG", name)
