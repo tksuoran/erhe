@@ -7,7 +7,9 @@ tksuoran/SDL fork at the commit recorded in android-project/SDL_SYNC_COMMIT
 android-project/ content are made in the fork's "erhe" branch; updating SDL
 means rebasing that branch onto a new upstream ref with normal git tools.
 
-This script assumes the fork checkout is already in the desired state. It:
+This script assumes the fork checkout is already in the desired state. It
+stops when android-project/ has changes that the pinned fork commit lacks, as
+the sync would remove them. It:
   1. mirrors android-project/ from the fork commit into the erhe repo
      (copying new/changed files and deleting files no longer in the fork),
   2. rewrites ERHE_SDL_GIT_TAG in CMakeLists.txt, and
@@ -79,6 +81,18 @@ def content_equal(existing: bytes, blob: bytes) -> bool:
     return False
 
 
+def local_changes(sdl: Path) -> list:
+    """Files of android-project/ that differ from the fork commit they were synced from."""
+    pinned = run_git(REPO_ROOT, "show", f"HEAD:{STAMP_REL}").splitlines()[1].removeprefix("commit: ")
+    in_fork = set(run_git(sdl, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", pinned, "--", ANDROID_PREFIX).splitlines())
+    in_erhe = set(run_git(REPO_ROOT, "-c", "core.quotePath=false", "ls-files", "--", ANDROID_PREFIX).splitlines())
+    changed = (in_fork ^ in_erhe) - {STAMP_REL}
+    for path in in_fork & in_erhe:
+        if not content_equal(run_git(REPO_ROOT, "show", f"HEAD:{path}", binary=True), run_git(sdl, "show", f"{pinned}:{path}", binary=True)):
+            changed.add(path)
+    return sorted(changed)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -98,6 +112,11 @@ def main() -> int:
         "the tag must resolve to the same commit as --ref and exist on the "
         "fork's GitHub remote (tags survive rebase force-pushes, so a tag pin "
         "stays fetchable by CPM)",
+    )
+    parser.add_argument(
+        "--local-changes-in-fork",
+        action="store_true",
+        help="android-project/ differs from the pinned fork commit, and --ref has those changes",
     )
     parser.add_argument("--dry-run", action="store_true", help="report actions without writing anything")
     parser.add_argument("--no-fetch", action="store_true", help="skip 'git fetch origin' and the remote reachability check")
@@ -142,6 +161,17 @@ def main() -> int:
         if dirty_lines:
             print("error: android-project/ has uncommitted changes; commit or stash first:", file=sys.stderr)
             print("\n".join(dirty_lines), file=sys.stderr)
+            return 1
+
+    if not args.local_changes_in_fork:
+        changed = local_changes(sdl)
+        if changed:
+            print(
+                "error: these files differ from the pinned commit of the fork, and the sync would undo that:\n    "
+                + "\n    ".join(changed)
+                + "\nCommit the changes to the fork branch, then pass --local-changes-in-fork.",
+                file=sys.stderr,
+            )
             return 1
 
     # The pinned commit must be fetchable from GitHub by CPM on any machine.
