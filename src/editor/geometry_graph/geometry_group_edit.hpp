@@ -119,8 +119,9 @@ void note_geometry_group_arrival(const Geometry_graph_level& level, Geometry_gra
 // Group_node::close_edits().
 void close_geometry_group(App_context& context, Group_node& group);
 
-// Saves the edits in every graph of the scene, for a save or an export of it, which then waits for the evaluation; a refusal is logged.
-void save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root);
+// Saves the edits in every graph of the scene, for a save or an export of it, which then waits for the evaluation.
+// Returns the edits that are not saved, each with its refusal (logged); empty when all are.
+auto save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root) -> std::string;
 
 // Writes the edits of group files alone, before the graph or the scene goes away.
 void write_geometry_group_file_edits(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes);

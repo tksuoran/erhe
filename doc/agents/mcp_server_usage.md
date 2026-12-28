@@ -888,7 +888,9 @@ bvh_rebuilt_count, bvh_stored_count, bvh_none_count,
 dropped_degenerate_triangles, preparation_ms}` and `sources{overwrote_sources,
 rebound_primitive_count, detached_primitive_count, rebound_image_count}`
 (a save onto the scene's own source file, doc/editor/scene_serialization.md
-"Saving onto the source file"); an Export job is described with
+"Saving onto the source file"). `warning` says what the file is not as it should
+be in, `unsaved_edits` which edits no file has although `saved` is true
+(doc/editor/operations.md "Unsaved changes"); an Export job is described with
 `prepare_scene` below. A failed job carries `error` (a scene closed before its save ran, mesh or image data that cannot be read back, a write
 failure; details in `logs/log.txt`). Without `job_id` the tool returns
 `{jobs: [...]}`, the most recent 64 jobs.

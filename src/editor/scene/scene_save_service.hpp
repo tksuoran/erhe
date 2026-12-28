@@ -47,6 +47,9 @@ public:
     double                 save_ms{0.0};
     std::uintmax_t         file_bytes{0};
     std::string            warning; // what a saved file is not as it should be in; empty: nothing
+    // Save Scene: edits of the user that no file has although the scene file is written, with the reason. The scene keeps
+    // its unsaved mark, and Close and Exit do not go on (doc/editor/operations.md "Unsaved changes").
+    std::string            unsaved_edits;
     bool                   usd{false};
     Gltf_scene_save_report report;
     // An Export into the store.
@@ -71,8 +74,8 @@ public:
     Prepared_drop                   drop          {Prepared_drop::none};
     // Set by Scene_save_service::request().
     std::uint64_t                        id            {0};
-    // Set by the service before the save starts: the graphs of the scene's kit shapes that could not be written.
-    std::string                          shape_warning {};
+    // Set by the service before the save starts: the graphs of the scene's kit shapes and groups that could not be written.
+    std::string                          graph_warning {};
     // Queued by Prepared_keys, not by a user or a client.
     bool                                 automatic     {false};
     // Main thread, when the save starts running (with the running store job, null

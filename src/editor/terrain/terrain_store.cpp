@@ -1124,7 +1124,6 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
             return true;
         }
         if (outcome == Container_check::refused) {
-            snapshot.mark_unreadable = true;
             fail(Terrain_store_outcome::refused, std::move(reason));
         } else {
             fail(Terrain_store_outcome::failed, std::move(reason));
@@ -1399,9 +1398,6 @@ auto finish_terrain_store(Scene_root& scene_root, const Terrain_store_snapshot& 
             log_terrain->error("Terrain store of scene '{}': stored without the regions that did not read when the scene opened - {}", snapshot.scene_name, incomplete);
         }
     } else {
-        if (snapshot.mark_unreadable) {
-            system.set_unreadable_container(snapshot.container, result.reason);
-        }
         log_store_problem(result, snapshot.scene_name);
     }
     return result;

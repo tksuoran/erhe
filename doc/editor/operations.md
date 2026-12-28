@@ -555,6 +555,22 @@ scene that stays keeps whether it was changed.
   scenes (`Operations::request_exit()`): Save / Save All, Don't Save, Cancel.
   The scenes are saved one after the other and the editor ends after the last
   one; a failed save or a cancelled overwrite keeps it running.
+- A save can write the scene file and still leave edits of the user out:
+  `Scene_save_result::unsaved_edits` names them with the reason. The scene then
+  keeps its unsaved mark, also after an undo, since its file has the later
+  state. Close and Exit do not go on, the scenes stay open, the status bar has
+  the reason, and both can be asked again; Don't Save closes all the same.
+
+  | Beside the scene file | A failure |
+  |---|---|
+  | terrain container (refused or failed store) | holds Close and Exit |
+  | files of kit shape graphs and group edits (`Scene_save_request::graph_warning`) | holds Close and Exit |
+  | what USD has no form for (`Usd_save_result::warning`) | goes on with a warning in the status line: no later save would hold it |
+  | mesh bakes, texture graph bakes, navigation mesh item | goes on: made again from the scene |
+  | prepared assets, lightmap tiles, PVS | no part of Save Scene |
+
+  `scripts/save_close_verify.py` checks Close and Exit with a refused and a
+  failed terrain store.
 - An end that nobody could answer does not ask: a signal, MCP `request_exit`,
   the window of an automated or a headset run. Cmd+Q on macOS asks, and so
   does a signal there, since SDL reports both alike (`doc/erhe/window.md`

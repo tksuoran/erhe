@@ -3944,7 +3944,7 @@ void Operations::export_gltf_to(const std::filesystem::path& requested_path)
     if (const std::string warning = m_context.level_kits->get_shape_edits().write_graphs_of_scene(*scene_root); !warning.empty()) {
         log_operations->warn("glTF export of scene '{}': {}", scene_root->get_name(), warning);
     }
-    save_scene_geometry_group_edits(m_context, *scene_root);
+    static_cast<void>(save_scene_geometry_group_edits(m_context, *scene_root)); // logged
     m_context.geometry_graph_window->wait_for_evaluation(*scene_root); // the file holds the meshes of the edits
 
     const std::string self_reference_refusal = m_context.prefab_library->get_self_reference_refusal(*root_node, path);
@@ -4147,6 +4147,13 @@ void Operations::save_scene_to_file(Scene_root& scene_root, const std::filesyste
                     return; // the service shows why; a scene that was to close stays open
                 }
                 log_operations->info("Scene '{}' saved to '{}'", name, erhe::file::to_string(path));
+                if (!result.unsaved_edits.empty() && (after_save != After_save::keep_open)) {
+                    if (after_save == After_save::exit) {
+                        cancel_exit();
+                    }
+                    m_context.operation_stack->note_refusal(fmt::format("Scene '{}' stays open: {}", name, result.unsaved_edits));
+                    return;
+                }
                 const std::shared_ptr<Scene_root> saved_scene_root = weak_scene_root.lock();
                 if ((after_save == After_save::close) && saved_scene_root) {
                     static_cast<void>(saved_scene_root->request_close(*m_context.app_message_bus));

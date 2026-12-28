@@ -45,6 +45,11 @@ namespace editor {
 
 namespace {
 
+void append_text(std::string& text, const std::string& addition)
+{
+    text += (text.empty() || addition.empty()) ? addition : ("; " + addition);
+}
+
 [[nodiscard]] auto make_failed_result(std::string error) -> Scene_save_result
 {
     Scene_save_result result{};
@@ -469,13 +474,13 @@ void Scene_save_service::update_requests()
     if (writes_graphs) {
         Scene_root& scene_root = *next.scene_root.lock();
         // In each frame that waits for the evaluation below: a graph can be edited in it.
-        const std::string warning = m_context.level_kits->get_shape_edits().write_graphs_of_scene(scene_root);
-        if (!warning.empty() && (warning != next.shape_warning)) {
+        std::string warning = m_context.level_kits->get_shape_edits().write_graphs_of_scene(scene_root);
+        append_text(warning, save_scene_geometry_group_edits(m_context, scene_root));
+        if (!warning.empty() && (warning != next.graph_warning)) {
             log_operations->warn("Save of scene '{}': {}", scene_root.get_name(), warning);
         }
-        next.shape_warning = warning;
+        next.graph_warning = warning;
         m_warning          = warning;
-        save_scene_geometry_group_edits(m_context, scene_root);
         if (m_context.geometry_graph_window->is_evaluation_pending(scene_root)) {
             return;
         }
@@ -809,6 +814,9 @@ void Scene_save_service::finish_job(bool& ok, Scene_save_result& result)
         result.file_bytes    = export_report.prepared_asset_bytes;
         result.export_report = std::move(export_report);
     } else if (ok && m_running_usd_save) {
+        // A limit of the format that no later save lifts: shown, but Close and Exit go on.
+        append_text(result.warning, get_scene_save_warning(*m_running_usd_save));
+        m_warning = result.warning;
         finish_scene_save_usd(m_context, *m_running_usd_save);
         if (m_running_request.source_binding == Scene_save_source_binding::set_source) {
             m_running_scene_root->set_source_path(m_running_request.path, Scene_source_format::usd);
@@ -852,7 +860,7 @@ void Scene_save_service::finish_running()
     }
     Scene_save_result result{};
     result.saved   = ok;
-    result.warning = m_running_request.shape_warning;
+    result.warning = m_running_request.graph_warning;
     result.usd   = (m_running_usd_save != nullptr);
     try {
         finish_job(ok, result);
@@ -883,6 +891,15 @@ void Scene_save_service::finish_running()
         m_context.operation_stack->note_failure(result.error);
     }
     const std::string terrain_notice = ok ? result.report.terrain_store.get_notice() : std::string{};
+    if (ok && (m_running_request.job == Scene_save_job::save_scene)) {
+        result.unsaved_edits = m_running_request.graph_warning;
+        if (result.report.terrain_store.is_problem()) {
+            append_text(result.unsaved_edits, terrain_notice);
+        }
+        if (!result.unsaved_edits.empty()) {
+            m_running_scene_root->get_saved_point().note_change_beyond_history(); // an undo cannot make the scene like its file
+        }
+    }
     if (!terrain_notice.empty() && !m_running_request.automatic) {
         m_context.operation_stack->set_notice(terrain_notice); // the terrain store has logged it
     }

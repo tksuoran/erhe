@@ -1448,12 +1448,15 @@ auto discard_geometry_group_edits(App_context& context, Group_node& group) -> st
 
 namespace {
 
-void save_nodes(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes)
+void save_nodes(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes, std::string& out_unsaved)
 {
     const std::vector<std::shared_ptr<Geometry_graph_node>> held_nodes = nodes; // a save may build others
     for (const std::shared_ptr<Geometry_graph_node>& node : held_nodes) {
         if (const std::shared_ptr<Group_node> group = as_group(node); group) {
-            static_cast<void>(save_geometry_group_edits(context, *group)); // logged
+            const std::string refusal = save_geometry_group_edits(context, *group); // logged
+            if (!refusal.empty()) {
+                out_unsaved += fmt::format("{}the edits of group '{}' are not saved: {}", out_unsaved.empty() ? "" : "; ", get_group_title(*group), refusal);
+            }
         }
     }
 }
@@ -1467,9 +1470,11 @@ void save_nodes(App_context& context, const std::vector<std::shared_ptr<Geometry
 
 } // anonymous namespace
 
-void save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root)
+auto save_scene_geometry_group_edits(App_context& context, Scene_root& scene_root) -> std::string
 {
-    for_each_graph_mesh(scene_root, [&context](const std::shared_ptr<Graph_mesh>& graph_mesh) { save_nodes(context, graph_mesh->nodes()); });
+    std::string unsaved;
+    for_each_graph_mesh(scene_root, [&context, &unsaved](const std::shared_ptr<Graph_mesh>& graph_mesh) { save_nodes(context, graph_mesh->nodes(), unsaved); });
+    return unsaved;
 }
 
 void write_geometry_group_file_edits(App_context& context, const std::vector<std::shared_ptr<Geometry_graph_node>>& nodes)

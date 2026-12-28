@@ -1516,7 +1516,8 @@ replaces; a save writes the whole container beside the user's scene.
     `doc/erhe/asset_store.md`): it is refused when its `terrain.scene_id` is
     another scene's, when it holds terrain items and no scene id, or when it
     holds an item whose storage id is neither a terrain of the scene nor a
-    known one; the container is then marked unreadable for the session. So
+    known one. The next save checks again, so it stores once the container is
+    the scene's own. So
     a Save Scene As onto a path whose container is an older one of the same
     scene holding other terrains is refused. Otherwise it opens the
     container with `authoring_read_write` and takes the writer turn
@@ -1563,7 +1564,8 @@ replaces; a save writes the whole container beside the user's scene.
   the walkability items, `written_color_count` the color items) is in
 `Gltf_scene_save_report::terrain_store` and the
   `terrain_store` object of the `save_scene` job (`get_save_status`). A
-  refused or failed store leaves the scene file saved (`saved: true`) and
+  refused or failed store leaves the scene file saved (`saved: true`), keeps
+  the scene's unsaved mark (`doc/editor/operations.md` "Unsaved changes") and
   logs one error line, "Terrain store of scene '<scene>' <outcome>:
   <reason>; the terrains are not stored", in `logs/log.txt` and the Log
   window (an open the asset store refuses adds its own line); the status bar

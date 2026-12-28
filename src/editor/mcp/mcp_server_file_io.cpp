@@ -748,6 +748,9 @@ auto Mcp_server::queue_save(
                 if (!result.warning.empty()) {
                     fields["warning"] = result.warning;
                 }
+                if (!result.unsaved_edits.empty()) {
+                    fields["unsaved_edits"] = result.unsaved_edits;
+                }
                 if (!result.usd) {
                     const json report_json = make_save_report_json(result.report);
                     for (const auto& [key, value] : report_json.items()) {
@@ -1185,7 +1188,7 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
     if (const std::string warning = m_context.level_kits->get_shape_edits().write_graphs_of_scene(*sr); !warning.empty()) {
         log_mcp->warn("glTF export of scene '{}': {}", sr->get_name(), warning);
     }
-    save_scene_geometry_group_edits(m_context, *sr);
+    static_cast<void>(save_scene_geometry_group_edits(m_context, *sr)); // logged
     m_context.geometry_graph_window->wait_for_evaluation(*sr); // the file holds the meshes of the edits
     Physics_description_items physics_items;
     const erhe::scene::Physics_description physics_data = build_physics_description(sr->get_scene(), sr->get_content_library().get(), &physics_items);

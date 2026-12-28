@@ -75,7 +75,6 @@ public:
     double                           copy_ms{0.0};
     // Set by write_terrain_store().
     Terrain_store_result             result;
-    bool                             mark_unreadable{false}; // the container holds what this scene does not know
     double                           write_ms{0.0};
 };
 

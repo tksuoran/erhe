@@ -164,6 +164,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `<scene>.erhe_terrain` and `<scene>.erhe_terrain-journal` together and open the scene with a newer version, or repair them for
   0.1.0: end the editor, copy both files, and open the container once for writing with an SQLite tool and read from it, such as
   `sqlite3 <scene>.erhe_terrain "SELECT count(*) FROM item;"`. The journal file is gone afterwards.
+- erhe editor: Close and Exit with Save keep a scene open, with the reason in the status bar, when its terrains or the files of its
+  kit shapes and groups could not be saved. The scene closed before, and those edits were lost.
 
 ## [0.1.0] - 2026-12-26
 
