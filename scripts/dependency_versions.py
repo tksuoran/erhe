@@ -142,7 +142,7 @@ def cmake_packages():
             body   = match.group(1)
             fields = dict(re.findall(r"\b(NAME|VERSION|GIT_TAG|GITHUB_REPOSITORY|GIT_REPOSITORY|URL)\s+(\S+)", body))
             name   = fields.get("NAME", body.split()[0])
-            line   = next((i for i, l in enumerate(raw.splitlines(), 1) if re.match(r"\s*(NAME\s+)?" + re.escape(name) + r"\s*$", l)), 0)
+            line   = next((i for i, l in enumerate(raw.splitlines(), 1) if re.match(r"\s*(NAME\s+)?" + re.escape(name) + r"\s*(#.*)?$", l)), 0)
             repository = fields.get("GITHUB_REPOSITORY")
             pin        = fields.get("GIT_TAG", "v" + fields["VERSION"] if "VERSION" in fields else None)
             address    = fields.get("GIT_REPOSITORY", fields.get("URL", ""))

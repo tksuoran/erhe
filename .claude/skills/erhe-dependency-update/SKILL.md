@@ -61,6 +61,10 @@ were made in erhe only have to go into the fork first (`doc/android.md`
 - Every `CPMAddPackage`, `ERHE_VULKAN_SDK_TAG`, `cmake/CPM.cmake`,
   `cmake/jemalloc.cmake` (also its source list, from `C_SRCS` of its
   `Makefile.in`) and `vcpkg.json`.
+- A commit is pinned by its archive (`URL`, `URL_HASH`), or by `GIT_TAG` without
+  `GIT_SHALLOW`: a shallow clone has only the newest commit of the branch, so the
+  pin fails for everyone without a cached copy when the branch moves on.
+  `check_source_rules.py` reports it.
 - Copied code: see in `git log` of the file whether it has a change of ours, and
   whether upstream has it, before the new file replaces it.
 - Read the licence file of each new version and correct its row in
@@ -96,6 +100,8 @@ says why, and an item in `doc/plans/open_items/`. Never weaken a test.
 
 - `ctest` without the `editor` label; then the `editor` label when no other
   session runs an editor (`doc/testing.md` "Running");
+- one configure with `CPM_SOURCE_CACHE` set to a new empty directory, so that
+  every pin is proven to be downloadable; delete the directory afterwards;
 - glslang or SPIRV-Tools moved: the check with non-semantic debug info that
   `doc/cmake_conventions.md` describes;
 - `python3 scripts/check_doc_links.py`, `python3 scripts/check_source_rules.py`,
