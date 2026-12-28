@@ -567,9 +567,9 @@ CPMAddPackage(
 
 CPMAddPackage(
     NAME              spdlog
-    # Branch v1.x at the commit that takes fmt 12.2.1: release 1.17.0 uses what
+    # Branch v1.x of 2026-12-12: release 1.17.0 uses what
     # fmt 12.2 deprecates. Return to a release after 1.17.0.
-    GIT_TAG           4cdad319689ffcb86f904b0ce5182ef8577d4678
+    GIT_TAG           c8143c8df9ba3c3034be0e8f7b0a48409d1914d1
     GITHUB_REPOSITORY gabime/spdlog
     OPTIONS "SPDLOG_FMT_EXTERNAL ON"
 )
@@ -939,8 +939,8 @@ if (${ERHE_WINDOW_LIBRARY} STREQUAL "sdl")
 elseif (${ERHE_WINDOW_LIBRARY} STREQUAL "glfw")
     CPMAddPackage(
         NAME              glfw
-        VERSION           3.4
-        GIT_TAG           3.4
+        VERSION           3.5.1
+        GIT_TAG           3.5.1
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY glfw/glfw
         OPTIONS
@@ -1004,7 +1004,7 @@ CPMAddPackage(
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     CPMAddPackage(
         NAME              googletest
-        VERSION           1.16.0
+        VERSION           1.18.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY google/googletest
         OPTIONS
@@ -1018,13 +1018,13 @@ endif ()
 # src/cpp/FLIP.h is used, and only by erhe_gpu_test_support
 # (src/erhe/graphics/test/gpu_test_flip.cpp); no erhe::* library depends on it.
 # NVlabs/flip has no tags or releases, so the pin is the GitHub archive of a
-# main commit (2025-11-07) fetched by URL - an archive URL serves any commit
+# main commit (2026-12-09) fetched by URL - an archive URL serves any commit
 # forever, unlike a shallow git clone of a raw SHA (see the geogram comment).
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     CPMAddPackage(
         NAME          flip
-        URL           https://github.com/NVlabs/flip/archive/b475eb4bf394ab877c42166c9eb0a84a02cc5b14.tar.gz
-        URL_HASH      SHA256=576e9ed6e9674da8eb5af59f20abea7ce0c0d7c1f533b61cb97df4cdc71b7782
+        URL           https://github.com/NVlabs/flip/archive/6540b718977062a930874cd054e82b866a2e8a70.tar.gz
+        URL_HASH      SHA256=9dbb3e6ed704d303bba43e96e629ef6732b248c755b35477889bc0adb0258295
         DOWNLOAD_ONLY YES
     )
 endif ()
@@ -1148,7 +1148,7 @@ erhe_optimize_target_in_debug(meshoptimizer)
 
 CPMAddPackage(
     NAME              wuffs
-    GIT_TAG           d78e136370711c9a2938f4d044634ede9821bb5c # v0.4.0-alpha.13
+    GIT_TAG           f2828ab7f9c1df8ae4a0494ca623e69e0d99ef1e # main 2026-12-23
     GITHUB_REPOSITORY google/wuffs
 )
 
@@ -1376,7 +1376,7 @@ endif ()
 if (${ERHE_PROFILE_LIBRARY} STREQUAL "nvtx")
     CPMAddPackage(
         NAME              nvtx
-        VERSION           3.5.0
+        VERSION           3.7.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY NVIDIA/NVTX
     )
@@ -1386,7 +1386,7 @@ if (${ERHE_PROFILE_LIBRARY} STREQUAL "nvtx")
 elseif (${ERHE_PROFILE_LIBRARY} STREQUAL "tracy")
     CPMAddPackage(
         NAME              tracy
-        VERSION           0.14.1
+        VERSION           0.15.1
         GITHUB_REPOSITORY wolfpld/tracy
         OPTIONS
             # Tracy master defaults TRACY_ENABLE OFF; v0.13.1 defaulted it ON.
@@ -1518,7 +1518,7 @@ endif ()
 if (${ERHE_RAYTRACE_LIBRARY} STREQUAL "embree")
     CPMAddPackage(
         NAME              embree
-        VERSION           4.4.1
+        VERSION           4.5.0
         GITHUB_REPOSITORY RenderKit/embree
         OPTIONS
             "EMBREE_ISPC_SUPPORT OFF"
@@ -1549,7 +1549,7 @@ elseif (${ERHE_RAYTRACE_LIBRARY} STREQUAL "bvh")
 elseif (${ERHE_RAYTRACE_LIBRARY} STREQUAL "tinybvh")
     # The pin is also the library tag of stored BVHs, as for bvh above
     # (ERHE_TINYBVH_LIBRARY_TAG).
-    set(ERHE_TINYBVH_GIT_TAG c9be3103cc9693b456b0a0353927c11cac7d710f)
+    set(ERHE_TINYBVH_GIT_TAG 58439efd892f6738f7ffc4e7fcf3cd50ecb9a3b2)
     CPMAddPackage(
         NAME              tinybvh
         GIT_TAG           ${ERHE_TINYBVH_GIT_TAG}
@@ -1582,7 +1582,7 @@ add_definitions(-DERHE_BVH_GIT_COMMIT="${ERHE_BVH_GIT_COMMIT}")
 if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
     CPMAddPackage(
         NAME              JoltPhysics
-        GIT_TAG           v5.6.0
+        GIT_TAG           v5.7.0
         GITHUB_REPOSITORY jrouwe/JoltPhysics
         DOWNLOAD_ONLY     YES
     )
@@ -1605,7 +1605,7 @@ if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
         set(CPP_RTTI_ENABLED ON)
         set(ENABLE_INSTALL OFF)
         set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF)
-        # Jolt 5.6 compute backends (all default ON) are unused by erhe; the
+        # Jolt compute backends (all default ON) are unused by erhe; the
         # Vulkan one also breaks builds where find_package(Vulkan) succeeds but
         # glslc/dxc is absent (e.g. Android CI: Jolt derives its dxc path from
         # Vulkan_GLSLC_EXECUTABLE, yielding a "...-NOTFOUND" compile command for
@@ -1622,7 +1622,7 @@ if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
 elseif (${ERHE_PHYSICS_LIBRARY} STREQUAL "box3d")
     CPMAddPackage(
         NAME              box3d
-        GIT_TAG           5643cd81ff07fd0497e3bfcdf04f6425cc8a2e7f
+        GIT_TAG           804557eb957ae77454c33f09b34a23bd4ffb0708 # main 2026-12-15
         GITHUB_REPOSITORY erincatto/box3d
         DOWNLOAD_ONLY     YES
     )
