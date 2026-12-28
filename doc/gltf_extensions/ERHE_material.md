@@ -68,7 +68,8 @@ no divergent fields gets no extension at all. `unlit` rides the standard
   overrides the channel layout at render time; the handedness is always
   honored.
 - `metallic_channel`, `roughness_channel`, `occlusion_channel`: the channel
-  (`r`, `g`, `b`, `a`) of the bound texture each scalar input reads; all
+  (`r`, `g`, `b`, `a`) of the bound texture each scalar input reads, or
+  `none` for an input that reads no texture and keeps its factor; all
   three are emitted when any differs from glTF's packing (occlusion `r`,
   roughness `g`, metallic `b`). A two channel metallic-roughness texture
   (BC5, dual plane ASTC) reads metallic `r` and roughness `g`.
