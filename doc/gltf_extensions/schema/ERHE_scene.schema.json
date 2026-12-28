@@ -16,6 +16,7 @@
             "additionalProperties": {"type": "string"}
         },
         "style": {"type": "string", "description": "Name of the style item the scene uses"},
+        "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""},
         "enable_physics": {"type": "boolean"},
         "settings": {
             "type": "object",
@@ -27,7 +28,8 @@
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "properties": {"type": "object", "additionalProperties": {"type": "string"}}
+                    "properties": {"type": "object", "additionalProperties": {"type": "string"}},
+                    "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""}
                 },
                 "required": ["name"]
             }
@@ -39,7 +41,8 @@
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "properties": {"type": "object", "additionalProperties": {"type": "string"}}
+                    "properties": {"type": "object", "additionalProperties": {"type": "string"}},
+                    "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""}
                 },
                 "required": ["name"]
             }
@@ -51,12 +54,18 @@
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "properties": {"type": "object", "additionalProperties": {"type": "string"}}
+                    "properties": {"type": "object", "additionalProperties": {"type": "string"}},
+                    "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""}
                 },
                 "required": ["name"]
             }
         },
         "collision_filter_names": {"type": "array", "items": {"type": "string"}, "description": "Names of the KHR_physics_rigid_bodies collisionFilters entries, by index"},
+        "collision_filter_user_flags": {
+            "type": "array",
+            "description": "The user flags of the KHR_physics_rigid_bodies collisionFilters entries, by index",
+            "items": {"type": "array", "items": {"type": "string"}}
+        },
         "sequence": {"type": "integer", "minimum": 0, "description": "The animation sequence the scene plays: index into ERHE_sequences sequences"},
         "library_folders": {
             "type": "array",
@@ -65,6 +74,7 @@
                 "properties": {
                     "path": {"type": "string", "description": "Slash-separated folder path from the library root, starting with the category folder name"},
                     "properties": {"type": "object", "additionalProperties": {"type": "string"}},
+                    "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""},
                     "items": {"type": "array", "items": {"type": "string"}},
                     "style": {"type": "string", "description": "Name of the style item the folder uses"}
                 },

@@ -332,6 +332,12 @@ public:
     std::filesystem::path path;
     std::string           mime_type;
     std::string           name;
+    erhe::scene::Instance_flag_overrides flag_overrides{erhe::scene::Instance_flag_overrides::ignore};
+};
+
+enum class User_flag_export : unsigned int {
+    nodes     = 0,
+    all_items = 1
 };
 
 class Gltf_export_asset_reference
@@ -455,6 +461,8 @@ public:
     std::vector<std::shared_ptr<erhe::scene::Animation_sequence>> sequences;
     Gltf_export_extension_payloads extension_payloads;
     std::vector<std::string> extensions_used;
+    User_flag_export user_flags{User_flag_export::nodes};
+    std::unordered_set<const erhe::Item_base*> items_with_written_flags;
     std::unordered_set<const erhe::scene::Mesh*> excluded_meshes;
     uint64_t excluded_item_flag_bits{0};
     uint64_t excluded_item_type_bits{0};

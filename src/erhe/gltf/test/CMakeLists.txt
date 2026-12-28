@@ -13,6 +13,7 @@ add_executable(${_target}
     test_gltf_curve.cpp
     test_gltf_export_capture.cpp
     test_gltf_identities.cpp
+    test_gltf_item_flags.cpp
     test_gltf_mesh_item.cpp
     test_gltf_parse.cpp
     test_gltf_pvs.cpp

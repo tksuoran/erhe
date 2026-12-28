@@ -20,6 +20,7 @@
 #include "erhe_file/file.hpp"
 #include "erhe_primitive/build_info.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_property/dependency_object.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -98,6 +99,7 @@ void Scene_open_operation::execute(App_context& context)
         // Consumed: a redo must not try to re-use a moved-from parse (it does
         // not re-import at all - see the class comment).
         m_prepared_parse.reset();
+        const erhe::property::Sealed_write_scope load_scope; // finishes the items that the file locks
         import_operation->execute(context);
     }
 

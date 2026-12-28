@@ -627,6 +627,7 @@ auto Prefab_library::finish_load_template(
     const std::shared_ptr<erhe::scene::Node>& template_root
 ) -> bool
 {
+    const erhe::property::Sealed_write_scope load_scope; // finishes the items that the file locks
     ERHE_VERIFY(m_context.current_command_buffer != nullptr);
 
     // A fresh holding scene / template root every time: reload discards the

@@ -8,7 +8,8 @@
             "type": "object",
             "properties": {
                 "name":  {"type": "string"},
-                "graph": {"type": "object", "description": "Editor node-graph JSON (graph_mesh_serialization / graph_texture_serialization v1 format)"}
+                "graph": {"type": "object", "description": "Editor node-graph JSON (graph_mesh_serialization / graph_texture_serialization v1 format)"},
+                "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""}
             },
             "required": ["name", "graph"]
         }

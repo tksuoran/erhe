@@ -568,6 +568,7 @@ void import_physics(
         item->set_restitution_combine(to_combine_mode(description.restitution_combine));
         if (record != nullptr) {
             apply_record_properties(*item, record->properties, record->property_set, Object_property_handling::apply);
+            erhe::gltf::apply_item_user_flags(*item, record->user_flags);
         }
         importer.material_items.push_back(item);
         place_library_item(
@@ -593,6 +594,7 @@ void import_physics(
         item->set_not_collide_with_systems(description.not_collide_with_systems);
         if (record != nullptr) {
             apply_record_properties(*item, record->properties, record->property_set, Object_property_handling::apply);
+            erhe::gltf::apply_item_user_flags(*item, record->user_flags);
         }
         importer.filter_items.push_back(item);
         place_library_item(
@@ -616,6 +618,7 @@ void import_physics(
         apply_joint_description_to_item(description, name, *item.get());
         if (record != nullptr) {
             apply_record_properties(*item, record->properties, record->property_set, Object_property_handling::apply);
+            erhe::gltf::apply_item_user_flags(*item, record->user_flags);
         }
         importer.joint_items.push_back(item);
         place_library_item(

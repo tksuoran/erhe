@@ -48,6 +48,9 @@ lock_scale_x
 lock_scale_y
 lock_scale_z
 navigation_seed
+pass_through
+foliage
+foliage_animation
 ```
 
 `bone` is the authored skeleton-bone flag
@@ -60,3 +63,24 @@ seed (`doc/editor/navigation.md` "Seeds").
 Deliberately absent: transient presentation state (`selected`,
 `hovered_*`, `negative_determinant`, `affects_shadow`) and the
 structurally handled `import_root`.
+
+## User flags
+
+A flag that only the user sets (`Property_flags::is_user_flag()`: `lock_edit`,
+the other locks, `ik_lock`, `bone`, `foliage_animation`) is kept on every kind
+of item that a scene file holds. A node has it in the full `flags` list above.
+Every other item has a `user_flags` array, which is written only when a flag is
+set:
+
+| Item | Place of `user_flags` |
+|---|---|
+| material, texture, animation, skin | [`ERHE_item_flags`](ERHE_item_flags.md) |
+| style, physics material, collision filter, physics joint settings, library folder, the scene | [`ERHE_scene`](ERHE_scene.md) |
+| brush | [`ERHE_brushes`](ERHE_brushes.md) |
+| Graph Texture, Graph Mesh | [`ERHE_node_graphs`](ERHE_node_graphs.md) |
+| animation sequence | [`ERHE_sequences`](ERHE_sequences.md) |
+| item of a prefab instance | the `overrides` of [`ERHE_node`](ERHE_node.md), when it differs from the template's |
+
+`user_flags` holds the names of the flags that are set, and says nothing about
+the other flags. A reader sets the listed ones after the values of the item and
+warns about a name that it does not know.

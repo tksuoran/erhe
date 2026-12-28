@@ -202,6 +202,7 @@ public:
     // ERHE_texture_properties, else derived from the first use at the parse.
     erhe::graphics::Texture_properties texture_properties{};
     bool                               texture_properties_stored{false};
+    std::vector<std::string>           user_flags;       // of ERHE_item_flags, set onto the Texture last
 };
 
 class Gltf_image_decode_queue; // gltf_fastgltf.cpp: worker decode state shared with the tasks
@@ -729,6 +730,14 @@ public:
     std::filesystem::path path;      // relative to the exported file, or absolute; written percent-encoded (doc/erhe/gltf.md "File uris")
     std::string           mime_type; // "model/gltf+json" or "model/gltf-binary"
     std::string           name;      // externalAssets entry name
+    // Whether ERHE_node "overrides" has the user flags that the instance's items have of their own.
+    erhe::scene::Instance_flag_overrides flag_overrides{erhe::scene::Instance_flag_overrides::ignore};
+};
+
+// Which items keep the user flags (doc/gltf_extensions/flags.md "User flags"), such as lock_edit.
+enum class User_flag_export : unsigned int {
+    nodes     = 0, // a plain export: the nodes alone, in ERHE_node
+    all_items = 1  // a scene file: every item; one without a place for its flags is in Gltf_export_document::lost_content
 };
 
 // A cross-container asset reference to write on export
@@ -1121,6 +1130,9 @@ public:
     // Extension names to declare in the asset's extensionsUsed (for the
     // extension_payloads above).
     std::vector<std::string> extensions_used{};
+    User_flag_export user_flags{User_flag_export::nodes};
+    // Items whose user flags the caller's own payloads hold.
+    std::unordered_set<const erhe::Item_base*> items_with_written_flags{};
     // Mesh prims to skip in the node pass (the node exports without
     // its mesh): baked artifacts that are rebuilt on load, e.g. graph-mesh
     // controlled meshes (doc/editor/gltf_scene_roundtrip.md phase 3

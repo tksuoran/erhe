@@ -120,6 +120,34 @@ void apply_persistent_item_flags(erhe::Item_base& item, const uint64_t listed_bi
     });
 }
 
+auto get_item_user_flags(const erhe::Item_base& item) -> std::vector<std::string>
+{
+    const erhe::property::Owner_type owner_type = item.get_property_owner_type();
+    std::vector<std::string>         names;
+    item.for_each_local_value(
+        [owner_type, &names](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+            if (erhe::property::Property_flags::is_user_flag(property.get_metadata(owner_type).flags) && std::get<bool>(value)) {
+                names.emplace_back(property.get_name());
+            }
+        }
+    );
+    return names;
+}
+
+void apply_item_user_flags(erhe::Item_base& item, const std::vector<std::string>& names)
+{
+    const erhe::property::Sealed_write_scope load_scope; // lock_edit can come before the others
+    const erhe::property::Owner_type         owner_type = item.get_property_owner_type();
+    for (const std::string& name : names) {
+        const erhe::property::Dependency_property* const property = erhe::property::Property_registry::get().find_for_object(item, name);
+        if ((property == nullptr) || !erhe::property::Property_flags::is_user_flag(property->get_metadata(owner_type).flags)) {
+            log_gltf->warn("'{}': '{}' is no user flag of {} - ignored", item.get_name(), name, item.get_type_name());
+            continue;
+        }
+        static_cast<void>(item.set_value(*property, erhe::property::Property_value{true}));
+    }
+}
+
 namespace {
 
 void append_json_string(std::string& out, const std::string_view text)
@@ -149,9 +177,9 @@ void append_json_string(std::string& out, const std::string_view text)
 
 } // anonymous namespace
 
-auto instance_overrides_to_json(const erhe::Hierarchy& carrier) -> std::string
+auto instance_overrides_to_json(const erhe::Hierarchy& carrier, const erhe::scene::Instance_flag_overrides flags) -> std::string
 {
-    const std::vector<erhe::scene::Instance_override> overrides = erhe::scene::collect_instance_overrides(carrier, erhe::scene::Instance_flag_overrides::ignore);
+    const std::vector<erhe::scene::Instance_override> overrides = erhe::scene::collect_instance_overrides(carrier, flags);
     if (overrides.empty()) {
         return std::string{};
     }

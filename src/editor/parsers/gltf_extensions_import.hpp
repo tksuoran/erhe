@@ -49,6 +49,7 @@ public:
     std::string                                                     editor_asset;
     // The sequence the scene plays, an index in ERHE_sequences.
     std::optional<std::size_t>                                      sequence_index;
+    std::vector<std::string>                                        user_flags;
 };
 
 [[nodiscard]] auto parse_gltf_scene_state(const erhe::gltf::Gltf_data& gltf_data) -> std::optional<Gltf_scene_state>;
@@ -83,6 +84,7 @@ public:
     std::string                                      name;
     std::vector<std::pair<std::string, std::string>> properties;
     bool                                             has_properties{false};
+    std::vector<std::string>                         user_flags;
 };
 
 class Gltf_physics_item_names
@@ -91,6 +93,7 @@ public:
     std::vector<Gltf_physics_item_record> physics_materials;
     std::vector<Gltf_physics_item_record> physics_joints;
     std::vector<std::string>              collision_filters;
+    std::vector<std::vector<std::string>> collision_filter_user_flags; // by index, or shorter
 };
 
 [[nodiscard]] auto parse_gltf_physics_item_names(const erhe::gltf::Gltf_data& gltf_data) -> Gltf_physics_item_names;
@@ -176,6 +179,12 @@ void append_sequence_operations(
 // Gives the sequence of a loaded file its tracks and clips; one warning names the clips it may not have.
 void accept_loaded_arrangement(const erhe::scene::Loaded_animation_sequence& loaded);
 
+// Whose scene the folders of a file go into: a folder that exists is the file's own only when the file is opened.
+enum class Library_folder_scene : unsigned int {
+    file   = 0,
+    target = 1 // of an import
+};
+
 // ERHE_scene library_folders: the tree position of every resource the file
 // places somewhere other than its kind scope (doc/editor/content_library_folders.md
 // D5/D6). A saved path may name any prim of the scene tree (C5), so this runs
@@ -184,6 +193,7 @@ void accept_loaded_arrangement(const erhe::scene::Loaded_animation_sequence& loa
 void append_library_folders_operation(
     const erhe::gltf::Gltf_data&             gltf_data,
     const std::shared_ptr<Scene_root>&       scene_root,
+    Library_folder_scene                     folder_scene,
     std::vector<std::shared_ptr<Operation>>& operations
 );
 

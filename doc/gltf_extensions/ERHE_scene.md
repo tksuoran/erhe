@@ -31,6 +31,10 @@ plain interchange exports never do.
 - `sequence` (optional): the animation sequence the scene plays, an index into
   `ERHE_sequences` `sequences`. The `properties` map leaves the property out.
   Omitted when the scene names none.
+- `user_flags` (optional): the flags the user has set on the scene item
+  ([flags.md](flags.md) "User flags"). An entry of `styles`,
+  `physics_materials`, `physics_joints` and `library_folders` has the same
+  member for its item.
 - `enable_physics`: whether the scene owns a physics world.
 - `editor_asset` (optional): the path of the scene's editor asset relative
   to the file (`doc/plans/prepared_assets.md` R2.2;
@@ -91,6 +95,9 @@ plain interchange exports never do.
   `KHR_physics_rigid_bodies` `collisionFilters` entries, by index, so the
   content library's collision filters keep their names across a save and
   reload. Omitted when the file has none.
+- `collision_filter_user_flags` (optional): the user flags of the collision
+  filters, an array of names per filter, by index. Omitted when no filter has
+  one.
 - `library_folders` (optional): where the scene's content-library resources
   sit in the scene tree (`doc/editor/content_library_folders.md` D5), parents before
   their children. Each entry has `path` (the prim's slash-separated path from
@@ -103,9 +110,10 @@ plain interchange exports never do.
   the load creates the scopes it names. Any other `path` names a prim of the
   scene tree - an `Xform`, a `Mesh`, a `Scope` under one - and the load
   resolves it against the tree after the nodes exist, never creating one. A
-  resource no entry names loads into its kind scope, which is why entries for
-  a bare kind scope are not written. Omitted when every resource sits under
-  its kind scope.
+  resource no entry names loads into its kind scope, so an entry for a
+  bare kind scope is written only for its `user_flags`, which it has alone. A
+  prim that is a node of the file has its flags in `ERHE_node`. Omitted when
+  every resource sits under its kind scope and no such scope has a flag.
 
 ## JSON layout
 
@@ -146,8 +154,8 @@ Importing a file that carries `ERHE_scene` as an ASSET into an existing
 scene ignores everything but `library_folders` - an import must not change
 the target scene's settings, while the imported library entries keep their
 folders. In both paths the folders are placed after every library entry of
-the file exists; a folder that already exists keeps its property values,
-and a listed item name the category does not hold is logged and skipped.
+the file exists; on an import a folder that already exists keeps its
+property values and flags, and a listed item name the category does not hold is logged and skipped.
 
 ## Schema
 

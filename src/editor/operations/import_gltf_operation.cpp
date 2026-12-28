@@ -7,6 +7,7 @@
 
 #include "erhe_file/file.hpp"
 #include "erhe_primitive/build_info.hpp"
+#include "erhe_property/dependency_object.hpp"
 
 #include <fmt/format.h>
 
@@ -126,7 +127,11 @@ void Import_gltf_operation::execute(App_context& context)
             return;
         }
     }
-    m_compound->execute(context);
+    // The operations of the compound finish the items that the file locks.
+    {
+        const erhe::property::Sealed_write_scope load_scope;
+        m_compound->execute(context);
+    }
     if (m_compound->is_refused()) {
         set_refused(m_compound->get_error());
     } else if (const std::shared_ptr<Scene_root> scene_root = m_recipe.scene_root.lock(); scene_root) {
@@ -149,6 +154,7 @@ void Import_gltf_operation::undo(App_context& context)
         // A failed rebuild left nothing to undo. Inert, not an error.
         return;
     }
+    const erhe::property::Sealed_write_scope load_scope;
     undo_operation(context, *m_compound);
 }
 

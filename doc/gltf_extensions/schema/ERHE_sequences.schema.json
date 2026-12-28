@@ -14,6 +14,7 @@
                     "name":       {"type": "string"},
                     "properties": {"type": "object", "additionalProperties": {"type": "string"}, "description": "local property values of the sequence: frame_rate, end_time, loop"},
                     "style":      {"type": "string", "description": "reference path of the style the sequence uses"},
+                    "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""},
                     "tracks": {
                         "type": "array",
                         "items": {

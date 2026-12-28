@@ -51,6 +51,7 @@ and a glTF file parse reads none of them.
 | [`ERHE_animation`](ERHE_animation.md) | asset root | animation channels core glTF cannot carry: any registered property with a keyframe form |
 | [`ERHE_sequences`](ERHE_sequences.md) | asset root | the animation sequences: tracks and clips that place the animations |
 | [`ERHE_texture_properties`](ERHE_texture_properties.md) | asset root | draft: per-image texture properties (transfer function, normal encoding, mipmap generation, wrap) |
+| [`ERHE_item_flags`](ERHE_item_flags.md) | asset root | draft: the flags the user has set on materials, images, animations and skins |
 | [`ERHE_asset_reference`](ERHE_asset_reference.md) | top-level object (materials first) | proxy for a definition in another glTF file ({file, uid}) |
 
 JSON schemas live in [`schema/`](schema/); each `*.schema.json` validates
@@ -58,7 +59,7 @@ the extension's JSON value (the object stored under the extension name in
 `"extensions"`).
 
 Writer / reader: `src/erhe/gltf/erhe_gltf/gltf_fastgltf.cpp` (library-domain
-extensions: animation, sequences, geometry, node, camera, light, curve, material, the prepared mesh data
+extensions: animation, sequences, item_flags, geometry, node, camera, light, curve, material, the prepared mesh data
 (including the LOD chains),
 texture_ktx2, texture_properties, pvs) and
 `src/editor/parsers/gltf_extensions_export.cpp` /

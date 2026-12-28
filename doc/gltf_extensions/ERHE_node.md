@@ -70,7 +70,10 @@ Carries the erhe Item state of a node that core glTF cannot express:
     path form (`Hierarchy::get_path()`, names separated by `/`). The empty
     path is the target clone itself.
   - `properties`: the item's own local values, in the same name to text
-    form `properties` above uses; `active` rides it like any other.
+    form `properties` above uses; `active` rides it like any other. A scene
+    save adds the user flags ([flags.md](flags.md) "User flags") that differ
+    from the template counterpart's, `"true"` or `"false"`, unless the editor
+    seals the instance.
   - `transform` (optional): the item's local transform as 16 floats in
     erhe's column-major order, written only when it differs from the
     template counterpart's.

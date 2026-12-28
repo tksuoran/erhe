@@ -37,6 +37,7 @@
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_item/hierarchy.hpp"
+#include "erhe_physics/collision_filter.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_physics/physics_joint_settings.hpp"
 #include "erhe_physics/physics_material.hpp"
@@ -111,6 +112,19 @@ namespace {
     return nlohmann::json::parse(erhe::gltf::item_local_properties_to_json(item));
 }
 
+// The user flags of an item in its own entry (doc/gltf_extensions/flags.md "User flags").
+void add_user_flags(erhe::gltf::Gltf_export_arguments& arguments, const erhe::Item_base& item, nlohmann::json& entry)
+{
+    if (arguments.user_flags != erhe::gltf::User_flag_export::all_items) {
+        return;
+    }
+    arguments.items_with_written_flags.insert(&item);
+    const std::vector<std::string> names = erhe::gltf::get_item_user_flags(item);
+    if (!names.empty()) {
+        entry["user_flags"] = names;
+    }
+}
+
 // Same guard as the scene.json save passes: nodes inside a prefab instance
 // subtree are not exported (the instance root exports as an externalAsset
 // reference), so no payloads may be built for them.
@@ -149,6 +163,7 @@ public:
     const erhe::primitive::Material* material{nullptr};
     float                            density{1.0f};
     erhe::primitive::Normal_style    normal_style{erhe::primitive::Normal_style::corner_normals};
+    nlohmann::json                   user_flags = nlohmann::json::object(); // the member alone, or empty
 };
 
 class Material_binding_record
@@ -437,6 +452,12 @@ void add_gltf_editor_state(
     // A Scene item is flat (R10.3): a material another container defines is written in full.
     if (scene_file) {
         add_material_asset_references(arguments, scene_root, scene_root.get_content_library(), export_path);
+        arguments.user_flags = erhe::gltf::User_flag_export::all_items;
+        for (auto& [node, external_asset] : arguments.external_assets) {
+            external_asset.flag_overrides = is_sealed_instance_carrier(*node)
+                ? erhe::scene::Instance_flag_overrides::ignore
+                : erhe::scene::Instance_flag_overrides::collect;
+        }
     }
 
     const erhe::scene::Scene& scene = scene_root.get_scene();
@@ -532,6 +553,7 @@ void add_gltf_editor_state(
             if (scene.get_style()) {
                 scene_json["style"] = scene.get_style()->get_reference_path();
             }
+            add_user_flags(arguments, scene, scene_json);
         }
         // A COPY: the file records the selection of the set it writes, under
         // the path the reloaded scene carries that set on - the file's own
@@ -585,6 +607,7 @@ void add_gltf_editor_state(
                 if (style->get_style()) {
                     entry["style"] = style->get_style()->get_reference_path();
                 }
+                add_user_flags(arguments, *style, entry);
                 styles.push_back(std::move(entry));
             }
             if (!styles.empty()) {
@@ -606,6 +629,7 @@ void add_gltf_editor_state(
                     nlohmann::json entry{{"name", descriptions[i].name}};
                     if ((i < physics_items.materials.size()) && physics_items.materials[i]) {
                         entry["properties"] = json_properties(*physics_items.materials[i]);
+                        add_user_flags(arguments, *physics_items.materials[i], entry);
                     }
                     materials.push_back(std::move(entry));
                 }
@@ -618,6 +642,7 @@ void add_gltf_editor_state(
                     nlohmann::json entry{{"name", descriptions[i].name}};
                     if ((i < physics_items.joint_settings.size()) && physics_items.joint_settings[i]) {
                         entry["properties"] = json_properties(*physics_items.joint_settings[i]);
+                        add_user_flags(arguments, *physics_items.joint_settings[i], entry);
                     }
                     joints.push_back(std::move(entry));
                 }
@@ -629,6 +654,19 @@ void add_gltf_editor_state(
                     names.push_back(filter.name);
                 }
                 scene_json["collision_filter_names"] = std::move(names);
+                nlohmann::json filter_flags = nlohmann::json::array();
+                bool           any_flag     = false;
+                for (const std::shared_ptr<erhe::physics::Collision_filter>& filter : physics_items.collision_filters) {
+                    nlohmann::json entry = nlohmann::json::object();
+                    if (filter) {
+                        add_user_flags(arguments, *filter, entry);
+                    }
+                    any_flag = any_flag || !entry.empty();
+                    filter_flags.push_back(entry.value("user_flags", nlohmann::json::array()));
+                }
+                if (any_flag) {
+                    scene_json["collision_filter_user_flags"] = std::move(filter_flags);
+                }
             }
         }
         // library_folders (doc/editor/content_library_folders.md D5): the tree
@@ -650,11 +688,28 @@ void add_gltf_editor_state(
             const auto is_session_only = [](const erhe::Hierarchy& prim) -> bool {
                 return (prim.get_flag_bits() & erhe::Item_flags::session_only) != 0;
             };
+            // A folder elsewhere that is no node of the file is not made again by a load: its flags are lost content.
+            const auto is_below_kind_scope = [&kind_scopes](const erhe::Hierarchy& prim) -> bool {
+                for (std::shared_ptr<erhe::Hierarchy> parent = prim.get_parent().lock(); parent; parent = parent->get_parent().lock()) {
+                    if (kind_scopes.contains(parent.get())) {
+                        return true;
+                    }
+                }
+                return false;
+            };
             const std::function<void(const erhe::Hierarchy&)> collect_prim =
                 [&](const erhe::Hierarchy& prim) -> void
                 {
                     const bool is_kind_scope = kind_scopes.contains(&prim);
                     const bool is_scope      = (dynamic_cast<const erhe::Scope*>(&prim) != nullptr);
+                    const bool is_node       = (prim.get_flag_bits() & erhe::Item_flags::content) != 0; // ERHE_node has its flags
+                    if (is_kind_scope && !is_node) {
+                        nlohmann::json entry{{"path", prim.get_path()}};
+                        add_user_flags(arguments, prim, entry);
+                        if (entry.contains("user_flags")) {
+                            library_folders.push_back(std::move(entry));
+                        }
+                    }
                     if (!is_kind_scope) {
                         nlohmann::json items = nlohmann::json::array();
                         for (const std::shared_ptr<erhe::Hierarchy>& child : prim.get_children()) {
@@ -677,6 +732,9 @@ void add_gltf_editor_state(
                             }
                             if (!items.empty()) {
                                 entry["items"] = items;
+                            }
+                            if (is_folder_scope && !is_node && is_below_kind_scope(prim)) {
+                                add_user_flags(arguments, prim, entry);
                             }
                             library_folders.push_back(std::move(entry));
                         }
@@ -725,6 +783,7 @@ void add_gltf_editor_state(
             {"properties", std::move(properties)}
         };
         append_members(arguments.extension_payloads.nodes[joint_node], fmt::format("\"ERHE_physics_joint\":{}", payload.dump()));
+        arguments.items_with_written_flags.insert(joint.get());
         any_joint_payload = true;
     }
     if (any_joint_payload) {
@@ -756,6 +815,8 @@ void add_gltf_editor_state(
                         log_parsers->warn("add_gltf_editor_state: brush '{}' has no geometry - not exported", brush->get_name());
                         continue;
                     }
+                    nlohmann::json user_flags = nlohmann::json::object();
+                    add_user_flags(arguments, *brush, user_flags);
                     data->brushes.push_back(
                         Brush_record{
                             .name         = brush->get_name(),
@@ -763,6 +824,7 @@ void add_gltf_editor_state(
                             .material     = brush->get_material().get(),
                             .density      = brush->get_density(),
                             .normal_style = brush->get_normal_style(),
+                            .user_flags   = std::move(user_flags),
                         }
                     );
                     arguments.extra_meshes.push_back(
@@ -793,12 +855,12 @@ void add_gltf_editor_state(
                 log_parsers->error("glTF export: Graph Texture '{}' is not written: {}", graph_texture->get_name(), refusal);
                 continue;
             }
-            data->graph_textures.push_back(
-                nlohmann::json{
-                    {"name",  graph_texture->get_name()},
-                    {"graph", std::move(graph)},
-                }
-            );
+            nlohmann::json entry{
+                {"name",  graph_texture->get_name()},
+                {"graph", std::move(graph)},
+            };
+            add_user_flags(arguments, *graph_texture, entry);
+            data->graph_textures.push_back(std::move(entry));
         }
     }
     if (content_library) {
@@ -812,12 +874,12 @@ void add_gltf_editor_state(
                 log_parsers->error("glTF export: Graph Mesh '{}' is not written: {}", graph_mesh->get_name(), refusal);
                 continue;
             }
-            data->graph_meshes.push_back(
-                nlohmann::json{
-                    {"name",  graph_mesh->get_name()},
-                    {"graph", std::move(graph)},
-                }
-            );
+            nlohmann::json entry{
+                {"name",  graph_mesh->get_name()},
+                {"graph", std::move(graph)},
+            };
+            add_user_flags(arguments, *graph_mesh, entry);
+            data->graph_meshes.push_back(std::move(entry));
         }
     }
     // A Scene item holds what is drawn; the schematic is authoring state.
@@ -1015,6 +1077,7 @@ void add_gltf_editor_state(
                             log_parsers->warn("glTF editor state: brush '{}' material was not exported - reference dropped", record.name);
                         }
                     }
+                    entry.update(record.user_flags);
                     brushes.push_back(std::move(entry));
                 }
                 if (!brushes.empty()) {

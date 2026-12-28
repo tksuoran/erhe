@@ -41,6 +41,7 @@ public:
     std::string                                      name{};
     std::vector<std::pair<std::string, std::string>> properties{}; // qualified erhe property name -> D16 text
     Physics_property_set                             property_set{Physics_property_set::listed_values};
+    std::vector<std::string>                         user_flags{}; // glTF; a USD file has them among the properties
     // The prim of the loaded tree the item is placed under. The item rides
     // that tree's insert then, the way a material the file placed does; an
     // item with no parent gets a content-library attach operation of its own,

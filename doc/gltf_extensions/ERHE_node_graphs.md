@@ -17,6 +17,8 @@ bindings:
   parameters, links by node index + pin slot - the geometry/texture-graph
   v1 format; no string-in-string escaping).
 - `graph_meshes`: Graph Mesh assets (procedural geometry), same shape.
+  An entry of either has `user_flags` when the user has set a flag on the item
+  ([flags.md](flags.md) "User flags").
 - `material_bindings`: material texture slots sourced from a Graph
   Texture: `{material (glTF material index), slot, graph_texture (name)}`.
   Slot is one of `base_color`, `metallic_roughness`, `normal`,

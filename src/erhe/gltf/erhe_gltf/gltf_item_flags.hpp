@@ -9,6 +9,7 @@
 
 namespace erhe { class Hierarchy; class Item_base; }
 namespace erhe::property { class Dependency_property; }
+namespace erhe::scene { enum class Instance_flag_overrides : unsigned int; }
 
 namespace erhe::gltf {
 
@@ -52,6 +53,12 @@ public:
 // left untouched.
 void apply_persistent_item_flags(erhe::Item_base& item, uint64_t listed_bits);
 
+// The names of the user flags that are set on the item (doc/gltf_extensions/flags.md "User flags").
+[[nodiscard]] auto get_item_user_flags(const erhe::Item_base& item) -> std::vector<std::string>;
+
+// Sets the named user flags, also on a sealed item, and leaves every other flag. Warns about a name that is none.
+void apply_item_user_flags(erhe::Item_base& item, const std::vector<std::string>& names);
+
 // Local property values (doc/erhe/property_system.md D23 / D14): the
 // "properties" object next to "flags" holds every local value of the item's
 // registered properties that is stored (not bridged, not an expression)
@@ -68,7 +75,7 @@ void apply_persistent_item_flags(erhe::Item_base& item, uint64_t listed_bits);
 // floats when it differs from the template counterpart's. The empty string
 // when the instance holds none, so the member is written only where there is
 // something to write.
-[[nodiscard]] auto instance_overrides_to_json(const erhe::Hierarchy& carrier) -> std::string;
+[[nodiscard]] auto instance_overrides_to_json(const erhe::Hierarchy& carrier, erhe::scene::Instance_flag_overrides flags) -> std::string;
 
 // Applies one serialized local value; false (logged) for an unknown name
 // or a value that does not parse as the property's type.

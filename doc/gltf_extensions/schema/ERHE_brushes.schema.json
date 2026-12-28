@@ -14,7 +14,8 @@
                     "mesh":         {"type": "integer", "minimum": 0},
                     "material":     {"type": "integer", "minimum": 0},
                     "density":      {"type": "number"},
-                    "normal_style": {"type": "string", "enum": ["none", "corner_normals", "polygon_normals", "point_normals"]}
+                    "normal_style": {"type": "string", "enum": ["none", "corner_normals", "polygon_normals", "point_normals"]},
+                    "user_flags": {"type": "array", "items": {"type": "string"}, "description": "flags.md \"User flags\""}
                 },
                 "required": ["name", "mesh", "density", "normal_style"]
             }

@@ -14,7 +14,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
-- A USD file keeps the locks of your items and which plants move in the wind.
+- A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.
 
 #### hextiles
 
@@ -33,6 +33,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   Version 0.1.0 opens such a file and takes the flags too, but an item with `lock_edit` misses the `erhe:` values that it
   reads after the lock, for example `erhe:Mesh:shadow_cast`; a save with that version then drops them.
 - `erhe::imgui`: the layout file of a `Window_imgui_host` with UI scaling has the font size of its layout, which is scaled when it is read with another one (`doc/erhe/imgui.md` "UI scale").
+- `erhe::gltf`: `Gltf_export_arguments::user_flags` with `User_flag_export`, `items_with_written_flags` and
+  `Gltf_export_external_asset::flag_overrides`: a scene file holds the locks and the other flags of the user of every item, in the
+  new `ERHE_item_flags` and in `user_flags` members of the other extensions, and `lost_content` names an item whose flags have no
+  place. `get_item_user_flags()` and `apply_item_user_flags()` (`doc/erhe/gltf.md` "Item flags"). Version 0.1.0 opens such a file
+  without these flags.
 - `erhe::imgui`: `Imgui_settings::strong_font` and `Imgui_renderer::strong_font()`, a heavier weight of the primary font for a program that names one.
 - `erhe::window`: `Window_configuration::screen_orientation`, `landscape` as before or `any` (`doc/erhe/window.md` "Orientation of the screen"), and `turn_emulated_screen()` for tests.
 - `erhe::window`: `Context_window::has_native_window()` (`doc/erhe/window.md` "Background").
@@ -103,6 +108,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::gltf`: `instance_overrides_to_json()` takes an `erhe::scene::Instance_flag_overrides`.
 - `erhe::scene`: `collect_instance_override_items()` and `collect_instance_overrides()` take an `Instance_flag_overrides` (`doc/erhe/scene.md`).
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.

@@ -127,6 +127,26 @@ void apply_flags(erhe::Item_base& item, const nlohmann::json& payload)
     }
 }
 
+[[nodiscard]] auto to_names(const nlohmann::json& value) -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    if (value.is_array()) {
+        for (const nlohmann::json& name : value) {
+            if (name.is_string()) {
+                names.push_back(name.get<std::string>());
+            }
+        }
+    }
+    return names;
+}
+
+// The `user_flags` of an item's entry (doc/gltf_extensions/flags.md "User flags").
+[[nodiscard]] auto read_user_flags(const nlohmann::json& entry) -> std::vector<std::string>
+{
+    const auto it = entry.find("user_flags");
+    return (it != entry.end()) ? to_names(*it) : std::vector<std::string>{};
+}
+
 } // anonymous namespace
 
 auto parse_gltf_scene_state(const erhe::gltf::Gltf_data& gltf_data) -> std::optional<Gltf_scene_state>
@@ -175,6 +195,7 @@ auto parse_gltf_scene_state(const erhe::gltf::Gltf_data& gltf_data) -> std::opti
     if (payload.contains("editor_asset") && payload["editor_asset"].is_string()) {
         state.editor_asset = payload["editor_asset"].get<std::string>();
     }
+    state.user_flags = read_user_flags(payload);
     return state;
 }
 
@@ -236,7 +257,8 @@ auto parse_gltf_physics_item_names(const erhe::gltf::Gltf_data& gltf_data) -> Gl
         for (const nlohmann::json& entry : *array_it) {
             Gltf_physics_item_record record{};
             if (entry.is_object()) {
-                record.name = get_json_string(entry, "name");
+                record.name       = get_json_string(entry, "name");
+                record.user_flags = read_user_flags(entry);
                 const auto properties_it = entry.find("properties");
                 if ((properties_it != entry.end()) && properties_it->is_object()) {
                     record.has_properties = true;
@@ -253,6 +275,12 @@ auto parse_gltf_physics_item_names(const erhe::gltf::Gltf_data& gltf_data) -> Gl
     read_records("physics_materials", names.physics_materials);
     read_records("physics_joints",    names.physics_joints);
     read_names("collision_filter_names", names.collision_filters);
+    const auto filter_flags_it = payload.find("collision_filter_user_flags");
+    if ((filter_flags_it != payload.end()) && filter_flags_it->is_array()) {
+        for (const nlohmann::json& entry : *filter_flags_it) {
+            names.collision_filter_user_flags.push_back(to_names(entry));
+        }
+    }
     return names;
 }
 
@@ -467,6 +495,7 @@ void import_brushes(
         if (material) {
             brush->set_material(material);
         }
+        erhe::gltf::apply_item_user_flags(*brush, read_user_flags(entry));
         // folder_path is read from older files only; the writer places
         // brushes through ERHE_scene library_folders (D5).
         const std::string folder_path = get_json_string(entry, "folder_path");
@@ -529,6 +558,7 @@ void import_node_graphs(
                 log_parsers->warn("glTF editor state: Graph Texture '{}' graph failed to load", name);
             }
             graph_texture->on_loaded(); // doc/editor/graph_texture.md "Stored bakes"
+            erhe::gltf::apply_item_user_flags(*graph_texture, read_user_flags(entry));
             graph_textures.push_back(graph_texture);
             operations.push_back(
                 make_library_attach_operation(
@@ -560,6 +590,7 @@ void import_node_graphs(
             if (!read_graph_mesh_graph(*graph_mesh, entry["graph"], context)) {
                 log_parsers->warn("glTF editor state: Graph Mesh '{}' graph failed to load", name);
             }
+            erhe::gltf::apply_item_user_flags(*graph_mesh, read_user_flags(entry));
             graph_meshes.push_back(graph_mesh);
             operations.push_back(
                 make_library_attach_operation(
@@ -684,6 +715,7 @@ public:
     std::vector<std::pair<std::string, std::string>> properties{}; // local values, name -> text
     std::vector<std::string>                         items{};      // names of the entries directly in the folder
     std::string                                      style{};      // the style item the folder uses, by name (empty: none)
+    std::vector<std::string>                         user_flags{};
 };
 
 // The style item of that name in the library's Styles folder, or null.
@@ -706,17 +738,20 @@ public:
 // operation of the same import AND after the imported nodes enter the scene,
 // because a saved path may name any prim of the tree (C5). Properties apply
 // only to scopes this operation creates: an existing prim of the same path
-// (an import into a scene that already has it) keeps its values. Undo moves
+// (an import into a scene that already has it) keeps its values, and its flags
+// unless the scene is the file's own (Library_folder_scene::file). Undo moves
 // the resources back and removes the created scopes.
 class Content_library_folders_operation : public Operation
 {
 public:
     Content_library_folders_operation(
         std::shared_ptr<Scene_root>        scene_root,
-        std::vector<Library_folder_record> folders
+        std::vector<Library_folder_record> folders,
+        const Library_folder_scene         folder_scene
     )
-        : m_scene_root{std::move(scene_root)}
-        , m_folders   {std::move(folders)}
+        : m_scene_root  {std::move(scene_root)}
+        , m_folders     {std::move(folders)}
+        , m_folder_scene{folder_scene}
     {
         set_description(fmt::format("[{}] Content_library_folders ({} folders)", get_serial(), m_folders.size()));
     }
@@ -755,6 +790,9 @@ public:
             }
             for (const std::string& item_name : record.items) {
                 place_item(*content_library, destination, record.path, item_name);
+            }
+            if (created || (m_folder_scene == Library_folder_scene::file)) {
+                erhe::gltf::apply_item_user_flags(*destination, record.user_flags);
             }
         }
     }
@@ -839,6 +877,7 @@ private:
         }
         if (placed_here) {
             m_created_folders.push_back(kind_scope);
+            out_created = true;
         }
         std::shared_ptr<erhe::Hierarchy> current = kind_scope;
         std::size_t start = (first_slash == std::string::npos) ? path.size() : first_slash + 1;
@@ -867,9 +906,7 @@ private:
             }
             current = found;
         }
-        // A bare kind-scope path names no folder: its resources are where the
-        // attach operations already put them.
-        out_destination = (current && (current->get_path() != first_name)) ? current : std::shared_ptr<erhe::Hierarchy>{};
+        out_destination = current;
     }
 
     void place_item(
@@ -908,6 +945,7 @@ private:
 
     std::shared_ptr<Scene_root>               m_scene_root;
     std::vector<Library_folder_record>        m_folders;
+    Library_folder_scene                      m_folder_scene;
     std::vector<std::shared_ptr<erhe::Scope>> m_created_folders;
     std::vector<Move>                         m_moves;
 };
@@ -917,6 +955,7 @@ private:
 void append_library_folders_operation(
     const erhe::gltf::Gltf_data&             gltf_data,
     const std::shared_ptr<Scene_root>&       scene_root,
+    const Library_folder_scene               folder_scene,
     std::vector<std::shared_ptr<Operation>>& operations
 )
 {
@@ -955,13 +994,14 @@ void append_library_folders_operation(
                 }
             }
         }
-        record.style = get_json_string(entry, "style");
+        record.style      = get_json_string(entry, "style");
+        record.user_flags = read_user_flags(entry);
         records.push_back(std::move(record));
     }
     if (records.empty()) {
         return;
     }
-    operations.push_back(std::make_shared<Content_library_folders_operation>(scene_root, std::move(records)));
+    operations.push_back(std::make_shared<Content_library_folders_operation>(scene_root, std::move(records), folder_scene));
 }
 
 void apply_scene_item_style(
@@ -1072,6 +1112,7 @@ void import_styles(
                 }
             }
         }
+        erhe::gltf::apply_item_user_flags(*style, read_user_flags(entry));
         operations.push_back(
             make_library_attach_operation(
                 context,

@@ -32,7 +32,8 @@ void import_gltf_physics(
             .properties   = record.properties,
             .property_set = record.has_properties
                 ? Physics_property_set::complete_local_set
-                : Physics_property_set::listed_values
+                : Physics_property_set::listed_values,
+            .user_flags   = record.user_flags
         };
     };
     arguments.materials.reserve(item_names.physics_materials.size());
@@ -49,7 +50,12 @@ void import_gltf_physics(
     }
     arguments.collision_filters.reserve(item_names.collision_filters.size());
     for (const std::string& name : item_names.collision_filters) {
-        arguments.collision_filters.push_back(Physics_import_item{.name = name});
+        const std::size_t index = arguments.collision_filters.size();
+        Physics_import_item item{.name = name};
+        if (index < item_names.collision_filter_user_flags.size()) {
+            item.user_flags = item_names.collision_filter_user_flags[index];
+        }
+        arguments.collision_filters.push_back(std::move(item));
     }
 
     // A body's own values are the node's (P8): they ride ERHE_node

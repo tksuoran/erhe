@@ -704,6 +704,31 @@ writes the slot empty. A slot without a value is written from the texture
 it holds. The editor writes the slots of texture graph bakes this way
 (`doc/editor/graph_texture.md` "Saving and Export").
 
+## Item flags
+
+The flags of the user (`Property_flags::is_user_flag()`, `lock_edit` and the
+others) of a node are in `ERHE_node`, in every export. With
+`Gltf_export_arguments::user_flags = User_flag_export::all_items`, which a scene
+save sets, the file holds those of every other item too
+(`doc/gltf_extensions/flags.md` "User flags"):
+
+- The exporter writes those of materials, textures, animations and skins in
+  `ERHE_item_flags`, of sequences in `ERHE_sequences`, and of the items of an
+  instance in `ERHE_node` `overrides`, where
+  `Gltf_export_external_asset::flag_overrides` asks for it.
+- The editor writes those of its own kinds and names these items in
+  `items_with_written_flags`.
+- The exporter walks the whole tree below the root node. An item with a flag
+  that neither of them writes is in `lost_content`: the root node, an import
+  root without a transform, an item that is not written itself. So an item of a
+  new kind is reported until it has a place.
+
+The flags are set after the values of the item (`apply_item_user_flags()`), and
+an item with `lock_edit` is sealed from then on. The code that finishes the
+items holds an `erhe::property::Sealed_write_scope` (`doc/erhe/item.md` "Locks
+of a loaded tree"): the glTF import and open, their undo and redo, a prefab
+template, and the binding of material textures.
+
 ## Validation of an export
 
 Every document, `.glb` and `.gltf`, goes through `fastgltf::validate()` before

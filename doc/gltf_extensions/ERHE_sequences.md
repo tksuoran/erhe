@@ -48,6 +48,7 @@ reader without the extension sees the animations alone. `ERHE_scene`
 | `sequences[].name` | string | the name of the item |
 | `sequences[].properties` | object | its local property values, name to text, as the `properties` map of `ERHE_node` |
 | `sequences[].style` | string | the reference path of the style it uses; absent without one |
+| `sequences[].user_flags` | array | the flags the user has set on it ([flags.md](flags.md) "User flags"); absent without one |
 | `sequences[].tracks` | array | `name` and `muted` of each track |
 | `sequences[].clips` | array | the clips, in placement order |
 | `clips[].track` | integer | index into `tracks` |

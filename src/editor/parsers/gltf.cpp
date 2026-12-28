@@ -86,6 +86,7 @@
 
 #include "erhe_math/math_util.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_property/dependency_object.hpp"
 #include "erhe_task/task.hpp"
 
 #include "scene/generated/scene_settings_serialization.hpp"
@@ -1326,6 +1327,7 @@ auto make_import_gltf_operation(
     Gltf_import_recipe* const          recipe
 ) -> std::shared_ptr<Operation>
 {
+    const erhe::property::Sealed_write_scope load_scope; // finishes the items that the file locks
     ERHE_VERIFY(scene_root);
     erhe::graphics::Device& graphics_device = *context.graphics_device;
     tf::Executor&           executor        = *context.foreground_executor;
@@ -1722,7 +1724,7 @@ auto make_import_gltf_operation(
     append_unresolved_object_property_operations(gltf_data, scene_root, operations);
     append_unresolved_animation_channel_operation(gltf_data, scene_root, operations);
     append_sequence_operations(context, gltf_data, scene_root, path, operations);
-    append_library_folders_operation(gltf_data, scene_root, operations);
+    append_library_folders_operation(gltf_data, scene_root, Library_folder_scene::target, operations);
 
     operations.push_back(
         std::make_shared<Async_raytrace_kickoff_operation>(
@@ -2592,6 +2594,7 @@ auto finish_open_scene_gltf(
     const std::shared_ptr<Prepared_asset>&    prepared_asset
 ) -> std::shared_ptr<Scene_root>
 {
+    const erhe::property::Sealed_write_scope load_scope; // finishes the items that the file locks
     ERHE_VERIFY(context.current_command_buffer != nullptr);
     const std::optional<Gltf_scene_state> scene_state = parse_gltf_scene_state(gltf_data);
     if (!scene_state.has_value()) {
@@ -2782,7 +2785,7 @@ auto finish_open_scene_gltf(
         append_unresolved_object_property_operations(gltf_data, scene_root, folder_operations);
         append_unresolved_animation_channel_operation(gltf_data, scene_root, folder_operations);
         append_sequence_operations(context, gltf_data, scene_root, path, folder_operations);
-        append_library_folders_operation(gltf_data, scene_root, folder_operations);
+        append_library_folders_operation(gltf_data, scene_root, Library_folder_scene::file, folder_operations);
         for (const std::shared_ptr<Operation>& operation : folder_operations) {
             operation->execute(context);
         }
@@ -2796,6 +2799,7 @@ auto finish_open_scene_gltf(
                 log_parsers->warn("open_scene_gltf: '{}' names sequence {}, which it does not hold", erhe::file::to_string(path), scene_state->sequence_index.value());
             }
         }
+        erhe::gltf::apply_item_user_flags(scene, scene_state->user_flags);
     }
 
     const std::vector<std::shared_ptr<Graph_mesh>> graphs = content_library->get_all<Graph_mesh>();

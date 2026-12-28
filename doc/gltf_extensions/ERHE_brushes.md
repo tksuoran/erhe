@@ -44,6 +44,8 @@ runtime.
 - `density`: physical density used for mass computation.
 - `normal_style`: `none` | `corner_normals` | `polygon_normals` |
   `point_normals`.
+- `user_flags` (optional): the flags the user has set on the brush
+  ([flags.md](flags.md) "User flags").
 
 ## Load semantics
 

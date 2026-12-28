@@ -733,6 +733,71 @@ void apply_persistent_flags_and_properties(
     }
 }
 
+// The "user_flags" names of one entry (doc/gltf_extensions/flags.md "User flags"); false without the array.
+[[nodiscard]] auto read_user_flags(const simdjson::dom::element& entry, std::vector<std::string>& out_names) -> bool
+{
+    simdjson::dom::array names;
+    if (entry["user_flags"].get_array().get(names) != simdjson::SUCCESS) {
+        return false;
+    }
+    for (const simdjson::dom::element element : names) {
+        std::string_view name;
+        if (element.get_string().get(name) == simdjson::SUCCESS) {
+            out_names.emplace_back(name);
+        }
+    }
+    return true;
+}
+
+// ERHE_item_flags (doc/gltf_extensions/ERHE_item_flags.md). After every other value of the parsed items.
+void apply_item_flags_extension(const std::string& extension_json, Gltf_data& data)
+{
+    simdjson::dom::parser  json_parser;
+    simdjson::dom::element root;
+    std::uint64_t          version = 0;
+    if (json_parser.parse(extension_json).get(root) != simdjson::SUCCESS) {
+        log_gltf->warn("ERHE_item_flags: invalid JSON - extension ignored");
+        return;
+    }
+    if ((root["version"].get_uint64().get(version) != simdjson::SUCCESS) || (version != 1)) {
+        log_gltf->warn("ERHE_item_flags: unsupported version {} - extension ignored", version);
+        return;
+    }
+    std::size_t rejected_count = 0;
+    const auto read_entries = [&root, &rejected_count](const char* const array_name, const char* const index_name, const std::size_t item_count, const auto& apply) {
+        simdjson::dom::array entries;
+        if (root[array_name].get_array().get(entries) != simdjson::SUCCESS) {
+            return;
+        }
+        for (const simdjson::dom::element entry : entries) {
+            std::uint64_t            index = 0;
+            std::vector<std::string> names;
+            if ((entry[index_name].get_uint64().get(index) != simdjson::SUCCESS) || (index >= item_count) || !read_user_flags(entry, names)) {
+                ++rejected_count;
+                continue;
+            }
+            apply(static_cast<std::size_t>(index), names);
+        }
+    };
+    const auto apply_to = [](const auto& items) {
+        return [&items](const std::size_t index, const std::vector<std::string>& names) {
+            if (items[index]) {
+                apply_item_user_flags(*items[index], names);
+            }
+        };
+    };
+    read_entries("materials",  "material",  data.materials.size(),  apply_to(data.materials));
+    read_entries("animations", "animation", data.animations.size(), apply_to(data.animations));
+    read_entries("skins",      "skin",      data.skins.size(),      apply_to(data.skins));
+    std::vector<Gltf_decoded_image>& images = data.image_residency.decoded_images;
+    read_entries("images", "image", images.size(), [&images](const std::size_t index, const std::vector<std::string>& names) {
+        images[index].user_flags = names;
+    });
+    if (rejected_count > 0) {
+        log_gltf->warn("ERHE_item_flags: {} malformed entries rejected", rejected_count);
+    }
+}
+
 // The "property_node_refs" map of an ERHE_node payload
 // (doc/gltf_extensions/ERHE_node.md): qualified property name -> the glTF
 // node index of the item that node-held object reference names. The index
@@ -5594,6 +5659,10 @@ public:
                     }
                 }
             }
+            std::vector<std::string> user_flags;
+            if (read_user_flags(element, user_flags)) {
+                apply_item_user_flags(sequence, user_flags);
+            }
             std::size_t          malformed_count = 0;
             simdjson::dom::array tracks;
             if (element["tracks"].get_array().get(tracks) == simdjson::SUCCESS) {
@@ -7530,6 +7599,9 @@ void finish_resident_image(
     if (texture && !decoded.uid.empty()) {
         texture->set_gltf_uid(std::string_view{decoded.uid});
     }
+    if (texture) {
+        apply_item_user_flags(*texture, decoded.user_flags);
+    }
     if (image_index < data.images.size()) {
         data.images[image_index] = texture;
     }
@@ -8033,6 +8105,7 @@ auto Gltf_image_residency::process_next_image_into_frame(
 
 void Gltf_image_residency::bind_material_textures(Gltf_data& data) const
 {
+    const erhe::property::Sealed_write_scope load_scope; // finishes the materials that the file locks
     for (const Gltf_material_texture_binding& binding : material_texture_bindings) {
         if (binding.material_index >= data.materials.size()) {
             continue;
@@ -9372,6 +9445,12 @@ auto parse_gltf_file(const Gltf_parse_arguments& arguments) -> Gltf_data
             for (const std::shared_ptr<erhe::primitive::Material>& material : result.materials) {
                 elide_default_valued_local_properties(material);
             }
+        }
+    }
+
+    for (const auto& [extension_name, extension_json] : result.asset_extensions.entries) {
+        if (extension_name == "ERHE_item_flags") {
+            apply_item_flags_extension(extension_json, result);
         }
     }
 
@@ -10931,6 +11010,20 @@ private:
         std::vector<Captured_clip> clips;
     };
 
+    // An item with user flags that no payload of its own holds.
+    class Captured_user_flags
+    {
+    public:
+        const erhe::Typed*               prim     {nullptr};
+        const erhe::scene::Node*         node     {nullptr};
+        const erhe::primitive::Material* material {nullptr};
+        const erhe::graphics::Texture*   texture  {nullptr};
+        const erhe::scene::Animation*    animation{nullptr};
+        const erhe::scene::Skin*         skin     {nullptr};
+        std::string                      name;
+        std::vector<std::string>         flags;
+    };
+
     std::vector<Captured_prim>                                               m_prims; // below the root node
     std::unordered_map<const erhe::scene::Mesh*, Captured_mesh>              m_meshes;
     std::unordered_map<const erhe::scene::Skin*, Captured_skin>              m_skins;
@@ -10939,6 +11032,7 @@ private:
     std::vector<std::shared_ptr<erhe::primitive::Primitive>>                 m_unwritten_lod_primitives; // with a LOD request, of meshes the file does not hold
     std::vector<Captured_animation>                                          m_animations;
     std::vector<Captured_sequence>                                           m_sequences;
+    std::vector<Captured_user_flags>                                         m_user_flags;
     std::unordered_map<const erhe::Item_base*, std::string>                  m_item_names; // of the items a log line can name
 
     [[nodiscard]] auto get_captured(const erhe::scene::Mesh& mesh) const -> const Captured_mesh&
@@ -11096,7 +11190,7 @@ private:
             // supplies it - but the overrides the user made inside the
             // instance are the referencing file's own
             // (doc/erhe/usd_compatibility_design.md X2).
-            const std::string overrides = instance_overrides_to_json(*out.node);
+            const std::string overrides = instance_overrides_to_json(*out.node, m_arguments.external_assets.at(out.node).flag_overrides);
             if (!overrides.empty()) {
                 out.instance_members = fmt::format(",\"overrides\":{}", overrides);
             }
@@ -11181,6 +11275,46 @@ private:
         }
     }
 
+    // Every kind of item, so that a new one without a place for its flags is reported.
+    void capture_user_flags(const erhe::Hierarchy& item)
+    {
+        const uint64_t flag_bits = item.get_flag_bits();
+        if ((flag_bits & (erhe::Item_flags::session_only | erhe::Item_flags::render_proxy | m_arguments.excluded_item_flag_bits)) != 0) {
+            return; // made again by its owner
+        }
+        const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(&item);
+        const bool is_users   = ((flag_bits & (erhe::Item_flags::content | erhe::Item_flags::show_in_ui)) != 0) || (node == &m_arguments.root_node);
+        const bool is_written =
+            m_arguments.items_with_written_flags.contains(&item) ||
+            std::any_of(
+                m_arguments.sequences.begin(), m_arguments.sequences.end(),
+                [&item](const std::shared_ptr<erhe::scene::Animation_sequence>& sequence) { return sequence.get() == &item; }
+            );
+        if (is_users && !is_written) {
+            std::vector<std::string> flags = get_item_user_flags(item);
+            if (!flags.empty()) {
+                m_user_flags.push_back(
+                    Captured_user_flags{
+                        .prim      = dynamic_cast<const erhe::Typed*>(&item),
+                        .node      = node,
+                        .material  = dynamic_cast<const erhe::primitive::Material*>(&item),
+                        .texture   = dynamic_cast<const erhe::graphics::Texture*>(&item),
+                        .animation = dynamic_cast<const erhe::scene::Animation*>(&item),
+                        .skin      = dynamic_cast<const erhe::scene::Skin*>(&item),
+                        .name      = item.get_name(),
+                        .flags     = std::move(flags)
+                    }
+                );
+            }
+        }
+        if (m_arguments.external_assets.contains(node)) {
+            return; // the "overrides" of ERHE_node
+        }
+        for (const std::shared_ptr<erhe::Hierarchy>& child : item.get_children()) {
+            capture_user_flags(*child);
+        }
+    }
+
     // A soup has one chain, which a LOD request of any of its users asks for: the content of a prefab instance, which
     // the file does not hold, can share its soups with a written mesh.
     void capture_unwritten_lod_requests(const erhe::Hierarchy& parent)
@@ -11249,6 +11383,12 @@ private:
         if (sequence.get_style()) {
             members += ",\"style\":";
             append_json_string(members, sequence.get_style()->get_reference_path());
+        }
+        if (m_arguments.user_flags == User_flag_export::all_items) {
+            const std::vector<std::string> user_flags = get_item_user_flags(sequence);
+            if (!user_flags.empty()) {
+                members += fmt::format(",\"user_flags\":[\"{}\"]", fmt::join(user_flags, "\",\""));
+            }
         }
         members += ",\"tracks\":[";
         const char* separator = "";
@@ -14258,6 +14398,64 @@ private:
         return out;
     }
 
+    // The ERHE_item_flags JSON value, empty without an entry; reports the flags without a place. After every pass that gives an index.
+    [[nodiscard]] auto write_item_flags_extension() -> std::string
+    {
+        const auto find_index = [](const auto& indices, const auto* const item) -> std::optional<std::size_t> {
+            const auto i = indices.find(item);
+            return (i != indices.end()) ? std::optional<std::size_t>{i->second} : std::optional<std::size_t>{};
+        };
+        class Table
+        {
+        public:
+            const char* array_name;
+            const char* index_name;
+            std::string entries;
+        };
+        Table materials {"materials",  "material",  {}};
+        Table images    {"images",     "image",     {}};
+        Table animations{"animations", "animation", {}};
+        Table skins     {"skins",      "skin",      {}};
+        for (const Captured_user_flags& item : m_user_flags) {
+            if (find_index(m_erhe_node_to_gltf_node_index, item.node).has_value() || find_index(m_erhe_prim_to_gltf_node_index, item.prim).has_value()) {
+                continue; // ERHE_node has them
+            }
+            if (m_arguments.material_asset_references.contains(item.material)) {
+                continue; // the file that defines the material has them
+            }
+            Table*                     table = nullptr;
+            std::optional<std::size_t> index;
+            if (item.material != nullptr) {
+                table = &materials;
+                index = find_index(m_exported_materials, item.material);
+            } else if (item.texture != nullptr) {
+                table = &images;
+                index = find_index(m_exported_images, item.texture);
+            } else if (item.animation != nullptr) {
+                table = &animations;
+                index = find_index(m_exported_animations, item.animation);
+            } else if (item.skin != nullptr) {
+                table = &skins;
+                index = find_index(m_exported_skins, item.skin);
+            }
+            if (!index.has_value()) {
+                add_loss(fmt::format("'{}' has settings a glTF file cannot hold - they are not written: {}", item.name, fmt::join(item.flags, ", ")));
+                continue;
+            }
+            table->entries += fmt::format(
+                "{}{{\"{}\":{},\"user_flags\":[\"{}\"]}}",
+                table->entries.empty() ? "" : ",", table->index_name, index.value(), fmt::join(item.flags, "\",\"")
+            );
+        }
+        std::string out;
+        for (const Table* const table : {&materials, &images, &animations, &skins}) {
+            if (!table->entries.empty()) {
+                out += fmt::format(",\"{}\":[{}]", table->array_name, table->entries);
+            }
+        }
+        return out.empty() ? out : fmt::format("{{\"version\":1{}}}", out);
+    }
+
     // The ERHE_animation JSON value; after stamp_uids().
     [[nodiscard]] auto write_animation_extension() const -> std::string
     {
@@ -15316,6 +15514,9 @@ void Gltf_exporter::capture()
         if (m_arguments.prepared_mesh_data == Prepared_mesh_data::write) {
             capture_unwritten_lod_requests(m_arguments.root_node);
         }
+        if (m_arguments.user_flags == User_flag_export::all_items) {
+            capture_user_flags(m_arguments.root_node);
+        }
     }
     if (m_arguments.world_bake != nullptr) {
         for (const auto& [mesh, transform] : m_arguments.world_bake->baked_meshes) {
@@ -15718,6 +15919,10 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
         if (!m_sequences.empty()) {
             merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_sequences\":{}", write_sequences_extension()));
             declare_extension_used("ERHE_sequences");
+        }
+        if (const std::string item_flags = write_item_flags_extension(); !item_flags.empty()) {
+            merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_item_flags\":{}", item_flags));
+            declare_extension_used("ERHE_item_flags");
         }
         if (!m_pvs_extension.empty()) {
             merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_pvs\":{}", m_pvs_extension));
