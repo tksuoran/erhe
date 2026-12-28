@@ -189,10 +189,13 @@ enum class Library_folder_scene : unsigned int {
 // places somewhere other than its kind scope (doc/editor/content_library_folders.md
 // D5/D6). A saved path may name any prim of the scene tree (C5), so this runs
 // AFTER the imported nodes enter the scene - separately from
-// import_gltf_editor_state, whose operations all run before that.
+// import_gltf_editor_state, whose operations all run before that. A path that
+// is not in the content library starts at `file_root`, the prim that holds the
+// nodes of the file.
 void append_library_folders_operation(
     const erhe::gltf::Gltf_data&             gltf_data,
     const std::shared_ptr<Scene_root>&       scene_root,
+    const std::shared_ptr<erhe::scene::Node>& file_root,
     Library_folder_scene                     folder_scene,
     std::vector<std::shared_ptr<Operation>>& operations
 );

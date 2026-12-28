@@ -11,7 +11,6 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
-- A folder that `create_scope` makes outside the content library is gone after a glTF save and open.
 - An instance with several arcs, or one that references its own file, comes back from a glTF scene with other content.
 - Physics joint settings get other names when `src/erhe/usd/test/data/physics.usda` is opened in the editor, saved as USD and
   opened again: "Physics Joints" becomes "Physics_Joints", and "Swing" a second "Hinge_settings". Seen, cause not known.

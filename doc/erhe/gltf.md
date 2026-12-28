@@ -23,7 +23,7 @@ performs all mapping to/from erhe::physics (see `doc/erhe/khr_physics_rigid_bodi
 ## Public API
 - `parse_gltf(arguments)` -- Load a glTF file and return populated `Gltf_data`. An exception of the parse, its tasks or its reader ends it as a failed parse: the result holds the message in `errors` and nothing else.
 - `scan_gltf(path)` -- Quick scan returning asset names without full parse.
-- `export_gltf(Gltf_export_arguments)` -- Export a scene subtree to glTF/GLB string. The optional `erhe::scene::Physics_description` (built by the editor's `build_physics_description()`) adds the physics extension content and extensionsUsed entries. `external_assets` maps nodes to glTF 2.1 externalAsset references (deduplicated `files` entries, uris from "File uris"; such nodes are written without children, and the asset version becomes 2.1 + minVersion 2.1). A `(root_node, binary, physics_data)` convenience overload exports plain glTF 2.0. A text export that holds buffer data fails here (logged, empty string): it needs `export_gltf_document()`.
+- `export_gltf(Gltf_export_arguments)` -- Export a scene subtree to glTF/GLB string. The optional `erhe::scene::Physics_description` (built by the editor's `build_physics_description()`) adds the physics extension content and extensionsUsed entries. `external_assets` maps nodes to glTF 2.1 externalAsset references (deduplicated `files` entries, uris from "File uris"; such nodes are written without children, and the asset version becomes 2.1 + minVersion 2.1). `folders` names the prims that are written as content though they lack `Item_flags::content`. A `(root_node, binary, physics_data)` convenience overload exports plain glTF 2.0. A text export that holds buffer data fails here (logged, empty string): it needs `export_gltf_document()`.
 - `export_gltf_document(arguments, path)` / `write_gltf_document(path, document)` / `get_gltf_buffer_file_path(path)` -- The export as a `Gltf_export_document` (the .glb or .gltf bytes plus, for a text .gltf, its buffer files) and its write next to `path` (see "Text glTF files").
 - `Gltf_export(arguments, path)` / `Gltf_export::write_document()` -- `export_gltf_document()` in two steps, for a caller that writes on a worker thread (see "Exporting on a worker thread").
 - `Image_transfer(device)` / `Image_transfer(device, mode, staging_capacity_byte_count)` -- Create image upload manager.
@@ -756,7 +756,7 @@ primitive has:
 file cannot hold, by name: a skin with a joint that is not written (its node
 is outside the exported tree) or without joints, whose meshes are written
 without it; inverse bind matrices that are not one for each joint; a joint
-index past 65535. The rest of the scene is written. A scene save passes the
+index past 65535; a node in a folder of the content library; a prototype. The rest of the scene is written. A scene save passes the
 entries on as `Scene_save_result::lost_content` (`doc/editor/operations.md`
 "Unsaved changes").
 

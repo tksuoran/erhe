@@ -107,11 +107,13 @@ wire format is `doc/gltf_extensions/ERHE_scene.md`.
   folder-specific rows exist.
 - D5 Wire format. `ERHE_scene` carries `library_folders`: an array of
   `{"path", "properties", "items"}` objects, one per prim that holds a
-  resource or is a folder scope, parents first. `path` is that prim's
-  slash-separated path from the scene root: a scope path when its first
+  resource or is a folder of the library, parents first. A folder outside the
+  library is content of the scene and a node of the file
+  (`collect_scene_folders()`), with its values in `ERHE_node`. `path` is the prim's
+  slash-separated path in the file: a scope path when its first
   component names a kind scope (`"Materials/Metals"`, whose scopes the load
   creates), any other prim of the tree otherwise (`"Panel/Looks"`, resolved
-  against the tree after the nodes exist, never created);
+  against the nodes of the file after they exist, never created);
   `properties` is the folder's local property map in the D14 form
   (`item_local_properties_to_json`), omitted when empty; `items` lists the
   names of the resources directly in the folder, omitted when empty.

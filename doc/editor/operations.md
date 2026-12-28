@@ -594,7 +594,7 @@ scene that stays keeps whether it was changed.
   - Asked is only for content that a reload does not give back
     (`Usd_save_result::lost_content`, `doc/erhe/usd.md` "Lost content", and
     what `begin_scene_save_usd()` cannot pass on, such as a library texture
-    without an image file), and for the skins a glTF file cannot hold
+    without an image file), and for what a glTF file cannot hold
     (`doc/erhe/gltf.md` "Skins on export"). What the file says another way, and what the scene
     has no use for, stays a warning. Each entry names its prim, node or
     material.

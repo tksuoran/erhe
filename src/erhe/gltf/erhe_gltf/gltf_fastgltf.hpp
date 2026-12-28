@@ -1103,6 +1103,8 @@ public:
     // is emitted, the asset is written with version + minVersion "2.1";
     // otherwise the exporter keeps writing plain glTF 2.0.
     std::map<const erhe::scene::Node*, Gltf_export_external_asset> external_assets{};
+    // Prims without Item_flags::content that are content of the scene all the same: the folders outside the content library.
+    std::unordered_set<const erhe::Hierarchy*> folders{};
     // Materials to export as ERHE_asset_reference proxies (stub + key)
     // instead of full data (see Gltf_export_asset_reference above): library
     // reference entries whose definition lives in another container.

@@ -37,6 +37,7 @@
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_item/hierarchy.hpp"
+#include "erhe_item/scope.hpp"
 #include "erhe_physics/collision_filter.hpp"
 #include "erhe_physics/irigid_body.hpp"
 #include "erhe_physics/physics_joint_settings.hpp"
@@ -433,6 +434,26 @@ void collect_gltf_material_variants(
 
 } // anonymous namespace
 
+auto collect_scene_folders(Scene_root& scene_root) -> std::unordered_set<const erhe::Hierarchy*>
+{
+    std::unordered_set<const erhe::Hierarchy*> folders;
+    const std::shared_ptr<Content_library>&    library = scene_root.get_content_library();
+    const std::function<void(const erhe::Hierarchy&)> visit = [&](const erhe::Hierarchy& parent) -> void {
+        for (const std::shared_ptr<erhe::Hierarchy>& child : parent.get_children()) {
+            if (library && (library->has_item(*child) || (library->find_scope_kind(*child) != 0))) {
+                continue;
+            }
+            const uint64_t flag_bits = child->get_flag_bits();
+            if ((dynamic_cast<const erhe::Scope*>(child.get()) != nullptr) && ((flag_bits & (erhe::Item_flags::content | erhe::Item_flags::session_only)) == 0)) {
+                folders.insert(child.get());
+            }
+            visit(*child);
+        }
+    };
+    visit(*scene_root.get_scene().get_root_node());
+    return folders;
+}
+
 void add_gltf_editor_state(
     erhe::gltf::Gltf_export_arguments& arguments,
     Scene_root&                        scene_root,
@@ -672,7 +693,7 @@ void add_gltf_editor_state(
         // library_folders (doc/editor/content_library_folders.md D5): the tree
         // position of every resource that does not sit directly under its
         // kind scope, plus every folder scope (empty ones included). `path`
-        // is the prim's path from the scene root (Hierarchy::get_path()), so
+        // is the prim's path in the file, whose nodes leave out an import root, so
         // it names a folder scope ("Materials/Metals") or any other prim of
         // the tree ("Holder/Panel"); a resource under its own kind scope
         // needs no entry, which is where a load puts the ones no entry names.
@@ -688,23 +709,18 @@ void add_gltf_editor_state(
             const auto is_session_only = [](const erhe::Hierarchy& prim) -> bool {
                 return (prim.get_flag_bits() & erhe::Item_flags::session_only) != 0;
             };
-            // A folder elsewhere that is no node of the file is not made again by a load: its flags are lost content.
-            const auto is_below_kind_scope = [&kind_scopes](const erhe::Hierarchy& prim) -> bool {
-                for (std::shared_ptr<erhe::Hierarchy> parent = prim.get_parent().lock(); parent; parent = parent->get_parent().lock()) {
-                    if (kind_scopes.contains(parent.get())) {
-                        return true;
-                    }
-                }
-                return false;
+            // A prim that is a node of the file has its values, style and flags in ERHE_node.
+            enum class Place : unsigned int {
+                node    = 0,
+                library = 1
             };
-            const std::function<void(const erhe::Hierarchy&)> collect_prim =
-                [&](const erhe::Hierarchy& prim) -> void
+            const std::function<void(const erhe::Hierarchy&, const std::string&, Place)> collect_prim =
+                [&](const erhe::Hierarchy& prim, const std::string& path, const Place place) -> void
                 {
-                    const bool is_kind_scope = kind_scopes.contains(&prim);
-                    const bool is_scope      = (dynamic_cast<const erhe::Scope*>(&prim) != nullptr);
-                    const bool is_node       = (prim.get_flag_bits() & erhe::Item_flags::content) != 0; // ERHE_node has its flags
-                    if (is_kind_scope && !is_node) {
-                        nlohmann::json entry{{"path", prim.get_path()}};
+                    const bool is_kind_scope     = kind_scopes.contains(&prim);
+                    const bool is_library_folder = (place == Place::library) && !is_kind_scope && (dynamic_cast<const erhe::Scope*>(&prim) != nullptr);
+                    if (is_kind_scope && (place == Place::library)) {
+                        nlohmann::json entry{{"path", path}};
                         add_user_flags(arguments, prim, entry);
                         if (entry.contains("user_flags")) {
                             library_folders.push_back(std::move(entry));
@@ -720,20 +736,21 @@ void add_gltf_editor_state(
                         // A folder scope is listed even when empty (its local
                         // values and its very existence are the payload); any
                         // other prim only when it holds a resource.
-                        const bool is_folder_scope = is_scope && !prim.get_path().empty();
-                        if (is_folder_scope || !items.empty()) {
-                            nlohmann::json entry{{"path", prim.get_path()}};
-                            const nlohmann::json properties = json_properties(prim);
-                            if (properties.is_object() && !properties.empty()) {
-                                entry["properties"] = properties;
-                            }
-                            if (prim.get_style()) {
-                                entry["style"] = prim.get_style()->get_reference_path();
+                        if (is_library_folder || !items.empty()) {
+                            nlohmann::json entry{{"path", path}};
+                            if (is_library_folder) {
+                                const nlohmann::json properties = json_properties(prim);
+                                if (properties.is_object() && !properties.empty()) {
+                                    entry["properties"] = properties;
+                                }
+                                if (prim.get_style()) {
+                                    entry["style"] = prim.get_style()->get_reference_path();
+                                }
                             }
                             if (!items.empty()) {
                                 entry["items"] = items;
                             }
-                            if (is_folder_scope && !is_node && is_below_kind_scope(prim)) {
+                            if (is_library_folder) {
                                 add_user_flags(arguments, prim, entry);
                             }
                             library_folders.push_back(std::move(entry));
@@ -742,13 +759,20 @@ void add_gltf_editor_state(
                     for (const std::shared_ptr<erhe::Hierarchy>& child : prim.get_children()) {
                         // A resource prim's children are not saved (a Graph Texture's bakes bake again at load); nor is a session-only subtree.
                         if (!content_library->has_item(*child) && !is_session_only(*child)) {
-                            collect_prim(*child);
+                            const uint64_t flag_bits   = child->get_flag_bits();
+                            const bool     is_node     = (place == Place::node) && (((flag_bits & erhe::Item_flags::content) != 0) || arguments.folders.contains(child.get()));
+                            const bool     is_no_level = erhe::gltf::is_transparent_import_root(flag_bits);
+                            collect_prim(
+                                *child,
+                                is_no_level ? path : path.empty() ? child->get_name() : fmt::format("{}/{}", path, child->get_name()),
+                                is_node ? Place::node : Place::library
+                            );
                         }
                     }
                 };
             const std::shared_ptr<erhe::scene::Node> library_root_node = scene.get_root_node();
             if (library_root_node) {
-                collect_prim(*library_root_node);
+                collect_prim(*library_root_node, std::string{}, Place::node);
             }
             if (!library_folders.empty()) {
                 scene_json["library_folders"] = std::move(library_folders);

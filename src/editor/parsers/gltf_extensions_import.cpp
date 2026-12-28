@@ -746,10 +746,12 @@ class Content_library_folders_operation : public Operation
 public:
     Content_library_folders_operation(
         std::shared_ptr<Scene_root>        scene_root,
+        std::shared_ptr<erhe::scene::Node> file_root,
         std::vector<Library_folder_record> folders,
         const Library_folder_scene         folder_scene
     )
         : m_scene_root  {std::move(scene_root)}
+        , m_file_root   {std::move(file_root)}
         , m_folders     {std::move(folders)}
         , m_folder_scene{folder_scene}
     {
@@ -845,9 +847,6 @@ private:
         out_created = false;
         const std::size_t first_slash = path.find('/');
         const std::string first_name  = (first_slash == std::string::npos) ? path : path.substr(0, first_slash);
-        if (first_name.empty()) {
-            return;
-        }
         uint64_t kind_type_bit = 0;
         for (const uint64_t candidate : Content_library::get_kind_type_bits()) {
             if (Content_library::get_kind_scope_name(candidate) == first_name) {
@@ -856,11 +855,7 @@ private:
             }
         }
         if (kind_type_bit == 0) {
-            const std::shared_ptr<erhe::scene::Node> root_node = m_scene_root->get_scene().get_root_node();
-            if (!root_node) {
-                return;
-            }
-            erhe::Hierarchy* const found = erhe::find_by_path(*root_node, path);
+            erhe::Hierarchy* const found = erhe::find_by_path(*m_file_root, path);
             if (found != nullptr) {
                 out_destination = found->shared_hierarchy_from_this();
             }
@@ -944,6 +939,7 @@ private:
     }
 
     std::shared_ptr<Scene_root>               m_scene_root;
+    std::shared_ptr<erhe::scene::Node>        m_file_root;
     std::vector<Library_folder_record>        m_folders;
     Library_folder_scene                      m_folder_scene;
     std::vector<std::shared_ptr<erhe::Scope>> m_created_folders;
@@ -955,6 +951,7 @@ private:
 void append_library_folders_operation(
     const erhe::gltf::Gltf_data&             gltf_data,
     const std::shared_ptr<Scene_root>&       scene_root,
+    const std::shared_ptr<erhe::scene::Node>& file_root,
     const Library_folder_scene               folder_scene,
     std::vector<std::shared_ptr<Operation>>& operations
 )
@@ -1001,7 +998,7 @@ void append_library_folders_operation(
     if (records.empty()) {
         return;
     }
-    operations.push_back(std::make_shared<Content_library_folders_operation>(scene_root, std::move(records), folder_scene));
+    operations.push_back(std::make_shared<Content_library_folders_operation>(scene_root, file_root, std::move(records), folder_scene));
 }
 
 void apply_scene_item_style(

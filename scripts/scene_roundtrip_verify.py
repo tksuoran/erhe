@@ -53,6 +53,10 @@ verification of doc/editor/gltf_scene_roundtrip.md:
    GPU vertices, for hard edges, split tangents, mirrored handedness, a mesh
    with tangents on some corners and one without any
    (--only-corner-frames runs this group alone).
+10. Round-trips folders outside the content library through glTF scene files:
+   each file is saved, opened, saved again with the same content, and imported
+   into another scene with undo and redo (--only-instances runs this group
+   alone).
 
 Launches a headless editor (--editor), or drives the one on --port, which
 has to be a fresh session:
@@ -3662,6 +3666,190 @@ def section_usd_corner_frames():
     usd_close_scene(S, e.scene)
 
 
+# --------------------------------------------------------------------------
+# Section 10: folders in a glTF scene file
+# --------------------------------------------------------------------------
+
+WORK_DIRECTORIES = []  # removed once the editor has exited, which holds the editor assets of the scenes in them
+
+
+def make_work_directory(prefix):
+    WORK_DIRECTORIES.append(pathlib.Path(tempfile.mkdtemp(prefix=prefix)).resolve())
+    return WORK_DIRECTORIES[-1]
+
+
+def tree_state(scene_name, below=None):
+    """{path in the file: what the prim is}, without the content library; below is the name of an import root to look at alone."""
+    nodes = [node for node in call("get_scene_nodes", {"scene_name": scene_name})["nodes"] if not node["name"].startswith("Rendertarget")]
+    by_id = {node["id"]: node for node in nodes}
+
+    def path_of(node):
+        parent = by_id.get(node.get("parent_id"))
+        prefix = "" if ((parent is None) or parent["import_root"]) else path_of(parent) + "/"
+        return prefix + node["name"]
+
+    def root_of(node):
+        while (node is not None) and not node["import_root"]:
+            node = by_id.get(node.get("parent_id"))
+        return node["name"] if node else None
+
+    result = {}
+    for node in nodes:
+        path = path_of(node)
+        is_made_again = node["name"] in ("Camera", "Key Light", "Fill Light")  # by an open or an import of a file without one
+        if node["import_root"] or (root_of(node) != below and below is not None) or (path.split("/")[0] in LIBRARY_SCOPE_NAMES) or is_made_again:
+            continue
+        entry = {"type": node["type"], "locked": node["locked"], "active": node["active"]}
+        for field in ("position", "rotation_xyzw", "scale"):
+            entry[field] = round_vec(node.get(field) or [])
+        properties = call("get_item_properties", {"scene_name": scene_name, "item_id": node["id"]})["properties"]
+        entry["visible"] = next(p.get("value") for p in properties if p["name"] == "visible")
+        if node["type"] not in ("Scope", "Typed", "Material"):
+            details = call("get_node_details", {"scene_name": scene_name, "node_id": node["id"]})
+            entry["world"] = round_vec(details["world_position"])
+            entry["materials"] = (details.get("mesh") or {}).get("materials")
+            entry["arcs"]  = [[os.path.basename(arc["source_path"]), arc["prim_path"], arc["kind"], arc["variant_selections"]] for arc in details["composition_arcs"]]
+        while path in result:
+            path += "'"
+        result[path] = entry
+    return result
+
+
+def check_same_tree(section, label, state, expected):
+    mismatches = []
+    diff_json(state, expected, "tree", mismatches)
+    check(section, label, bool(expected) and not mismatches, f"{len(expected)} prims, {mismatches[:6]}")
+
+
+def write_scene_file(path, nodes=(), files=()):
+    """A glTF scene file without a content library, whose external assets are one per file."""
+    document = {
+        "asset": {"version": "2.1", "minVersion": "2.1"},
+        "extensionsUsed": ["ERHE_node", "ERHE_scene"],
+        "scene": 0,
+        "scenes": [{"extensions": {"ERHE_scene": {"ambient_light": [0, 0, 0, 0], "enable_physics": False}}}],
+    }
+    if nodes:
+        document["scenes"][0]["nodes"] = list(range(len(nodes)))
+        document["nodes"] = list(nodes)
+    if files:
+        document["files"]          = [{"uri": name, "mimeType": "model/gltf+json"} for name in files]
+        document["externalAssets"] = [{"file": index, "name": name} for index, name in enumerate(files)]
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+def close_tree(section, scene_name):
+    mutate("close_scene", {"scene_name": scene_name})
+    if not wait_for_scene_gone(scene_name):
+        check(section, f"scene '{scene_name}' closed", False)
+
+
+def save_tree(scene_name, path):
+    answer = wait_for_save(call, mutate("save_scene", {"scene_name": scene_name, "path": str(path)}))
+    if not answer.get("saved"):
+        raise RuntimeError(f"save_scene {path.name}: {answer}")
+    return answer.get("lost_content") or []
+
+
+def open_tree(path):
+    mutate("load_scene", {"path": str(path)})
+    if not wait_for_scene(path.stem):
+        raise RuntimeError(f"{path.name} did not open")
+    wait_for_async_idle()
+    return path.stem
+
+
+def file_content(path):
+    """The document without the names of the files that belong to it."""
+    document = read_glb_json(path)
+    for buffer in document.get("buffers", []):
+        buffer.pop("uri", None)
+    document["scenes"][0]["extensions"]["ERHE_scene"].pop("editor_asset", None)
+    return document
+
+
+def check_file_round_trip(section, label, scene_name, directory, expected_loss=()):
+    """Saves the scene as .gltf and .glb and opens each; closes the scene."""
+    expected = tree_state(scene_name)
+    paths    = [directory / f"{label}_saved{suffix}" for suffix in (".gltf", ".glb")]
+    for path in paths:
+        lost = save_tree(scene_name, path)
+        check(section, f"{path.name}: the save names what the file cannot hold and nothing else",
+              (len(lost) == len(expected_loss)) and all(any(name in entry for entry in lost) for name in expected_loss), str(lost))
+    close_tree(section, scene_name)
+    for path in paths:
+        opened = open_tree(path)
+        check_same_tree(section, f"{path.name}: the opened scene has the same tree", tree_state(opened), expected)
+        again = directory / f"{label}_again{path.suffix}"
+        save_tree(opened, again)
+        mismatches = []
+        diff_json(file_content(again), file_content(path), "file", mismatches)
+        check(section, f"{path.name}: a second save has the same content", not mismatches, str(mismatches[:6]))
+        close_tree(section, opened)
+    validate_erhe_extensions(section, paths[1], expect_all_extensions=False)
+
+    target = open_tree(write_scene_file(directory / "target.gltf"))
+    before = tree_state(target)
+    mutate("import_gltf", {"scene_name": target, "path": str(paths[0])})
+    wait_until(lambda: tree_state(target) != before)
+    wait_for_async_idle()
+    imported = tree_state(target, below=paths[0].name)
+    after    = tree_state(target)
+    check_same_tree(section, f"{paths[0].name}: an import into another scene has the same tree", imported, expected)
+    for tool, state in (("undo", before), ("redo", after)):
+        mutate(tool)
+        wait_for_async_idle()
+        check(section, f"{paths[0].name}: {tool} of the import", tree_state(target) == state)
+    from_import = directory / f"{label}_from_import.gltf"
+    save_tree(target, from_import)
+    close_tree(section, target)
+    opened = open_tree(from_import)
+    check_same_tree(section, f"{label}: a scene saved after the import has the same tree", tree_state(opened), expected)
+    return opened
+
+
+def material_parent(scene_name, name):
+    return next((node["parent"] for node in call("get_scene_nodes", {"scene_name": scene_name})["nodes"] if node["name"] == name), None)
+
+
+def section_gltf_folders():
+    S         = "gltf-folders"
+    directory = make_work_directory("gltf_folders_")
+    scene = open_tree(write_scene_file(directory / "source.gltf"))
+    node_id = lambda name: usd_item_id(scene, "node", name)
+    mutate("create_node", {"scene_name": scene, "name": "Holder", "position": [1.0, 2.0, 3.0]})
+    wait_for_async_idle()
+    for path in ("Outer/Inner/Deep", "Empty", "Holder/Below", "Materials/Moved", "Materials/Kept"):
+        mutate("create_scope", {"scene_name": scene, "path": path})
+    mutate("create_node",  {"scene_name": scene, "name": "Inside", "parent_node_id": node_id("Inner"), "position": [4.0, 0.0, 0.0]})
+    for name, parent in (("In Folder", "Outer"), ("In Moved", "Moved")):
+        mutate("create_material", {"scene_name": scene, "name": name, "parent_id": node_id(parent)})
+    wait_for_async_idle()
+    mutate("create_shape", {"scene_name": scene, "shape": "box", "name": "Box", "size": [1.0, 1.0, 1.0], "position": [0.0, 1.0, 0.0], "motion_mode": "static",
+                            "parent_node_id": node_id("Below")})
+    wait_for_async_idle()
+    mutate("reparent_item", {"scene_name": scene, "item_id": node_id("Moved"), "parent_id": call("get_scene_nodes", {"scene_name": scene})["nodes"][0]["parent_id"]})
+    mutate("set_item_property", {"scene_name": scene, "item_id": node_id("Inner"), "property": "visible", "value": False})
+    mutate("lock_items", {"scene_name": scene, "ids": [node_id("Empty"), node_id("Below")]})
+    wait_for_async_idle()
+    state = tree_state(scene)
+    check(S, "the scene has its folders", {"Outer/Inner/Deep", "Empty", "Holder/Below", "Moved"} <= set(state), str(sorted(state)))
+    opened = check_file_round_trip(S, "folders", scene, directory)
+    check(S, "a material in a folder comes back there", (material_parent(opened, "In Folder"), material_parent(opened, "In Moved")) == ("Outer", "Moved"),
+          f"{material_parent(opened, 'In Folder')}, {material_parent(opened, 'In Moved')}")
+    close_tree(S, opened)
+
+    # A node in a folder of the content library is no node of a glTF file.
+    scene = open_tree(write_scene_file(directory / "source.gltf"))
+    mutate("create_scope", {"scene_name": scene, "path": "Materials/Metals"})
+    mutate("create_node", {"scene_name": scene, "name": "Stray", "parent_node_id": node_id("Metals")})
+    wait_for_async_idle()
+    lost = save_tree(scene, directory / "stray.gltf")
+    check(S, "the save names a node in a folder of the library", (len(lost) == 1) and ("'Stray'" in lost[0]), str(lost))
+    close_tree(S, scene)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_editor_arguments(parser)
@@ -3671,12 +3859,15 @@ def main():
     parser.add_argument("--only-animation", action="store_true", help="run only the animation group (ERHE_animation channels)")
     parser.add_argument("--only-sequence", action="store_true", help="run only the animation sequence group, in both formats")
     parser.add_argument("--only-corner-frames", action="store_true", help="run only the USD corner frame group")
+    parser.add_argument("--only-instances", action="store_true", help="run only the folders of glTF scenes")
     parser.add_argument("--keep-files", action="store_true", help="keep the saved .glb test artifacts")
     arguments = parser.parse_args()
 
     global CLIENT
     with editor_client(arguments) as CLIENT:
         result = run(arguments)
+    for directory in WORK_DIRECTORIES:
+        shutil.rmtree(directory, ignore_errors=True)
     if (result == 0) and not arguments.keep_files:
         remove_artifacts(is_editor_running=(arguments.port != 0))
     return result
@@ -3713,7 +3904,10 @@ def run(arguments):
         section_sequence,
         section_usd_sequence,
         section_usd_corner_frames,
+        section_gltf_folders,
     ]
+    if arguments.only_instances:
+        sections = [section_gltf_folders]
     if arguments.only_corner_frames:
         sections = [section_usd_corner_frames]
     if arguments.only_animation:

@@ -455,6 +455,7 @@ public:
     bool                                    binary{true};
     const erhe::scene::Physics_description* physics_data{nullptr};
     std::map<const erhe::scene::Node*, Gltf_export_external_asset> external_assets;
+    std::unordered_set<const erhe::Hierarchy*> folders;
     std::map<const erhe::primitive::Material*, Gltf_export_asset_reference> material_asset_references;
     std::function<std::shared_ptr<const Gltf_image_source>(const erhe::graphics::Texture*)> image_source_provider;
     std::vector<std::shared_ptr<erhe::scene::Animation>> animations;

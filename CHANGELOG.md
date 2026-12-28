@@ -15,6 +15,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.
+- A glTF scene keeps the folders you make in the scene, with all that is in them.
 
 #### hextiles
 
@@ -38,6 +39,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   new `ERHE_item_flags` and in `user_flags` members of the other extensions, and `lost_content` names an item whose flags have no
   place. `get_item_user_flags()` and `apply_item_user_flags()` (`doc/erhe/gltf.md` "Item flags"). Version 0.1.0 opens such a file
   without these flags.
+- `erhe::gltf`: `Gltf_export_arguments::folders` (`doc/erhe/gltf.md` "Public API").
 - `erhe::imgui`: `Imgui_settings::strong_font` and `Imgui_renderer::strong_font()`, a heavier weight of the primary font for a program that names one.
 - `erhe::window`: `Window_configuration::screen_orientation`, `landscape` as before or `any` (`doc/erhe/window.md` "Orientation of the screen"), and `turn_emulated_screen()` for tests.
 - `erhe::window`: `Context_window::has_native_window()` (`doc/erhe/window.md` "Background").

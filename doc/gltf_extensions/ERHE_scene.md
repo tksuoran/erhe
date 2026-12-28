@@ -101,18 +101,22 @@ plain interchange exports never do.
 - `library_folders` (optional): where the scene's content-library resources
   sit in the scene tree (`doc/editor/content_library_folders.md` D5), parents before
   their children. Each entry has `path` (the prim's slash-separated path from
-  the scene root, `Hierarchy::get_path()`), `properties` (the prim's local
+  the scene root as the nodes of the file have it; empty for the root), `properties` (the prim's local
   property values as a name to text map, the form of `ERHE_node`
   `properties`; omitted when empty), `items` (the names of the resources
   directly under the prim; omitted when empty) and `style` (the name of the
-  style item the prim uses; omitted when none). A `path` whose first component
+  style item the prim uses; omitted when none). A folder outside the content
+  library is a node of the file (`ERHE_node` `prim_class` `"Scope"`): like
+  any other such prim it has an entry only when it holds a resource, and its
+  values, style and flags are in `ERHE_node`. A `path` whose first component
   names a resource kind's scope (`Materials`, `Brushes`, ...) is a scope path:
   the load creates the scopes it names. Any other `path` names a prim of the
-  scene tree - an `Xform`, a `Mesh`, a `Scope` under one - and the load
-  resolves it against the tree after the nodes exist, never creating one. A
+  scene tree - an `Xform`, a `Mesh`, a `Scope` - and the load
+  resolves it against the nodes of the file after they exist, never creating one. A
   resource no entry names loads into its kind scope, so an entry for a
-  bare kind scope is written only for its `user_flags`, which it has alone. A
-  prim that is a node of the file has its flags in `ERHE_node`. Omitted when
+  bare kind scope is written only for its `user_flags`, which it has alone.
+  A node below a folder of the library has no place in the file, and the save
+  names it in its lost content. Omitted when
   every resource sits under its kind scope and no such scope has a flag.
 
 ## JSON layout

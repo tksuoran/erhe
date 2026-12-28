@@ -39,6 +39,7 @@
 #include "operations/separate_operation.hpp"
 #include "operations/sequence_edit_operation.hpp"
 #include "parsers/gltf.hpp"
+#include "parsers/gltf_extensions_export.hpp"
 #include "parsers/usd.hpp"
 #include "parsers/physics_export.hpp"
 #include "prefabs/prefab_library.hpp"
@@ -3978,6 +3979,7 @@ void Operations::export_gltf_to(const std::filesystem::path& requested_path)
             .binary                = binary,
             .physics_data          = &physics_data,
             .external_assets       = collect_prefab_external_assets(*root_node, path.parent_path()),
+            .folders               = collect_scene_folders(*scene_root),
             .image_source_provider = make_gltf_image_source_provider(scene_root->get_content_library()),
             .animations            = collect_gltf_export_animations(scene_root->get_content_library()),
             .sequences             = get_sequences(*scene_root),

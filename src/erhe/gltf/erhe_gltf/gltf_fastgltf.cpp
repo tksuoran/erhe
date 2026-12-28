@@ -11261,7 +11261,7 @@ private:
                     continue;
                 }
             }
-            if ((flag_bits & erhe::Item_flags::content) == 0) {
+            if (((flag_bits & erhe::Item_flags::content) == 0) && !m_arguments.folders.contains(prim.get())) {
                 // Item_flags::content marks scene content; everything else
                 // living under the root is transient editor furniture -
                 // rendertarget UI quads (hotbar / hud), tool visuals,
@@ -11269,9 +11269,31 @@ private:
                 // rendertarget mesh in particular must never reach the
                 // exporter: its texture is GPU-rendered every frame with no
                 // retained source image bytes to serialize.
+                report_unwritten_nodes(*prim, parent);
                 continue;
             }
             out.push_back(capture_prim(prim));
+        }
+    }
+
+    // A prim that is no node of the file, with those below it: names each node of the user. A node without
+    // Item_flags::content is one when a file brought it, as a prototype; else it is furniture of the editor.
+    void report_unwritten_nodes(const erhe::Hierarchy& prim, const erhe::Hierarchy& parent)
+    {
+        const uint64_t flag_bits = prim.get_flag_bits();
+        if ((flag_bits & (erhe::Item_flags::session_only | erhe::Item_flags::render_proxy | m_arguments.excluded_item_flag_bits)) != 0) {
+            return;
+        }
+        if (dynamic_cast<const erhe::scene::Node*>(&prim) != nullptr) {
+            if ((flag_bits & erhe::Item_flags::content) != 0) {
+                add_loss(fmt::format("'{}' is in '{}', which is no node of a glTF file - it is not written", prim.get_name(), parent.get_name()));
+            } else if (prim.get_source_path() != nullptr) {
+                add_loss(fmt::format("'{}' in '{}' is a prototype, which a glTF file cannot hold - it is not written", prim.get_name(), parent.get_name()));
+            }
+            return;
+        }
+        for (const std::shared_ptr<erhe::Hierarchy>& child : prim.get_children()) {
+            report_unwritten_nodes(*child, prim);
         }
     }
 

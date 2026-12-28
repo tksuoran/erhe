@@ -57,6 +57,10 @@ enum class Gltf_editor_state_scope : unsigned int
     scene_item
 };
 
+// The folders of the scene that are not in its content library: content, though they lack Item_flags::content
+// (Gltf_export_arguments::folders).
+[[nodiscard]] auto collect_scene_folders(Scene_root& scene_root) -> std::unordered_set<const erhe::Hierarchy*>;
+
 // exported_graphs: the texture graphs ERHE_node_graphs holds (doc/editor/graph_texture.md "Saving and Export"); null for all.
 void add_gltf_editor_state(
     erhe::gltf::Gltf_export_arguments& arguments,

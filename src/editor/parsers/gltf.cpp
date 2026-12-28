@@ -1724,7 +1724,7 @@ auto make_import_gltf_operation(
     append_unresolved_object_property_operations(gltf_data, scene_root, operations);
     append_unresolved_animation_channel_operation(gltf_data, scene_root, operations);
     append_sequence_operations(context, gltf_data, scene_root, path, operations);
-    append_library_folders_operation(gltf_data, scene_root, Library_folder_scene::target, operations);
+    append_library_folders_operation(gltf_data, scene_root, root_node, Library_folder_scene::target, operations);
 
     operations.push_back(
         std::make_shared<Async_raytrace_kickoff_operation>(
@@ -2133,6 +2133,7 @@ auto begin_scene_save_gltf(
         .external_assets       = (kind == Gltf_scene_save_kind::scene_item)
             ? std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_external_asset>{}
             : collect_prefab_external_assets(*root_node, path.parent_path()),
+        .folders               = collect_scene_folders(scene_root),
         .image_source_provider = make_gltf_image_source_provider(scene_root.get_content_library()),
         .animations            = collect_gltf_export_animations(scene_root.get_content_library()),
         .sequences             = get_sequences(scene_root),
@@ -2785,7 +2786,7 @@ auto finish_open_scene_gltf(
         append_unresolved_object_property_operations(gltf_data, scene_root, folder_operations);
         append_unresolved_animation_channel_operation(gltf_data, scene_root, folder_operations);
         append_sequence_operations(context, gltf_data, scene_root, path, folder_operations);
-        append_library_folders_operation(gltf_data, scene_root, Library_folder_scene::file, folder_operations);
+        append_library_folders_operation(gltf_data, scene_root, scene_root_node, Library_folder_scene::file, folder_operations);
         for (const std::shared_ptr<Operation>& operation : folder_operations) {
             operation->execute(context);
         }
