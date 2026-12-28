@@ -1,24 +1,11 @@
 #!/bin/bash
+# Copies Dear ImGui from a checkout of the fork (default ../imgui) to src/imgui/. imconfig.h is erhe's own and stays.
 
-cp \
-    ../imgui/imgui_demo.cpp \
-    ../imgui/imgui_draw.cpp \
-    ../imgui/imgui_internal.h \
-    ../imgui/imgui_tables.cpp \
-    ../imgui/imgui_widgets.cpp \
-    ../imgui/imgui.cpp \
-    ../imgui/imgui.h \
-    ../imgui/imstb_rectpack.h \
-    ../imgui/imstb_textedit.h \
-    ../imgui/imstb_truetype.h \
-    ../imgui/LICENSE.txt \
-    src/imgui/
+set -e
+cd "$(dirname "$0")/.."
+source="${1:-../imgui}"
 
-cp -r ../imgui/misc/cpp src/imgui/misc/
-cp -r ../imgui/misc/freetype src/imgui/misc/
-cp \
-    ../imgui/backends/imgui_impl_glfw.cpp \
-    ../imgui/backends/imgui_impl_glfw.h \
-    ../imgui/backends/imgui_impl_win32.cpp \
-    ../imgui/backends/imgui_impl_win32.h \
-    src/imgui/backends/
+git ls-files src/imgui/imgui | sed 's|^src/imgui/imgui/||' | grep -v -e '^imconfig.h$' -e '\.gitignore$' | while read -r file; do
+    cp "${source}/${file}" "src/imgui/imgui/${file}"
+done
+cp "${source}/LICENSE.txt" src/imgui/LICENSE.txt
