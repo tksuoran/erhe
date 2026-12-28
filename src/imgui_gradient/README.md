@@ -14,8 +14,6 @@
   - [Interpolation](#interpolation)
   - [Settings](#settings)
   - [Color randomization](#color-randomization)
-- [For maintainers](#for-maintainers)
-  - [Running the tests](#running-the-tests)
 
 
 ## Compatibility
@@ -155,10 +153,3 @@ gradient_widget.widget("My Gradient", your_custom_rng, settings);
 ```
 
 > *NB:* If all calls to `gradient_widget.widget(...)` provide a rng function, we will not create our `std::default_random_engine` at all.
-
-## For maintainers
-
-### Running the tests
-
-Simply use "tests/CMakeLists.txt" to generate a project, then run it.<br/>
-If you are using VSCode and the CMake extension, this project already contains a *.vscode/settings.json* that will use the right CMakeLists.txt automatically.

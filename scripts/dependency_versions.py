@@ -45,10 +45,6 @@ COPIED_CODE = (
     ("Dear ImGui",         "ocornut/imgui",                 "src/imgui/imgui/imgui.h",                       r'#define IMGUI_VERSION\s+"([^"]+)"'),
     ("miniaudio",          "mackron/miniaudio",             "src/miniaudio/miniaudio.h",                     r"miniaudio - v([0-9.]+)"),
     ("RapidJSON",          "Tencent/rapidjson",             "src/rapidjson/include/rapidjson/rapidjson.h",   r"RAPIDJSON_MAJOR_VERSION (\d+)\n#define RAPIDJSON_MINOR_VERSION (\d+)\n#define RAPIDJSON_PATCH_VERSION (\d+)"),
-    ("robin-hood-hashing", "martinus/robin-hood-hashing",   "src/editor/robin_hood.h",                       r"ROBIN_HOOD_VERSION_MAJOR (\d+).*\n#define ROBIN_HOOD_VERSION_MINOR (\d+).*\n#define ROBIN_HOOD_VERSION_PATCH (\d+)"),
-    ("FastNoiseLite",      "Auburn/FastNoiseLite",          "src/hextiles/FastNoiseLite.h",                  r"VERSION: ([0-9.]+)"),
-    ("HIDAPI",             "libusb/hidapi",                 "src/hidapi/hidapi.h",                           r"HID_API_VERSION_MAJOR\s+(\d+)[\s\S]*?HID_API_VERSION_MINOR\s+(\d+)[\s\S]*?HID_API_VERSION_PATCH\s+(\d+)"),
-    ("spng",               "randy408/libspng",              "src/spng/spng.h",                               r"SPNG_VERSION_MAJOR (\d+)\n#define SPNG_VERSION_MINOR (\d+)\n#define SPNG_VERSION_PATCH (\d+)"),
 )
 
 PRE_RELEASE = re.compile(r"(?i)(alpha|beta|preview|(^|[^a-z])(rc|pre|dev|wip|nightly)([^a-z]|$))")
