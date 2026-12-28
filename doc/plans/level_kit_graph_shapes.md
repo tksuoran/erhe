@@ -113,7 +113,7 @@ The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
 file made by `kit_shape_author.py`; skip a shape that needs more and report what
 is missing; change no node, no C++ shape and no tolerance; state the collision
-and its rule by values separately; `Kit_shape_match.<shape>`, a `SWITCH_SHAPES`
+and its rule by values separately; `Kit_shape_match` (`<shape>_<part>`), a `SWITCH_SHAPES`
 entry, renders beside the original that fill the image, `--measure`. The main
 session reads the diff and the renders and commits. Another session may build on
 the same machine: `JOBS=8 bash build/b.sh ...` then, as two builds at full width
@@ -670,7 +670,7 @@ thumbnails".
 
 - Unit tests: the pool and the part payload in
   `editor_geometry_graph_tests` (`Kit_shape_instances*`, `Kit_part*`,
-  `Kit_shape_files*`, one `Kit_shape_match.<shape>` case per converted
+  `Kit_shape_files*`, the `Kit_shape_match` cases `<shape>_<part>` of each converted
   shape, D8), `Kit_mesh_check.near_miss*` in `editor_level_tests`. The
   library's tests over every shape (rows, collision, connectors, detail,
   the texture checks K1 - K7, the handle tests) run in

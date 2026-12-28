@@ -13,6 +13,9 @@
 
 #include <cmath>
 #include <functional>
+#include <ostream>
+#include <string>
+#include <vector>
 
 // compare_kit_shapes() decides whether a converted shape may replace its original: each kind of difference is found, by name.
 namespace {
@@ -85,13 +88,41 @@ void expect_found(const std::vector<Plant>& plants)
 
 } // anonymous namespace
 
-TEST(Kit_shape_compare, a_shape_equals_its_copy_over_the_sweep)
+class Kit_shape_copy_case
 {
-    for (const char* const id : {"basic.block", "architecture.wall", "basic.cylinder", "architecture.pillar", "architecture.door_wall"}) {
-        const Kit_shape_definition copy = get_shape(id);
-        EXPECT_EQ(compare_kit_shapes_over_sweep(get_shape(id), copy), "") << id;
-    }
+public:
+    std::string    id;
+    Kit_sweep_part part;
+};
+
+void PrintTo(const Kit_shape_copy_case& copy_case, std::ostream* const stream)
+{
+    *stream << copy_case.id << " " << copy_case.part.name;
 }
+
+class Kit_shape_copy : public testing::TestWithParam<Kit_shape_copy_case>
+{
+};
+
+[[nodiscard]] auto get_copy_cases() -> std::vector<Kit_shape_copy_case>
+{
+    std::vector<Kit_shape_copy_case> cases;
+    for (const char* const id : {"basic.block", "architecture.wall", "basic.cylinder", "architecture.pillar", "architecture.door_wall"}) {
+        for (const Kit_sweep_part& part : get_kit_sweep_parts(get_shape(id))) {
+            cases.push_back({.id = id, .part = part});
+        }
+    }
+    return cases;
+}
+
+TEST_P(Kit_shape_copy, equals_its_shape_over_the_sweep)
+{
+    const Kit_shape_definition& shape = get_shape(GetParam().id.c_str());
+    const Kit_shape_definition  copy  = shape;
+    EXPECT_EQ(compare_kit_shapes_over_sweep_part(shape, copy, GetParam().part), "");
+}
+
+INSTANTIATE_TEST_SUITE_P(shapes, Kit_shape_copy, testing::ValuesIn(get_copy_cases()));
 
 TEST(Kit_shape_compare, every_shape_equals_its_copy)
 {
@@ -218,15 +249,40 @@ TEST(Kit_shape_compare, finds_a_difference_within_the_range_at_another_label_or_
     EXPECT_NE(find([&](const Kit_parameter_values& values) { return is_inside(values) && (values.get_int("seed") == 17); }).find("ceiling scale"), std::string::npos);
 }
 
-TEST(Kit_shape_compare, finds_a_difference_at_two_other_labels_alone)
+// Every part of the sweep before the pairs finds nothing, the pairs find the difference.
+class Kit_shape_label_pair : public testing::TestWithParam<std::size_t>
+{
+};
+
+[[nodiscard]] auto get_part_indices_up_to_label_pairs() -> std::vector<std::size_t>
+{
+    std::vector<std::size_t> indices;
+    for (const Kit_sweep_part& part : get_kit_sweep_parts(get_shape("architecture.stone_lantern"))) {
+        indices.push_back(indices.size());
+        if (part.kind == Kit_sweep_part_kind::label_pairs) {
+            break;
+        }
+    }
+    return indices;
+}
+
+TEST_P(Kit_shape_label_pair, a_difference_at_two_other_labels_alone_is_found)
 {
     const Kit_shape_definition& reference = get_shape("architecture.stone_lantern");
     ASSERT_NE(defaults(reference).get_enum("cap"),     "square");
     ASSERT_NE(defaults(reference).get_enum("shading"), "faceted");
     Kit_shape_definition converted = reference;
     converted.get_ceiling_scale = [](const Kit_parameter_values& values) { return ((values.get_enum("cap") == "square") && (values.get_enum("shading") == "faceted")) ? 2.0f : 1.0f; };
-    EXPECT_NE(compare_kit_shapes_over_sweep(reference, converted).find("ceiling scale: 2, not 1"), std::string::npos);
+    const Kit_sweep_part part       = get_kit_sweep_parts(reference).at(GetParam());
+    const std::string    difference = compare_kit_shapes_over_sweep_part(reference, converted, part);
+    if (part.kind == Kit_sweep_part_kind::label_pairs) {
+        EXPECT_NE(difference.find("ceiling scale: 2, not 1"), std::string::npos) << difference;
+    } else {
+        EXPECT_EQ(difference, "") << part.name;
+    }
 }
+
+INSTANTIATE_TEST_SUITE_P(parts, Kit_shape_label_pair, testing::ValuesIn(get_part_indices_up_to_label_pairs()));
 
 // One bit of a step decides a count where a length is a whole number of steps and a half.
 TEST(Kit_shape_compare, finds_a_count_by_a_step_of_another_rounding)

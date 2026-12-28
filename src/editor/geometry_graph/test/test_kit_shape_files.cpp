@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -402,29 +403,27 @@ TEST(Kit_shape_files, a_directory_that_is_not_there_gives_nothing)
     EXPECT_TRUE(library.get_failed_shapes().empty());
 }
 
-// Each value of the file replaced by one of another type or range, or left out: a message or a shape, never an abort. A
-// field of a node that is misspelt or of another type: always a message.
-TEST(Kit_shape_files, a_file_with_a_wrong_value_ends_in_a_message)
+// Loads one changed version of the file of basic.block after another.
+class Changed_block_file
 {
-    const json            asset = make_asset("basic.block");
-    const json            flat  = asset.flatten(); // items() refers to it
-    std::set<std::string> pointers;
-    for (const auto& [pointer_text, value] : flat.items()) {
-        for (json::json_pointer pointer{pointer_text}; !pointer.empty(); pointer = pointer.parent_pointer()) {
-            pointers.insert(pointer.to_string());
-        }
+public:
+    [[nodiscard]] auto load(const json& changed) -> std::string
+    {
+        m_directory.write("basic.block.json", changed.dump());
+        return load_kit_shape_file(get_empty_context(), m_directory.get_path() + "/basic.block.json", 1, m_library);
     }
-    const json            replacements = json::array({nullptr, -1, 1.0e30, "text", json::array(), json::object(), true});
-    const Shape_directory directory;
-    const std::string     path = directory.get_path() + "/basic.block.json";
-    Kit_shape_library     library;
-    std::size_t           failed_count = 0;
-    const auto load_changed = [&](const json& changed) -> std::string {
-        directory.write("basic.block.json", changed.dump());
-        std::string refusal = load_kit_shape_file(get_empty_context(), path, 1, library);
-        failed_count += refusal.empty() ? 0 : 1;
-        return refusal;
-    };
+
+private:
+    Shape_directory   m_directory;
+    Kit_shape_library m_library;
+};
+
+// A field of a node that is misspelt or of another type: always a message.
+TEST(Kit_shape_files, a_file_with_a_wrong_field_ends_in_a_message)
+{
+    const json         asset = make_asset("basic.block");
+    Changed_block_file file;
+    const auto load_changed = [&file](const json& changed) { return file.load(changed); };
     ASSERT_EQ(load_changed(asset), "");
     for (std::size_t i = 0, end = asset["nodes"].size(); i < end; ++i) {
         for (const auto& [key, value] : asset["nodes"][i]["parameters"].items()) {
@@ -447,12 +446,44 @@ TEST(Kit_shape_files, a_file_with_a_wrong_value_ends_in_a_message)
         const std::string refusal = load_changed(changed);
         EXPECT_NE(refusal.find(key), std::string::npos) << key << " " << value.dump() << ": " << refusal;
     }
-    for (const std::string& pointer_text : pointers) {
+}
+
+// The values of the file, each c_wrong_value_part_count-th of them.
+constexpr std::size_t c_wrong_value_part_count = 4;
+
+class Kit_shape_file_values : public ::testing::TestWithParam<std::size_t>
+{
+};
+
+// Each value of the file replaced by one of another type or range, or left out: a message or a shape, never an abort.
+TEST_P(Kit_shape_file_values, a_wrong_one_ends_in_a_message_or_a_shape)
+{
+    const json            asset = make_asset("basic.block");
+    const json            flat  = asset.flatten(); // items() refers to it
+    std::set<std::string> pointers;
+    for (const auto& [pointer_text, value] : flat.items()) {
+        for (json::json_pointer pointer{pointer_text}; !pointer.empty(); pointer = pointer.parent_pointer()) {
+            pointers.insert(pointer.to_string());
+        }
+    }
+    const json         replacements = json::array({nullptr, -1, 1.0e30, "text", json::array(), json::object(), true});
+    Changed_block_file file;
+    std::size_t        value_count  = 0;
+    std::size_t        failed_count = 0;
+    const auto load_changed = [&](const json& changed) {
+        failed_count += file.load(changed).empty() ? 0 : 1;
+    };
+    ASSERT_EQ(file.load(asset), "");
+    for (std::size_t i = 0; const std::string& pointer_text : pointers) {
+        if ((i++ % c_wrong_value_part_count) != GetParam()) {
+            continue;
+        }
+        ++value_count;
         const json::json_pointer pointer{pointer_text};
         for (const json& replacement : replacements) {
             json changed = asset;
             changed[pointer] = replacement;
-            static_cast<void>(load_changed(changed));
+            load_changed(changed);
         }
         json  without = asset;
         json& parent  = without.at(pointer.parent_pointer());
@@ -461,10 +492,12 @@ TEST(Kit_shape_files, a_file_with_a_wrong_value_ends_in_a_message)
         } else {
             parent.erase(std::stoul(pointer.back()));
         }
-        static_cast<void>(load_changed(without));
+        load_changed(without);
     }
-    EXPECT_GT(failed_count, pointers.size());
+    EXPECT_GT(failed_count, value_count);
 }
+
+INSTANTIATE_TEST_SUITE_P(parts, Kit_shape_file_values, ::testing::Range(std::size_t{0}, c_wrong_value_part_count));
 
 // A number that the type it is read as does not hold: the message has it.
 TEST(Kit_shape_files, a_file_with_a_number_out_of_range_names_it)
@@ -727,10 +760,34 @@ TEST(Kit_shape_files, every_file_gives_its_mesh_to_other_graphs)
     }
 }
 
-// One case for each shape file that has a code shape of its id.
-class Kit_shape_match : public ::testing::TestWithParam<std::string>
+// One case for each part of the sweep of each shape file that has a code shape of its id.
+class Kit_shape_match_case
+{
+public:
+    std::string              id;
+    kit_test::Kit_sweep_part part;
+};
+
+void PrintTo(const Kit_shape_match_case& match_case, std::ostream* const stream)
+{
+    *stream << match_case.id << " " << match_case.part.name;
+}
+
+class Kit_shape_match : public ::testing::TestWithParam<Kit_shape_match_case>
 {
 };
+
+[[nodiscard]] auto get_match_cases() -> std::vector<Kit_shape_match_case>
+{
+    const Kit_shape_library           code_shapes;
+    std::vector<Kit_shape_match_case> cases;
+    for (const std::string& id : get_converted_shape_ids()) {
+        for (const kit_test::Kit_sweep_part& part : kit_test::get_kit_sweep_parts(*code_shapes.find(id))) {
+            cases.push_back({.id = id, .part = part});
+        }
+    }
+    return cases;
+}
 
 [[nodiscard]] auto get_shape_test_name(const ::testing::TestParamInfo<std::string>& info) -> std::string
 {
@@ -789,16 +846,16 @@ INSTANTIATE_TEST_SUITE_P(files, Kit_shape_seeds, ::testing::ValuesIn(get_seeded_
 // What "matches" means: doc/plans/level_kit_graph_shapes.md D8.
 TEST_P(Kit_shape_match, the_file_matches_the_code_shape)
 {
-    const std::string     name = GetParam() + ".json";
+    const std::string     name = GetParam().id + ".json";
     const Shape_directory directory;
     std::filesystem::copy_file(std::filesystem::path{ERHE_KIT_SHAPE_DIR} / name, std::filesystem::path{directory.get_path()} / name);
     Kit_shape_library library;
     load(directory.get_path(), library);
     ASSERT_TRUE(library.get_failed_shapes().empty()) << library.get_failed_shapes().front().failure;
-    const Kit_shape_definition* const reference = library.get_reference_shape(GetParam());
-    const Kit_shape_definition* const shape     = library.find(GetParam());
+    const Kit_shape_definition* const reference = library.get_reference_shape(GetParam().id);
+    const Kit_shape_definition* const shape     = library.find(GetParam().id);
     ASSERT_TRUE((reference != nullptr) && (shape != nullptr) && !shape->file.empty());
-    EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep(*reference, *shape), "");
+    EXPECT_EQ(kit_test::compare_kit_shapes_over_sweep_part(*reference, *shape, GetParam().part), "");
 }
 
 // The shaft's top is a flat face at a height of 22 m and a radius of 7 cm, where the last bit of a height once decided its texture map.
@@ -820,7 +877,11 @@ TEST(Kit_shape_files, a_thin_tall_column_matches_the_code_shape)
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(files, Kit_shape_match, ::testing::ValuesIn(get_converted_shape_ids()), get_shape_test_name);
+INSTANTIATE_TEST_SUITE_P(files, Kit_shape_match, ::testing::ValuesIn(get_match_cases()), [](const ::testing::TestParamInfo<Kit_shape_match_case>& info) {
+    std::string name = info.param.id + "_" + info.param.part.name;
+    std::ranges::replace_if(name, [](const char c) { return !std::isalnum(static_cast<unsigned char>(c)); }, '_');
+    return name;
+});
 
 // The gear runs a nested group for each tooth and each spoke, the lighthouse one for each post.
 TEST(Kit_shape_instances, several_threads_run_the_nested_groups_of_the_files)

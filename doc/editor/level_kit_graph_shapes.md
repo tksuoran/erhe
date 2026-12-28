@@ -284,9 +284,10 @@ it builds the graph, places the nodes and saves; `--image` writes
 images of the graph and of each group in it. The methods of its `Shape_author`
 make what shapes have in common: inputs by kind, `formulas()`, `for_each()`,
 parts with their links, connectors, handles and supplies. The test
-`Kit_shape_match` has a case for each file with a C++ shape of its id
-(`--gtest_filter=*Kit_shape_match*basic_block`) and compares the two through
-`compare_kit_shapes_over_sweep()`: mesh with its wind attributes, declarations, connectors, handles,
+`Kit_shape_match` has the cases `<shape>_<part>` for each file with a C++ shape of its id
+(`--gtest_filter=*Kit_shape_match*basic_block*`), one for each part of the sweep
+(`get_kit_sweep_parts()`: the defaults, each other label, the pairs of labels, the seeds), and compares the two through
+`compare_kit_shapes_over_sweep_part()`: mesh with its wind attributes, declarations, connectors, handles,
 collision, supply and the messages of both kinds of checks. The sweep runs the
 defaults and each other enum label, one parameter at a time, through the range
 corners, a value inside each range, multiples of each default, lengths at and one

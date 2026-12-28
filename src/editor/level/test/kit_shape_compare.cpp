@@ -665,25 +665,27 @@ public:
         }
     }
 
-    [[nodiscard]] auto run() -> std::string
+    [[nodiscard]] auto run(const Kit_sweep_part& part) -> std::string
     {
-        run_ranges(m_defaults);
-        for (const Kit_parameter& parameter : m_reference.parameters) {
-            for (const std::string& label : parameter.enum_values) {
-                Kit_parameter_values values = m_defaults;
-                values.set_enum(parameter.name, label);
-                if (label != m_defaults.get_enum(parameter.name)) {
-                    run_ranges(values);
-                }
+        switch (part.kind) {
+            case Kit_sweep_part_kind::defaults: {
+                run_ranges(m_defaults);
+                break;
             }
-        }
-        run_label_pairs();
-        for (const int seed : {1, 3, 17}) {
-            Kit_parameter_values values = m_defaults;
-            values.set_int("seed", seed);
-            values.resolve_derived(default_module, default_wall_height);
-            compare(values);
-            run_series(values);
+            case Kit_sweep_part_kind::label: {
+                Kit_parameter_values values = m_defaults;
+                values.set_enum(part.parameter, part.label);
+                run_ranges(values);
+                break;
+            }
+            case Kit_sweep_part_kind::label_pairs: {
+                run_label_pairs();
+                break;
+            }
+            case Kit_sweep_part_kind::seeds: {
+                run_seeds();
+                break;
+            }
         }
         return m_difference;
     }
@@ -743,6 +745,20 @@ private:
             }
         }
         for_each_corner(base, m_ranged, [this](const Kit_parameter_values& corner) { compare(corner); });
+    }
+
+    void run_seeds()
+    {
+        for (const int seed : {1, 3, 17}) {
+            Kit_parameter_values values = m_defaults;
+            values.set_int("seed", seed);
+            values.resolve_derived(default_module, default_wall_height);
+            if (values == m_defaults) {
+                continue; // the part of the defaults has these values and their series
+            }
+            compare(values);
+            run_series(values);
+        }
     }
 
     // Two labels beside those of the defaults: what one of them changes may be missing under the other alone.
@@ -866,12 +882,12 @@ private:
 
     // Where a formula rounds, a count or a place steps between two neighbouring floats of the generator, whatever the formula
     // is: the values on both sides of the largest step on the way.
-    void run_steps_toward(const Kit_parameter_values& base, const Kit_parameter& parameter, const float bound)
+    void run_steps_toward(const Kit_parameter_values& base, const std::optional<Mesh_form>& base_form, const Kit_parameter& parameter, const float bound)
     {
         const auto               at     = [&](const float value) { return with_float(base, parameter.name, value); };
         float                    first  = base.get_float(parameter.name);
         float                    last   = std::lerp(first, bound, 0.25f);
-        std::optional<Mesh_form> before = get_form(at(first));
+        std::optional<Mesh_form> before = base_form;
         std::optional<Mesh_form> after  = get_form(at(last));
         for (float middle = std::midpoint(first, last); (middle != first) && (middle != last); middle = std::midpoint(first, last)) {
             if (get_move(before, after) < c_least_step) {
@@ -972,8 +988,9 @@ private:
                 run_check_limits(values);
                 const Kit_parameter& parameter = get_parameter(m_ranged[static_cast<std::size_t>(i) % m_ranged.size()]);
                 if (parameter.type == Kit_parameter_type::float_value) {
-                    run_steps_toward(values, parameter, parameter.float_min);
-                    run_steps_toward(values, parameter, parameter.float_max);
+                    const std::optional<Mesh_form> form = get_form(values);
+                    run_steps_toward(values, form, parameter, parameter.float_min);
+                    run_steps_toward(values, form, parameter, parameter.float_max);
                 }
             }
         }
@@ -988,9 +1005,40 @@ private:
 
 } // anonymous namespace
 
+auto get_kit_sweep_parts(const Kit_shape_definition& reference) -> std::vector<Kit_sweep_part>
+{
+    const Kit_parameter_values  defaults = make_default_values(reference, default_module, default_wall_height);
+    std::vector<Kit_sweep_part> parts{{.name = "defaults", .kind = Kit_sweep_part_kind::defaults}};
+    std::size_t                 other_label_parameters = 0;
+    for (const Kit_parameter& parameter : reference.parameters) {
+        const std::size_t before = parts.size();
+        for (const std::string& label : parameter.enum_values) {
+            if (label != defaults.get_enum(parameter.name)) {
+                parts.push_back({.name = fmt::format("{}_{}", parameter.name, label), .kind = Kit_sweep_part_kind::label, .parameter = parameter.name, .label = label});
+            }
+        }
+        other_label_parameters += (parts.size() > before) ? 1 : 0;
+    }
+    if (other_label_parameters >= 2) {
+        parts.push_back({.name = "label_pairs", .kind = Kit_sweep_part_kind::label_pairs});
+    }
+    parts.push_back({.name = "seeds", .kind = Kit_sweep_part_kind::seeds});
+    return parts;
+}
+
+auto compare_kit_shapes_over_sweep_part(const Kit_shape_definition& reference, const Kit_shape_definition& converted, const Kit_sweep_part& part) -> std::string
+{
+    return Sweep{reference, converted}.run(part);
+}
+
 auto compare_kit_shapes_over_sweep(const Kit_shape_definition& reference, const Kit_shape_definition& converted) -> std::string
 {
-    return Sweep{reference, converted}.run();
+    for (const Kit_sweep_part& part : get_kit_sweep_parts(reference)) {
+        if (std::string difference = compare_kit_shapes_over_sweep_part(reference, converted, part); !difference.empty()) {
+            return difference;
+        }
+    }
+    return {};
 }
 
 } // namespace editor::kit_test
