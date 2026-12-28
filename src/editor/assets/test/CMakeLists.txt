@@ -72,6 +72,7 @@ target_link_libraries(${_target}
         erhe::primitive
         erhe::raytrace
         erhe::scene
+        erhe::time
         erhe::log
         erhe::verify
         GTest::gtest

@@ -363,7 +363,7 @@ auto Asset_download::is_cancelled() const -> bool
 void Asset_download::note_progress()
 {
     std::lock_guard<std::mutex> lock{m_mutex};
-    m_deadline = std::chrono::steady_clock::now() + m_timeouts.stall;
+    m_deadline = m_timeouts.clock->now() + m_timeouts.stall;
 }
 
 // Watch thread of one get(): ends the connection at a cancel and at the deadline.
@@ -371,9 +371,9 @@ void Asset_download::watch()
 {
     std::unique_lock<std::mutex> lock{m_mutex};
     while (m_busy) {
-        const bool stalled = std::chrono::steady_clock::now() >= m_deadline;
+        const bool stalled = m_timeouts.clock->now() >= m_deadline;
         if (!m_cancelled && !m_stalled && !stalled) {
-            static_cast<void>(m_condition.wait_until(lock, m_deadline));
+            m_timeouts.clock->wait_until(m_condition, lock, m_deadline);
             continue;
         }
         m_stalled = m_stalled || !m_cancelled;
@@ -422,7 +422,7 @@ auto Asset_download::get(const Download_request& request) -> Download_result
         std::lock_guard<std::mutex> lock{m_mutex};
         m_busy     = true;
         m_stalled  = false;
-        m_deadline = std::chrono::steady_clock::now() + m_timeouts.stall;
+        m_deadline = m_timeouts.clock->now() + m_timeouts.stall;
     }
     std::thread watch_thread{[this]() { watch(); }};
     ERHE_DEFER(
@@ -440,7 +440,7 @@ auto Asset_download::get(const Download_request& request) -> Download_result
             // Each request has the whole time, and none begins on a connection that watch() ended.
             std::lock_guard<std::mutex> lock{m_mutex};
             m_stalled  = false;
-            m_deadline = std::chrono::steady_clock::now() + m_timeouts.stall;
+            m_deadline = m_timeouts.clock->now() + m_timeouts.stall;
         }
         std::string     location;
         Download_result result = get_one(request, url, location);

@@ -1,5 +1,7 @@
 #include "assets/asset_download.hpp"
 
+#include "erhe_time/manual_clock.hpp"
+
 #include <gtest/gtest.h>
 #include <httplib.h>
 
@@ -7,6 +9,7 @@
 #include <csignal>
 #include <condition_variable>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -34,7 +37,18 @@ using editor::Download_url;
     return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
 }
 
-// A server on a loopback port. A held response sends its first bytes and no more until the test ends.
+// Takes connections and never answers.
+class Silent_server : public httplib::Server
+{
+public:
+    void wait_for_connection() const
+    {
+        EXPECT_GT(httplib::detail::select_read(svr_sock_, 300, 0), 0);
+    }
+};
+
+// A server on a loopback port. A held response sends its first bytes and no more until the test ends. The time of the
+// downloads stands unless the test moves it; httplib's own limits are far from what any test takes.
 class Asset_download_test : public testing::Test
 {
 protected:
@@ -59,23 +73,25 @@ protected:
                     return sink.write("abc", 3);
                 }
                 std::unique_lock<std::mutex> lock{m_mutex};
-                m_held = true;
-                m_condition.notify_all();
+                if (m_on_held) {
+                    m_on_held();
+                }
                 m_condition.wait(lock, [this]() { return m_released; });
                 return false;
             });
         });
-        m_server.Get("/slowly_moved", [](const httplib::Request&, httplib::Response& response) {
-            std::this_thread::sleep_for(std::chrono::milliseconds{1200}); // the server takes its time
+        m_server.Get("/slowly_moved", [this](const httplib::Request&, httplib::Response& response) {
+            m_clock.advance((3 * c_stall) / 5); // the server takes its time
             response.set_redirect("/slow");
         });
-        m_server.Get("/slow", [](const httplib::Request&, httplib::Response& response) {
-            std::this_thread::sleep_for(std::chrono::milliseconds{1200});
+        m_server.Get("/slow", [this](const httplib::Request&, httplib::Response& response) {
+            m_clock.advance((3 * c_stall) / 5);
             response.set_content("abc", "application/octet-stream");
         });
         m_server.Get("/moved", [](const httplib::Request&, httplib::Response& response) { response.set_redirect("file"); });
         m_server.Get("/loop",  [](const httplib::Request&, httplib::Response& response) { response.set_redirect("/loop"); });
         m_server.Get("/page",  [](const httplib::Request&, httplib::Response& response) { response.set_content("<p>text</p>", "text/html"); });
+        m_server.set_read_timeout(std::chrono::minutes{5});
         m_port   = m_server.bind_to_any_port("127.0.0.1");
         m_thread = std::thread{[this]() { m_server.listen_after_bind(); }};
         m_server.wait_until_ready();
@@ -103,19 +119,23 @@ protected:
         };
     }
 
+    static constexpr std::chrono::minutes c_stall{60};
+
+    erhe::time::Manual_clock m_clock;
+    const Download_timeouts  m_timeouts{.connect = std::chrono::minutes{5}, .stall = c_stall, .clock = &m_clock};
+    std::function<void()>    m_on_held; // in the thread of the server, once a response is held
     httplib::Server         m_server;
     std::thread             m_thread;
     std::filesystem::path   m_directory;
     int                     m_port{0};
     std::mutex              m_mutex;
     std::condition_variable m_condition;
-    bool                    m_held    {false};
     bool                    m_released{false};
 };
 
 TEST_F(Asset_download_test, writes_the_file)
 {
-    Asset_download        download;
+    Asset_download        download{m_timeouts};
     const Download_result result = download.get(make_request("/file", 3));
     EXPECT_EQ(result.error, "");
     EXPECT_EQ(result.byte_count, 3u);
@@ -124,7 +144,7 @@ TEST_F(Asset_download_test, writes_the_file)
 
 TEST_F(Asset_download_test, follows_a_redirect)
 {
-    Asset_download        download;
+    Asset_download        download{m_timeouts};
     const Download_result result = download.get(make_request("/moved", 3));
     EXPECT_EQ(result.error, "");
     EXPECT_EQ(read_file(m_directory / "target"), "abc");
@@ -132,13 +152,13 @@ TEST_F(Asset_download_test, follows_a_redirect)
 
 TEST_F(Asset_download_test, refuses_endless_redirects)
 {
-    Asset_download download;
+    Asset_download download{m_timeouts};
     EXPECT_NE(download.get(make_request("/loop", 3)).error.find("redirects"), std::string::npos);
 }
 
 TEST_F(Asset_download_test, returns_a_page)
 {
-    Asset_download        download;
+    Asset_download        download{m_timeouts};
     const Download_result result = download.get(make_request("/page", 1000));
     EXPECT_EQ(result.error, "");
     EXPECT_EQ(result.page, "<p>text</p>");
@@ -147,7 +167,7 @@ TEST_F(Asset_download_test, returns_a_page)
 
 TEST_F(Asset_download_test, refuses_more_than_the_limit)
 {
-    Asset_download download;
+    Asset_download download{m_timeouts};
     EXPECT_NE(download.get(make_request("/file",    2)).error.find("more than"),   std::string::npos); // stated size
     EXPECT_NE(download.get(make_request("/unsized", 999)).error.find("more than"), std::string::npos); // received size
     EXPECT_EQ(download.get(make_request("/unsized", 1000)).error, "");
@@ -155,7 +175,7 @@ TEST_F(Asset_download_test, refuses_more_than_the_limit)
 
 TEST_F(Asset_download_test, checks_the_hash)
 {
-    Asset_download   download;
+    Asset_download   download{m_timeouts};
     Download_request request = make_request("/file", 3);
     request.sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"; // of "abc"
     EXPECT_EQ(download.get(request).error, "");
@@ -165,23 +185,24 @@ TEST_F(Asset_download_test, checks_the_hash)
 
 TEST_F(Asset_download_test, a_server_that_stops_sending_fails_the_download)
 {
-    Asset_download download{Download_timeouts{.stall = std::chrono::milliseconds{200}}};
+    Asset_download download{m_timeouts};
+    m_on_held = [this]() { m_clock.advance(c_stall); };
     EXPECT_NE(download.get(make_request("/held", 1000)).error.find("too little"), std::string::npos);
     EXPECT_EQ(download.get(make_request("/file", 3)).error, ""); // the next one has its own time
 }
 
 TEST_F(Asset_download_test, each_request_of_a_redirect_has_the_whole_time)
 {
-    Asset_download download{Download_timeouts{.stall = std::chrono::milliseconds{2000}}};
+    Asset_download download{m_timeouts};
     EXPECT_EQ(download.get(make_request("/slowly_moved", 3)).error, "");
     EXPECT_EQ(read_file(m_directory / "target"), "abc");
 }
 
 TEST_F(Asset_download_test, a_download_that_is_complete_at_the_deadline_is_a_success)
 {
-    Asset_download   download{Download_timeouts{.stall = std::chrono::milliseconds{200}}};
+    Asset_download   download{m_timeouts};
     Download_request request = make_request("/file", 3);
-    request.on_progress = [](std::uint64_t, std::uint64_t) { std::this_thread::sleep_for(std::chrono::milliseconds{500}); }; // over the deadline
+    request.on_progress = [this](std::uint64_t, std::uint64_t) { m_clock.advance(2 * c_stall); }; // over the deadline
     EXPECT_EQ(download.get(request).error, "");
     EXPECT_EQ(download.get(make_request("/file", 3)).error, "");
 }
@@ -192,7 +213,7 @@ TEST_F(Asset_download_test, the_signal_mask_of_the_thread_stays)
     sigset_t before;
     ASSERT_EQ(pthread_sigmask(SIG_BLOCK, nullptr, &before), 0);
     ASSERT_EQ(sigismember(&before, SIGPIPE), 0);
-    Asset_download download;
+    Asset_download download{m_timeouts};
     EXPECT_EQ(download.get(make_request("/file", 3)).error, "");
     sigset_t after;
     ASSERT_EQ(pthread_sigmask(SIG_BLOCK, nullptr, &after), 0);
@@ -202,16 +223,9 @@ TEST_F(Asset_download_test, the_signal_mask_of_the_thread_stays)
 
 TEST_F(Asset_download_test, cancel_ends_a_waiting_download)
 {
-    Asset_download download;
-    std::thread    canceller{[this, &download]() {
-        std::unique_lock<std::mutex> lock{m_mutex};
-        m_condition.wait(lock, [this]() { return m_held; });
-        download.cancel();
-    }};
-    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    Asset_download download{m_timeouts}; // the time stands: only the cancel ends the wait
+    m_on_held = [&download]() { download.cancel(); };
     EXPECT_EQ(download.get(make_request("/held", 1000)).error, "cancelled");
-    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds{10}); // the stall time is 60 s
-    canceller.join();
     EXPECT_EQ(download.get(make_request("/file", 3)).error, "cancelled");
     download.reset();
     EXPECT_EQ(download.get(make_request("/file", 3)).error, "");
@@ -219,14 +233,17 @@ TEST_F(Asset_download_test, cancel_ends_a_waiting_download)
 
 TEST_F(Asset_download_test, a_silent_server_ends_a_tls_handshake)
 {
-    httplib::Server silent; // takes connections and never answers
-    const int       port = silent.bind_to_any_port("127.0.0.1");
-    Asset_download  download{Download_timeouts{.stall = std::chrono::milliseconds{200}}};
+    Silent_server  silent;
+    const int      port = silent.bind_to_any_port("127.0.0.1");
+    Asset_download download{m_timeouts};
+    std::thread    timer{[this, &silent]() {
+        silent.wait_for_connection(); // the handshake waits from here on
+        m_clock.advance(c_stall);
+    }};
     Download_request request = make_request("/file", 3);
     request.url = make_url("https://127.0.0.1:" + std::to_string(port) + "/file");
-    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     EXPECT_NE(download.get(request).error.find("too little"), std::string::npos);
-    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds{5}); // the handshake itself waits for 10 s
+    timer.join();
 }
 
 TEST(Download_url, takes_http_and_https_only)

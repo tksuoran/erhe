@@ -17,7 +17,6 @@ namespace {
 
 constexpr std::size_t c_max_connection_count = 128; // a further one is closed at once
 
-constexpr std::chrono::milliseconds c_request_read_time {10'000};
 constexpr std::chrono::milliseconds c_response_write_time{30'000};
 
 // One thread per connection. httplib's own pool can leave a connection waiting behind slow ones in a burst.
@@ -139,10 +138,17 @@ public:
 class Deadline_stream final : public httplib::Stream
 {
 public:
-    Deadline_stream(const socket_t sock, const time_t read_sec, const time_t read_usec, const time_t write_sec, const time_t write_usec)
+    Deadline_stream(
+        const socket_t                  sock,
+        const time_t                    read_sec,
+        const time_t                    read_usec,
+        const time_t                    write_sec,
+        const time_t                    write_usec,
+        const std::chrono::milliseconds request_read_time
+    )
         : m_stream{
             sock, read_sec, read_usec, write_sec, write_usec,
-            static_cast<time_t>(c_request_read_time.count()), std::chrono::steady_clock::now()
+            static_cast<time_t>(request_read_time.count()), std::chrono::steady_clock::now()
         }
     {
     }
@@ -227,7 +233,8 @@ auto check_request_headers(const httplib::Request& request, const int port) -> H
     return {};
 }
 
-Mcp_http_server::Mcp_http_server()
+Mcp_http_server::Mcp_http_server(const std::chrono::milliseconds request_read_time)
+    : m_request_read_time{request_read_time}
 {
     new_task_queue = [] { return new Connection_threads{}; };
 }
@@ -268,7 +275,7 @@ auto Mcp_http_server::process_and_close_socket(const socket_t sock) -> bool
         result = httplib::detail::process_server_socket_core(
             svr_sock_, sock, keep_alive_max_count_, keep_alive_timeout_sec_,
             [&](const bool close_connection, bool& connection_closed) -> bool {
-                Deadline_stream stream{sock, read_timeout_sec_, read_timeout_usec_, write_timeout_sec_, write_timeout_usec_};
+                Deadline_stream stream{sock, read_timeout_sec_, read_timeout_usec_, write_timeout_sec_, write_timeout_usec_, m_request_read_time};
                 return process_request(
                     stream, remote_address, remote_port, local_address, local_port, close_connection, connection_closed, nullptr
                 );

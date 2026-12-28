@@ -107,19 +107,39 @@ TEST_F(Mcp_request_test_token_file, a_named_file_that_cannot_be_used_is_an_error
     EXPECT_EQ(editor::load_auth_token().state, Auth_token_state::unusable) << "a directory";
 }
 
+constexpr std::chrono::minutes c_hang_limit{5};
+constexpr std::size_t          c_body_size{1'000'000'000'000}; // no client sends it all
+
+enum class Body : unsigned int {
+    held = 0, // one byte, and no more until the server ends the connection
+    endless
+};
+
 class Mcp_request_test_connection : public testing::Test
 {
 protected:
+    explicit Mcp_request_test_connection(const std::chrono::milliseconds request_read_time = std::chrono::hours{1})
+        : m_server{request_read_time}
+    {
+    }
+
     void SetUp() override
     {
         m_server.Get ("/health", [](const httplib::Request&, httplib::Response& response) { response.set_content("ok", "text/plain"); });
         m_server.Post("/mcp",    [](const httplib::Request&, httplib::Response& response) { response.set_content("ok", "text/plain"); });
+        m_server.set_read_timeout(std::chrono::hours{1}); // for one read; the time of the whole request is the shorter one
+        m_server.set_payload_max_length(c_body_size);
         m_port   = m_server.bind_to_any_port("127.0.0.1");
         m_thread = std::thread{[this]() { m_server.listen_after_bind(); }};
         m_server.wait_until_ready();
     }
     void TearDown() override
     {
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            m_released = true;
+        }
+        m_condition.notify_all();
         stop();
         for (std::thread& client : m_clients) {
             client.join();
@@ -129,25 +149,28 @@ protected:
     {
         if (m_thread.joinable()) {
             m_server.stop();
-            m_server.close_connections(std::chrono::milliseconds{100});
+            m_server.close_connections(std::chrono::milliseconds{1});
             m_thread.join();
         }
     }
 
-    // Clients that send a byte of a long body now and then, until the server ends the connection.
-    void start_slow_clients(const int count)
+    // Clients that never come to the end of their request.
+    void start_slow_clients(const int count, const Body body)
     {
         for (int i = 0; i < count; ++i) {
-            m_clients.emplace_back([this]() {
+            m_clients.emplace_back([this, body]() {
                 httplib::Client client{"127.0.0.1", m_port};
                 static_cast<void>(client.Post(
-                    "/mcp", std::size_t{1'000'000},
-                    [this](std::size_t, std::size_t, httplib::DataSink& sink) -> bool {
+                    "/mcp", c_body_size,
+                    [this, body](std::size_t, std::size_t, httplib::DataSink& sink) -> bool {
+                        if (!sink.write("x", 1)) {
+                            return false;
+                        }
                         std::unique_lock<std::mutex> lock{m_mutex};
                         ++m_sent;
                         m_condition.notify_all();
-                        static_cast<void>(m_condition.wait_for(lock, std::chrono::milliseconds{200}, []() { return false; }));
-                        return sink.write("x", 1);
+                        m_condition.wait(lock, [this, body]() { return m_released || (body == Body::endless); });
+                        return !m_released;
                     },
                     "application/json"
                 ));
@@ -156,8 +179,12 @@ protected:
                 m_condition.notify_all();
             });
         }
+    }
+
+    void wait_until_sent(const int count)
+    {
         std::unique_lock<std::mutex> lock{m_mutex};
-        ASSERT_TRUE(m_condition.wait_for(lock, std::chrono::seconds{10}, [this, count]() { return m_sent >= count; }));
+        ASSERT_TRUE(m_condition.wait_for(lock, c_hang_limit, [this, count]() { return m_sent >= count; }));
     }
 
     editor::Mcp_http_server  m_server;
@@ -166,31 +193,46 @@ protected:
     std::vector<std::thread> m_clients;
     std::mutex               m_mutex;
     std::condition_variable  m_condition;
-    int                      m_sent {0};
-    int                      m_ended{0};
+    int                      m_sent    {0};
+    int                      m_ended   {0};
+    bool                     m_released{false};
 };
 
-TEST_F(Mcp_request_test_connection, a_slow_request_ends_and_others_are_served)
+// The time for a request passes on any computer; nothing here has to be ready before it.
+class Mcp_request_test_short_time : public Mcp_request_test_connection
+{
+protected:
+    Mcp_request_test_short_time() : Mcp_request_test_connection{std::chrono::milliseconds{50}} {}
+};
+
+TEST_F(Mcp_request_test_connection, others_are_served_beside_slow_requests)
 {
     constexpr int slow_client_count = 32;
-    start_slow_clients(slow_client_count);
+    start_slow_clients(slow_client_count, Body::held);
+    ASSERT_NO_FATAL_FAILURE(wait_until_sent(slow_client_count));
 
     httplib::Client client{"127.0.0.1", m_port};
-    client.set_read_timeout(5, 0);
+    client.set_read_timeout(c_hang_limit);
     const httplib::Result health = client.Get("/health");
     ASSERT_TRUE(health) << "a request waits for the slow ones";
     EXPECT_EQ(health->status, 200);
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    EXPECT_EQ(m_ended, 0) << "the slow ones are still there";
+}
 
+TEST_F(Mcp_request_test_short_time, a_slow_request_ends)
+{
+    constexpr int slow_client_count = 32;
+    start_slow_clients(slow_client_count, Body::endless);
     std::unique_lock<std::mutex> lock{m_mutex};
-    EXPECT_TRUE(m_condition.wait_for(lock, std::chrono::seconds{20}, [this]() { return m_ended == slow_client_count; })) << m_ended << " ended";
+    EXPECT_TRUE(m_condition.wait_for(lock, c_hang_limit, [this]() { return m_ended == slow_client_count; })) << m_ended << " ended";
 }
 
 TEST_F(Mcp_request_test_connection, stop_does_not_wait_for_a_client)
 {
-    start_slow_clients(4);
-    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-    stop();
-    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds{3});
+    start_slow_clients(4, Body::endless);
+    ASSERT_NO_FATAL_FAILURE(wait_until_sent(4));
+    stop(); // returns, though a request can take an hour here
 }
 
 }

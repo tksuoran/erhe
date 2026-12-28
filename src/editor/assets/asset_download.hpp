@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_time/clock.hpp"
+
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -40,6 +42,7 @@ class Download_timeouts
 public:
     std::chrono::milliseconds connect{std::chrono::seconds{10}};
     std::chrono::milliseconds stall  {std::chrono::seconds{60}}; // for c_min_download_progress more bytes, or the end
+    const erhe::time::Clock*  clock  {&erhe::time::get_steady_clock()}; // of the stall time
 };
 
 inline constexpr std::uint64_t c_min_download_progress = 64 * 1024;

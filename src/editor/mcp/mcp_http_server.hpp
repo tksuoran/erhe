@@ -29,7 +29,8 @@ public:
 class Mcp_http_server : public httplib::Server
 {
 public:
-    Mcp_http_server();
+    // request_read_time: for a whole request, not for one read
+    explicit Mcp_http_server(std::chrono::milliseconds request_read_time = std::chrono::seconds{10});
 
     // After stop(): replies under way get the grace period, then every connection ends.
     void close_connections(std::chrono::milliseconds grace);
@@ -37,6 +38,7 @@ public:
 private:
     auto process_and_close_socket(socket_t sock) -> bool override;
 
+    std::chrono::milliseconds m_request_read_time;
     std::mutex              m_mutex;
     std::condition_variable m_connection_ended;
     std::vector<socket_t>   m_connections;
