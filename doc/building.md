@@ -449,6 +449,8 @@ graphics driver; on Linux it needs `--no-trace`.
 A release is a version of the repository, tagged `v<major>.<minor>.<patch>`, with a package of each program for each platform
 on GitHub. `.github/workflows/release.yml` builds, tests and collects them and makes a draft release; a person publishes it.
 
+The dependencies are updated first, with time left to test the other platforms (skill `erhe-dependency-update`).
+
 1. On `main`, in one commit: set `project(erhe VERSION ...)` of the root `CMakeLists.txt` when the version changes; rename
    `## [Unreleased]` of `CHANGELOG.md` to `## [<version>] - <date>`, give the section its `### Programs` group and open an empty
    `## [Unreleased]` above it (rules: [README.md](README.md) "Changelog"). The group takes subheadings of level 4 (`####`).

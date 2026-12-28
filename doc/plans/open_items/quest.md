@@ -11,6 +11,9 @@ Every item under "Needs another platform or hardware" needs the headset.
 
 ## An agent can close
 
+- Android toolchain: newer NDK, Android Gradle plugin, Gradle and Vulkan validation layer (`scripts/dependency_versions.py`
+  lists them), in the `android-project/` of the SDL fork (`doc/android.md` "Updating SDL"). Plugin 9 removes
+  `applicationVariants`, which `app/build.gradle` uses.
 - Re-pose `config/editor/benchmark_bistro.json` for the upright Bistro (the
   source rotated -90 degrees about X); the street benchmarks follow the
   scene's camera animation and need no pose of their own.
