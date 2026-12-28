@@ -2202,7 +2202,7 @@ Device_impl::Device_impl(
             (m_device_extensions.m_VK_EXT_memory_budget ? static_cast<VmaAllocatorCreateFlags>(VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT) : VmaAllocatorCreateFlags{0}),
         .physicalDevice                 = m_vulkan_physical_device, // VkPhysicalDevice VMA_NOT_NULL physicalDevice;
         .device                         = m_vulkan_device,          // VkDevice VMA_NOT_NULL device;
-        .preferredLargeHeapBlockSize    = 0,
+        .preferredLargeHeapBlockSize    = static_cast<VkDeviceSize>(std::max(m_graphics_config.vulkan.memory_block_size_mib, 0)) * 1024 * 1024, // 0: that of VMA
         .pAllocationCallbacks           = nullptr,
         .pDeviceMemoryCallbacks         = nullptr,
         .pHeapSizeLimit                 = nullptr,

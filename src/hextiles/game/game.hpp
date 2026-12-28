@@ -130,6 +130,7 @@ public:
     // For a program that draws on demand: the handler is called when something changes that a window can show, and
     // get_time_to_change() tells after update() when the map changes by itself, 0 for at once
     void set_change_handler(std::function<void()> handler);
+    void set_play_handler  (std::function<void()> handler); // called when the map of a game or of a recording is opened
     [[nodiscard]] auto get_time_to_change() const -> std::optional<double>;
     [[nodiscard]] auto needs_updates() const -> bool; // often: there is a session or a replay
 
@@ -414,6 +415,7 @@ private:
     Connection_store          m_connection_store; // the windows fill in what was used last
     std::optional<Join_request> m_next_join;       // when the host does not know the token of the ticket
     std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game starts
+    std::function<void()>     m_play_handler;
     bool                      m_is_playing{false}; // the map window shows the view
     bool                      m_is_reviewing{false}; // the replay is a file, with no session
     std::filesystem::path     m_reviewed_path;

@@ -272,7 +272,14 @@ void Ring_buffer_pool::frame_completed_in_role(std::vector<std::unique_ptr<Ring_
     // a load spike that momentarily filled every buffer leaves its spill
     // buffers alive for the process lifetime. Destruction is deferred-safe
     // (the backend buffer frees its memory through a completion handler).
+    // A buffer in use is the warm one of its usage class.
     std::array<bool, 4> warm_kept{false, false, false, false};
+    for (const std::unique_ptr<Ring_buffer>& ring_buffer : ring_buffers) {
+        const std::size_t usage_index = static_cast<std::size_t>(ring_buffer->get_ring_buffer_usage());
+        if ((usage_index < warm_kept.size()) && !ring_buffer->is_idle()) {
+            warm_kept[usage_index] = true;
+        }
+    }
     std::size_t reclaimed_byte_count = 0;
     std::size_t reclaimed_count      = 0;
     const auto keep = [&](const std::unique_ptr<Ring_buffer>& ring_buffer) -> bool {

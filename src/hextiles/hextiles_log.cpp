@@ -6,6 +6,7 @@ namespace hextiles {
 std::shared_ptr<spdlog::logger> log_startup;
 std::shared_ptr<spdlog::logger> log_frame;
 std::shared_ptr<spdlog::logger> log_map_window;
+std::shared_ptr<spdlog::logger> log_memory;
 std::shared_ptr<spdlog::logger> log_map_generator;
 std::shared_ptr<spdlog::logger> log_map_editor;
 std::shared_ptr<spdlog::logger> log_new_game;
@@ -19,6 +20,7 @@ void initialize_logging()
     log_startup       = make_logger      ("hextiles.startup"      );
     log_frame         = make_frame_logger("hextiles.frame"        );
     log_map_window    = make_logger      ("hextiles.map_window"   );
+    log_memory        = make_logger      ("hextiles.memory"       );
     log_map_generator = make_logger      ("hextiles.map_generator");
     log_map_editor    = make_logger      ("hextiles.map_editor"   );
     log_new_game      = make_logger      ("hextiles.new_game"     );

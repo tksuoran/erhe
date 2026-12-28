@@ -10,6 +10,7 @@
 
 #include "map_editor/map_editor.hpp"
 #include "map_window.hpp"
+#include "memory_log.hpp"
 #include "menu_window.hpp"
 #include "internet_port.hpp"
 #include "script/input_script.hpp"
@@ -402,10 +403,12 @@ public:
         set_frame_activity(classify_frame_activity());
         if (is_paused && !was_paused) {
             m_menu_window.get_game().suspend();
+            m_memory_log.write("To the background");
         }
         if (!is_paused && was_paused) {
             m_gesture_recognizer.forget_tap();
             m_menu_window.get_game().resume();
+            m_memory_log.write("Back from the background");
         }
         if (has_new_surface) {
             m_frame_demand.request();
@@ -505,6 +508,8 @@ public:
         }
 
         m_menu_window.get_game().set_change_handler([this]() -> void { m_frame_demand.request(); });
+        m_menu_window.get_game().set_play_handler([this]() -> void { m_memory_log.write_later("In the game"); });
+        m_memory_log.write_later("After the start");
 
         int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         std::chrono::steady_clock::time_point last_poll_time = std::chrono::steady_clock::now();
@@ -522,6 +527,7 @@ public:
             const std::chrono::steady_clock::time_point poll_time = std::chrono::steady_clock::now();
             const bool is_pause = follow_background(std::chrono::duration<double>{poll_time - last_poll_time}.count());
             last_poll_time = poll_time;
+            m_memory_log.update(poll_time);
             auto& input_events = m_window.get_input_events();
             if (!input_events.empty()) {
                 m_frame_demand.request();
@@ -901,6 +907,7 @@ public:
     Run_options                      m_options;
     int                              m_frame_number{0};
     Frame_activity                   m_frame_activity{Frame_activity::active};
+    Memory_log                       m_memory_log{m_graphics_device};
     Frame_demand                     m_frame_demand;
     Frame_counts                     m_frame_counts;
     bool                             m_was_frame_skipped{false}; // the last one

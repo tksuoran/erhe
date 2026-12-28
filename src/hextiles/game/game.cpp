@@ -492,6 +492,11 @@ void Game::set_change_handler(std::function<void()> handler)
     m_change_handler = std::move(handler);
 }
 
+void Game::set_play_handler(std::function<void()> handler)
+{
+    m_play_handler = std::move(handler);
+}
+
 void Game::report_change()
 {
     if (m_change_handler) {
@@ -1371,6 +1376,9 @@ void Game::leave_game_imgui(const ImVec2& button_size)
 void Game::start_play()
 {
     m_is_playing = true;
+    if (m_play_handler) {
+        m_play_handler();
+    }
     update_definitions();
     m_shown_hex.reset();
     m_map_presenter.start();

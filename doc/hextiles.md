@@ -1492,6 +1492,18 @@ with their places, the sizes, the format of the pixels, the versions of plutosvg
 that is missing, cut, damaged or of another key is made again, with a line in the log. A new file removes those of other keys. Headless runs read and write it too, as they do with the other caches.
 On an Apple M4 Pro the first start takes 180 ms for this in a debug build and 15 ms in a release build, a later one 54 ms and 2.5 ms. The file has 0.2 MB for 13 MB of pixels, which is also the size of the texture.
 
+## Memory
+
+`Memory_log` (`memory_log.hpp`) writes lines of the logger `hextiles.memory`: 3 s after the start, 3 s after a game or a recording is opened, when the program
+goes to the background and when it is back, and when the process or its graphics memory has 32 MiB more than in any line before (it looks every 10 s). A line has
+what the system counts for the process (on Android with the swapped part; on macOS the footprint, which has the graphics memory too) and, with Vulkan, the
+graphics memory in use, the part reserved for it, and what the driver counts, which has the images of the screen and what the driver needs itself.
+
+`vulkan.memory_block_size_mib` is 16 in `config/hextiles/erhe_graphics.json` ([erhe/vulkan_backend.md](erhe/vulkan_backend.md) "Memory blocks"). On a screen of
+1080 x 2340 pixels a game uses 77 MiB in 82 MiB of blocks; with the blocks of the allocator it reserved 224 MiB (KosmicKrisp). On a Samsung S23 it uses 43 MiB in 60 MiB of blocks,
+and `dumpsys meminfo` shows 195 MB for the program, 294 MB before. The largest parts are the images
+of the screen (10 MiB each), the icons of the map (17 MiB), the unit icons of the windows (13 MiB), and the two images that the map is drawn to (6 MiB each).
+
 ## Size of the user interface
 
 Menu > Settings has UI Font Size, 16 unless changed, which is kept with the other view settings (`View_settings::ui_font_size`). The font has this size times the scale of the display

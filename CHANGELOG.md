@@ -32,6 +32,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graphics`: `Device_refused`, with `get_reasons()`: the constructor of `Device` throws it when the Vulkan device can not be used.
 - `erhe::graphics`: the setting `Vulkan_config::max_api_version` (`1.1`, `1.2`, `1.3`) and the environment variables
   `ERHE_VULKAN_MAX_API_VERSION` and `ERHE_VULKAN_DISABLE`.
+- `erhe::graphics`: the setting `Vulkan_config::memory_block_size_mib`, for a program that needs little graphics memory
+  (`doc/erhe/vulkan_backend.md` "Memory blocks").
 - `erhe::graphics`: a Vulkan device without `synchronization2` works: barriers and submits use the commands of Vulkan 1.0
   (`doc/erhe/vulkan_backend.md` "Without synchronization2").
 - `erhe::graphics`: a Vulkan device without `VK_KHR_push_descriptor` works, with every kind of binding: the encoders make a descriptor

@@ -2,7 +2,7 @@ from erhe_codegen import *
 
 struct("Vulkan_config",
     reflect=True,
-    version=3,
+    version=4,
     short_desc="Vulkan-specific Graphics Settings",
     long_desc="Debug overrides for the Vulkan backend.",
     developer=False,
@@ -64,6 +64,16 @@ struct("Vulkan_config",
             default='"1.3"',
             short_desc="Highest Vulkan version to use",
             long_desc="1.1, 1.2 or 1.3. The version in use is the lower of this and the device's. A lower value shows on a new driver what the program does on an old one. The environment variable ERHE_VULKAN_MAX_API_VERSION overrides it. Change requires restart.",
+            visible=True,
+            developer=False
+        ),
+        field(
+            "memory_block_size_mib",
+            Int,
+            added_in=4,
+            default="0",
+            short_desc="Size of the Vulkan memory blocks (MiB)",
+            long_desc="Buffers and textures are placed in blocks of device memory of at most this size. A smaller size reserves less memory that is not used and makes more allocations; more than half of it gets an allocation of its own. 0 is the choice of the allocator, 256 MiB. Change requires restart.",
             visible=True,
             developer=False
         ),

@@ -60,6 +60,9 @@ deferred-safe: an idle buffer has no in-flight range, and on Vulkan
 `Buffer_impl::~Buffer_impl` also registers a completion handler for the VMA
 free. The post-load working set therefore returns to the warm set
 instead of staying at the load's peak.
+A buffer in use is the warm one of its class; only when all are idle does the
+first idle one stay for that. So the staging of a load does not stay beside a
+buffer that every frame uses.
 
 ## Forward progress without frames
 

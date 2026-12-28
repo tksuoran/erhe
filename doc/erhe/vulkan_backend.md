@@ -783,6 +783,14 @@ consumed the owning frame) lives in
 tested in isolation. This is the streaming path for per-frame camera / light /
 material / post-processing parameter data.
 
+### Memory blocks
+
+VMA places buffers and images in blocks of device memory. The setting `vulkan.memory_block_size_mib` (new in version 4 of the
+`vulkan` section) is the largest size of a block; 0, the default, leaves it to VMA: 256 MiB on a large heap, with smaller first
+blocks. VMA also keeps one empty block, so a program that needs 90 MiB can hold more than twice that. A small size
+reserves little that is not used, at the price of more calls to the driver; an allocation of more than half a block gets memory of
+its own. `Device::get_memory_budget()` tells the bytes in blocks and the bytes handed out.
+
 ## Shaders
 
 `Shader_stages_prototype_impl` (`vulkan_shader_stages_prototype.cpp`) compiles

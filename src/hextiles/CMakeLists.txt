@@ -60,6 +60,8 @@ erhe_target_sources_grouped(
     hextiles.hpp
     hextiles_log.cpp
     hextiles_log.hpp
+    memory_log.cpp
+    memory_log.hpp
     hextiles_settings.cpp
     hextiles_settings.hpp
     how_to_play_window.cpp
