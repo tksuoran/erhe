@@ -11,8 +11,6 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
-- A glTF scene into which `src/erhe/usd/test/data/skinning.usda` was imported does not save: "The glTF is either missing something
-  or has invalid data" (seen on Windows; cause not looked for).
 - `lock_edit` of materials, styles, brushes, physics library items, animations, sequences, skins, graphs and textures is lost in
   a glTF scene, and nothing says so; a USD file keeps it or reports it (`doc/erhe/usd.md` "Item flags").
 - Physics joint settings get other names when `src/erhe/usd/test/data/physics.usda` is opened in the editor, saved as USD and
