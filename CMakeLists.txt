@@ -994,10 +994,9 @@ endif ()
 # erhe::graphics directly (see src/erhe/graphics/CMakeLists.txt).
 if (ERHE_USE_FPNG)
     CPMAddPackage(
-        NAME              fpng
-        GIT_TAG           925796543b9d26b8edfcdcecd94c1dac280f29fc
-        GIT_SHALLOW       TRUE
-        GITHUB_REPOSITORY richgel999/fpng
+        NAME              fpng # the archive of a commit, as recastnavigation below
+        URL               https://github.com/richgel999/fpng/archive/925796543b9d26b8edfcdcecd94c1dac280f29fc.tar.gz
+        URL_HASH          SHA256=471cefb6240b4fa84317d9b8820aac302ae00ed833a5386861b912144e63165b
         DOWNLOAD_ONLY     YES
     )
     add_definitions(-DERHE_USE_FPNG)
@@ -1111,18 +1110,19 @@ CPMAddPackage(
 # header is included by src/erhe/graphics/erhe_graphics/image_loader_dds.cpp.
 CPMAddPackage(
     NAME              dds_image
-    GIT_TAG           0afae978314b2b536b74635bab74f3f9432526a5 # main 2026-08-14 (no tagged releases)
-    GIT_SHALLOW       TRUE
-    GITHUB_REPOSITORY spnda/dds_image
+    # main 2026-08-14 (no tagged releases): the archive of a commit, as recastnavigation below
+    URL               https://github.com/spnda/dds_image/archive/0afae978314b2b536b74635bab74f3f9432526a5.tar.gz
+    URL_HASH          SHA256=c2564b7023bfef0f38f3f0d96bc40840a16de72e12c4f633092cf0e9dca965ea
     DOWNLOAD_ONLY     YES
 )
 
 if (ERHE_USE_DETOUR OR ERHE_USE_RECAST)
     CPMAddPackage(
         NAME              recastnavigation
-        GIT_TAG           9f4ce64458dfae86e1239c525ddc219c4e9e06f1 # main 2026-06; last release v1.6.0 (2023) predates CMake 3.5+ minimum requirement
-        GIT_SHALLOW       TRUE
-        GITHUB_REPOSITORY recastnavigation/recastnavigation
+        # main 2026-06; last release v1.6.0 (2023) predates CMake 3.5+ minimum requirement.
+        # The archive of the commit: a shallow clone has it only while it is the newest of its branch.
+        URL               https://github.com/recastnavigation/recastnavigation/archive/9f4ce64458dfae86e1239c525ddc219c4e9e06f1.tar.gz
+        URL_HASH          SHA256=7dfd8cffc2e2a725b40cfc0ebf89686502ddbfd24619a5481acdf52255618ec2
         OPTIONS
                 "RECASTNAVIGATION_DEMO OFF"
                "RECASTNAVIGATION_TESTS OFF"

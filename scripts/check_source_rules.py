@@ -5,6 +5,7 @@
 - "C++ Coding Style": `near`, `far` and `small` are not identifiers (macros of <windows.h>).
 - "Machine-Neutral Committed Files": no path below a home directory or on a drive of one machine.
 - "Logging": no printf family and no std::cout / std::cerr in the sources, except in PRINT_FILES and tests.
+- Dependencies: no commit is pinned with GIT_SHALLOW, which fails once its branch has moved on.
 
 Exit code 0 when clean, 1 otherwise. Run from anywhere; ctest runs it as `check_source_rules`:
 
@@ -115,8 +116,17 @@ def check_file(path: str, data: bytes) -> list[str]:
     return problems
 
 
+def check_shallow_pins(text: str) -> list[str]:
+    """A shallow clone has a commit only while it is the newest of its branch: pin its archive (URL, URL_HASH) instead."""
+    problems = []
+    for package in re.finditer(r"CPMAddPackage\s*\((.*?)\n\s*\)", text, re.DOTALL):
+        if re.search(r"GIT_TAG\s+[0-9a-f]{40}\b", package[1]) and re.search(r"GIT_SHALLOW\s+(TRUE|ON)\b", package[1]):
+            problems.append(f"CMakeLists.txt:{text.count(chr(10), 0, package.start()) + 1}: a commit is pinned with GIT_SHALLOW")
+    return problems
+
+
 def main() -> int:
-    problems: list[str] = []
+    problems = check_shallow_pins((REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
     for path in tracked_files():
         file = REPO_ROOT / path
         if (THIRD_PARTY.search(path) is None) and path.endswith(PATH_SUFFIXES) and file.is_file():
