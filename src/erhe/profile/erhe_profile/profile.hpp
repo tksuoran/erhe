@@ -74,11 +74,11 @@
 #   define ERHE_PROFILE_MESSAGE(erhe_profile_message, erhe_profile_message_length) TracyMessage(erhe_profile_message, erhe_profile_message_length)
 #   define ERHE_PROFILE_MESSAGE_LITERAL(erhe_profile_message) TracyMessageL(erhe_profile_message)
 #   define ERHE_PROFILE_GPU_SCOPE(erhe_profile_id) TracyGpuZone(erhe_profile_id.data())
-#   define ERHE_PROFILE_GPU_CONTEXT TracyGpuContext
+#   define ERHE_PROFILE_GPU_CONTEXT TracyGpuContext;
 #   define ERHE_PROFILE_THREAD_NAME(erhe_profile_thread_name) tracy::SetThreadName(erhe_profile_thread_name)
 
 #   if defined(ERHE_GRAPHICS_API_OPENGL)
-#       define ERHE_PROFILE_FRAME_END FrameMark; TracyGpuCollect
+#       define ERHE_PROFILE_FRAME_END FrameMark; TracyGpuCollect;
 #   elif defined(ERHE_GRAPHICS_API_VULKAN)
         // The Vulkan GPU collect (TracyVkCollect) needs an explicit context +
         // command buffer, so it is issued by the Vulkan Device_impl once per
