@@ -191,7 +191,9 @@ versioned input key. It describes the authored node types, parameters,
 ordered links and output selections along with the inputs captured for that
 evaluation. External inputs include transforms, curves, brush and scene-mesh
 geometry, and the definitions the group subgraphs were built from (a file's
-bytes, an embedded entry's asset text). A failed or
+bytes, an embedded entry's asset text). The key describes inputs, not the
+result: `graph_mesh_bake_recipe_version` goes up when a node or an operation
+gives another mesh for the same inputs. A failed or
 superseded evaluation supplies no key. Live SDF publications, graphs with
 multiple mesh outputs and unresolved inputs use normal graph evaluation.
 Scene-mesh sources wait for known producers, including a named generated

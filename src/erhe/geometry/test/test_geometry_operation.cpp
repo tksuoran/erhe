@@ -427,8 +427,8 @@ TEST(ConwayTopology, Gyro_Negative_Ratio_Is_Mirror_Image)
     // The corner of the source vertex tells which edge gives both split points.
     for (const GEO::index_t facet : n.facets) {
         ASSERT_EQ(n.facets.nb_corners(facet), 5u);
-        EXPECT_LT(p.facets.vertex(facet, 2), 8u);
-        EXPECT_LT(n.facets.vertex(facet, 1), 8u);
+        EXPECT_LT(p.facets.vertex(facet, 1), 8u);
+        EXPECT_LT(n.facets.vertex(facet, 4), 8u);
     }
 
     for (const GEO::Mesh* mesh : {&p, &n}) {
@@ -511,5 +511,25 @@ TEST(ConwayTopology, Gyro_Negative_Ratio_Keeps_Border_Edges)
         const Edge_counts edge_counts = count_edges(result->get_mesh());
         EXPECT_EQ(edge_counts.repeated, 0u);
         EXPECT_EQ(edge_counts.open,     3u * source_edge_counts.open); // two split points on each border edge
+    }
+}
+
+// The render mesh is a fan from corner 0 of each facet; one corner of a gyro pentagon is straight.
+TEST(ConwayTopology, Gyro_Fan_Triangles_Have_Area)
+{
+    std::unique_ptr<erhe::geometry::Geometry> cube = make_solid("cube", erhe::geometry::shapes::make_cube);
+    for (const float ratio : {-0.45f, -1.0f / 3.0f, -0.1f, 0.1f, 1.0f / 3.0f, 0.45f}) {
+        SCOPED_TRACE(ratio);
+        std::unique_ptr<erhe::geometry::Geometry> result = make_gyro(*cube, ratio);
+        const GEO::Mesh& mesh = result->get_mesh();
+        for (const GEO::index_t facet : mesh.facets) {
+            const float      facet_area = GEO::length(erhe::geometry::mesh_facet_normalf(mesh, facet));
+            const GEO::vec3f p0         = get_corner_position(mesh, facet, 0);
+            for (GEO::index_t i = 2; i < mesh.facets.nb_corners(facet); ++i) {
+                const GEO::vec3f p1 = get_corner_position(mesh, facet, i - 1);
+                const GEO::vec3f p2 = get_corner_position(mesh, facet, i);
+                EXPECT_GT(GEO::length(GEO::cross(p1 - p0, p2 - p0)), 0.01f * facet_area) << "facet " << facet << " triangle " << (i - 2);
+            }
+        }
     }
 }

@@ -179,6 +179,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   the build needs of the graphics driver.
 - `erhe::geometry`: `operation::gyro()` clamps its ratio to -0.5 .. 0.5, and a negative ratio twists the other way
   (`doc/erhe/geometry.md` "Gyro ratio"). A ratio above 0.5 folded the mesh before; it now gives the result of 0.5.
+  A pentagon starts at the split point nearest to its source corner on the edge that gives two, so its render fan has no
+  triangle without area. Corner indices, the direction of the generated facet texture coordinates (set 1) and the points of
+  a Distribute node on a gyro mesh change with it.
 
 ### Fixed
 

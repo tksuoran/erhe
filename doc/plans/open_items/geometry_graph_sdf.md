@@ -9,14 +9,12 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- Shadow dots on normalized gyro and join meshes (`creation_1`, red sphere,
-  violet ring, "Warm Key" light): the split points of a gyro pentagon are almost
-  on one line, so its triangles are slivers down to 0.06 mm high, and a point
-  shadow lookup extends the sliver's plane over a texel of about 1 cm. The
-  ring is a torus projected to a sphere, two layers in one place (1664 of 4096
-  triangles face inward). Try a triangulation that avoids slivers first.
-  A gyro pentagon of a positive ratio starts with three points on one line, so its fan has a triangle without area on a
-  flat facet, and the solid wireframe lacks those edges; one that starts at the second split point (`gyro.cpp`) has none.
+- Shadow dots on normalized join and kis meshes (`creation_1`, violet ring and
+  "Gyro Kis" sphere, "Warm Key" light): a point shadow lookup extends the plane
+  of a sliver triangle over a texel of about 1 cm. The ring is a torus projected
+  to a sphere, two layers in one place (1664 of 4096 triangles face inward); the
+  sphere's gyro ratio of 0.5 gives edges of zero length.
+  The red gyro sphere, whose fans have no slivers, has 8 dark pixels left of 705.
 - Faster tests, evaluation and loading of the geometry graph, less memory:
   `doc/plans/geometry_graph/evaluation_speed.md`, step by step in its order.
 - `Imgui_renderer::render_draw_data()` replaces its retained texture references

@@ -62,6 +62,9 @@ one of the edge after it, and with a negative ratio the nearer one of the edge
 before and both of the edge after. A negative ratio on a mirror-symmetric mesh
 gives the mirror image of the positive one. At 0 split points lie on the edge's
 ends, and at 0.5 and -0.5 on each other, so facets have edges of zero length.
+Three corners of a pentagon are on one source edge; its corner 0 is the middle
+one of them, so every triangle of the render fan has area, and the fans of the
+two signs are mirror images too.
 
 ## Shape texture coordinates
 

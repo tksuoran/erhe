@@ -42,11 +42,13 @@ void Gyro::build()
 {
     // For each corner in a selected src facet, create a pentagon from:
     // Twist_direction::previous_edge:
-    //   (prev edge midpoint 0, prev edge midpoint 1, corner vertex,
-    //    next edge midpoint 0, face centroid)
+    //   (prev edge midpoint 1, corner vertex, next edge midpoint 0,
+    //    face centroid, prev edge midpoint 0)
     // Twist_direction::next_edge:
-    //   (prev edge midpoint 1, corner vertex,
-    //    next edge midpoint 0, next edge midpoint 1, face centroid)
+    //   (next edge midpoint 0, next edge midpoint 1, face centroid,
+    //    prev edge midpoint 1, corner vertex)
+    // Corner 0 is the straight corner of the pentagon: a render fan from any
+    // other corner of that edge has a triangle without area.
     // The split points are at m_split_ratio and 1 - m_split_ratio on every edge.
     //
     // Gyro keeps both split points on the original edge segment (it never moves a
@@ -109,17 +111,18 @@ void Gyro::build()
             // normals) are not blended across the edge.
             const GEO::index_t new_dst_facet = make_new_dst_facet_from_src_facet(src_facet, 5);
             if (m_twist_direction == Twist_direction::previous_edge) {
-                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 0, previous_edge_midpoint_0, src_facet);
-                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 1, previous_edge_midpoint_1, src_facet);
-                make_new_dst_corner_from_src_corner            (new_dst_facet, 2, src_corner);
-                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 3, next_edge_midpoint_0, src_facet);
-            } else {
                 make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 0, previous_edge_midpoint_1, src_facet);
                 make_new_dst_corner_from_src_corner            (new_dst_facet, 1, src_corner);
                 make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 2, next_edge_midpoint_0, src_facet);
-                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 3, next_edge_midpoint_1, src_facet);
+                make_new_dst_corner_from_src_facet_centroid    (new_dst_facet, 3, src_facet);
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 4, previous_edge_midpoint_0, src_facet);
+            } else {
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 0, next_edge_midpoint_0, src_facet);
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 1, next_edge_midpoint_1, src_facet);
+                make_new_dst_corner_from_src_facet_centroid    (new_dst_facet, 2, src_facet);
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 3, previous_edge_midpoint_1, src_facet);
+                make_new_dst_corner_from_src_corner            (new_dst_facet, 4, src_corner);
             }
-            make_new_dst_corner_from_src_facet_centroid(new_dst_facet, 4, src_facet);
         }
     }
 

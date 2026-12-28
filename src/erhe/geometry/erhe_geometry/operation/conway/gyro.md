@@ -19,8 +19,8 @@ pentagonal icositetrahedron).
 2. Create a centroid vertex for each source face.
 3. Create two new vertices per edge at t=1/3 and t=2/3.
 4. For each corner (vertex b) of each source face, create a pentagon from
-   five vertices: [prev_edge_mid_0, prev_edge_mid_1, b, next_edge_mid_0,
-   face_centroid].
+   five vertices: [prev_edge_mid_1, b, next_edge_mid_0, face_centroid,
+   prev_edge_mid_0].
 5. Interpolate attributes and recompute normals/connectivity.
 
 ## Parameters
