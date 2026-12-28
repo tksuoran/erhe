@@ -11,6 +11,17 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
+- Graph textures and brushes of a USD scene are in other folders after a glTF save, and `lost_content` does not say so. Seen in probes,
+  not examined; first of the glTF items, since it changes content.
+- An override in an instance of three or more arcs can go to another arc's target when the file of an earlier arc is missing at the open:
+  the `target` index of `ERHE_node` counts the clones that are there (`find_override_item()`), and a save then writes it so. The
+  overrides of the missing arc are dropped with a warning.
+- Export gives all children of an instance with several arcs to the file of the first arc (`scene_export.cpp`).
+- The order of the brush library changes at each glTF save.
+- An authored USD xformOp stack becomes a plain transform in a glTF file, which `lost_content` does not say.
+- A glTF file states `model/gltf+json` as the `mimeType` of a USD file (`collect_prefab_external_assets()`).
+- `doc/gltf_extensions/ERHE_material.md` and its schema lack the `detail_blend` members, and X1 of
+  `doc/erhe/usd_compatibility_design.md` still says that a reload uses the first arc.
 - Physics joint settings get other names when `src/erhe/usd/test/data/physics.usda` is opened in the editor, saved as USD and
   opened again: "Physics Joints" becomes "Physics_Joints", and "Swing" a second "Hinge_settings". Seen, cause not known.
 - Export cancel (`doc/editor/scene_serialization.md` "Cancelling"): not yet run

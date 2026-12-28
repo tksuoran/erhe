@@ -8,8 +8,6 @@ Read first: `doc/agents/landing.md`. Only the session with the landing role work
 
 ## An agent can close
 
-- Branches in work by the contributors: the two glTF items of `assets_io.md` (folders of `create_scope` outside the library; instances with
-  several arcs or a reference to their own file).
 - The groups of `terrain_verify.py` as one run on a GPU with free memory: a 12 GB one with a desktop on it runs out at the wetness group,
   which passes alone.
 
