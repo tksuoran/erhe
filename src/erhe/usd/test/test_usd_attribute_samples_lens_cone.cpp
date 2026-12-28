@@ -277,4 +277,30 @@ TEST_F(Lens_cone_samples, a_channel_usd_cannot_carry_is_named_in_the_save_warnin
     EXPECT_NE(save_result.lost_content.front().find("shadow_range"), std::string::npos) << save_result.lost_content.front();
 }
 
+// Flags the user sets are lost, in one entry for the item; flags the program sets are not reported.
+TEST_F(Lens_cone_samples, the_locks_of_an_item_are_one_entry_of_the_lost_content)
+{
+    ASSERT_FALSE(loaded.data.cameras.empty());
+    erhe::scene::Camera& camera = *loaded.data.cameras.front();
+    camera.set_value(erhe::Item_base::show_in_ui_property, true);
+    camera.set_value(erhe::Item_base::exclude_from_prefab_property, true);
+    camera.set_value(erhe::scene::Xformable::lock_scale_x_property, false);
+    erhe::usd::Usd_save_arguments save_arguments{
+        .path      = temporary_path("lens_cone_locks.usda"),
+        .root_node = root
+    };
+    save_arguments.time_codes_per_second = loaded.data.time_codes.time_codes_per_second;
+    save_arguments.animations            = loaded.data.animations;
+    EXPECT_TRUE(erhe::usd::save_usda(save_arguments).lost_content.empty());
+
+    camera.set_value(erhe::scene::Xformable::lock_rotation_y_property, true);
+    camera.set_value(erhe::Item_base::lock_edit_property, true);
+    const erhe::usd::Usd_save_result save_result = erhe::usd::save_usda(save_arguments);
+    ASSERT_EQ(save_result.lost_content.size(), 1u);
+    const std::string& entry = save_result.lost_content.front();
+    EXPECT_NE(entry.find(camera.get_name()), std::string::npos) << entry;
+    EXPECT_NE(entry.find("lock_edit"), std::string::npos) << entry;
+    EXPECT_NE(entry.find("lock_rotation_y"), std::string::npos) << entry;
+}
+
 } // namespace

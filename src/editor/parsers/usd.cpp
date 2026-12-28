@@ -31,6 +31,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 
 #include "app_context.hpp"
 #include "assets/asset_manager.hpp"
+#include "prefabs/instance_structure.hpp"
 #include "prefabs/prefab_library.hpp"
 #include "brushes/brush.hpp"
 #include "content_library/content_library.hpp"
@@ -64,8 +65,6 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "parsers/physics_import.hpp"
 #include "graphics/texture_file_decode.hpp"
 #include "scene/draw_mode_properties.hpp"
-#include "scene/ik_properties.hpp"
-#include "scene/rig_properties.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/scene_root.hpp"
 #include "schematic/schematic_drive_operation.hpp"
@@ -2906,35 +2905,6 @@ void collect_usd_draw_modes(
     );
 }
 
-// Names the nodes whose rig data the file does not have (doc/plans/rigging/pole_target.md R26): the Ik.* and Rig.* values
-// of a joint, an array entry of its skeleton and no prim, a pole target, and the bone mark, which a skin gives its joints.
-[[nodiscard]] auto name_lost_rig_values(erhe::scene::Node& root_node) -> std::string
-{
-    std::set<const erhe::scene::Node*> joints;
-    root_node.for_each<erhe::scene::Mesh>(
-        [&joints](erhe::scene::Mesh& mesh) -> bool {
-            if (mesh.skin && mesh.skin->skin_data.skeleton) {
-                for (const std::shared_ptr<erhe::scene::Node>& joint : mesh.skin->skin_data.joints) {
-                    joints.insert(joint.get());
-                }
-            }
-            return true;
-        }
-    );
-    std::string names;
-    root_node.for_each<erhe::scene::Xformable>(
-        [&joints, &names](erhe::scene::Xformable& prim) -> bool {
-            const bool is_joint     = joints.contains(&prim);
-            const bool is_lost_bone = is_joint ? (has_local_ik_value(prim) || has_local_rig_value(prim)) : erhe::scene::is_bone(&prim);
-            if (is_lost_bone || (prim.has_local_value(Ik::pole_target_property.get()) && get_ik_pole_target(prim))) {
-                names += fmt::format("{}'{}'", names.empty() ? "" : ", ", prim.get_name());
-            }
-            return true;
-        }
-    );
-    return names;
-}
-
 // The physics world's gravity as the file's `PhysicsScene` prim states it.
 // USD's own fallbacks stand for what the prim leaves unauthored: the negative
 // up axis, and earth gravity.
@@ -3996,7 +3966,8 @@ void collect_usd_references(
             entry.references.push_back(arc);
         }
         if (!entry.references.empty()) {
-            entry.item = node;
+            entry.item      = node;
+            entry.is_sealed = is_sealed_instance_carrier(*node);
             out_references.push_back(std::move(entry));
             return; // the prims below are instance content the arcs supply
         }
@@ -4342,11 +4313,6 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
     // one `GeomModelAPI` per prim carrying the draw-mode values, complete before
     // the plan below, which turns each item into a path.
     collect_usd_draw_modes(*root_node.get(), save_arguments.draw_modes);
-
-    const std::string lost_rig_values = name_lost_rig_values(*root_node.get());
-    if (!lost_rig_values.empty()) {
-        add_loss(save->impl->lost_content, path, fmt::format("rig data (bone mark, IK settings, pole target or rest transform) of {} is not written", lost_rig_values));
-    }
 
     // The editor's scene state, in the JSON shape the glTF ERHE_scene block
     // carries, as one `customLayerData` string. What it says about a prim it

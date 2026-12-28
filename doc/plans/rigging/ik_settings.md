@@ -519,8 +519,7 @@ formulation adapted to swing/twist limits:
 
 - Values - `editor::Ik` (`src/editor/scene/ik_properties.{hpp,cpp}`): the
   registrations, `read_ik_settings`, `get_ik_pole_target` /
-  `set_ik_pole_target`, and `has_local_ik_value`, which a writer with no
-  form for IK data counts. The rest default is `Rig.rest_rotation`
+  `set_ik_pole_target`, and `has_local_ik_value`. The rest default is `Rig.rest_rotation`
   (`src/editor/scene/rig_properties.{hpp,cpp}`), over the bind-pose lookup
   `erhe::scene::get_bind_pose_parent_from_node` (`erhe_scene/skin.{hpp,cpp}`).
 - Channel locks - `Item_flags::lock_translation_x` .. `lock_scale_z`

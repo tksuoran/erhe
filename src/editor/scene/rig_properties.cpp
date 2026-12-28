@@ -300,16 +300,6 @@ auto read_rest_transform(const erhe::scene::Node& node) -> erhe::scene::Trs_tran
     };
 }
 
-auto has_local_rig_value(const erhe::scene::Node& node) -> bool
-{
-    for (const Dependency_property* const property : Rig::all_properties()) {
-        if (node.has_local_value(*property)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 auto get_bone_display_color(const erhe::scene::Node& node) -> std::optional<glm::vec3>
 {
     if (node.get_value(Rig::display_color_mode_property()) != Bone_color_mode::custom) {

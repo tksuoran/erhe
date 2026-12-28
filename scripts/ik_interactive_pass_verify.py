@@ -1783,21 +1783,22 @@ def section_7(rig: Rig):
             opened.append(usd_scene)
             formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
         if not usd:
-            skip("7.3 USD save warning", "the editor is built without USD")
+            skip("7.3 USD save of IK settings", "the editor is built without USD")
         elif formats.get(usd_scene) != "usd":
-            skip("7.3 USD save warning", f"{USD_PATH} did not open as a USD scene")
+            skip("7.3 USD save of IK settings", f"{USD_PATH} did not open as a USD scene")
         else:
             e.call("import_gltf", {"scene_name": usd_scene, "path": ASSET_PATH})
             e.wait_idle()
             e.call("set_item_property", {"item_id": node_id(e, usd_scene, "bone_1"), "property": "Ik.limit_x", "value": True})
             e.advance(4)
             usd_path = os.path.join(scratch, "ik_persistence.usda")
-            offset = log_size()
-            e.c.save("save_scene", {"scene_name": usd_scene, "path": usd_path})
+            job = e.c.save("save_scene", {"scene_name": usd_scene, "path": usd_path})
             e.wait_idle()
-            warned = "bone mark, IK settings" in log_since(offset)
-            check_true("7.3 saving as USD logs that IK settings are not written", warned and os.path.isfile(usd_path),
-                       f"warned={warned} file={os.path.isfile(usd_path)}")
+            with open(usd_path, encoding="utf-8") as handle:
+                written = "erhe:Ik:limit_x" in handle.read()
+            lost = [entry for entry in job.get("lost_content", []) if "'bone_1'" in entry]
+            check_true("7.3 saving as USD writes the IK limit of a bone without a USD skeleton and names its bone mark as lost",
+                       written and (len(lost) == 1) and ("Ik." not in lost[0]), f"written={written} lost={lost}")
 
         offset = log_size()
         closed = list(reversed(opened))

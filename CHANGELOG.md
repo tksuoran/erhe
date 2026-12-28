@@ -84,7 +84,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::window`: `Window_close_event::source` (`Close_source` `window` or `quit`) says whether the window or the program is to
   end; `Context_window::bring_to_front()` restores a minimized window and raises it.
 - `erhe::usd`: `Usd_save_result::lost_content` lists what a reload of the written file does not give back (`doc/erhe/usd.md`
-  "Lost content"); `warning` has it too.
+  "Lost content"); `warning` has it too. `Usd_save_prim_references::is_sealed` marks an instance whose content the caller locks.
+- `erhe::property`: `Property_flags::item_flag` and `set_by_program` mark the properties that are bits of the item flags, and those
+  that the program sets on the items it makes.
 
 ### Changed
 

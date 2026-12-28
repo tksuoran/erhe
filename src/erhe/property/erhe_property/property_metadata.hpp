@@ -92,6 +92,10 @@ public:
     static constexpr uint32_t native_gltf                  = (1u << 5);
     // A write of the animated layer is complete without an operation, on any frame (doc/erhe/property_system.md D4).
     static constexpr uint32_t animatable                   = (1u << 6);
+    // The value is one bit of the item's flags (Item_base::register_flag_bit_property).
+    static constexpr uint32_t item_flag                    = (1u << 7);
+    // The program sets the value on the items it makes, so a set value is not known to be the user's.
+    static constexpr uint32_t set_by_program               = (1u << 8);
 };
 
 // What a row shows of one object's value where objects of one type differ

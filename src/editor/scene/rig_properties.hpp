@@ -115,8 +115,6 @@ public:
 // The effective rest transform of a node: its Rig.rest_* values composed.
 [[nodiscard]] auto read_rest_transform(const erhe::scene::Node& node) -> erhe::scene::Trs_transform;
 
-// True when the node holds a local value of any Rig.* property.
-[[nodiscard]] auto has_local_rig_value(const erhe::scene::Node& node) -> bool;
 
 // R17: the bone's own display color when its Rig.display_color_mode is
 // `custom`, nullopt when it draws in the style colors.

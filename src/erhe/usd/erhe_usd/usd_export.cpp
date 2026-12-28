@@ -733,14 +733,16 @@ public:
         // (`collect_usd_physics`, src/editor/parsers/usd.cpp), and so has a
         // kinematic mode the `physics:kinematicEnabled` bool cannot tell apart
         // (doc/erhe/khr_physics_rigid_bodies_support.md, "Motion modes in a
-        // file"). What no UsdPhysics schema states at all - the trigger flag,
-        // the gravity factor, the collision filter and the collision mesh -
-        // is not here and travels as an `erhe:` attribute.
+        // file"). What no UsdPhysics schema states at all - the trigger flag
+        // and the gravity factor - is not here and travels as an `erhe:`
+        // attribute.
         if (name == "mass")                     { return "physics:mass"; }
         if (name == "center_of_mass_offset")    { return "physics:centerOfMass"; }
         if (name == "initial_linear_velocity")  { return "physics:velocity"; }
         if (name == "initial_angular_velocity") { return "physics:angularVelocity"; }
         if (name == "physics_material")         { return "material:binding:physics"; }
+        if (name == "collision_filter")         { return "collection:colliders:includes of the PhysicsCollisionGroup"; }
+        if (name == "collision_mesh")           { return "PhysicsMeshCollisionAPI on the Mesh prim"; }
         if (name == "motion_mode")              { return "PhysicsRigidBodyAPI with physics:kinematicEnabled"; }
         return {};
     }
@@ -1018,6 +1020,9 @@ public:
         for (const Usd_save_prim_references& entry : m_arguments.references) {
             if (entry.item && !entry.references.empty()) {
                 m_prim_references[entry.item.get()] = &entry.references;
+                if (entry.is_sealed) {
+                    m_sealed_carriers.insert(entry.item.get());
+                }
             }
         }
 
@@ -1183,6 +1188,7 @@ public:
         const std::string&      default_prim_name = prim_plan.default_prim_name;
 
         report_lost_animation_channels();
+        report_lost_root_flags();
 
         // Pass two: the prims themselves, without the vertex data of the meshes.
         std::vector<lightusd::Prim> content_prims;
@@ -1405,8 +1411,10 @@ private:
     )
     {
         const erhe::property::Owner_type object_owner_type = object.get_property_owner_type();
+        const bool                       is_over           = (form == Native_property_form::custom_attributes) && object.get_reference();
+        std::string                      unwritten;
         object.for_each_local_value(
-            [this, &object, object_owner_type, &typed_prim, form, carrier](
+            [this, &object, object_owner_type, &typed_prim, form, carrier, is_over, &unwritten](
                 const erhe::property::Dependency_property& property,
                 const erhe::property::Property_value&      value
             ) {
@@ -1415,6 +1423,9 @@ private:
                     return;
                 }
                 if (metadata.bridge.is_bound()) {
+                    if (!object.get_reference() && is_lost_flag(metadata, value)) { // report_lost_instance_flags() has those of a clone
+                        append_name(unwritten, property.get_name());
+                    }
                     return;
                 }
                 const std::string_view owner_name = erhe::property::get_owner_type_name(property.get_owner_type());
@@ -1422,6 +1433,13 @@ private:
                     return;
                 }
                 if (object.get_expression(property).has_value()) {
+                    return;
+                }
+                if (erhe::property::is_object_reference_type(property.get_type()) && !is_over) {
+                    // The reader takes no object from a custom attribute; an `over` resolves the path in its instance.
+                    if (const std::string target = erhe::property::to_string(property, value); !target.empty()) {
+                        append_name(unwritten, fmt::format("{}.{} ({})", owner_name, property.get_name(), target));
+                    }
                     return;
                 }
                 const std::string attribute_name = fmt::format("erhe:{}:{}", owner_name, property.get_name());
@@ -1441,6 +1459,90 @@ private:
                 typed_prim.props.emplace(attribute_name, lightusd::Property{make_custom_attribute(property, value), true});
             }
         );
+        report_unwritten(dynamic_cast<const erhe::Item_base*>(&object), unwritten);
+    }
+
+    static void append_name(std::string& names, const std::string_view name)
+    {
+        names += fmt::format("{}{}", names.empty() ? "" : ", ", name);
+    }
+
+    void report_unwritten(const erhe::Item_base* const item, const std::string& names)
+    {
+        if ((item != nullptr) && !names.empty()) {
+            add_loss(fmt::format("'{}' has settings a USD file cannot hold - they are not written: {}", item->get_name(), names));
+        }
+    }
+
+    // Whether the value is an item flag the user has set. No flag has a USD attribute.
+    [[nodiscard]] static auto is_lost_flag(const erhe::property::Property_metadata& metadata, const erhe::property::Property_value& value) -> bool
+    {
+        using erhe::property::Property_flags;
+        const bool is_user_flag = (metadata.flags & (Property_flags::item_flag | Property_flags::set_by_program)) == Property_flags::item_flag;
+        return is_user_flag && std::get<bool>(value);
+    }
+
+    // A joint is an entry of its skeleton's arrays, which hold its name and its rest transform. The skin marks it as a bone.
+    void report_lost_joint_values(const erhe::scene::Node& joint)
+    {
+        const erhe::property::Owner_type owner_type = joint.get_property_owner_type();
+        std::string                      unwritten;
+        joint.for_each_local_value(
+            [&joint, owner_type, &unwritten](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+                const erhe::property::Property_metadata& metadata = property.get_metadata(owner_type);
+                if (((metadata.flags & erhe::property::Property_flags::serialize) == 0u) || joint.get_expression(property).has_value()) {
+                    return;
+                }
+                const bool is_lost = metadata.bridge.is_bound()
+                    ? (is_lost_flag(metadata, value) && (&property != erhe::scene::Xformable::bone_property.get_ptr()))
+                    : (value != property.get_default_value(owner_type));
+                if (is_lost) {
+                    append_name(unwritten, fmt::format("{}.{}", erhe::property::get_owner_type_name(property.get_owner_type()), property.get_name()));
+                }
+            }
+        );
+        report_unwritten(&joint, unwritten);
+    }
+
+    // The root node is no prim of the stage.
+    void report_lost_root_flags()
+    {
+        const erhe::scene::Node&         root       = *m_arguments.root_node;
+        const erhe::property::Owner_type owner_type = root.get_property_owner_type();
+        std::string                      unwritten;
+        root.for_each_local_value(
+            [owner_type, &unwritten](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+                if (is_lost_flag(property.get_metadata(owner_type), value)) {
+                    append_name(unwritten, property.get_name());
+                }
+            }
+        );
+        report_unwritten(&root, unwritten);
+    }
+
+    // An `over` has no attribute for an item flag. What the template has too is not the user's edit of the instance.
+    void report_lost_instance_flags(const erhe::Hierarchy& parent)
+    {
+        for (const std::shared_ptr<erhe::Hierarchy>& child : parent.get_children()) {
+            const std::shared_ptr<const erhe::property::Dependency_object>& counterpart = child->get_reference();
+            if (counterpart) {
+                const erhe::property::Owner_type owner_type = child->get_property_owner_type();
+                std::string                      unwritten;
+                child->for_each_local_value(
+                    [&counterpart, owner_type, &unwritten](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+                        if (
+                            is_lost_flag(property.get_metadata(owner_type), value) &&
+                            (&property != erhe::scene::Xformable::bone_property.get_ptr()) && // a skin of the instance sets it
+                            (counterpart->get_value(property) != value)
+                        ) {
+                            append_name(unwritten, property.get_name());
+                        }
+                    }
+                );
+                report_unwritten(child.get(), unwritten);
+            }
+            report_lost_instance_flags(*child.get());
+        }
     }
 
     // `visible` and `purpose` of the item that holds the prim's place in the
@@ -2740,6 +2842,9 @@ private:
     void plan_instance_overrides(const erhe::Typed& carrier, Plan_prim& plan_prim)
     {
         warn_about_unreferenced_carrier_children(carrier, plan_prim.name);
+        if (!m_sealed_carriers.contains(&carrier)) {
+            report_lost_instance_flags(carrier);
+        }
 
         std::set<std::string> planned_paths;
         for (erhe::scene::Instance_override_item& entry : erhe::scene::collect_instance_override_items(carrier)) {
@@ -5725,8 +5830,8 @@ private:
         for (std::size_t joint_index = 0, end = skin.skin_data.joints.size(); joint_index < end; ++joint_index) {
             const erhe::scene::Node* joint = skin.skin_data.joints[joint_index].get();
             record.joints.push_back(joint);
-            if (joint != nullptr) {
-                m_joint_items.insert(joint);
+            if ((joint != nullptr) && m_joint_items.insert(joint).second) {
+                report_lost_joint_values(*joint);
             }
             const glm::mat4 inverse_bind = (joint_index < skin.skin_data.inverse_bind_matrices.size())
                 ? skin.skin_data.inverse_bind_matrices[joint_index]
@@ -8518,6 +8623,7 @@ private:
     std::set<const erhe::primitive::Material*>               m_uv_reader_materials;
     std::map<std::string, std::vector<std::string>>          m_tag_members;
     std::map<const erhe::Item_base*, const std::vector<Usd_save_reference>*> m_prim_references;
+    std::set<const erhe::Item_base*>                                         m_sealed_carriers;
     // What every brush prim of the tree holds, by the item the caller named
     // (doc/erhe/usd_compatibility_design.md E4a).
     std::map<const erhe::Item_base*, const Usd_save_brush*>                  m_brushes;

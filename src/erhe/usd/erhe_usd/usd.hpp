@@ -1077,6 +1077,7 @@ class Usd_save_prim_references final
 public:
     std::shared_ptr<const erhe::Item_base> item;
     std::vector<Usd_save_reference>        references;
+    bool                                   is_sealed{false}; // the caller locks the content of the instance, not the user
 };
 
 // One material binding of one variant the writer authors

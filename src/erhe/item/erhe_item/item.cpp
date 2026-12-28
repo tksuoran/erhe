@@ -249,7 +249,7 @@ auto Item_base::register_flag_bit_property(
         name, owner_type,
         erhe::property::Property_metadata{
             .default_value = false,
-            .flags         = erhe::property::Property_flags::serialize | extra_flags,
+            .flags         = erhe::property::Property_flags::serialize | erhe::property::Property_flags::item_flag | extra_flags,
             .ui            = ui,
             .bridge        = erhe::property::Property_bridge{
                 .get = [bit](const erhe::property::Dependency_object& object) -> erhe::property::Property_value {
@@ -292,19 +292,19 @@ const erhe::property::Property<bool> Item_base::lock_edit_property = register_fl
     erhe::property::Property_flags::writable_when_sealed
 );
 const erhe::property::Property<bool> Item_base::show_in_ui_property = register_flag_property(
-    "show_in_ui", Item_flags::show_in_ui, "Show In UI", "", "Listed in the item tree and the pickers", true
+    "show_in_ui", Item_flags::show_in_ui, "Show In UI", "", "Listed in the item tree and the pickers", true, erhe::property::Property_flags::set_by_program
 );
 const erhe::property::Property<bool> Item_base::exclude_from_prefab_property = register_flag_property(
-    "exclude_from_prefab", Item_flags::exclude_from_prefab, "Exclude From Prefab", "", "Left out when the subtree is saved as a prefab", true
+    "exclude_from_prefab", Item_flags::exclude_from_prefab, "Exclude From Prefab", "", "Left out when the subtree is saved as a prefab", true, erhe::property::Property_flags::set_by_program
 );
 const erhe::property::Property<bool> Item_base::no_message_property = register_flag_property(
-    "no_message", Item_flags::no_message, "No Message", "", "", true
+    "no_message", Item_flags::no_message, "No Message", "", "", true, erhe::property::Property_flags::set_by_program
 );
 const erhe::property::Property<bool> Item_base::no_transform_update_property = register_flag_property(
-    "no_transform_update", Item_flags::no_transform_update, "No Transform Update", "", "", true
+    "no_transform_update", Item_flags::no_transform_update, "No Transform Update", "", "", true, erhe::property::Property_flags::set_by_program
 );
 const erhe::property::Property<bool> Item_base::transform_world_normative_property = register_flag_property(
-    "transform_world_normative", Item_flags::transform_world_normative, "Transform World Normative", "", "", true
+    "transform_world_normative", Item_flags::transform_world_normative, "Transform World Normative", "", "", true, erhe::property::Property_flags::set_by_program
 );
 // Offered on bones, in the same "IK" group as the editor's Ik.* rows.
 const erhe::property::Property<bool> Item_base::ik_lock_property = Item_base::register_flag_bit_property(

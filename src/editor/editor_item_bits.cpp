@@ -80,12 +80,14 @@ constexpr erhe::Item_type_info c_editor_item_types[] = {
     const std::string_view label,
     const std::string_view group,
     const std::string_view tooltip,
-    const bool             developer_only
+    const bool             developer_only,
+    const uint32_t         extra_flags = erhe::property::Property_flags::none
 ) -> erhe::property::Property<bool>
 {
     return erhe::Item_base::register_flag_bit_property(
         name, erhe::Item_base::property_owner_type(), bit,
-        erhe::property::Property_ui{.group = group, .tooltip = tooltip, .developer_only = developer_only, .label = label}
+        erhe::property::Property_ui{.group = group, .tooltip = tooltip, .developer_only = developer_only, .label = label},
+        extra_flags
     );
 }
 
@@ -98,10 +100,11 @@ const erhe::property::Property<bool> Editor_item_properties::lock_viewport_selec
     "lock_viewport_selection", Editor_item_flags::lock_viewport_selection, "Selection", "Locks", "Viewport picking skips the item", false
 );
 const erhe::property::Property<bool> Editor_item_properties::show_debug_visualizations_property = register_flag_property(
-    "show_debug_visualizations", Editor_item_flags::show_debug_visualizations, "Show Debug Visualizations", "", "", false
+    "show_debug_visualizations", Editor_item_flags::show_debug_visualizations, "Show Debug Visualizations", "", "", false,
+    erhe::property::Property_flags::set_by_program // on every camera and light
 );
 const erhe::property::Property<bool> Editor_item_properties::show_in_developer_ui_property = register_flag_property(
-    "show_in_developer_ui", Editor_item_flags::show_in_developer_ui, "Show In Developer UI", "", "", true
+    "show_in_developer_ui", Editor_item_flags::show_in_developer_ui, "Show In Developer UI", "", "", true, erhe::property::Property_flags::set_by_program
 );
 const erhe::property::Property<bool> Editor_item_properties::foliage_animation_property = erhe::Item_base::register_flag_bit_property(
     "foliage_animation", erhe::scene::Mesh::property_owner_type(), Editor_item_flags::foliage_animation,

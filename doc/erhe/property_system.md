@@ -1295,7 +1295,9 @@ table, see D2a), and references to other objects (D28).
   field whenever it differs from the default, so a property serializer
   writes no value entry of its own for them; the flag is data only, and
   `doc/erhe/property_inventory.md` owns the list of registrations that carry
-  it.
+  it. `Property_flags::item_flag` marks the bits of the item flags and
+  `set_by_program` those the program sets on the items it makes, from which a
+  USD save tells what it loses (`doc/erhe/usd.md` "Lost content").
 - D33 Reference layer (a USD reference arc, `doc/erhe/usd_compatibility_design.md`
   X2).
   - Context. An instance of a template is the template's structure with
@@ -2205,8 +2207,7 @@ Ik_settings_data`, a plain record of one node's effective values that the
 IK drag's `resolve_ik_constraint()` fills once per chain joint, and through
 `get_ik_pole_target` / `set_ik_pole_target` for the reference, which the
 record does not hold. `has_local_ik_value` answers "does this node hold
-any local `Ik.*` value", with which a USD save names the joints whose values
-the file does not hold.
+any local `Ik.*` value".
 
 The generic section draws every row.
 A `Property_row_action` registered by `Properties` on
@@ -2685,10 +2686,8 @@ Their `Property_bridge::validate` refuses a write on a node a skin lists,
 naming the skin (R9): the rest of a bound bone is its bind pose; clearing a
 value stays allowed. The bone creation verbs (`rig/bone_structure.hpp`)
 record a created bone's creation local TRS as local values.
-`read_rest_transform(const Node&)` composes the three effective values and
-`has_local_rig_value` answers whether a node holds a local `Rig.*` value (the
-USD save counts those nodes in its "not written" warning, as it counts the
-`Ik.*` holders). The properties are reached through accessors
+`read_rest_transform(const Node&)` composes the three effective values. The
+properties are reached through accessors
 (`Rig::rest_rotation_property()`) that register on first use, and a
 namespace-scope reference registers them at static initialization: the `Ik`
 registration in another translation unit names `rest_rotation` as its

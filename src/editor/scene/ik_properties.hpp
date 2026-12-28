@@ -102,9 +102,7 @@ public:
 [[nodiscard]] auto get_ik_pole_target(const erhe::scene::Node& node) -> std::shared_ptr<erhe::scene::Node>;
 void set_ik_pole_target(erhe::scene::Node& node, const std::shared_ptr<erhe::scene::Node>& pole);
 
-// True when the node holds a local value of any Ik.* property - what a
-// writer that has no form for IK data counts
-// (doc/plans/rigging/ik_settings.md section 6).
+// True when the node holds a local value of any Ik.* property.
 [[nodiscard]] auto has_local_ik_value(const erhe::scene::Node& node) -> bool;
 
 } // namespace editor

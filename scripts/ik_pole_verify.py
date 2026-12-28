@@ -484,8 +484,8 @@ def run(client, args):
             log_text = log_since(log_offset)
             check_true(
                 "12 USD save completes and warns that IK settings are not written",
-                bool(saved.get("saved")) and os.path.isfile(usd_path) and ("bone mark, IK settings" in log_text),
-                f"saved={saved.get('saved')} file={os.path.isfile(usd_path)} warned={'bone mark, IK settings' in log_text}",
+                bool(saved.get("saved")) and os.path.isfile(usd_path) and ("Ik.limit_x" in log_text),
+                f"saved={saved.get('saved')} file={os.path.isfile(usd_path)} warned={'Ik.limit_x' in log_text}",
             )
     finally:
         for name in reversed(opened):

@@ -256,7 +256,6 @@ TEST(Ik_properties, rest_rotation_default_follows_the_rig_rest_rotation)
     EXPECT_EQ  (notifications, 1);
     EXPECT_TRUE(quat_close(notified_old, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}));
     EXPECT_TRUE(quat_close(notified_new, rest));
-    EXPECT_TRUE(editor::has_local_rig_value(*bone));
     EXPECT_FALSE(editor::has_local_ik_value(*bone));
 
     // A local Ik.rest_rotation still wins, and then a Rig change no longer

@@ -1686,6 +1686,21 @@ says another way or the scene has no use for:
   that a skin would give are left out;
 - a transform override on an item without a transform.
 
+One entry names an item with all of its settings that the file cannot hold:
+
+- A property that points to another object, since the reader takes none from an
+  `erhe:` attribute; the writer leaves the attribute out. A reference that the
+  file stores in another way (a relationship, a binding, a connection) is in
+  the table of `native_usd_property_name()`, the one list that decides both.
+- An item flag (`Property_flags::item_flag`: the locks, `ik_lock`, `bone`,
+  `foliage_animation`), when it is set. Flags with
+  `Property_flags::set_by_program` (`show_in_ui`, `exclude_from_prefab`,
+  `show_debug_visualizations`, ...) are left out: the program sets them on the
+  items it makes. On the content of an instance only a flag that the template
+  has not is reported, and nothing in an instance that the editor seals.
+- Every value of a joint but its name and rest transform, which the arrays of
+  its skeleton hold.
+
 Two items of one prim that author the same value lose nothing, and neither do
 keys with another interpolation than linear when there is one key.
 

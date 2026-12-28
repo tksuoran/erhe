@@ -320,9 +320,8 @@ object. The other `Ik.*` and the `Rig.*` values travel as `erhe:Ik:*` and
 `erhe:Rig:*` attributes of a node that is a prim. A joint of a skeleton is no
 prim in USD but an entry of the skeleton's arrays, so its values are lost. The
 bone mark is lost on a bone that no skin lists; a skin marks its joints again.
-`begin_scene_save_usd` (`parsers/usd.cpp`) names the nodes whose rig data
-is lost (`name_lost_rig_values`) in one entry of the save's lost content
-(`doc/editor/operations.md` "Unsaved changes").
+The save names each such node in its lost content (`doc/erhe/usd.md` "Lost
+content").
 A USD form for rig data is Phase 4 work, with the persistent constraint
 model.
 
@@ -437,8 +436,8 @@ against.
   (`doc/gltf_extensions/ERHE_node.md`), written in
   `gltf_extensions_export.cpp` and `erhe::gltf`
   (`gltf_fastgltf.{hpp,cpp}`, `gltf_item_flags.{hpp,cpp}`) and read in
-  `gltf_extensions_import.cpp`. `begin_scene_save_usd` (`parsers/usd.cpp`) names
-  the nodes whose IK values a USD file does not hold (R26).
+  `gltf_extensions_import.cpp`. A USD save names the
+  nodes whose IK values the file does not hold (R26).
 - Acceptance verification - `scripts/ik_pole_verify.py`, criteria 1 to 9
   and 12; the reload legs also run in
   `scripts/scene_roundtrip_verify.py`.

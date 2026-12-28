@@ -360,6 +360,53 @@ def is_changed(editor, scene):
     return (entry is not None) and entry["unsaved_changes"]
 
 
+def run_usd_settings(editor, directory):
+    """Settings that a USD file cannot hold: locks, and properties that name another object."""
+    grid = "res/editor/assets/textures/grid.png"
+    path = os.path.join(directory, "textured.usda")
+    text = read_text(os.path.join(os.path.dirname(CUBE), "textured.usda"))
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text.replace(f"@../../../../../{grid}@", "@./grid.png@"))
+    shutil.copyfile(os.path.join(pav.REPO_ROOT, grid), os.path.join(directory, "grid.png"))
+    scene = editor.load(path)
+    editor.wait_idle()
+    mesh     = "quad"
+    material = "Gridded"
+
+    def set_value(item, name, value):
+        editor.call("set_item_property", {"scene_name": scene, "item_name": item, "property": name, "value": value})
+        editor.wait_idle()
+
+    def save():
+        return save_in(editor, scene, path).get("lost_content") or []
+
+    set_value(mesh, "lock_scale_x", True)
+    set_value(mesh, "lock_scale_x", False)
+    set_value(mesh, "show_debug_visualizations", True)
+    lost = save()
+    check("usd: a lock taken back and a flag that the editor sets by itself lose nothing", not lost, str(lost))
+    set_value(mesh, "lock_rotation_x", True)
+    set_value(mesh, "lock_edit", True)
+    lost = save()
+    check("usd: the locks of an item are one entry that names it",
+          (len(lost) == 1) and (f"'{mesh}'" in lost[0]) and ("lock_rotation_x" in lost[0]) and ("lock_edit" in lost[0]), str(lost))
+    set_value(mesh, "lock_edit", False)
+    set_value(mesh, "lock_rotation_x", False)
+    editor.call("create_bone", {"scene_name": scene, "name": "pole"})
+    editor.wait_idle()
+    set_value("pole", "Ik.pole_target", mesh)
+    lost = save()
+    check("usd: the mark and the pole target of a bone are one entry",
+          (len(lost) == 1) and ("'pole'" in lost[0]) and ("Ik.pole_target" in lost[0]) and ("bone" in lost[0].split(":", 1)[1]), str(lost))
+    texture  = editor.call("get_item_properties", {"scene_name": scene, "item_name": material})["properties"]
+    texture  = next(entry["value"] for entry in texture if entry["name"] == "base_color_texture")
+    set_value(material, "detail_blend_texture", texture)
+    lost = [entry for entry in save() if f"'{material}'" in entry]
+    check("usd: the material's texture without a USD slot is lost, the ones in its network are not",
+          (len(lost) == 1) and ("detail_blend_texture" in lost[0]) and ("base_color_texture" not in lost[0]), str(lost))
+    editor.close(scene)
+
+
 def run_usd(args, directory):
     editor = launch(args)
     if "USD support not built" in (editor.refusal("describe_usd_file", {"path": CUBE}) or ""):
@@ -432,6 +479,8 @@ def run_usd(args, directory):
     editor.close(scene)
     check("usd: MCP close_scene closes a scene that loses a curve without a question",
           (list_scene(editor, scene) is None) and not is_asked(editor, CLOSE_LOST))
+
+    run_usd_settings(editor, directory)
 
     scenes = [open_cube(editor, directory, name) for name in ("exit_curve", "exit_whole", "exit_other")]
     add_curve(editor, scenes[0], "First")
