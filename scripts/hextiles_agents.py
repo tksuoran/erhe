@@ -515,7 +515,7 @@ class Host_process:
 
     def _read_output(self):
         for line in self._process.stdout:
-            text = line.decode("utf-8", errors="replace").rstrip("\n")
+            text = line.decode("utf-8", errors="replace").rstrip("\r\n")
             print(f"host: {text}", flush=True)
             if text.startswith(hextiles_host.AGENT_SEATS_TEXT):
                 self.agent_names = json.loads(text[len(hextiles_host.AGENT_SEATS_TEXT):])

@@ -1194,7 +1194,7 @@ there, and prints the port, each turn as it ends with the cities and units of ea
 
 Its lobby listens on all interfaces, for agents on another computer, or at the address of `ERHE_HEXTILES_LISTEN_ADDRESS` when the caller has set it ("Open to the Internet").
 
-It ends when the game is over and the agents have left (they write a note first; 300 seconds at most), and on Ctrl+C or SIGTERM. It ends only the `hextiles` that it started, by pid, and then copies
+It ends when the game is over and the agents have left (they write a note first; 300 seconds at most), and on Ctrl+C or SIGTERM. A stop after the end of the game still takes the notes that are on their way, for 10 seconds at most. It ends only the `hextiles` that it started, by pid, and then copies
 the recording, also that of a game without an end, to where Replays lists it.
 
 `scripts/hextiles_agents.py --host` runs it as a child and takes the arguments of the table but `--cwd` and `--screenshot`; `hextiles` is the one beside `hextiles_agent` unless given. The child has the launcher at its standard input and

@@ -35,6 +35,7 @@ AGENT_SEATS_TEXT = "seats of agents: "  # and the names from this one, a JSON li
 LOAD_TIME_S = 600  # to replay a recorded game to its end
 LOOK_INTERVAL_S = 0.2  # between two looks at a file that the game writes
 NOTE_TIME_S = 300  # how long the agents have for their notes when the game is over
+LAST_NOTE_TIME_S = 10  # the same for a script that is told to stop: the notes of agents that have left can still be on their way
 NO_LIMIT_S = 30 * 24 * 3600
 
 WIN_REASONS = {"last_player": "as the last player left", "turn_limit": "by the turn limit"}  # of the line "end" of a recording
@@ -105,7 +106,7 @@ def get_game_arguments(arguments):
 def say(text):
     try:
         print(text, flush=True)
-    except BrokenPipeError:  # the launcher was killed: nobody reads, and the recording is still to be copied
+    except OSError:  # the launcher was killed (EPIPE, or EINVAL on Windows): nobody reads, and the recording is still to be copied
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
 
 
@@ -224,6 +225,20 @@ class Host:
         while (time.monotonic() < deadline) and (len(self.play()["away_players"]) < self.guest_count):
             pass
 
+    def take_last_notes(self):
+        """After a stop: the game that is over gets what its agents sent before they left."""
+        if self.player.process.poll() is not None or not self.find_recording() or not self.read_recording():
+            return
+        self.stop_event = threading.Event()
+        limit = threading.Timer(LAST_NOTE_TIME_S, self.stop_event.set)
+        limit.start()
+        try:
+            self.wait_for_notes()
+        except Stopped:
+            pass
+        finally:
+            limit.cancel()
+
     def close(self):
         """Ends the process, and returns the path of the copy of the recording, or None without a game."""
         if self.player.process.poll() is None:
@@ -289,8 +304,17 @@ def parse_arguments():
     return arguments
 
 
-def stop_at_end_of_input(stop_event):
-    while os.read(sys.stdin.fileno(), 4096):  # not through the buffer of sys.stdin, whose lock the exit of the process needs
+def take_input():
+    """The input for this script alone: on Windows a program that inherits a pipe at which a thread reads can hang at its start."""
+    taken = os.dup(0)
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    return taken
+
+
+def stop_at_end_of_input(input_file, stop_event):
+    while os.read(input_file, 4096):  # not through the buffer of sys.stdin, whose lock the exit of the process needs
         pass
     stop_event.set()
 
@@ -301,7 +325,7 @@ def main():
     for number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(number, lambda *_: stop_event.set())
     if arguments.stop_at_end_of_input:
-        threading.Thread(target=stop_at_end_of_input, args=(stop_event,), daemon=True).start()
+        threading.Thread(target=stop_at_end_of_input, args=(take_input(), stop_event), daemon=True).start()
     host = Host(arguments, stop_event)
     say(f"hextiles has pid {host.player.process.pid} and works in {host.directory}")
     has_failed = False
@@ -315,6 +339,7 @@ def main():
         host.wait_for_notes()
     except Stopped:
         say("stopping")
+        host.take_last_notes()
     except RuntimeError as error:
         say(f"failed: {error}")
         has_failed = True
