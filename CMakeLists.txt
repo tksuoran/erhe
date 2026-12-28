@@ -1425,8 +1425,10 @@ if (${ERHE_MALLOC_LIBRARY} STREQUAL "mimalloc")
     if (${ERHE_PROFILE_LIBRARY} STREQUAL "tracy")
         CPMAddPackage(
             NAME              mimalloc
-            GIT_TAG           d1dc01e7030fe9732a84d960f4977805c890b40b # branch tracy
-            GITHUB_REPOSITORY tksuoran/mimalloc
+            VERSION           3.7.3
+            GIT_TAG           v3.7.3
+            GIT_SHALLOW       TRUE
+            GITHUB_REPOSITORY microsoft/mimalloc
             OPTIONS
                 "MI_OVERRIDE OFF"
                 "MI_WIN_REDIRECT OFF"
@@ -1434,14 +1436,18 @@ if (${ERHE_MALLOC_LIBRARY} STREQUAL "mimalloc")
                 "MI_BUILD_STATIC ON"
                 "MI_BUILD_OBJECT OFF"
                 "MI_BUILD_TESTS OFF"
-                "MI_TRACK_TRACY ON"
+                # erhe_profile/profile.cpp defines the hooks, with C linkage.
+                "MI_TRACK CUSTOM"
+                "MI_USE_CXX OFF"
         )
         message(STATUS "Erhe configured to use mimalloc with Tracy tracking.")
     else ()
         CPMAddPackage(
             NAME              mimalloc
-            GIT_TAG           d1dc01e7030fe9732a84d960f4977805c890b40b # branch tracy
-            GITHUB_REPOSITORY tksuoran/mimalloc
+            VERSION           3.7.3
+            GIT_TAG           v3.7.3
+            GIT_SHALLOW       TRUE
+            GITHUB_REPOSITORY microsoft/mimalloc
             OPTIONS
                 "MI_OVERRIDE ON"
         )
