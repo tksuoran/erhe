@@ -42,17 +42,26 @@ def run(arguments, cwd=None):
     return result.stdout if result.returncode == 0 else ""
 
 
+def is_junction(path):
+    """A directory link of Windows, which is_symlink() does not tell; Python before 3.12 cannot either."""
+    return getattr(os.path, "isjunction", lambda _: False)(path)
+
+
+def is_link(path):
+    return os.path.islink(path) or is_junction(path)
+
+
 def measure(path):
-    """(bytes on disk, time of the newest file, files that could not be read) without following links."""
-    total, newest, unreadable = 0, 0.0, 0
+    """(bytes on disk, time of the newest file, files that could not be read, junctions) without following links."""
+    total, newest, unreadable, junctions = 0, 0.0, 0, 0
     seen = set()  # files with several links count once
     pending = [str(path)]
     try:
-        if not os.path.isdir(path) or os.path.islink(path):
+        if not os.path.isdir(path) or is_link(path):
             info = os.lstat(path)
-            return getattr(info, "st_blocks", (info.st_size + 511) // 512) * 512, info.st_mtime, 0
+            return getattr(info, "st_blocks", (info.st_size + 511) // 512) * 512, info.st_mtime, 0, 0
     except OSError:
-        return 0, 0.0, 1
+        return 0, 0.0, 1, 0
     while pending:
         try:
             with os.scandir(pending.pop()) as entries:
@@ -63,6 +72,9 @@ def measure(path):
                         unreadable += 1
                         continue
                     if entry.is_dir(follow_symlinks=False):
+                        if is_junction(entry.path):
+                            junctions += 1
+                            continue
                         pending.append(entry.path)
                         continue
                     if info.st_nlink > 1:
@@ -73,7 +85,7 @@ def measure(path):
                     newest = max(newest, info.st_mtime)
         except OSError:
             unreadable += 1
-    return total, newest, unreadable
+    return total, newest, unreadable, junctions
 
 
 def get_worktrees(repo):
@@ -113,10 +125,10 @@ def get_ignored(root):
                 entries.append(root / line.rstrip("/"))
     result = []
     for entry in dict.fromkeys(entries):
-        if entry.is_symlink() or (entry / ".git").exists() or (entry.name == "worktrees"):
+        if is_link(entry) or (entry / ".git").exists() or (entry.name == "worktrees"):
             continue  # a link takes no space; a worktree is listed as one
         if (entry.name in EXPANDED) and (entry.parent == root) and entry.is_dir():
-            result.extend(child for child in entry.iterdir() if not child.is_symlink() and child.name != "worktrees")
+            result.extend(child for child in entry.iterdir() if not is_link(child) and child.name != "worktrees")
         else:
             result.append(entry)
     listed = set(result)
@@ -129,9 +141,9 @@ def get_scratch():
     for base in dict.fromkeys(Path(p).resolve() for p in (tempfile.gettempdir(), "/tmp", "/private/tmp") if os.path.isdir(p)):
         for top in base.glob("claude*"):
             sessions = top / "s"
-            if top.is_dir() and not top.is_symlink():
+            if top.is_dir() and not is_link(top):
                 children = [c for c in top.iterdir() if c != sessions] + (list(sessions.iterdir()) if sessions.is_dir() else [])
-                result.extend(c for c in children if not c.is_symlink())
+                result.extend(c for c in children if not is_link(c))
     return result
 
 
@@ -145,7 +157,7 @@ def get_home_places():
         Path("/var/cache/apt/archives"), local / "CrashDumps", local / "NuGet", local / "ccache", local / "Temp", local / "pip/Cache",
     ]
     result = [child for parent in parents if parent.is_dir() for child in parent.iterdir()]
-    return [p for p in result + single if p.exists() and not p.is_symlink()]
+    return [p for p in result + single if p.exists() and not is_link(p)]
 
 
 def get_used_paths():
@@ -203,6 +215,7 @@ def main():
     parser.add_argument("--json", type=Path, metavar="FILE", help="also write every item; the small ones without a check of their use")
     arguments = parser.parse_args()
 
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a redirected stdout of Windows has no place for every file name
     begin     = time.time()
     worktrees = get_worktrees(REPO_ROOT)
     main_root = worktrees[0]["path"] if worktrees else REPO_ROOT
@@ -215,7 +228,7 @@ def main():
     if not arguments.no_home:
         items.extend(("Caches and other places in the home directory", entry, None, []) for entry in get_home_places())
     for root in arguments.root:
-        items.extend((f"In {root}", entry, None, []) for entry in root.resolve().iterdir() if not entry.is_symlink())
+        items.extend((f"In {root}", entry, None, []) for entry in root.resolve().iterdir() if not is_link(entry))
 
     with concurrent.futures.ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         sizes          = list(pool.map(measure, [item[1] for item in items], chunksize=1))
@@ -228,7 +241,7 @@ def main():
     links = []
     for worktree in worktrees:
         if worktree["path"].is_dir():
-            links.extend((os.path.realpath(child), str(child)) for child in worktree["path"].iterdir() if child.is_symlink())
+            links.extend((os.path.realpath(child), str(child)) for child in worktree["path"].iterdir() if is_link(child))
 
     def get_warnings(path, root):
         text     = str(path)
@@ -245,15 +258,17 @@ def main():
         inner = [checkout for checkout in checkouts if is_inside(checkout, text) and checkout != text]
         if inner:
             warnings.append(f"HOLDS {len(inner)} WORKTREES")
-        name = path.relative_to(root).as_posix() if (root is not None and path.is_relative_to(root)) else text
+        name = path.relative_to(root).as_posix() if (root is not None and path.is_relative_to(root)) else path.as_posix()
         if (name in notes_text) if ("/" in name) else False:
             warnings.append("NAMED IN THE NOTES")
         return warnings
 
-    def format_line(size, newest, text, notes, unreadable=0):
-        age = f"{(begin - newest) / 86400.0:5.0f} d" if newest > 0 else "      -"
+    def format_line(size, newest, text, notes, unreadable, junctions):
+        age = f"{max(0.0, begin - newest) / 86400.0:5.0f} d" if newest > 0 else "      -"
         if unreadable:
             notes = [*notes, f"{unreadable} entries not readable"]
+        if junctions:
+            notes = [*notes, f"HOLDS {junctions} JUNCTIONS"]
         return f"{size / MIB:9.0f} MiB {age}  {text}{'  | ' + '; '.join(notes) if notes else ''}"
 
     disk = shutil.disk_usage(main_root)
@@ -261,15 +276,15 @@ def main():
     print("Size, days since the newest file was written, path | notes. Nothing is deleted.")
     records = []
     print("\nWorktrees (with everything in them)")
-    for worktree, (size, newest, unreadable) in sorted(zip(worktrees[1:], worktree_sizes), key=lambda pair: -pair[1][0]):
+    for worktree, (size, newest, unreadable, junctions) in sorted(zip(worktrees[1:], worktree_sizes), key=lambda pair: -pair[1][0]):
         notes = describe_worktree(worktree) + get_warnings(worktree["path"], None)
-        print(format_line(size, newest, worktree["path"], notes, unreadable))
+        print(format_line(size, newest, worktree["path"], notes, unreadable, junctions))
         records.append({"section": "Worktrees", "path": str(worktree["path"]), "bytes": size, "newest": newest, "notes": notes})
     for section in dict.fromkeys(item[0] for item in items):
         print(f"\n{section}")
         rows  = [(item, size) for item, size in zip(items, sizes) if item[0] == section]
         small = 0
-        for (_, path, root, _), (size, newest, unreadable) in sorted(rows, key=lambda row: -row[1][0]):
+        for (_, path, root, _), (size, newest, unreadable, junctions) in sorted(rows, key=lambda row: -row[1][0]):
             kind, cost = get_kind(path, root)
             is_listed  = size >= arguments.min_mib * MIB
             notes      = [f"{kind}: {cost}"] if (root is not None) else []
@@ -278,7 +293,7 @@ def main():
             if is_listed or arguments.json:
                 records.append({"section": section, "path": str(path), "bytes": size, "newest": newest, "kind": kind, "notes": notes})
             if is_listed:
-                print(format_line(size, newest, path, notes, unreadable))
+                print(format_line(size, newest, path, notes, unreadable, junctions))
             else:
                 small += size
         print(f"{small / MIB:9.0f} MiB          in smaller items")

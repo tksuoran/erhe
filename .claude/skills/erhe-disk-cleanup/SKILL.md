@@ -26,6 +26,7 @@ removing it:
 | `IN USE by <program>` | A running program has it open, runs from it or names it. Leave it. |
 | `LINKED from <path>` | Another checkout uses it through a link. Leave it, or remove both. |
 | `HOLDS n WORKTREES` | Removing it takes checkouts along. Handle those first. |
+| `HOLDS n JUNCTIONS` | Windows: directories in it are links to others, often to `res/` or `src/` of a checkout. Remove the links first (section 4). |
 | `NAMED IN THE NOTES` | `memory-bank/` or `doc/plans/` refers to it. Read that place before proposing it. |
 | `UNCOMMITTED FILES`, `COMMITS NOT IN origin/main` | Work that may exist nowhere else. |
 | `use by programs not checked` | macOS and Windows: ask what runs, or look with `lsof +D <dir>` / the Resource Monitor. |
@@ -110,7 +111,9 @@ does not replace the user's yes.
 - `git status` in a checkout writes its index, so the directory looks young and
   in use afterwards. Look at the newest file before you believe the date.
 - A link: remove the link (`rm <link>`, without a slash at the end), not what it
-  points to.
+  points to. On Windows, before a directory with junctions is removed, remove each
+  junction with `cmd /c rmdir <link>` (without `/s`) and survey the path again:
+  a program that follows one deletes the files of the checkout behind it.
 - Worktrees: only `git worktree remove <path>`, without `--force`. It refuses
   when there are changes; then show them to the user. Ignored files do not stop
   it: copy what is worth keeping out of `logs/` and `memory-bank/local/` first.
