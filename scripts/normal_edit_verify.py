@@ -124,12 +124,14 @@ class Editor:
             self.call("wait_frames", {"frames": frames})
 
     def settle(self):
-        """Returns once queued operations and their rebuilds are done."""
+        """Returns once queued operations, their rebuilds and the shader variants they need are done."""
         keys = ("pending", "running", "queued_operations", "pending_scene_commits", "asset_loads")
 
         def idle():
             status = self.call("get_async_status")
-            return all(int(status.get(key, 0)) == 0 for key in keys)
+            # Generic and specialized shaders agree only within a tolerance: images wait for the published variants.
+            variants = status.get("background", {}).get("shader_variants", {})
+            return all(int(status.get(key, 0)) == 0 for key in keys) and all(int(variants.get(key, 0)) == 0 for key in ("queued", "running", "ready"))
 
         self.call("wait_frames", {"frames": 3})
         self.wait_for("the editor to be idle", idle, 3)

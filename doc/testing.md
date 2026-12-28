@@ -425,6 +425,11 @@ editor: no time-based sleeps"):
   loop on an MCP query therefore reads once per frame without a sleep.
   `Editor.wait_idle()` returns once `get_async_status` reads settled in three
   consecutive calls, that is three consecutive frames.
+- A check that compares two images of one state waits until the
+  `shader_variants` owner of `get_async_status` `background` reads 0 queued,
+  running and ready: a generic shader and its specialized variant agree only
+  within a tolerance (`doc/erhe/shader_variants.md`), so an image drawn before
+  the variant is published can differ from one drawn after it.
 - What no MCP query serves frame by frame - a line in `logs/log.txt`, or
   `get_save_status`, which is answered off the main loop - is read again after
   `Editor.wait_frames()` (the `wait_frames` MCP tool, which returns after the
