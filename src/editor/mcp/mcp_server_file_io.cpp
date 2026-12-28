@@ -1231,11 +1231,15 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
         r["isError"] = true;
         return r.dump();
     }
-    return make_json_content({
+    json result{
         {"exported", true},
         {"path",     path_str},
         {"bytes",    document.get_byte_count()}
-    }).dump();
+    };
+    if (!document.lost_content.empty()) {
+        result["lost_content"] = document.lost_content;
+    }
+    return make_json_content(result).dump();
 }
 
 auto Mcp_server::action_import_gltf(const json& args) -> std::string

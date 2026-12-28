@@ -830,6 +830,11 @@ void Scene_save_service::finish_job(bool& ok, Scene_save_result& result)
             m_running_scene_root->set_source_path(m_running_request.path, Scene_source_format::gltf);
         }
         result.file_bytes = result.report.file_bytes;
+        result.lost_content = get_scene_save_lost_content(*m_running_save);
+        for (const std::string& entry : result.lost_content) {
+            append_text(result.warning, entry);
+        }
+        m_warning = result.warning;
     } else if (m_running_export && !get_scene_export_error(*m_running_export).empty()) {
         result.error = get_scene_export_error(*m_running_export);
     } else if (!m_running_error.empty()) {

@@ -572,14 +572,14 @@ scene that stays keeps whether it was changed.
   |---|---|
   | terrain container (refused or failed store) | holds Close and Exit |
   | files of kit shape graphs and group edits (`Scene_save_request::graph_warning`) | holds Close and Exit |
-  | content that a USD file cannot hold (`Scene_save_result::lost_content`) | asks once more, see below |
+  | content that the file cannot hold (`Scene_save_result::lost_content`) | asks once more, see below |
   | mesh bakes, texture graph bakes, navigation mesh item | goes on: made again from the scene |
   | prepared assets, lightmap tiles, PVS | no part of Save Scene |
 
   `scripts/save_close_verify.py` checks Close and Exit with a refused and a
   failed terrain store, with a kit shape file that cannot be written and with
   a USD file that cannot hold a curve.
-- Content that a USD file cannot hold holds nothing for ever, since no later
+- Content that the file cannot hold holds nothing for ever, since no later
   save would write it. The save is done and the scene is unchanged after it;
   Save Scene shows a warning in the status line. The scene remembers the list
   of its last save (`Scene_root::get_lost_content()`), and Close and Exit ask
@@ -594,13 +594,14 @@ scene that stays keeps whether it was changed.
   - Asked is only for content that a reload does not give back
     (`Usd_save_result::lost_content`, `doc/erhe/usd.md` "Lost content", and
     what `begin_scene_save_usd()` cannot pass on, such as a library texture
-    without an image file). What the file says another way, and what the scene
+    without an image file), and for the skins a glTF file cannot hold
+    (`doc/erhe/gltf.md` "Skins on export"). What the file says another way, and what the scene
     has no use for, stays a warning. Each entry names its prim, node or
     material.
 - An end that nobody could answer does not ask: a signal, MCP `request_exit`,
   the window of an automated or a headset run. Cmd+Q on macOS asks, and so
   does a signal there, since SDL reports both alike (`doc/erhe/window.md`
-  "Close events"). The question about content a USD file cannot hold follows
+  "Close events"). The question about content the file cannot hold follows
   the same rule, and MCP `close_scene` and `reset_editor_state` do not ask it.
 
 ## While a scene plays

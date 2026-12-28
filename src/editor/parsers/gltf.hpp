@@ -346,6 +346,8 @@ public:
 void capture_scene_save_gltf(Gltf_scene_save& save);
 // Why a write or an export failed, when a source it needs cannot be read; else empty.
 [[nodiscard]] auto get_scene_save_error(const Gltf_scene_save& save) -> const std::string&;
+// Content of the scene that the written file does not have, one entry each (Gltf_export_document::lost_content).
+[[nodiscard]] auto get_scene_save_lost_content(const Gltf_scene_save& save) -> const std::vector<std::string>&;
 // Exports and writes the file; false when nothing was written (logged). Once per save, as export_scene_save_gltf().
 [[nodiscard]] auto write_scene_save_gltf(Gltf_scene_save& save) -> bool;
 // The export arguments begin_scene_save_gltf() collected, for a caller that

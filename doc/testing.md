@@ -248,6 +248,12 @@ saves them as glTF and as USD, opens and imports the files, and checks that each
 item with the lock is sealed and refuses an edit
 (`doc/erhe/item.md` "Locks of a loaded tree").
 
+`scripts/skinned_mesh_gltf_verify.py` checks that skinned USD meshes in a glTF
+scene survive save, close and reopen (`doc/erhe/gltf.md` "Skins on export"):
+joints, weights, posed vertices computed from the file, and the picture; the
+export of a USD scene, a skin with a deleted joint, and a save that fails, after
+which the files on disk, the edit and the unsaved mark are as before.
+
 `scripts/normal_edit_verify.py` checks normal and tangent frame editing
 (`doc/editor/operations.md` "Corner frame edits"); `--only numeric` covers the
 MCP tools: Geometry values, GPU vertex bytes, undo and redo, addressing, the

@@ -2067,6 +2067,7 @@ public:
     std::optional<erhe::gltf::Gltf_export_arguments>    export_arguments;
     std::unique_ptr<erhe::gltf::Gltf_export>            gltf_export; // the captured scene
     std::string                                         error;
+    std::vector<std::string>                            lost_content;
     double                                              capture_ms{0.0}; // on the main thread
     Overwritten_sources                                 overwritten;
     std::string                                         editor_asset_record; // R2.2, relative to the written file
@@ -2320,6 +2321,11 @@ auto get_scene_save_error(const Gltf_scene_save& save) -> const std::string&
     return save.impl->error;
 }
 
+auto get_scene_save_lost_content(const Gltf_scene_save& save) -> const std::vector<std::string>&
+{
+    return save.impl->lost_content;
+}
+
 auto export_scene_save_gltf(Gltf_scene_save& save) -> std::string
 {
     ERHE_PROFILE_FUNCTION();
@@ -2356,7 +2362,8 @@ auto write_scene_save_gltf(Gltf_scene_save& save) -> bool
         log_parsers->error("save_scene_gltf: failed to write '{}'", erhe::file::to_string(impl.path));
         return false;
     }
-    impl.file_bytes = document.get_byte_count();
+    impl.lost_content = document.lost_content;
+    impl.file_bytes   = document.get_byte_count();
     if (impl.mesh_bake_asset) {
         erhe::asset_store::Asset_store& store = impl.mesh_bake_asset->get_store();
         std::unordered_set<erhe::asset_store::Key, erhe::asset_store::Key_hash> stored_keys;

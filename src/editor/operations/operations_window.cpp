@@ -4333,7 +4333,7 @@ auto Operations::ask_about_lost_content(
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 45.0f);
     for (const std::shared_ptr<Scene_root>& scene_root : scenes.first(shown_scenes)) {
         const std::vector<std::string>& entries = scene_root->get_lost_content();
-        erhe::imgui::recorded_text(fmt::format("The USD file of the scene '{}' cannot hold everything:", scene_root->get_name()));
+        erhe::imgui::recorded_text(fmt::format("The file of the scene '{}' cannot hold everything:", scene_root->get_name()));
         const std::size_t shown_lines = std::min(entries.size(), lines_per_scene);
         for (std::size_t i = 0; i < shown_lines; ++i) {
             const std::string line = shorten_line(entries[i]);
