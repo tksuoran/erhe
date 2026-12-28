@@ -218,7 +218,7 @@ private:
 };
 
 // Bumped when encode_bake() writes other bytes for the same input (mip filter, encoder settings).
-inline constexpr std::uint32_t c_bake_encode_recipe_version = 5;
+inline constexpr std::uint32_t c_bake_encode_recipe_version = 6;
 
 // True where encode_bake() can encode format: every block format of the slot policy has a CPU encoder.
 [[nodiscard]] auto can_encode_bake(erhe::dataformat::Format format) -> bool;

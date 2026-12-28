@@ -217,7 +217,7 @@ namespace {
         return false;
     }
     astcenc_context* context = nullptr;
-    error = astcenc_context_alloc(&config, 1, &context);
+    error = astcenc_context_alloc(&config, 1, &context, nullptr);
     if (error != ASTCENC_SUCCESS) {
         log_texture->warn("KTX2: astcenc_context_alloc() failed: {}", astcenc_get_error_string(error));
         return false;
