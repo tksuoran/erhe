@@ -911,8 +911,10 @@ and filter (`hard`, `pcf_2x2`, `pcf_4x4` and `pcf_6x6` with each
 The shadow path is verified on Vulkan (these cases, and
 `scripts/shadow_verify.py` on the headless Vulkan editor) and on OpenGL
 (these cases, both techniques, on a non-ASAN OpenGL test tree,
-`scripts\configure_tests.bat`). The OpenGL editor has no headless build, so
-`shadow_verify.py` runs on Vulkan only. The process-wide test device logs its
+`scripts\configure_tests.bat`). The matrices run on the headless Vulkan
+editor; the OpenGL editor has no headless mode, so a cell of
+`shadow_verify.py` runs there in a window (`ERHE_VERIFY_WINDOWED=1` and
+`--editor`). The process-wide test device logs its
 depth convention to `logs/log.txt` of the test's working directory
 (`erhe.graphics.gpu_test`: "GPU test device depth convention: ..."); both
 the Vulkan device and an OpenGL 4.5 device (`glClipControl`) run the cases

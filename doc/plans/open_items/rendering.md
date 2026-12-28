@@ -98,10 +98,6 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
 
 ## Needs another platform or hardware
 
-- Shadows on an AMD Radeon 890M (Windows, Vulkan): `shadow_verify.py` fails G1
-  on `cube_seams` with the spot light, 27 - 28 pixels (0.012 %), in Medium and
-  8 variations of it; it passes with the filters hard, pcf_2x2 and pcf_6x6, at
-  resolution 512, and in Low and High. Seen on 13bd28e54; cause not looked for.
 - **27.** Transparent shadows (tinted light through leaf materials, cutouts and
   glass): built and verified on Vulkan, on in the desktop presets; the
   Metal and Windows runs

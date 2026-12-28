@@ -21,6 +21,7 @@ Usage:
                                    [--save-images none|failing|all] [--workers N]
                                    [--list-configs] [--reuse] [--port N] [--editor PATH]
                                    [--shader-variant-path specialized_only|generic_then_specialized|generic_only]
+    py -3 scripts/shadow_verify.py --self-test
     py -3 scripts/shadow_verify.py --g7 RUNS [--editor PATH] [--editor-root DIR] [--port N]
 
 Renders (all `output: "linear"`, `msaa_samples: 0`, so pixels of the two
@@ -821,6 +822,9 @@ BOX_CORNER_SIGNS = np.array([[1.0 if (i & bit) else -1.0 for bit in (1, 2, 4)] f
 BOX_FACE_QUADS = [(0, 2, 6, 4), (1, 3, 7, 5), (0, 1, 5, 4), (2, 3, 7, 6), (0, 1, 3, 2), (4, 5, 7, 6)]
 FOOTPRINT_MIN_W = 1.0e-6          # perspective maps: casters are clipped to w >= this
 FOOTPRINT_MIN_AREA = 1.0e-6       # texels^2: a polygon / square piece smaller than this is empty
+# Relative rounding of a mapped caster corner: w near FOOTPRINT_MIN_W is a difference of row terms of a few
+# metres, so fp64 leaves it about 1e-15 / 1e-6 = 1e-9.
+FOOTPRINT_VERTEX_ROUNDING = 1.0e-8
 
 
 def clip_polygon(poly, a, c):
@@ -845,10 +849,24 @@ def polygon_area(poly):
     return 0.5 * float(np.sum((x * np.roll(y, -1)) - (np.roll(x, -1) * y)))
 
 
+def merge_equal_points(points):
+    """The 2D points without those equal to another one within rounding. A
+    corner is mapped once per box face that holds it; two copies in a hull
+    are an edge whose direction is rounding noise, and square_vs_polygon()
+    would separate by it."""
+    pts = np.unique(points, axis=0)
+    tolerance = FOOTPRINT_VERTEX_ROUNDING * np.maximum(1.0, np.abs(pts).max(axis=1))
+    kept = []
+    for i in range(len(pts)):
+        if (not kept) or np.all(np.abs(pts[kept] - pts[i]).max(axis=1) > tolerance[i]):
+            kept.append(i)
+    return pts[kept]
+
+
 def convex_hull(points):
     """Counter-clockwise convex hull of 2D points (monotone chain); None when
     its area is below FOOTPRINT_MIN_AREA."""
-    pts = np.unique(points, axis=0)
+    pts = merge_equal_points(points)
     if len(pts) < 3:
         return None
 
@@ -1060,6 +1078,39 @@ def footprint_band(points, own, normal, occ, light, geo, M, resolution, r):
                     s[j], r, [polygons[k] for k in np.nonzero(meets[:, j])[0]])
         band[index] = group_band
     return band
+
+
+# cube_seams, spot pose 3 of the short sweep with pcf_4x4 at 2048: the editor's texture_from_world (rows) on an AMD
+# Radeon 890M. Without merge_equal_points() the floor's hull on Floor Block +X has one vertex twice.
+SELF_TEST_LIGHT = {"type": "spot", "position": [-0.011649892703368562, 1.4994718062853074, 0.014212705984426727]}
+SELF_TEST_MATRIX = [
+    ["0x1.9398580000000p-5", "-0x1.aa02800000000p-2", "0x1.96140c0000000p-2", "0x1.3ccd8e0000000p-1"],
+    ["0x1.f1cbb00000000p-6", "-0x1.26b5d40000000p-1", "0x1.7558e00000000p-6", "0x1.b9ecd60000000p-1"],
+    ["-0x1.d32f560000000p-10", "0x1.b5fc660000000p-9", "-0x1.5e63840000000p-10", "0x1.1fef4e0000000p-5"],
+    ["0x1.c6690c0000000p-2", "-0x1.aa02800000000p-1", "0x1.54cecc0000000p-2", "0x1.3f81e00000000p+0"],
+]
+SELF_TEST_RESOLUTION = [2048, 2048]
+
+
+def self_test():
+    """The fixed cases of the ground truth, without an editor -> failure count."""
+    geo = geometry("cube_seams", (0.0, 0.0, 0.0))
+    light = Light(SELF_TEST_LIGHT)
+    M = np.array([[float.fromhex(v) for v in row] for row in SELF_TEST_MATRIX])
+    radius = FILTER_RADIUS["pcf_4x4"] + 1.0
+    failures = 0
+    # Height on the block's lit face: 6.2 mm is 1.1 texels from the floor, 150 mm more than 30.
+    for height, expected in ((0.0062, True), (0.15, False)):
+        points = np.array([[1.2, height, z] for z in np.linspace(-0.145, 0.145, 28)])
+        own, normal = surface_of(points, geo)
+        occ = occluded(points, own, light, geo)
+        band = footprint_band(points, own, normal, occ, light, geo, M, SELF_TEST_RESOLUTION, radius)
+        wrong = int((band != expected).sum())
+        ok = (wrong == 0) and (not occ.any()) and all(geo.names[b] == "Floor Block +X" for b in own)
+        failures += 0 if ok else 1
+        print(f"{'PASS' if ok else 'FAIL'} edge band {height * 1000.0:g} mm above the floor: "
+              f"{int(band.sum())} of {len(points)} points in the band, expected {len(points) if expected else 0}")
+    return failures
 
 
 def classify(job):
@@ -2181,6 +2232,8 @@ def main():
                         help="failing: the worst visibility image per failing cell; all: every analyzed image (debug)")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) // 2),
                         help="analysis processes (default: half the CPUs; more slows the editor's renders)")
+    parser.add_argument("--self-test", action="store_true",
+                        help="check the ground truth on its fixed cases, without an editor, and exit")
     parser.add_argument("--list-configs", action="store_true", help="print the matrix and exit")
     parser.add_argument("--reuse", action="store_true", help="drive the editor already running on --port")
     parser.add_argument("--port", type=int, default=3771, help="MCP port (preferred port of a launched editor)")
@@ -2193,6 +2246,8 @@ def main():
     parser.add_argument("--editor-root", default=None, metavar="DIR",
                         help="--g7: working directory of the launched editor (its config/ and res/)")
     args = parser.parse_args()
+    if args.self_test:
+        return 1 if self_test() else 0
     if args.g7 > 0:
         return run_g7(args)
     if args.poses is None:

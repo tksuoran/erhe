@@ -899,7 +899,8 @@ verification"; the commands:
   variants, `--save-images failing` keeps the worst image of each failing
   cell, `--shader-variant-path generic_only` measures the generic shaders'
   run-time shadow lookups, `--enforce` exits non-zero on a FAIL. Results go to
-  `logs/shadow_verify/<timestamp>.json`.
+  `logs/shadow_verify/<timestamp>.json`. `--self-test` checks the script's own
+  ground truth on fixed cases, without an editor.
 - **Cost (G7)**: `py -3 scripts/shadow_verify.py --g7 9` times the
   `render_scene_image` forward pass (MCP `get_gpu_timers`) on the `cornell`
   and `contact_blocks` views with the active preset. For a before / after
