@@ -2156,8 +2156,8 @@ links with zero `LNK2005` / `LNK1169` in every configuration listed below:
   erhe compiles the copy bundled with basis_universal into `erhe::graphics`.
   USDC crate payloads use LZ4, which LightUSD vendors under its own names.
 
-LightUSD's `miniz.c` and `lz4.c` have no counterpart in an erhe build (`spng`
-is present in the tree but not built), so they stay.
+LightUSD's `miniz.c` and `lz4.c` have no counterpart in an erhe build,
+so they stay.
 
 ### Warnings and the C++ standard
 

@@ -27,7 +27,7 @@ CPP_ROOTS    = ("src/erhe/", "src/editor/", "src/hextiles/", "src/bfxr/", "src/e
 # Files of other projects, kept as they came.
 THIRD_PARTY = re.compile(
     r"^src/(?!erhe/|editor/|hextiles/|bfxr/|example/|hello_swap/)[^/]+/|"
-    r"(^|/)(wuffs-v0\.4\.c|renderdoc_app\.h|robin_hood\.h|FastNoiseLite\.h|constexpr-xxh3\.h|ImViewGuizmo\.(h|cpp)|"
+    r"(^|/)(wuffs-v0\.4\.c|renderdoc_app\.h|constexpr-xxh3\.h|ImViewGuizmo\.(h|cpp)|"
     r"(imgui_node_editor|crude_json|imgui_canvas|imgui_bezier_math|imgui_extra_math)[^/]*)$"
     r"|/mikktspace/"
 )

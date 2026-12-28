@@ -239,7 +239,6 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [embree](https://github.com/RenderKit/embree) | Apache-2.0 | CPU ray tracing |
 | [etl](https://github.com/ETLCPP/etl) | MIT | fixed-capacity containers |
 | [fastgltf](https://github.com/tksuoran/fastgltf) | MIT | glTF reading and writing |
-| [FastNoiseLite](https://github.com/Auburn/FastNoiseLite) | MIT | map generator |
 | [fivekogfx](https://github.com/fiveko/fivekogfx) | MIT | symmetric nearest neighbor node |
 | [fmt](https://github.com/fmtlib/fmt) | MIT | string formatting |
 | [Footsteppr patches (Andy Farnell)](https://gist.github.com/increpare/dc5d54d7484211b259de9ef9fb0d140c) | no licence stated | footstep sounds |
@@ -314,7 +313,6 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [recastnavigation](https://github.com/recastnavigation/recastnavigation) | Zlib | navigation meshes |
 | [RectangleBinPack](https://github.com/juj/RectangleBinPack) | LicenseRef-public-domain | atlas packing |
 | [RenderDoc API header](https://github.com/baldurk/renderdoc) | MIT | frame capture |
-| [robin-hood-hashing](https://github.com/martinus/robin-hood-hashing) | MIT | hash map |
 | [sdl](https://github.com/tksuoran/SDL) | Zlib | windows and input |
 | [sdl: fdlibm](https://github.com/libsdl-org/SDL) | SunPro | math functions |
 | [sdl: HIDAPI](https://github.com/libusb/hidapi) | BSD-3-Clause | game controllers |
@@ -354,10 +352,7 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 
 | Library | License | Used for |
 | :--- | :--- | :--- |
-| [HIDAPI](https://github.com/libusb/hidapi) | GPL-3.0-only OR BSD-3-Clause OR LicenseRef-HIDAPI | HID devices |
 | [Khronos OpenGL headers](https://github.com/KhronosGroup/OpenGL-Registry) | MIT | OpenGL headers |
-| [mINI](https://github.com/metayeti/mINI) | MIT | INI files |
-| [spng](https://github.com/randy408/libspng) | BSD-2-Clause AND libpng-2.0 | PNG |
 
 <!-- third-party-end -->
 

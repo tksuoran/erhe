@@ -173,14 +173,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright (c) 2022 - 2026 Sean Apeler
         File:      LICENSE.md of the package
 
- * FastNoiseLite
-        Origin:    <https://github.com/Auburn/FastNoiseLite>
-        Comes in:  copied to src/hextiles/FastNoiseLite.h
-        Used for:  map generator
-        License:   MIT
-        Copyright: Copyright (c) 2020 Jordan Peck and contributors
-        File:      src/hextiles/FastNoiseLite.h
-
  * fivekogfx
         Origin:    <https://github.com/fiveko/fivekogfx>
         Comes in:  copied to src/editor/texture_graph/nodes/descriptors/texture_nodes_groups_iterate.cpp
@@ -786,14 +778,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright (c) 2015-2026 Baldur Karlsson
         File:      src/erhe/window/erhe_window/renderdoc_app.h
 
- * robin-hood-hashing
-        Origin:    <https://github.com/martinus/robin-hood-hashing>
-        Comes in:  copied to src/editor/robin_hood.h
-        Used for:  hash map
-        License:   MIT
-        Copyright: Copyright (c) 2018-2021 Martin Ankerl
-        File:      src/editor/robin_hood.h
-
  * sdl
         Origin:    <https://github.com/tksuoran/SDL>
         Comes in:  fetched by CMake (CPM); with ERHE_WINDOW_LIBRARY=sdl
@@ -1035,15 +1019,6 @@ In no program.
 External dependencies - In the source tree, not built:
 In no program.
 
- * HIDAPI
-        Origin:    <https://github.com/libusb/hidapi>
-        Comes in:  copied to src/hidapi
-        Used for:  HID devices
-        License:   GPL-3.0-only OR BSD-3-Clause OR LicenseRef-HIDAPI
-        Copyright: Copyright 2009 Alan Ott, Signal 11 Software
-        File:      src/hidapi/hidapi.h
-        Note:      the licence texts it names are not in the tree
-
  * Khronos OpenGL headers
         Origin:    <https://github.com/KhronosGroup/OpenGL-Registry>
         Comes in:  copied to src/khronos
@@ -1051,23 +1026,6 @@ In no program.
         License:   MIT
         Copyright: Copyright 2013-2020 The Khronos Group Inc.
         File:      src/khronos/khronos/GL/glcorearb.h
-
- * mINI
-        Origin:    <https://github.com/metayeti/mINI>
-        Comes in:  copied to src/mINI
-        Used for:  INI files
-        License:   MIT
-        Copyright: Copyright (c) 2018 Danijel Durakovic
-        File:      src/mINI/include/mini/ini.h
-
- * spng
-        Origin:    <https://github.com/randy408/libspng>
-        Comes in:  copied to src/spng
-        Used for:  PNG
-        License:   BSD-2-Clause AND libpng-2.0
-        Copyright: libspng authors
-        File:      src/spng/spng.h
-        Note:      only the SPDX line is in the tree; its miniz.c is public domain
 
 Assets
 ------

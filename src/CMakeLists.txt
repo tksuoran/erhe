@@ -34,8 +34,6 @@ if (WIN32)
     add_compile_definitions(UNICODE WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 endif ()
 
-#add_subdirectory(hidapi)
-
 if (${ERHE_PROFILE_LIBRARY} STREQUAL "superluminal")
     message(STATUS "Adding subdirectory 'superluminal'.")
     add_subdirectory(superluminal)

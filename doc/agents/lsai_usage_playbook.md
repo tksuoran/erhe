@@ -78,7 +78,7 @@ reliable mainly for the distinctive `erhe_*` names.
 paths** and discard vendored/system. Own code = `src/erhe/` and `src/editor/`.
 Exclude these (they live under `src/` but are vendored/dead, NOT erhe code):
 `src/imgui`, `src/imgui_gradient`, `src/mango`, `src/quickhull`,
-`src/RectangleBinPack`, `src/tinyexpr`, `src/hidapi`, `src/spng`, `src/mINI`,
+`src/RectangleBinPack`, `src/tinyexpr`,
 `src/rapidjson`, `src/rendering_test` (rotten), plus `.cpm_cache/`, `build_*/`,
 `Program Files/`.
 

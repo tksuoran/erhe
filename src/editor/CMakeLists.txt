@@ -1044,7 +1044,6 @@ erhe_target_sources_grouped(
     rendertarget_mesh.cpp
     rendertarget_mesh.hpp
     rendertarget_view.hpp
-    robin_hood.h
     schematic/scene_schematic.cpp
     schematic/scene_schematic.hpp
     schematic/scene_schematic_edits.cpp
