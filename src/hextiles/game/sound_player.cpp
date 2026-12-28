@@ -208,6 +208,11 @@ private:
         config.playback.channels = 2;
         config.dataCallback      = &Engine::on_data;
         config.pUserData         = this;
+#if defined(__ANDROID__)
+        // The low latency stream of AAudio does not always start: doc/hextiles.md "Sound"
+        config.performanceProfile       = ma_performance_profile_conservative;
+        config.periodSizeInMilliseconds = 40;
+#endif
         result = ma_device_init(&m_context, &config, &m_device);
         if (result != MA_SUCCESS) {
             ma_context_uninit(&m_context);
@@ -352,11 +357,18 @@ auto Sound_player::get_engine() -> Engine*
             m_engine->set_volume(m_volume);
             log_sound->info("Sound is played with {}", m_engine->describe());
         } else {
-            m_state = Sound_state::failed; // not tried again
+            m_state = Sound_state::failed; // tried again by allow_retry()
             log_sound->info("There is no sound, no device can be opened: {}", engine->get_error());
         }
     }
     return m_engine.get();
+}
+
+void Sound_player::allow_retry()
+{
+    if (m_state == Sound_state::failed) {
+        m_state = Sound_state::closed; // the next sound opens the device
+    }
 }
 
 void Sound_player::suspend()
@@ -370,6 +382,7 @@ void Sound_player::suspend()
 void Sound_player::resume()
 {
     m_is_suspended = false;
+    allow_retry();
     if (m_engine && !m_engine->resume()) {
         log_sound->info("The sound device is opened again: {}", m_engine->get_error());
         m_engine.reset();
@@ -411,6 +424,9 @@ void Sound_player::start_explosion(const std::size_t slot, const Sound& sound)
 
 void Sound_player::set_volume(const float volume)
 {
+    if ((m_volume <= 0.0f) && (volume > 0.0f)) {
+        allow_retry(); // the player has switched the sound on
+    }
     m_volume = volume;
     if (m_engine) {
         m_engine->set_volume(volume);

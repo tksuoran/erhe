@@ -46,6 +46,7 @@ private:
     class Engine;
 
     [[nodiscard]] auto get_engine() -> Engine*; // nullptr without a device
+    void allow_retry();
 
     Sound_device            m_device;
     Sound_state             m_state {Sound_state::closed};

@@ -23,6 +23,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - The windows and their spacing follow the scale of the display and UI Font Size, also at the first start.
 - **Options > Sound Effects** takes the place of Mute Sound.
 - The pictures of the manual are sharp on every display.
+- Android: the sound no longer stays silent on some phones, for example a Samsung S23.
 
 #### All programs
 
