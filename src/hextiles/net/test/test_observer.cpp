@@ -14,7 +14,6 @@ namespace hextiles::test {
 
 namespace {
 
-constexpr std::chrono::seconds game_timeout{60}; // a whole game of bots
 
 [[nodiscard]] auto make_bot_parameters(const uint64_t seed, const int player_count) -> Game_parameters
 {
@@ -64,15 +63,14 @@ protected:
                     bot->poll(0);
                 }
                 return condition();
-            },
-            game_timeout
+            }
         );
     }
 
     void play_bots(const int bot_count, const Enemy_health enemy_health = Enemy_health::hidden)
     {
         for (int i = 0; i < bot_count; ++i) {
-            bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{7}));
+            bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), clock, uint64_t{7}));
             ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, "Bot " + std::to_string(i)));
             ASSERT_TRUE(poll_bots_until([this]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
         }
@@ -144,7 +142,7 @@ TEST_F(Observer, four_bots_play_to_a_winner_and_the_recording_replays)
 TEST_F(Observer, a_bot_that_lost_its_connection_rejoins_and_the_game_goes_on)
 {
     for (int i = 0; i < 2; ++i) {
-        bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{7}));
+        bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), clock, uint64_t{7}));
         ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, "Bot " + std::to_string(i)));
         ASSERT_TRUE(poll_bots_until([this]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
     }

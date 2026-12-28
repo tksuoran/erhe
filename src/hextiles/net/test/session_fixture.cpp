@@ -93,7 +93,7 @@ auto make_rejoin(const std::string& token) -> Rejoin_message
 
 auto Session_fixture::make_client() const -> std::unique_ptr<Client_session>
 {
-    std::unique_ptr<Client_session> client = std::make_unique<Client_session>(get_shared_tiles());
+    std::unique_ptr<Client_session> client = std::make_unique<Client_session>(get_shared_tiles(), clock);
     client->set_alive_timing(alive_timing);
     return client;
 }
@@ -110,13 +110,13 @@ void Session_fixture::open(Host_settings settings)
     settings.port         = port;
     settings.player_name  = "Host";
     settings.alive_timing = alive_timing;
-    settings.clock        = [this]() -> std::chrono::steady_clock::time_point { return std::chrono::steady_clock::now() + clock_offset; };
     ASSERT_EQ(host.open(settings), Host_result::ok);
 }
 
-void Session_fixture::advance_clock(const std::chrono::seconds time)
+void Session_fixture::advance_clock(const Program_clock::Duration duration)
 {
-    clock_offset += time;
+    clock.advance(duration);
+    clock.begin_frame();
 }
 
 auto Session_fixture::add_client(const std::string& name, const Seat_kind kind) -> Client_session&
@@ -166,13 +166,14 @@ void Session_fixture::start(const Map& map, const Game_parameters& parameters)
     );
 }
 
-auto Session_fixture::poll_until(const std::function<bool()>& condition, const std::chrono::seconds timeout) -> bool
+auto Session_fixture::poll_until(const std::function<bool()>& condition) -> bool
 {
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + timeout;
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + guard_time;
     while (!condition()) {
         if (std::chrono::steady_clock::now() > deadline) {
             return false;
         }
+        clock.begin_frame();
         host.poll(0);
         for (const std::unique_ptr<Client_session>& client : clients) {
             client->poll(0);

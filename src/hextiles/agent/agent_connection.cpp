@@ -79,7 +79,7 @@ auto decide_next_step(
 class Agent_connection::Slot
 {
 public:
-    explicit Slot(std::shared_ptr<const Tiles> tiles) : session{std::move(tiles)} {}
+    Slot(std::shared_ptr<const Tiles> tiles, const Program_clock& clock) : session{std::move(tiles), clock} {}
 
     Client_session             session;
     Entry_kind                 entry     {Entry_kind::join};
@@ -87,13 +87,14 @@ public:
     std::optional<Session_end> end;               // not yet decided on
 };
 
-Agent_connection::Agent_connection(std::shared_ptr<const Tiles> tiles, Agent_tools& tools, const Agent_settings& settings)
+Agent_connection::Agent_connection(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, Agent_tools& tools, const Agent_settings& settings)
     : m_tiles   {std::move(tiles)}
+    , m_clock   {clock}
     , m_tools   {tools}
     , m_settings{settings}
     , m_store   {settings.state_directory}
     , m_outcome {settings.state_directory}
-    , m_silence {settings.host_silence_limit}
+    , m_silence {clock, settings.host_silence_limit}
 {
 }
 
@@ -106,7 +107,7 @@ auto Agent_connection::make_slot(const Entry_kind entry) -> std::unique_ptr<Slot
 {
     // With the definitions of the game that it comes back to, the tools keep what they know of it
     const bool            is_back = (entry == Entry_kind::rejoin) && m_active;
-    std::unique_ptr<Slot> slot    = std::make_unique<Slot>(is_back ? m_active->session.get_tiles() : m_tiles);
+    std::unique_ptr<Slot> slot    = std::make_unique<Slot>(is_back ? m_active->session.get_tiles() : m_tiles, m_clock);
     Slot* const           raw  = slot.get();
     slot->session.set_start_handler([this, raw]() -> void { on_session_start(*raw); });
     slot->session.set_end_handler([this, raw](const Session_end end) -> void { on_session_end(*raw, end); });
@@ -185,7 +186,7 @@ void Agent_connection::drop_ticket()
 void Agent_connection::schedule_retry(const Entry_kind entry)
 {
     m_retry    = entry;
-    m_retry_at = std::chrono::steady_clock::now() + get_retry_delay(m_attempt_count);
+    m_retry_at = m_clock.get_time() + get_retry_delay(m_attempt_count);
 }
 
 // Nothing more is tried; how a game that the agent has finished ended stays
@@ -295,7 +296,7 @@ void Agent_connection::poll(const int timeout_ms)
         stop(m_silence.get_text()); // the ticket stays: the host can be back when the program is started again
         return;
     }
-    if (m_retry.has_value() && !m_pending && (std::chrono::steady_clock::now() >= m_retry_at)) {
+    if (m_retry.has_value() && !m_pending && (m_clock.get_time() >= m_retry_at)) {
         begin_attempt(m_retry.value());
     }
 }
@@ -325,7 +326,7 @@ auto Agent_connection::get_state() const -> Connection_state
 auto Agent_connection::get_status_text() const -> std::string
 {
     const std::string host = fmt::format("{}:{}", m_settings.address, m_settings.port);
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const Program_clock::Time_point now = m_clock.get_time();
     const long long seconds = m_retry.has_value()
         ? std::max<long long>(0, std::chrono::duration_cast<std::chrono::seconds>(m_retry_at - now).count()) + 1
         : 0;

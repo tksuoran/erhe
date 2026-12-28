@@ -19,6 +19,8 @@ erhe_target_sources_grouped(
     lan_search.hpp
     listen_address.cpp
     listen_address.hpp
+    program_clock.cpp
+    program_clock.hpp
     protocol.cpp
     recording_file.cpp
     recording_file.hpp

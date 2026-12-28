@@ -20,6 +20,7 @@ namespace hextiles {
 class Frame_counts;
 class Map_window;
 class Menu_window;
+class Program_clock;
 class Tile_renderer;
 class Touch_ui;
 
@@ -38,6 +39,7 @@ public:
         Tile_renderer&                          tile_renderer;
         const Touch_ui&                         touch_ui;
         const Frame_counts&                     frame_counts;
+        Program_clock&                          clock;
         std::function<bool(const std::string&)> write_screenshot; // of the last frame
     };
 
@@ -68,6 +70,7 @@ private:
     [[nodiscard]] auto run_continue      (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_drag_timeline (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_presentation_time(const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_advance_time(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_background(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_view      (const nlohmann::json& arguments) -> Step_state;
 

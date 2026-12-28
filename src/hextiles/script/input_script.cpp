@@ -5,6 +5,7 @@
 #include "map_window.hpp"
 #include "menu_window.hpp"
 #include "player_control.hpp"
+#include "program_clock.hpp"
 #include "script/view_summary.hpp"
 #include "settings_window.hpp"
 #include "tile_renderer.hpp"
@@ -118,6 +119,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
     if (step.contains("presentation_time")) { return run_presentation_time(step.at("presentation_time")); }
+    if (step.contains("advance_time")) { return run_advance_time(step.at("advance_time")); }
     if (step.contains("background")) { return run_background(step.at("background")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
     if (step.contains("replay_to" )) { return run_replay_to (step.at("replay_to" )); }
@@ -542,6 +544,22 @@ auto Input_script::run_presentation_time(const nlohmann::json& arguments) -> Ste
     }
     m_status = "a number of seconds or \"run\"";
     return Step_state::failed;
+}
+
+auto Input_script::run_advance_time(const nlohmann::json& arguments) -> Step_state
+{
+    constexpr double max_seconds = 86400.0;
+    const double     seconds     = arguments.get<double>();
+    if (!(seconds > 0.0) || (seconds > max_seconds)) {
+        m_status = fmt::format("a number of seconds, more than 0 and at most {}", max_seconds);
+        return Step_state::failed;
+    }
+    if (m_context.clock.get_mode() != Clock_mode::deterministic) {
+        m_status = "it needs ERHE_DETERMINISTIC_CLOCK=1";
+        return Step_state::failed;
+    }
+    m_context.clock.advance(std::chrono::duration_cast<Program_clock::Duration>(std::chrono::duration<double>{seconds}));
+    return Step_state::done;
 }
 
 // As Android tells that another application is in front, and that this one is again

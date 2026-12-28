@@ -176,7 +176,7 @@ void Lan_search::ask()
     }
 }
 
-auto Lan_search::take(const erhe::net::Datagram& datagram, const std::chrono::steady_clock::time_point now) -> bool
+auto Lan_search::take(const erhe::net::Datagram& datagram, const Program_clock::Time_point arrival_time) -> bool
 {
     std::optional<Lobby_notice> notice = decode_lobby_notice(datagram.data);
     if (!notice.has_value() || (datagram.port != m_search_port)) {
@@ -189,7 +189,7 @@ auto Lan_search::take(const erhe::net::Datagram& datagram, const std::chrono::st
         if (m_lobbies.size() >= max_lobby_count) {
             return false;
         }
-        m_lobbies.push_back(Found_lobby{.notice = std::move(notice.value()), .address = datagram.address, .last_heard = now});
+        m_lobbies.push_back(Found_lobby{.notice = std::move(notice.value()), .address = datagram.address, .last_heard = arrival_time});
         return true;
     }
     if (i->address != datagram.address) {
@@ -197,25 +197,27 @@ auto Lan_search::take(const erhe::net::Datagram& datagram, const std::chrono::st
     }
     const bool has_changed = i->notice != notice.value();
     i->notice     = std::move(notice.value());
-    i->last_heard = now;
+    i->last_heard = arrival_time;
     return has_changed;
 }
 
-auto Lan_search::poll(const std::chrono::steady_clock::time_point now) -> bool
+auto Lan_search::poll(const Program_clock& clock) -> bool
 {
     if (!m_socket.is_open()) {
         return false;
     }
-    const bool had_network = m_has_network;
+    const bool                      had_network = m_has_network;
+    const Program_clock::Time_point now         = clock.get_time();
     if (now >= m_next_question) {
         m_next_question = now + question_interval;
         ask();
     }
     bool has_changed = had_network != m_has_network;
     for (int i = 0; (i < max_poll_count) && m_socket.receive(m_datagram); ++i) {
-        has_changed = take(m_datagram, now) || has_changed;
+        has_changed = take(m_datagram, clock.get_arrival_time()) || has_changed;
     }
-    const std::size_t silent_count = std::erase_if(m_lobbies, [now](const Found_lobby& lobby) -> bool { return now > (lobby.last_heard + silence_limit); });
+    const Program_clock::Time_point limit_time   = clock.get_limit_time();
+    const std::size_t               silent_count = std::erase_if(m_lobbies, [limit_time](const Found_lobby& lobby) -> bool { return limit_time > (lobby.last_heard + silence_limit); });
     return has_changed || (silent_count > 0);
 }
 

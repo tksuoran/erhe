@@ -1,5 +1,6 @@
 #pragma once
 
+#include "program_clock.hpp"
 #include "session.hpp"
 
 #include "erhe_net/client.hpp"
@@ -39,7 +40,7 @@ public:
     using Start_handler = std::function<void()>;
     using End_handler   = std::function<void(Session_end end)>;
 
-    explicit Client_session(std::shared_ptr<const Tiles> tiles); // the own definitions; a game of a host with others is played with those
+    Client_session(std::shared_ptr<const Tiles> tiles, const Program_clock& clock); // the own definitions; a game of a host with others is played with those
     ~Client_session() noexcept override;
 
     // Connects and joins as soon as poll() has connected; false when the name can not be used or the address is not found.
@@ -127,6 +128,7 @@ private:
     [[nodiscard]] auto handle(const Message_result_message&  message) -> bool;
     [[nodiscard]] auto has_next_numbers(std::span<const Player_message> messages) const -> bool;
 
+    const Program_clock&  m_clock;
     erhe::net::Client     m_client;
     std::string           m_player_name;
     Seat_kind             m_kind{Seat_kind::human};
@@ -151,10 +153,10 @@ private:
     Alive_timing          m_alive_timing;
 
     int                                   m_turn_seconds_left{no_turn_limit}; // as told at m_turn_limit_told
-    std::chrono::steady_clock::time_point m_turn_limit_told;
+    Program_clock::Time_point             m_turn_limit_told;
 
-    std::optional<std::chrono::steady_clock::time_point> m_last_heard; // empty until connected
-    std::chrono::steady_clock::time_point                m_next_alive;
+    std::optional<Program_clock::Time_point> m_last_heard; // empty until connected
+    Program_clock::Time_point                m_next_alive; // of get_time_of_others()
 };
 
 } // namespace hextiles

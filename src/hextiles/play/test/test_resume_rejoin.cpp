@@ -3,66 +3,107 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+
 namespace hextiles {
 
 namespace {
 
-TEST(Resume_rejoin, a_loss_without_a_pause_stays_with_the_player)
+using std::chrono::seconds;
+
+class Resume_rejoin_test : public testing::Test
 {
-    Resume_rejoin rejoin;
+protected:
+    void advance(const Program_clock::Duration duration)
+    {
+        clock.advance(duration);
+        clock.begin_frame();
+    }
+
+    Program_clock clock{Clock_mode::deterministic};
+    Resume_rejoin rejoin{clock};
+};
+
+TEST_F(Resume_rejoin_test, a_loss_without_a_pause_stays_with_the_player)
+{
     rejoin.on_start();
-    rejoin.on_lost(1000.0);
-    EXPECT_FALSE(rejoin.take_due(1001.0));
+    rejoin.on_lost();
+    advance(seconds{1});
+    EXPECT_FALSE(rejoin.take_due());
 }
 
-TEST(Resume_rejoin, rejoins_at_once_and_then_every_two_seconds)
+TEST_F(Resume_rejoin_test, rejoins_at_once_and_then_every_two_seconds)
 {
-    Resume_rejoin rejoin;
     rejoin.on_start();
-    rejoin.on_resume(1000.0);
-    rejoin.on_lost(1000.0);
-    EXPECT_TRUE (rejoin.take_due(1000.0));
-    EXPECT_FALSE(rejoin.take_due(1000.0)); // one attempt for each loss
-    rejoin.on_lost(1000.1);                // it did not get a connection
-    EXPECT_FALSE(rejoin.take_due(1001.0));
-    EXPECT_TRUE (rejoin.take_due(1002.1));
+    rejoin.on_resume();
+    rejoin.on_lost();
+    EXPECT_TRUE (rejoin.take_due());
+    EXPECT_FALSE(rejoin.take_due()); // one attempt for each loss
+    rejoin.on_lost();                // it did not get a connection
+    advance(seconds{1});
+    EXPECT_FALSE(rejoin.take_due());
+    advance(seconds{1});
+    EXPECT_TRUE (rejoin.take_due());
 }
 
-TEST(Resume_rejoin, a_loss_that_is_noticed_late_counts_until_the_window_ends)
+TEST_F(Resume_rejoin_test, a_loss_that_is_noticed_late_counts_until_the_window_ends)
 {
-    Resume_rejoin rejoin;
     rejoin.on_start();
-    rejoin.on_resume(1000.0);
-    rejoin.on_lost(1035.0);
-    EXPECT_TRUE(rejoin.take_due(1035.0));
-    rejoin.on_lost(1059.0); // the next attempt would be after it
-    EXPECT_FALSE(rejoin.take_due(1100.0));
+    rejoin.on_resume();
+    advance(seconds{35});
+    rejoin.on_lost();
+    EXPECT_TRUE(rejoin.take_due());
+    advance(seconds{24});
+    rejoin.on_lost(); // the next attempt would be after it
+    advance(seconds{41});
+    EXPECT_FALSE(rejoin.take_due());
 }
 
-TEST(Resume_rejoin, the_choice_of_the_player_ends_it)
+TEST_F(Resume_rejoin_test, frames_alone_do_not_end_the_window)
 {
-    Resume_rejoin rejoin;
     rejoin.on_start();
-    rejoin.on_resume(1000.0);
-    rejoin.on_lost(1000.0);
+    rejoin.on_resume();
+    for (int i = 0; i < 6000; ++i) { // 100 s, which a process without a window has behind it before the host has done anything
+        clock.begin_frame();
+    }
+    rejoin.on_lost();
+    EXPECT_TRUE(rejoin.take_due());
+    rejoin.on_lost();
+    for (int i = 0; i < 100; ++i) {
+        clock.begin_frame();
+    }
+    EXPECT_FALSE(rejoin.take_due());
+    for (int i = 0; i < 30; ++i) {
+        clock.begin_frame();
+    }
+    EXPECT_TRUE(rejoin.take_due()); // the delay is over
+}
+
+TEST_F(Resume_rejoin_test, the_choice_of_the_player_ends_it)
+{
+    rejoin.on_start();
+    rejoin.on_resume();
+    rejoin.on_lost();
     rejoin.stop();
-    EXPECT_FALSE(rejoin.take_due(1001.0));
-    rejoin.on_lost(1002.0);
-    EXPECT_FALSE(rejoin.take_due(1003.0));
+    advance(seconds{1});
+    EXPECT_FALSE(rejoin.take_due());
+    rejoin.on_lost();
+    advance(seconds{1});
+    EXPECT_FALSE(rejoin.take_due());
 }
 
-TEST(Resume_rejoin, a_game_that_the_player_has_left_stays_left_after_a_later_return)
+TEST_F(Resume_rejoin_test, a_game_that_the_player_has_left_stays_left_after_a_later_return)
 {
-    Resume_rejoin rejoin;
     rejoin.on_start();
-    rejoin.on_lost(1000.0);
+    rejoin.on_lost();
     rejoin.stop();
-    rejoin.on_resume(2000.0);
-    rejoin.on_lost(2000.0);
-    EXPECT_FALSE(rejoin.take_due(2001.0));
+    rejoin.on_resume();
+    rejoin.on_lost();
+    advance(seconds{1});
+    EXPECT_FALSE(rejoin.take_due());
     rejoin.on_start(); // the player is back in it
-    rejoin.on_lost(2010.0);
-    EXPECT_TRUE(rejoin.take_due(2010.0));
+    rejoin.on_lost();
+    EXPECT_TRUE(rejoin.take_due());
 }
 
 } // namespace

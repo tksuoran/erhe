@@ -3,6 +3,7 @@
 #include "client_session.hpp"
 #include "game_fixture.hpp"
 #include "host_session.hpp"
+#include "program_clock.hpp"
 #include "protocol.hpp"
 #include "random_game.hpp"
 
@@ -19,6 +20,8 @@
 #include <vector>
 
 namespace hextiles::test {
+
+constexpr std::chrono::minutes guard_time{10}; // ends a test whose condition never holds; no test waits for it
 
 // A client that sends any text and keeps the text of every message it gets
 class Raw_client
@@ -63,18 +66,18 @@ protected:
     void join      (const std::string& name, Seat_kind kind = Seat_kind::human); // waits until it is in the lobby
     void start     (const Map& map, const Game_parameters& parameters);
 
-    // Polls every end until the condition holds; false when it does not in time
-    [[nodiscard]] auto poll_until(const std::function<bool()>& condition, std::chrono::seconds timeout = std::chrono::seconds{20}) -> bool;
+    // Polls every end, each time in a new frame of the clock, until the condition holds; false after the guard_time
+    [[nodiscard]] auto poll_until(const std::function<bool()>& condition) -> bool;
 
-    // Moves the clock of the host, which every timeout of the host reads, without waiting
-    void advance_clock(std::chrono::seconds time);
+    // For every timeout of all ends, without waiting; what has arrived meanwhile was sent before
+    void advance_clock(Program_clock::Duration duration);
 
     [[nodiscard]] auto make_client() const -> std::unique_ptr<Client_session>;
 
     // For open() and make_client(): no signs of life, which would disturb tests that count messages
     Alive_timing                                 alive_timing{.interval = std::chrono::hours{1}, .silence_limit = std::chrono::hours{1}};
-    Host_session                                 host{get_shared_tiles()};
-    std::chrono::steady_clock::duration          clock_offset{};
+    Program_clock                                clock{Clock_mode::deterministic};
+    Host_session                                 host{get_shared_tiles(), clock};
     int                                          port{0};
     std::vector<std::unique_ptr<Client_session>> clients;
     std::vector<std::unique_ptr<Raw_client>>     raw_clients;

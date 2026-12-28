@@ -42,12 +42,6 @@ constexpr const char* c_connection_path  = "state/hextiles/connection.json";
 constexpr const char* c_view_path        = "state/hextiles/view.json";
 constexpr const char* c_recording_path   = "state/hextiles/recordings"; // every game of this program is written here
 
-// The connections have the time of the system, not that of the animation
-[[nodiscard]] auto get_network_time_s() -> double
-{
-    return std::chrono::duration<double>{std::chrono::steady_clock::now().time_since_epoch()}.count();
-}
-
 }
 
 Game_key_command::Game_key_command(erhe::commands::Commands& commands, const std::string_view name, std::function<void()> action)
@@ -77,11 +71,13 @@ Game::Game(
     Tile_renderer&               tile_renderer,
     const Tiles&                 tiles,
     Touch_ui&                    touch_ui,
+    const Program_clock&         clock,
     const Sound_device           sound_device,
     const Router_settings&       router_settings,
     const Settings_repair        settings_repair
 )
     : m_commands        {commands}
+    , m_clock           {clock}
     , m_map_window      {map_window}
     , m_program_tiles   {tiles}
     , m_listen_address  {make_listen_address()}
@@ -431,7 +427,7 @@ void Game::update_lan_search()
     } else if (!is_wanted && m_lan_search.is_active()) {
         m_lan_search.stop();
     }
-    if (m_lan_search.poll(std::chrono::steady_clock::now())) {
+    if (m_lan_search.poll(m_clock)) {
         report_change();
     }
 }
@@ -455,17 +451,17 @@ void Game::suspend()
 void Game::resume()
 {
     m_sound_player.resume();
-    m_resume_rejoin.on_resume(get_network_time_s());
+    m_resume_rejoin.on_resume();
     if (is_lost()) {
-        m_resume_rejoin.on_lost(get_network_time_s());
+        m_resume_rejoin.on_lost();
     }
     report_change();
 }
 
-void Game::add_standstill(const double seconds)
+void Game::add_standstill(const Program_clock::Duration duration)
 {
     if (m_host_session != nullptr) {
-        m_host_session->add_standstill(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>{seconds}));
+        m_host_session->add_standstill(duration);
     }
 }
 
@@ -480,7 +476,7 @@ auto Game::is_lost() const -> bool
 
 void Game::rejoin_after_resume()
 {
-    if (m_resume_rejoin.take_due(get_network_time_s()) && is_lost()) {
+    if (m_resume_rejoin.take_due() && is_lost()) {
         log_new_game->info("Rejoining after the program was in the background");
         carry_out(Rejoin_request{.ticket = *get_rejoin_ticket()});
         report_change();
@@ -804,7 +800,7 @@ auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings)
         log_new_game->error("ERHE_HEXTILES_LISTEN_ADDRESS is empty: the lobby is not opened");
         return Host_result::listen_failed;
     }
-    std::unique_ptr<Host_session> session = std::make_unique<Host_session>(std::move(tiles));
+    std::unique_ptr<Host_session> session = std::make_unique<Host_session>(std::move(tiles), m_clock);
     Host_session* const           host    = session.get();
     settings.recording_directory = m_recording_directory;
     settings.address = m_listen_address; // one that cannot be used fails the listen
@@ -984,7 +980,7 @@ auto Game::take_bot_seed(const uint64_t game_seed) -> uint64_t
 
 void Game::add_bot(const std::string& name, const uint64_t seed, const Bot_style style, const Style_display display)
 {
-    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed, style, display);
+    std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), m_clock, seed, style, display);
     log_new_game->info("{} plays the style {}", name, (display == Style_display::by_seed) ? c_style_by_seed : c_str(style));
     if (bot->connect(get_own_host_address(m_listen_address), m_host_port, name, m_host_session->get_key())) {
         m_bots.push_back(std::move(bot));
@@ -1043,7 +1039,7 @@ void Game::show_source(Map_view_source& source, Player_control* const control)
 
 auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_session&
 {
-    std::unique_ptr<Client_session> session = std::make_unique<Client_session>(std::move(tiles));
+    std::unique_ptr<Client_session> session = std::make_unique<Client_session>(std::move(tiles), m_clock);
     Client_session* const           client  = session.get();
     set_session(std::move(session));
     m_client_session = client;
@@ -1064,7 +1060,7 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
                 drop_ticket();
             }
             if (is_lost()) {
-                m_resume_rejoin.on_lost(get_network_time_s());
+                m_resume_rejoin.on_lost();
             }
             m_control.on_session_closed();
         }

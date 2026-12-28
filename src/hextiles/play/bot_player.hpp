@@ -22,8 +22,8 @@ enum class Bot_style : unsigned int;
 class Bot_player
 {
 public:
-    Bot_player(std::shared_ptr<const Tiles> tiles, uint64_t seed, const Bot_settings& settings = Bot_settings{});
-    Bot_player(std::shared_ptr<const Tiles> tiles, uint64_t seed, Bot_style style, Style_display display); // the recording tells the style, the lobby as display says
+    Bot_player(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, uint64_t seed, const Bot_settings& settings = Bot_settings{});
+    Bot_player(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, uint64_t seed, Bot_style style, Style_display display); // the recording tells the style, the lobby as display says
 
     // As in Client_session
     [[nodiscard]] auto connect(const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key = std::nullopt) -> bool;

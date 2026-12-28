@@ -33,6 +33,7 @@ Menu_window::Menu_window(
     const Sound_device                 sound_device,
     const Router_settings&             router_settings,
     Touch_ui&                          touch_ui,
+    const Program_clock&               clock,
     const Run_kind                     run_kind
 )
     : Page_window         {imgui_renderer, imgui_windows, "Menu", "menu"}
@@ -42,7 +43,7 @@ Menu_window::Menu_window(
     , m_tile_renderer      {tile_renderer}
     , m_map_window         {map_window}
     , m_map_editor         {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
-    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, touch_ui, sound_device, router_settings, is_automated_run(run_kind) ? Settings_repair::none : Settings_repair::write_anew}
+    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, touch_ui, clock, sound_device, router_settings, is_automated_run(run_kind) ? Settings_repair::none : Settings_repair::write_anew}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
     , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer, map_window}

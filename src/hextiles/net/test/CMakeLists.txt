@@ -18,6 +18,7 @@ add_executable(${_target}
     test_messages.cpp
     test_network_game.cpp
     test_observer.cpp
+    test_program_clock.cpp
     test_protocol.cpp
     test_recording_file.cpp
     test_rejoin.cpp

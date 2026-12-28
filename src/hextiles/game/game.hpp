@@ -113,6 +113,7 @@ public:
         Tile_renderer&               tile_renderer,
         const Tiles&                 tiles, // of the editors: a new game gets a copy
         Touch_ui&                    touch_ui,
+        const Program_clock&         clock,
         Sound_device                 sound_device,
         const Router_settings&       router_settings,
         Settings_repair              settings_repair
@@ -125,7 +126,7 @@ public:
     // The program goes to the background and comes back (doc/hextiles.md "In the background"); update() is called meanwhile too
     void suspend       ();
     void resume        ();
-    void add_standstill(double seconds); // update() was not called for so long, since the system had stopped the program
+    void add_standstill(Program_clock::Duration duration); // update() was not called for so long, since the system had stopped the program
 
     // For a program that draws on demand: the handler is called when something changes that a window can show, and
     // get_time_to_change() tells after update() when the map changes by itself, 0 for at once
@@ -373,6 +374,7 @@ private:
     void add_key    (Key_use use, std::string_view name, std::span<const erhe::window::Keycode> keys, std::function<void()> action);
 
     erhe::commands::Commands& m_commands;
+    const Program_clock&      m_clock;
     Map_window&               m_map_window;
     const Tiles&              m_program_tiles; // of the editors
 
@@ -410,7 +412,7 @@ private:
     Unit_order_store          m_unit_order_store;
     Saved_game_orders         m_saved_orders; // of the session, as in the store
     Saved_game_orders         m_new_orders;   // scratch
-    Resume_rejoin             m_resume_rejoin;
+    Resume_rejoin             m_resume_rejoin{m_clock};
     std::function<void()>     m_change_handler;
     Connection_store          m_connection_store; // the windows fill in what was used last
     std::optional<Join_request> m_next_join;       // when the host does not know the token of the ticket

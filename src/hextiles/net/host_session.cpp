@@ -72,8 +72,9 @@ auto c_str(const Host_result result) -> const char*
     }
 }
 
-Host_session::Host_session(std::shared_ptr<const Tiles> tiles)
+Host_session::Host_session(std::shared_ptr<const Tiles> tiles, const Program_clock& clock)
     : Session{std::move(tiles)}
+    , m_clock{clock}
 {
 }
 
@@ -126,7 +127,7 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_resigned_players.clear();
     m_away_players.clear();
     m_clock_player = no_player;
-    m_next_alive = now() + settings.alive_timing.interval;
+    m_next_alive = m_clock.get_time_of_others() + settings.alive_timing.interval;
     m_key.reset();
     if (settings.access == Host_access::by_invitation) {
         m_key = settings.key.has_value() ? settings.key : erhe::net::Shared_key::make_random();
@@ -535,7 +536,7 @@ void Host_session::on_connected(const erhe::net::Connection_id connection, const
     Peer& peer = m_peers.emplace_back();
     peer.connection    = connection;
     peer.address       = address;
-    peer.last_heard    = now();
+    peer.last_heard    = m_clock.get_limit_time();
     peer.join_deadline = peer.last_heard + m_settings.join_timeout;
     if ((waiting_count >= m_settings.waiting_limit) || (waiting_address_count >= m_settings.waiting_limit_per_address)) {
         refuse(peer, Refusal_reason::too_many_connections);
@@ -548,7 +549,7 @@ void Host_session::on_message(const erhe::net::Connection_id connection, const s
     if ((peer == nullptr) || peer->is_refused || (m_session_state == Session_state::closed)) {
         return;
     }
-    peer->last_heard = now();
+    peer->last_heard = std::max(peer->last_heard, m_clock.get_arrival_time());
     ++peer->message_count;
     if (peer->message_count > max_messages_in_poll) {
         refuse(*peer, Refusal_reason::too_many_messages);
@@ -1000,12 +1001,7 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
     return result;
 }
 
-auto Host_session::now() const -> std::chrono::steady_clock::time_point
-{
-    return m_settings.clock ? m_settings.clock() : std::chrono::steady_clock::now();
-}
-
-void Host_session::add_standstill(const std::chrono::steady_clock::duration duration)
+void Host_session::add_standstill(const Program_clock::Duration duration)
 {
     m_turn_began += duration;
     for (Peer& peer : m_peers) { // nobody was heard in that time
@@ -1025,7 +1021,7 @@ void Host_session::on_turn_changed()
     if ((state.winner != no_player) || ((state.turn == m_clock_turn) && (state.current_player == m_clock_player))) {
         return;
     }
-    m_turn_began = now();
+    m_turn_began = m_clock.get_limit_time();
     m_seats[state.current_player].sent_command = false;
     for (Seat& seat : m_seats) {
         seat.turn_message_count = 0;
@@ -1043,7 +1039,7 @@ void Host_session::send_turn_limit(const int player)
     }
     int seconds_left = no_turn_limit;
     if (has_limit(player)) {
-        const std::chrono::seconds left = std::chrono::duration_cast<std::chrono::seconds>(m_settings.turn_limit - (now() - m_turn_began));
+        const std::chrono::seconds left = std::chrono::duration_cast<std::chrono::seconds>(m_settings.turn_limit - (m_clock.get_limit_time() - m_turn_began));
         seconds_left = std::clamp(static_cast<int>(left.count()), 0, max_turn_limit_seconds);
     }
     send(m_seats[player].connection, encode(Turn_limit_message{.seconds_left = seconds_left}));
@@ -1058,7 +1054,7 @@ void Host_session::run_turn_limit()
     }
     const int turn   = m_state.turn;
     const int player = m_state.current_player;
-    if (!has_limit(player) || ((now() - m_turn_began) < m_settings.turn_limit)) {
+    if (!has_limit(player) || ((m_clock.get_limit_time() - m_turn_began) < m_settings.turn_limit)) {
         return;
     }
     Seat&      seat        = m_seats[player];
@@ -1164,7 +1160,7 @@ void Host_session::update_view(const int player)
 
 void Host_session::refuse_late_peers()
 {
-    const std::chrono::steady_clock::time_point current = now();
+    const Program_clock::Time_point current = m_clock.get_limit_time();
     for (Peer& peer : m_peers) {
         if (!peer.has_joined && !peer.is_refused && (current > peer.join_deadline)) {
             refuse(peer, Refusal_reason::join_timeout);
@@ -1174,7 +1170,7 @@ void Host_session::refuse_late_peers()
 
 void Host_session::keep_alive()
 {
-    const std::chrono::steady_clock::time_point current = now();
+    const Program_clock::Time_point current = m_clock.get_limit_time();
     for (Peer& peer : m_peers) {
         if (current <= (peer.last_heard + m_settings.alive_timing.silence_limit)) {
             continue;
@@ -1186,10 +1182,11 @@ void Host_session::keep_alive()
         m_server.disconnect(peer.connection);
         m_server.disconnect(peer.connection); // the second call drops what the peer does not read
     }
-    if (current < m_next_alive) {
+    const Program_clock::Time_point time_of_others = m_clock.get_time_of_others();
+    if (time_of_others < m_next_alive) {
         return;
     }
-    m_next_alive = current + m_settings.alive_timing.interval;
+    m_next_alive = time_of_others + m_settings.alive_timing.interval;
     const std::string message = encode(Alive_message{});
     for (const Peer& peer : m_peers) {
         if (peer.has_joined && !peer.is_refused) {

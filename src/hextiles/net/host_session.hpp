@@ -5,6 +5,7 @@
 #include "game_state.hpp"
 #include "invitation.hpp"
 #include "map.hpp"
+#include "program_clock.hpp"
 #include "recording_file.hpp"
 #include "session.hpp"
 #include "view_update.hpp"
@@ -51,7 +52,6 @@ public:
     std::optional<std::chrono::sys_seconds> start_time;     // of the recording; empty is now
     std::optional<erhe::net::Shared_key> key;             // of Host_access::by_invitation, for a game that goes on; empty: a new one
     std::shared_ptr<const Continued_game> continued_game; // goes on in place of a new game: it has the role, the seats, the map and the parameters
-    std::function<std::chrono::steady_clock::time_point()> clock; // of every timeout of the host; empty is steady_clock::now()
 };
 
 enum class Host_result : unsigned int {
@@ -92,7 +92,7 @@ public:
 class Host_session : public Session
 {
 public:
-    explicit Host_session(std::shared_ptr<const Tiles> tiles); // the definitions of a new game; one that goes on has its own
+    Host_session(std::shared_ptr<const Tiles> tiles, const Program_clock& clock); // the definitions of a new game; one that goes on has its own
     ~Host_session() noexcept override;
 
     // Opens the lobby, with the host in it when it plays
@@ -137,7 +137,7 @@ public:
     [[nodiscard]] auto resign_away_player(int player) -> Host_result;
 
     // The program did not run for this long, so nobody could play or be heard: it counts neither as time of the turn nor as silence
-    void add_standstill(std::chrono::steady_clock::duration duration);
+    void add_standstill(Program_clock::Duration duration);
 
     // Implements Session
     void poll (int timeout_ms) override;
@@ -178,8 +178,8 @@ private:
     public:
         erhe::net::Connection_id              connection   {erhe::net::Connection_id::none};
         std::string                           address;
-        std::chrono::steady_clock::time_point join_deadline;
-        std::chrono::steady_clock::time_point last_heard;
+        Program_clock::Time_point join_deadline;
+        Program_clock::Time_point last_heard;
         int                                   message_count{0}; // in this poll
         bool                                  has_joined   {false};
         bool                                  is_refused   {false};
@@ -224,7 +224,6 @@ private:
     void on_turn_changed   (); // after a command that was accepted
     void check_recording_writer();
     void send_turn_limit   (int player);
-    [[nodiscard]] auto now () const -> std::chrono::steady_clock::time_point;
     [[nodiscard]] auto has_limit(int player) const -> bool;
 
     // Checks what joining and rejoining have in common
@@ -240,6 +239,7 @@ private:
     [[nodiscard]] auto get_player_count() const -> int;
     [[nodiscard]] auto is_local        (int player) const -> bool; // the host's own player
 
+    const Program_clock&        m_clock;
     uint64_t                    m_definition_hash{0}; // of get_tiles(), since open()
     erhe::net::Server           m_server;
     std::optional<erhe::net::Shared_key> m_key;
@@ -259,10 +259,10 @@ private:
     std::deque<Command_message> m_local_commands; // of the host's player, executed by poll()
     std::deque<Send_message_message> m_local_messages; // the same
     std::vector<int>            m_resigned_players; // by resign_away_player(), executed by poll()
-    std::chrono::steady_clock::time_point m_next_alive;
+    Program_clock::Time_point   m_next_alive;     // of get_time_of_others()
     int                                   m_clock_turn  {0};  // the turn and the player whose turn the clock counts
     int                                   m_clock_player{no_player};
-    std::chrono::steady_clock::time_point m_turn_began;
+    Program_clock::Time_point             m_turn_began;
     std::vector<Game_event>     m_events;         // of the last command
     Player_view                 m_next_view;      // scratch of update_view()
     View_update                 m_update;         // scratch of update_view()

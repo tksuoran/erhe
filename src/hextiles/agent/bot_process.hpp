@@ -20,7 +20,7 @@ class Tiles;
 class Bot_process
 {
 public:
-    Bot_process(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, uint64_t seed);
+    Bot_process(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, const Agent_settings& settings, uint64_t seed);
 
     void start();
     void poll (int timeout_ms);
@@ -34,6 +34,7 @@ private:
     void decide();
     void fail(const std::string& reason);
 
+    const Program_clock&                                 m_clock;
     Agent_settings                                       m_settings;
     Bot_player                                           m_bot;
     std::string                                          m_token;
@@ -43,7 +44,7 @@ private:
     bool                                                 m_is_finished{false};
     int                                                  m_attempt_count{0};
     std::optional<Entry_kind>                            m_retry;
-    std::chrono::steady_clock::time_point                m_retry_at;
+    Program_clock::Time_point                            m_retry_at;
 };
 
 } // namespace hextiles

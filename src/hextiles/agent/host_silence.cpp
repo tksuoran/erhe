@@ -4,20 +4,21 @@
 
 namespace hextiles {
 
-Host_silence::Host_silence(const std::chrono::milliseconds limit)
-    : m_limit      {limit}
-    , m_last_answer{std::chrono::steady_clock::now()}
+Host_silence::Host_silence(const Program_clock& clock, const std::chrono::milliseconds limit)
+    : m_clock      {clock}
+    , m_limit      {limit}
+    , m_last_answer{clock.get_limit_time()}
 {
 }
 
 void Host_silence::on_answer()
 {
-    m_last_answer = std::chrono::steady_clock::now();
+    m_last_answer = m_clock.get_limit_time();
 }
 
 auto Host_silence::is_over_limit() const -> bool
 {
-    return (std::chrono::steady_clock::now() - m_last_answer) >= m_limit;
+    return (m_clock.get_limit_time() - m_last_answer) >= m_limit;
 }
 
 auto Host_silence::get_text() const -> std::string

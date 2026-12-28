@@ -23,7 +23,6 @@ namespace hextiles::test {
 
 namespace {
 
-constexpr std::chrono::seconds game_timeout{60};
 
 [[nodiscard]] auto make_bot_parameters(const uint64_t seed, const int player_count) -> Game_parameters
 {
@@ -190,15 +189,14 @@ protected:
                     bot->poll(0);
                 }
                 return condition();
-            },
-            game_timeout
+            }
         );
     }
 
     void start_bots(const std::vector<std::string>& names)
     {
         for (const std::string& name : names) {
-            bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{7}));
+            bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), clock, uint64_t{7}));
             ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, name));
             ASSERT_TRUE(poll_bots_until([this]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
         }

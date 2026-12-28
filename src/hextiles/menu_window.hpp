@@ -25,6 +25,7 @@ class How_to_play_window;
 class Tiles;
 class Tile_renderer;
 class Map_window;
+class Program_clock;
 class Touch_ui;
 
 class Menu_window : public Page_window
@@ -42,6 +43,7 @@ public:
         Sound_device                       sound_device,
         const Router_settings&             router_settings,
         Touch_ui&                          touch_ui,
+        const Program_clock&               clock,
         Run_kind                           run_kind
     );
     ~Menu_window() noexcept override;

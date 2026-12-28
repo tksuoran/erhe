@@ -208,8 +208,9 @@ auto main(int argc, char** argv) -> int
 
     try {
         const std::shared_ptr<const hextiles::Tiles> tiles = std::make_shared<const hextiles::Tiles>(definitions.value_or("res/hextiles")); // for the hosts that have the same
+        const hextiles::Program_clock                clock{hextiles::Clock_mode::wall_clock}; // also in a test: the caller speaks in real time
         if (bot_seed.has_value()) {
-            hextiles::Bot_process bot{tiles, settings, bot_seed.value()};
+            hextiles::Bot_process bot{tiles, clock, settings, bot_seed.value()};
             bot.start();
             while (!bot.is_finished()) {
                 bot.poll(10);
@@ -218,7 +219,7 @@ auto main(int argc, char** argv) -> int
             return bot.get_error().empty() ? EXIT_SUCCESS : EXIT_FAILURE;
         }
 
-        hextiles::Agent_server server{tiles, settings, [&output](const std::string& line) -> bool { return output.write_line(line); }};
+        hextiles::Agent_server server{tiles, clock, settings, [&output](const std::string& line) -> bool { return output.write_line(line); }};
         hextiles::Line_reader  reader{0};
         server.start();
         reader.start();

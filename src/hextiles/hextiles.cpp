@@ -12,6 +12,7 @@
 #include "map_window.hpp"
 #include "memory_log.hpp"
 #include "menu_window.hpp"
+#include "program_clock.hpp"
 #include "internet_port.hpp"
 #include "script/input_script.hpp"
 #include "session_log.hpp"
@@ -92,11 +93,9 @@ namespace {
     return is_automated ? Run_kind::automated : Run_kind::by_a_person;
 }
 
-// ERHE_DETERMINISTIC_CLOCK=1: each frame is 1/60 s of ImGui and the animation; the network keeps the time of the system
-[[nodiscard]] auto is_clock_deterministic() -> bool
+[[nodiscard]] auto to_nanoseconds(const Program_clock::Time_point time) -> int64_t
 {
-    const char* const value = std::getenv("ERHE_DETERMINISTIC_CLOCK");
-    return (value != nullptr) && (std::string_view{value} != "0");
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count();
 }
 
 // How often the window is drawn (doc/hextiles.md "Frame rate and power saving")
@@ -221,7 +220,7 @@ public:
         , m_performance_window  {m_imgui_renderer, m_imgui_windows}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer, m_window, (options.touch_input == erhe::window::Touch_input::mouse) ? Map_pointer::mouse : Map_pointer::fingers, m_init_command_buffer}
-        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), m_touch_ui, get_run_kind(options)}
+        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), m_touch_ui, m_clock, get_run_kind(options)}
     {
         m_settings.style              = &m_imgui_windows.get_window_imgui_host()->get_imgui_context()->Style;
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
@@ -262,8 +261,7 @@ public:
                 }
                 // TODO throttle redraws - if last redraw was less than live resize redraw threshold limit ago, don't redraw
                 if ((m_last_window_width != 0) && (m_last_window_height != 0)) {
-                    int64_t new_timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-                    tick(0.01f, new_timestamp_ns);
+                    tick(0.01f, to_nanoseconds(m_clock.get_time()));
                 }
             }
         );
@@ -393,14 +391,14 @@ public:
 
     // After poll_events(), in which Android tells of it (doc/hextiles.md "In the background"). Returns whether the
     // time since the last update is that of a pause, which the animation and the gestures do not get.
-    [[nodiscard]] auto follow_background(const double elapsed_s) -> bool
+    [[nodiscard]] auto follow_background(const Program_clock::Duration elapsed) -> bool
     {
-        constexpr double standstill_s = 1.0; // the updates of a paused program come faster unless the system stops it
+        constexpr std::chrono::seconds standstill{1}; // the updates of a paused program come faster unless the system stops it
         const bool was_paused      = m_is_in_background;
         const bool is_paused       = m_window.is_paused();
         const bool has_new_surface = m_window.consume_swapchain_dirty();
-        if (was_paused && (elapsed_s > standstill_s)) {
-            m_menu_window.get_game().add_standstill(elapsed_s);
+        if (was_paused && (elapsed > standstill)) {
+            m_menu_window.get_game().add_standstill(elapsed);
         }
         m_is_in_background = is_paused;
         m_needs_surface    = m_needs_surface || (has_new_surface && !m_window.is_headless());
@@ -494,6 +492,7 @@ public:
                     .tile_renderer    = m_tile_renderer,
                     .touch_ui         = m_touch_ui,
                     .frame_counts     = m_frame_counts,
+                    .clock            = m_clock,
                     .write_screenshot = [this](const std::string& path) -> bool { return write_screenshot(path); }
                 },
                 m_options.script_path
@@ -515,10 +514,12 @@ public:
         m_menu_window.get_game().set_play_handler([this]() -> void { m_memory_log.write_later("In the game"); });
         m_memory_log.write_later("After the start");
 
-        int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        std::chrono::steady_clock::time_point last_poll_time = std::chrono::steady_clock::now();
+        if (m_clock.get_mode() == Clock_mode::deterministic) {
+            log_startup->info("The clock is deterministic: each frame has the same time");
+        }
+        int64_t timestamp_ns = to_nanoseconds(m_clock.get_time());
+        Program_clock::Time_point last_poll_time = m_clock.get_limit_time();
         int64_t clock_time_ns = timestamp_ns; // goes on during a pause
-        const bool has_deterministic_clock = is_clock_deterministic();
         while (!m_close_requested) {
             if (m_script) {
                 m_script->update();
@@ -528,10 +529,11 @@ public:
             }
             set_frame_activity(classify_frame_activity());
             m_window.poll_events(get_poll_time()); // an event ends the wait
-            const std::chrono::steady_clock::time_point poll_time = std::chrono::steady_clock::now();
-            const bool is_pause = follow_background(std::chrono::duration<double>{poll_time - last_poll_time}.count());
+            m_clock.begin_frame();
+            const Program_clock::Time_point poll_time = m_clock.get_limit_time(); // the system, and not this program, makes a standstill
+            const bool is_pause = follow_background(poll_time - last_poll_time);
             last_poll_time = poll_time;
-            m_memory_log.update(poll_time);
+            m_memory_log.update();
             auto& input_events = m_window.get_input_events();
             if (!input_events.empty()) {
                 m_frame_demand.request();
@@ -547,9 +549,7 @@ public:
                 update_touch_layout();
             }
 
-            int64_t new_timestamp_ns = has_deterministic_clock
-                ? (clock_time_ns + (1'000'000'000 / 60))
-                : std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            int64_t new_timestamp_ns = to_nanoseconds(m_clock.get_time());
             int64_t delta_time = is_pause ? 0 : (new_timestamp_ns - clock_time_ns);
             double dt_s = static_cast<double>(delta_time) / 1'000'000'000.0f;
             clock_time_ns = new_timestamp_ns;
@@ -909,9 +909,10 @@ public:
     }
 
     Run_options                      m_options;
+    Program_clock                    m_clock{make_clock_mode()};
     int                              m_frame_number{0};
     Frame_activity                   m_frame_activity{Frame_activity::active};
-    Memory_log                       m_memory_log{m_graphics_device};
+    Memory_log                       m_memory_log{m_graphics_device, m_clock};
     Frame_demand                     m_frame_demand;
     Frame_counts                     m_frame_counts;
     bool                             m_was_frame_skipped{false}; // the last one

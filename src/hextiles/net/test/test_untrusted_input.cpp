@@ -252,10 +252,19 @@ TEST_F(Untrusted_input, connections_that_do_not_join_are_limited_in_number_and_t
     add_raw();
     expect_refused(add_raw(), Refusal_reason::too_many_connections);
 
-    open(Host_settings{.join_timeout = std::chrono::milliseconds{20}});
+    open(Host_settings{});
     clients.clear();
     join("Ann");
-    expect_refused(add_raw(), Refusal_reason::join_timeout);
+    const std::size_t before = host.get_connection_count();
+    Raw_client&       late   = add_raw();
+    ASSERT_TRUE(poll_until([this, before]() -> bool { return host.get_connection_count() > before; }));
+    advance_clock(Host_settings{}.join_timeout - std::chrono::seconds{1});
+    ASSERT_TRUE(poll_until([]() -> bool { return true; }));
+    host.poll(0);
+    EXPECT_FALSE(late.is_closed());
+    EXPECT_FALSE(late.get_refusal().has_value());
+    advance_clock(std::chrono::seconds{2});
+    expect_refused(late, Refusal_reason::join_timeout);
 }
 
 TEST_F(Untrusted_input, the_host_waits_for_a_player_who_vanished_and_serves_the_others)
@@ -328,7 +337,7 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
             }
         );
         ASSERT_TRUE(server.listen("127.0.0.1", port));
-        Client_session client{get_shared_tiles()};
+        Client_session client{get_shared_tiles(), clock};
         ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
         ASSERT_TRUE(
             poll_until(
@@ -361,7 +370,7 @@ TEST_F(Untrusted_input, a_client_tells_why_it_can_not_use_the_definitions_of_a_h
             [&server, &broken_case](const erhe::net::Connection_id connection, const std::string&) -> void { server.send(connection, encode(broken_case.first)); }
         );
         ASSERT_TRUE(server.listen("127.0.0.1", port));
-        Client_session client{get_shared_tiles()};
+        Client_session client{get_shared_tiles(), clock};
         ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
         ASSERT_TRUE(
             poll_until(
@@ -426,7 +435,7 @@ protected:
 
     [[nodiscard]] auto poll_until(const std::function<bool()>& condition) -> bool
     {
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + guard_time;
         while (!condition() && (std::chrono::steady_clock::now() < deadline)) {
             server.poll(0);
             client.poll(0);
@@ -455,9 +464,10 @@ protected:
         .coastal_city_count = 1, .land_city_count = 1, .minimum_city_distance = 1, .starting_city_count = 1, .technology_factor = 10, .production_factor = 10
     };
 
+    Program_clock            clock{Clock_mode::deterministic};
     erhe::net::Server        server;
     erhe::net::Connection_id connection{};
-    Client_session           client{get_shared_tiles()};
+    Client_session           client{get_shared_tiles(), clock};
     Player_control           control;
 };
 

@@ -81,7 +81,7 @@ protected:
         }
         ASSERT_EQ(host.start_game(), Host_result::ok);
         raw->send(encode(Command_message{.request = 1, .command = Resign_command{}})); // the others play on, and it gets the updates
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + guard_time;
         while (!host.get_view()->players[2].eliminated || (clients[0]->get_session_state() != Session_state::playing)) {
             ASSERT_LT(std::chrono::steady_clock::now(), deadline);
             host.poll(0);
@@ -96,7 +96,7 @@ protected:
     {
         constexpr std::size_t waiting_end_count = 64;
 
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300}; // Debug of MSVC takes 6 s, and several times that beside the other suites
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + guard_time;
         std::size_t full_end_count = end_count; // when the update began to wait
         std::size_t sent_count     = 0;
         std::size_t answer_count   = 0;
@@ -134,7 +134,7 @@ protected:
     // The raw client reads nothing meanwhile: that would make room in the queue
     [[nodiscard]] auto poll_host_until(const std::function<bool()>& condition) -> bool
     {
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + guard_time;
         while (!condition()) {
             if (std::chrono::steady_clock::now() > deadline) {
                 return false;
@@ -395,7 +395,7 @@ TEST_F(Rejoin, players_with_other_definitions_play_with_those_of_the_host)
         EXPECT_EQ(get_definition_hash(*client.get_tiles()), get_definition_hash(get_tiles()));
         EXPECT_EQ(client.get_tiles()->get_definition_texts(), get_tiles().get_definition_texts());
     };
-    clients.push_back(std::make_unique<Client_session>(other_tiles));
+    clients.push_back(std::make_unique<Client_session>(other_tiles, clock));
     Client_session& joined = *clients.back();
     joined.set_alive_timing(alive_timing);
     ASSERT_TRUE(joined.connect("127.0.0.1", port, "Client 1"));
@@ -406,7 +406,7 @@ TEST_F(Rejoin, players_with_other_definitions_play_with_those_of_the_host)
     const std::string token = joined.get_token();
 
     ASSERT_NO_FATAL_FAILURE(lose(1));
-    clients.push_back(std::make_unique<Client_session>(other_tiles));
+    clients.push_back(std::make_unique<Client_session>(other_tiles, clock));
     Client_session& back = *clients.back();
     back.set_alive_timing(alive_timing);
     set_session(1, &back);
@@ -426,9 +426,13 @@ TEST_F(Rejoin, players_with_other_definitions_play_with_those_of_the_host)
 TEST_F(Rejoin, a_player_who_is_silent_is_away)
 {
     // Nothing closes the connection, as when the cable is pulled
-    alive_timing = Alive_timing{.interval = std::chrono::milliseconds{5}, .silence_limit = std::chrono::milliseconds{300}};
+    alive_timing = Alive_timing{.interval = std::chrono::milliseconds{0}}; // a sign in each poll
     open(Host_settings{});
     ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(1), 0, Raw_player::last));
+    advance_clock(alive_timing.silence_limit - std::chrono::seconds{1});
+    host.poll(0);
+    EXPECT_FALSE(host.is_away(1));
+    advance_clock(std::chrono::seconds{2});
     ASSERT_TRUE(poll_until([this]() -> bool { return host.is_away(1); }));
     const bool got_signs = std::find(raw->received.begin(), raw->received.end(), encode(Alive_message{})) != raw->received.end();
     EXPECT_TRUE(got_signs);
@@ -465,20 +469,24 @@ TEST_F(Rejoin, a_host_that_is_silent_is_lost)
         }
     );
     ASSERT_TRUE(server.listen("127.0.0.1", port));
-    Client_session client{get_shared_tiles()};
-    client.set_alive_timing(Alive_timing{.interval = std::chrono::milliseconds{5}, .silence_limit = std::chrono::milliseconds{300}});
+    Client_session client{get_shared_tiles(), clock};
+    client.set_alive_timing(Alive_timing{.interval = std::chrono::milliseconds{0}});
     std::vector<Session_end> ends;
     client.set_end_handler([&ends](const Session_end end) -> void { ends.push_back(end); });
     ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
     ASSERT_TRUE(
         poll_until(
-            [&server, &client]() -> bool {
+            [&server, &client, &sign_count]() -> bool {
                 server.poll(0);
                 client.poll(0);
-                return client.get_session_state() == Session_state::closed;
+                return (client.get_session_state() == Session_state::lobby) && (sign_count > 0);
             }
         )
     );
+    client.set_alive_timing(Alive_timing{}); // no more than the server reads
+    advance_clock(Alive_timing{}.silence_limit + std::chrono::seconds{1});
+    client.poll(0);
+    ASSERT_EQ(client.get_session_state(), Session_state::closed);
     EXPECT_EQ(client.get_end(), Session_end::connection_lost);
     EXPECT_EQ(ends, std::vector<Session_end>{Session_end::connection_lost});
     EXPECT_GT(sign_count, 0);
@@ -516,7 +524,7 @@ TEST_F(Rejoin, the_place_in_the_game_is_known_before_the_first_view)
         }
     );
     ASSERT_TRUE(server.listen("127.0.0.1", port));
-    Client_session           client{get_shared_tiles()};
+    Client_session           client{get_shared_tiles(), clock};
     std::vector<std::string> tokens;
     int                      view_count = 0;
     client.set_view_handler ([&view_count](const Player_view&) -> void { ++view_count; });

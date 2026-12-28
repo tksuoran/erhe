@@ -29,8 +29,9 @@ auto c_str(const Session_end end) -> const char*
     }
 }
 
-Client_session::Client_session(std::shared_ptr<const Tiles> tiles)
+Client_session::Client_session(std::shared_ptr<const Tiles> tiles, const Program_clock& clock)
     : Session{std::move(tiles)}
+    , m_clock{clock}
 {
 }
 
@@ -121,13 +122,13 @@ void Client_session::keep_alive()
     if ((m_session_state == Session_state::closed) || !m_last_heard.has_value()) {
         return;
     }
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-    if (now > (m_last_heard.value() + m_alive_timing.silence_limit)) {
+    if (m_clock.get_limit_time() > (m_last_heard.value() + m_alive_timing.silence_limit)) {
         log_session->warn("The host was silent for too long");
         end(Session_end::connection_lost);
         m_client.disconnect(); // the second call drops what can not be sent
         return;
     }
+    const Program_clock::Time_point now = m_clock.get_time_of_others();
     if (now >= m_next_alive) {
         m_next_alive = now + m_alive_timing.interval;
         static_cast<void>(m_client.send(encode(Alive_message{}))); // a full queue is full of other signs of life
@@ -241,8 +242,8 @@ void Client_session::set_alive_timing(const Alive_timing& timing)
 void Client_session::on_connected()
 {
     const uint64_t definition_hash = get_definition_hash(*get_tiles());
-    m_last_heard = std::chrono::steady_clock::now();
-    m_next_alive = m_last_heard.value() + m_alive_timing.interval;
+    m_last_heard = m_clock.get_limit_time();
+    m_next_alive = m_clock.get_time_of_others() + m_alive_timing.interval;
     m_client.send(
         (m_entry == Entry::rejoin)
             ? encode(Rejoin_message{.definition_hash = definition_hash, .token = m_token})
@@ -252,7 +253,7 @@ void Client_session::on_connected()
 
 void Client_session::on_message(const std::span<const std::byte> message)
 {
-    m_last_heard        = std::chrono::steady_clock::now();
+    m_last_heard        = std::max(m_last_heard, std::optional<Program_clock::Time_point>{m_clock.get_arrival_time()});
     m_has_host_answered = true;
     const std::optional<Host_message> host_message = decode_host_message(erhe::net::to_string_view(message));
     if (host_message.has_value() && !std::holds_alternative<Alive_message>(host_message.value())) {
@@ -401,7 +402,7 @@ auto Client_session::handle(const Turn_limit_message& message) -> bool
         return false;
     }
     m_turn_seconds_left = message.seconds_left;
-    m_turn_limit_told   = std::chrono::steady_clock::now();
+    m_turn_limit_told   = m_clock.get_arrival_time();
     return true;
 }
 
@@ -411,7 +412,7 @@ auto Client_session::get_turn_seconds_left() const -> std::optional<int>
     if (!is_my_turn || (m_turn_seconds_left == no_turn_limit)) {
         return std::nullopt;
     }
-    const std::chrono::seconds passed = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - m_turn_limit_told);
+    const std::chrono::seconds passed = std::chrono::duration_cast<std::chrono::seconds>(m_clock.get_limit_time() - m_turn_limit_told);
     return std::max(0, m_turn_seconds_left - static_cast<int>(passed.count()));
 }
 

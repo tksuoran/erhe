@@ -33,7 +33,7 @@ protected:
         open(Host_settings{.role = Host_role::observer, .turn_limit = std::chrono::seconds{0}});
         directory = std::filesystem::path{testing::TempDir()} / fmt::format("hextiles_agent_{}", std::chrono::steady_clock::now().time_since_epoch().count());
         const Agent_settings settings{.address = "127.0.0.1", .port = port, .name = "Ann", .state_directory = directory};
-        server = std::make_unique<Agent_server>(get_shared_tiles(), settings, [this](const std::string& line) -> bool { replies.push_back(line); return true; });
+        server = std::make_unique<Agent_server>(get_shared_tiles(), clock, settings, [this](const std::string& line) -> bool { replies.push_back(line); return true; });
         server->start();
     }
 
@@ -67,7 +67,7 @@ protected:
     void join_bot_and_start()
     {
         ASSERT_TRUE(run_until([this]() -> bool { return server->get_connection().get_state() == Connection_state::lobby; }));
-        bot = std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{3});
+        bot = std::make_unique<Bot_player>(get_shared_tiles(), clock, uint64_t{3});
         ASSERT_TRUE(bot->connect("127.0.0.1", port, "Bot"));
         ASSERT_TRUE(run_until([this]() -> bool { return bot->get_session().get_session_state() == Session_state::lobby; }));
         ASSERT_EQ(host.set_game(make_random_game_map(Start::with_city), make_random_game_parameters(1, Start::with_city)), Host_result::ok);
@@ -169,14 +169,14 @@ TEST_F(Agent_server_test, a_wait_in_the_turn_of_another_returns_at_its_timeout_a
     ASSERT_TRUE(run_until([this]() -> bool { return has_reply("1"); }));
     EXPECT_FALSE(find("1")["result"]["isError"].get<bool>()) << text_of(find("1"));
     // The host and the bot are not polled: nobody moves
-    send("2", "wait", R"({"timeout_s":0.2})");
+    send("2", "wait", R"({"timeout_s":20})");
     send("3", "get_state");
+    advance_clock(std::chrono::seconds{19});
+    server->update();
     EXPECT_FALSE(has_reply("2"));
     EXPECT_FALSE(has_reply("3")); // queued behind the wait
-    const std::chrono::steady_clock::time_point limit = std::chrono::steady_clock::now() + std::chrono::seconds{20};
-    while (!has_reply("2") && (std::chrono::steady_clock::now() < limit)) {
-        server->update();
-    }
+    advance_clock(std::chrono::seconds{2});
+    server->update();
     ASSERT_TRUE(has_reply("2"));
     EXPECT_NE(text_of(find("2")).find("not your turn yet, call wait again"), std::string::npos) << text_of(find("2"));
     EXPECT_TRUE(has_reply("3"));
@@ -282,7 +282,7 @@ TEST_F(Agent_server_test, a_refused_agent_and_one_with_a_bad_name_have_ended)
     ASSERT_TRUE(run_until([this]() -> bool { return server->get_connection().get_state() == Connection_state::lobby; }));
     for (const char* const name : {"Ann", " Bob"}) { // taken, and not valid
         const std::filesystem::path other_directory = directory / "other";
-        Agent_server other{get_shared_tiles(), Agent_settings{.port = port, .name = name, .state_directory = other_directory}, [](const std::string&) -> bool { return true; }};
+        Agent_server other{get_shared_tiles(), clock, Agent_settings{.port = port, .name = name, .state_directory = other_directory}, [](const std::string&) -> bool { return true; }};
         other.start();
         ASSERT_TRUE(run_until([&other]() -> bool { other.update(); return other.get_connection().get_state() == Connection_state::ended; }));
         EXPECT_EQ(read_outcome(other_directory).at(0), "ended");
@@ -292,13 +292,16 @@ TEST_F(Agent_server_test, a_refused_agent_and_one_with_a_bad_name_have_ended)
 
 TEST_F(Agent_server_test, a_host_that_never_answers_is_given_up_and_a_lobby_that_waits_is_not)
 {
-    const std::chrono::milliseconds limit{300};
+    const std::chrono::seconds      limit{5}; // several of them are over before the silence_limit of a session
     const std::filesystem::path     other_directory = directory / "other";
     const auto                      ignore          = [](const std::string&) -> bool { return true; };
-    Agent_server waiting{get_shared_tiles(), Agent_settings{.port = port, .name = "Dora", .state_directory = other_directory, .host_silence_limit = limit}, ignore};
+    Agent_server waiting{get_shared_tiles(), clock, Agent_settings{.port = port, .name = "Dora", .state_directory = other_directory, .host_silence_limit = limit}, ignore};
     waiting.start();
-    const std::chrono::steady_clock::time_point later = std::chrono::steady_clock::now() + (4 * limit);
-    ASSERT_TRUE(run_until([&waiting, later]() -> bool { waiting.update(); return std::chrono::steady_clock::now() > later; }));
+    ASSERT_TRUE(run_until([&waiting]() -> bool { waiting.update(); return waiting.get_connection().get_state() == Connection_state::lobby; }));
+    for (int i = 0; i < 4; ++i) {
+        advance_clock(limit);
+        waiting.update();
+    }
     EXPECT_EQ(waiting.get_connection().get_state(), Connection_state::lobby);
     waiting.close();
 
@@ -306,21 +309,23 @@ TEST_F(Agent_server_test, a_host_that_never_answers_is_given_up_and_a_lobby_that
     host.close(); // the port has no listener now
     host.poll(0);
     const Agent_settings settings{.port = port, .name = "Eve", .state_directory = directory / "eve", .host_silence_limit = limit};
-    Agent_server         agent{get_shared_tiles(), settings, ignore};
+    Agent_server         agent{get_shared_tiles(), clock, settings, ignore};
     agent.start();
-    const std::chrono::steady_clock::time_point too_late = std::chrono::steady_clock::now() + std::chrono::seconds{20};
-    while ((agent.get_connection().get_state() != Connection_state::ended) && (std::chrono::steady_clock::now() < too_late)) {
-        agent.update();
-    }
+    advance_clock(limit - std::chrono::seconds{1});
+    agent.update();
+    ASSERT_NE(agent.get_connection().get_state(), Connection_state::ended);
+    advance_clock(std::chrono::seconds{1});
+    agent.update();
     ASSERT_EQ(agent.get_connection().get_state(), Connection_state::ended);
     EXPECT_NE(agent.get_connection().get_status_text().find("gave no answer"), std::string::npos) << agent.get_connection().get_status_text();
     EXPECT_EQ(read_outcome(directory / "eve").at(0), "ended");
 
-    Bot_process process{get_shared_tiles(), settings, 1};
+    Bot_process process{get_shared_tiles(), clock, settings, 1};
     process.start();
-    while (!process.is_finished() && (std::chrono::steady_clock::now() < too_late)) {
-        process.poll(0);
-    }
+    process.poll(0);
+    ASSERT_FALSE(process.is_finished());
+    advance_clock(limit);
+    process.poll(0);
     EXPECT_TRUE(process.is_finished());
     EXPECT_NE(process.get_error().find("gave no answer"), std::string::npos) << process.get_error();
 }

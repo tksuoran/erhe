@@ -26,7 +26,7 @@ public:
 
     static constexpr std::size_t max_queued_calls = 16;
 
-    Agent_server(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, Writer writer);
+    Agent_server(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, const Agent_settings& settings, Writer writer);
 
     void start();
     void on_line(std::string_view line);
@@ -42,9 +42,9 @@ private:
     class Active_call
     {
     public:
-        Tool_call                             call;
-        std::chrono::steady_clock::time_point deadline;
-        bool                                  is_cancelled{false};
+        Tool_call                 call;
+        Program_clock::Time_point deadline;
+        bool                      is_cancelled{false};
     };
 
     void handle(Envelope_input input);
@@ -62,6 +62,7 @@ private:
     [[nodiscard]] auto make_wait_result() -> Tool_result;
     [[nodiscard]] auto make_note_result(const std::string& text) -> Tool_result;
 
+    const Program_clock&     m_clock;
     Writer                   m_writer;
     Mcp_envelope             m_envelope;
     Agent_tools              m_tools;

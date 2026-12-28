@@ -1,8 +1,9 @@
 #pragma once
 
+#include "program_clock.hpp"
+
 #include "erhe_net/datagram_socket.hpp"
 
-#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -60,7 +61,7 @@ class Found_lobby
 public:
     Lobby_notice notice;
     std::string  address;
-    std::chrono::steady_clock::time_point last_heard;
+    Program_clock::Time_point last_heard;
 };
 
 class Lan_search
@@ -71,13 +72,13 @@ public:
     [[nodiscard]] auto is_active() const -> bool;
 
     // Asks every 2 s, and forgets who has not answered for some time. Returns whether what the next functions tell has changed.
-    [[nodiscard]] auto poll(std::chrono::steady_clock::time_point now) -> bool;
+    [[nodiscard]] auto poll(const Program_clock& clock) -> bool;
     [[nodiscard]] auto get_lobbies() const -> std::span<const Found_lobby>;
     [[nodiscard]] auto has_network() const -> bool; // at the last question
 
 private:
     void ask ();
-    [[nodiscard]] auto take(const erhe::net::Datagram& datagram, std::chrono::steady_clock::time_point now) -> bool; // whether something has changed
+    [[nodiscard]] auto take(const erhe::net::Datagram& datagram, Program_clock::Time_point arrival_time) -> bool; // whether something has changed
 
     erhe::net::Datagram_socket m_socket;
     erhe::net::Datagram        m_datagram; // scratch
@@ -86,7 +87,7 @@ private:
     bool                       m_is_loopback{false};
     bool                       m_has_network{true};
     int                        m_search_port{0};
-    std::chrono::steady_clock::time_point m_next_question;
+    Program_clock::Time_point  m_next_question;
 };
 
 } // namespace hextiles

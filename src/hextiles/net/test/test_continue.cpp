@@ -213,7 +213,7 @@ TEST_F(Continue, bots_with_the_shipped_definitions_play_a_game_with_other_ones)
         );
     };
     for (const Recorded_player& player : players) {
-        bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{7}));
+        bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), clock, uint64_t{7}));
         ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, player.name));
         ASSERT_TRUE(poll_bots_until([&bots]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
         EXPECT_EQ(get_definition_hash(*bots.back()->get_session().get_tiles()), get_definition_hash(*tiles));
@@ -237,7 +237,7 @@ INSTANTIATE_TEST_SUITE_P(Displays, Continue_bot, ::testing::Values(Style_display
 
 TEST_P(Continue_bot, keeps_its_style_and_whether_the_lobby_tells_it)
 {
-    Bot_player bot{get_shared_tiles(), 1, Bot_style::raider, GetParam()};
+    Bot_player bot{get_shared_tiles(), clock, 1, Bot_style::raider, GetParam()};
     const auto join_bot = [this, &bot]() -> void {
         ASSERT_TRUE(bot.connect("127.0.0.1", port, "Robot"));
         ASSERT_TRUE(poll_until([this, &bot]() -> bool { bot.poll(0); return (host.get_lobby().player_kinds.size() == 2) && (host.get_lobby().player_kinds[1] == Seat_kind::bot) && (bot.get_session().get_lobby().player_names.size() == 2); }));

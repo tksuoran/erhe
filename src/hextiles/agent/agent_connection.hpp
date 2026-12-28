@@ -59,7 +59,7 @@ enum class Next_step : unsigned int {
 class Agent_connection
 {
 public:
-    Agent_connection(std::shared_ptr<const Tiles> tiles, Agent_tools& tools, const Agent_settings& settings);
+    Agent_connection(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, Agent_tools& tools, const Agent_settings& settings);
     ~Agent_connection() noexcept;
     Agent_connection(const Agent_connection&) = delete;
     auto operator=(const Agent_connection&) -> Agent_connection& = delete;
@@ -87,6 +87,7 @@ private:
     [[nodiscard]] auto make_slot(Entry_kind entry) -> std::unique_ptr<Slot>;
 
     std::shared_ptr<const Tiles> m_tiles; // of this program
+    const Program_clock& m_clock;
     Agent_tools&   m_tools;
     Agent_settings m_settings;
     Rejoin_store   m_store;
@@ -98,7 +99,7 @@ private:
     std::unique_ptr<Slot>        m_pending; // a session that has not started a game yet
 
     std::optional<Entry_kind>                            m_retry; // a try is waiting for its time
-    std::chrono::steady_clock::time_point                m_retry_at;
+    Program_clock::Time_point                            m_retry_at;
     int                                                  m_attempt_count{0}; // tries since the last connection
     std::optional<std::string>                           m_ended_text;
     bool                                                 m_is_closed{false};

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "program_clock.hpp"
+
 #include <chrono>
 #include <string>
 
@@ -9,7 +11,7 @@ namespace hextiles {
 class Host_silence
 {
 public:
-    explicit Host_silence(std::chrono::milliseconds limit);
+    Host_silence(const Program_clock& clock, std::chrono::milliseconds limit);
 
     void on_answer(); // the host is there now
 
@@ -17,8 +19,9 @@ public:
     [[nodiscard]] auto get_text     () const -> std::string; // why the process gave up
 
 private:
-    std::chrono::milliseconds             m_limit;
-    std::chrono::steady_clock::time_point m_last_answer;
+    const Program_clock&      m_clock;
+    std::chrono::milliseconds m_limit;
+    Program_clock::Time_point m_last_answer;
 };
 
 } // namespace hextiles

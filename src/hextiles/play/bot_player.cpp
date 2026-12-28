@@ -8,18 +8,18 @@
 
 namespace hextiles {
 
-Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, const Bot_settings& settings)
+Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, const uint64_t seed, const Bot_settings& settings)
     : m_seed    {seed}
     , m_settings{settings}
-    , m_session {std::move(tiles)}
+    , m_session {std::move(tiles), clock}
 {
     m_session.set_start_handler ([this]() -> void { on_start(); });
     m_session.set_view_handler  ([this](const Player_view& view) -> void { on_view(view); });
     m_session.set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
 }
 
-Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const uint64_t seed, const Bot_style style, const Style_display display)
-    : Bot_player{std::move(tiles), seed, make_style_settings(style)}
+Bot_player::Bot_player(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, const uint64_t seed, const Bot_style style, const Style_display display)
+    : Bot_player{std::move(tiles), clock, seed, make_style_settings(style)}
 {
     ERHE_VERIFY(m_session.set_style(c_str(style), display));
 }

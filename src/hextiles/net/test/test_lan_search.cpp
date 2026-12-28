@@ -59,11 +59,10 @@ TEST_F(Lan_lobby, an_open_lobby_is_found_until_it_is_silent)
     search.start("127.0.0.1", search_port);
     ASSERT_TRUE(search.is_active());
 
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     ASSERT_TRUE(
         poll_until(
             [&]() -> bool {
-                static_cast<void>(search.poll(start));
+                static_cast<void>(search.poll(clock));
                 beacon.poll(host, port);
                 return !search.get_lobbies().empty();
             }
@@ -76,9 +75,15 @@ TEST_F(Lan_lobby, an_open_lobby_is_found_until_it_is_silent)
     EXPECT_EQ(lobby.notice.name,         host.get_lobby().player_names.front());
     EXPECT_EQ(lobby.notice.player_count, 1);
     beacon.close();
-    static_cast<void>(search.poll(start + std::chrono::seconds{6}));
+    for (int i = 0; i < 600; ++i) { // frames alone are no silence
+        clock.begin_frame();
+        static_cast<void>(search.poll(clock));
+    }
+    advance_clock(std::chrono::seconds{6});
+    static_cast<void>(search.poll(clock));
     EXPECT_EQ(search.get_lobbies().size(), 1u);
-    EXPECT_TRUE(search.poll(start + std::chrono::seconds{8}));
+    advance_clock(std::chrono::seconds{2});
+    EXPECT_TRUE(search.poll(clock));
     EXPECT_TRUE(search.get_lobbies().empty());
     search.stop();
     EXPECT_FALSE(search.is_active());

@@ -70,9 +70,10 @@ auto get_process_memory() -> Process_memory
     return result;
 }
 
-Memory_log::Memory_log(const erhe::graphics::Device& graphics_device)
+Memory_log::Memory_log(const erhe::graphics::Device& graphics_device, const Program_clock& clock)
     : m_graphics_device{graphics_device}
-    , m_next_look      {std::chrono::steady_clock::now() + look_interval}
+    , m_clock          {clock}
+    , m_next_look      {clock.get_time() + look_interval}
 {
 }
 
@@ -98,12 +99,13 @@ void Memory_log::write(const std::string_view reason)
 
 void Memory_log::write_later(const std::string_view reason)
 {
-    m_later        = std::chrono::steady_clock::now() + later_interval;
+    m_later        = m_clock.get_time() + later_interval;
     m_later_reason = reason;
 }
 
-void Memory_log::update(const std::chrono::steady_clock::time_point now)
+void Memory_log::update()
 {
+    const Program_clock::Time_point now = m_clock.get_time();
     if (m_later.has_value() && (now >= m_later.value())) {
         m_later.reset();
         write(m_later_reason);

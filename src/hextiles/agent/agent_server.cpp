@@ -10,9 +10,10 @@
 
 namespace hextiles {
 
-Agent_server::Agent_server(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, Writer writer)
-    : m_writer    {std::move(writer)}
-    , m_connection{std::move(tiles), m_tools, settings}
+Agent_server::Agent_server(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, const Agent_settings& settings, Writer writer)
+    : m_clock     {clock}
+    , m_writer    {std::move(writer)}
+    , m_connection{std::move(tiles), clock, m_tools, settings}
 {
 }
 
@@ -213,8 +214,8 @@ void Agent_server::start_call(Tool_call call)
             return;
         }
         case Agent_tool::wait: {
-            const std::chrono::steady_clock::duration timeout = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>{call.timeout_s});
-            m_active = Active_call{.call = std::move(call), .deadline = std::chrono::steady_clock::now() + timeout};
+            const Program_clock::Duration timeout = std::chrono::duration_cast<Program_clock::Duration>(std::chrono::duration<double>{call.timeout_s});
+            m_active = Active_call{.call = std::move(call), .deadline = m_clock.get_limit_time() + timeout};
             check_active();
             return;
         }
@@ -236,7 +237,7 @@ void Agent_server::check_active()
         }
         return;
     }
-    if (is_wait_over() || (std::chrono::steady_clock::now() >= m_active->deadline)) {
+    if (is_wait_over() || (m_clock.get_limit_time() >= m_active->deadline)) {
         const Tool_call call = m_active->call;
         m_active.reset();
         finish(call, make_wait_result());

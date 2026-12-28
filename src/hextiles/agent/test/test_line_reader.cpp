@@ -13,7 +13,7 @@ namespace hextiles::test {
 
 namespace {
 
-constexpr std::chrono::seconds time_limit{20};
+constexpr std::chrono::minutes time_limit{10}; // ends a test that hangs; no test waits for it
 
 class Pipe
 {

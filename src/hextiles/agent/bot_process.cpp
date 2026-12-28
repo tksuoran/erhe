@@ -6,10 +6,11 @@
 
 namespace hextiles {
 
-Bot_process::Bot_process(std::shared_ptr<const Tiles> tiles, const Agent_settings& settings, const uint64_t seed)
-    : m_settings{settings}
-    , m_bot     {std::move(tiles), seed}
-    , m_silence {settings.host_silence_limit}
+Bot_process::Bot_process(std::shared_ptr<const Tiles> tiles, const Program_clock& clock, const Agent_settings& settings, const uint64_t seed)
+    : m_clock   {clock}
+    , m_settings{settings}
+    , m_bot     {std::move(tiles), clock, seed}
+    , m_silence {clock, settings.host_silence_limit}
 {
 }
 
@@ -65,7 +66,7 @@ void Bot_process::poll(const int timeout_ms)
         return;
     }
     if (m_retry.has_value()) {
-        if (std::chrono::steady_clock::now() >= m_retry_at) {
+        if (m_clock.get_time() >= m_retry_at) {
             attempt(m_retry.value());
         }
     } else if ((session.get_session_state() == Session_state::closed) && (session.get_end() != Session_end::none)) {
@@ -83,7 +84,7 @@ void Bot_process::decide()
         case Next_step::retry_same:
         case Next_step::rejoin:
             m_retry    = ((step == Next_step::rejoin) && !m_token.empty()) ? Entry_kind::rejoin : Entry_kind::join;
-            m_retry_at = std::chrono::steady_clock::now() + get_retry_delay(m_attempt_count);
+            m_retry_at = m_clock.get_time() + get_retry_delay(m_attempt_count);
             break;
         case Next_step::join_new:
             m_token.clear();
