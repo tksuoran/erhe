@@ -15,6 +15,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <optional>
 
@@ -261,6 +262,15 @@ void Replays_window::date_and_players_imgui(const Row& row)
     ImGui::TextWrapped("%s", row.players.c_str());
 }
 
+namespace {
+
+[[nodiscard]] auto get_date_width() -> float
+{
+    return std::ceil(ImGui::CalcTextSize("0000-00-00 00:00:00").x);
+}
+
+}
+
 void Replays_window::unfinished_imgui()
 {
     ImGui::TextWrapped("%s", m_rows.empty() ? "No game waits to go on. Every game that this program hosts is saved here while it is played." : "Games without a winner. They go on where they were stopped.");
@@ -271,7 +281,7 @@ void Replays_window::unfinished_imgui()
         return;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
+    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, get_date_width());
     ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("Turn",    ImGuiTableColumnFlags_WidthFixed, scaled(60.0f));
     ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, scaled(100.0f));
@@ -303,7 +313,7 @@ void Replays_window::table_imgui()
         return;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
+    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, get_date_width());
     ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthStretch, 3.0f);
     ImGui::TableSetupColumn("Result",  ImGuiTableColumnFlags_WidthStretch, 2.0f);
     ImGui::TableSetupColumn("Turns",   ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));

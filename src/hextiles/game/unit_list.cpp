@@ -131,7 +131,7 @@ auto begin_touch_list(Page_window& page, const char* const name, const std::span
                 : std::max({dp(56.0f), ImGui::CalcTextSize(columns[i].widest).x, header})
         );
         used += width + (2.0f * padding) + 1.0f;
-        if ((i > 0) && (used > available)) {
+        if ((i > 1) && (used > available)) { // the second one takes the room that there is: a list of names alone tells too little
             break;
         }
         widths[i] = width;

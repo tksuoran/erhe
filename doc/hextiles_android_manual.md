@@ -93,8 +93,8 @@ A city that makes nothing is wasted, so give your cities work first. What a city
 2. Tap **Infantry**.
 3. Tap **Next** until you see Glasgow, and choose **Infantry** there too.
 
-The **Cities** button opens a table of all your cities. A city that makes nothing has a brown row. Tap a row to go to the
-city. This is the quickest way when you have many cities.
+The **Cities** button opens a table of all your cities. A city that makes nothing has a brown row. Tap its
+product to choose another one, or tap its name to go to the city. This is the quickest way when you have many cities.
 
 <!-- picture: cities: The **Cities** page. Glasgow still makes nothing. -->
 

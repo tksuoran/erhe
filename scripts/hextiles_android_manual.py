@@ -174,12 +174,13 @@ def pictures_of_first_game(new_program):
     p = new_program("first_game")
     p.picture("menu")
     host_first_game(p)
-    p.picture("host-game")
     p.tap_on("Host Game", "More Settings")
     p.bring("Host Game", "Seed")
     p.play({"enter": {"item": "Seed", "window": "Host Game", "text": "63"}}, SETTLE)
     chosen = p.view["host_map"]
     p.tap_on("Host Game", "Fewer Settings")
+    p.scroll(2000)
+    p.picture("host-game") # with the seed, which is another one at each start before
     p.play(tap("Back", window="Host Game"), SETTLE)
     p.host(**FIRST_GAME)
     if chosen["terrain_hash"] != p.view["host_map"]["terrain_hash"]:

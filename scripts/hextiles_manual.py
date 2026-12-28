@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from PIL import Image
@@ -430,17 +431,41 @@ def pictures_of_sea_and_air(new_program):
     p.play({"wait": {"item": "Skip"}})
 
 
-OBSERVED_GAME_TIMEOUT_S = 1200 # four minutes on lavapipe with four cores
+OBSERVED_GAME_TIMEOUT_S = 1200 # four minutes on lavapipe with four cores, in a larger window
+RECORDINGS              = Path("state") / "hextiles" / "recordings"
+
+
+class Observed_game:
+    """A game of two bots, played once: the programs of all densities show its recording."""
+
+    def __init__(self):
+        self.lock      = threading.Lock()
+        self.directory = None
+
+    def give_recording(self, new_program, program):
+        with self.lock:
+            if self.directory is None:
+                self.play(new_program("observed", size="1000x720"))
+        shutil.copytree(self.directory / RECORDINGS, Path(program.working_directory) / RECORDINGS, dirs_exist_ok=True)
+
+    def play(self, p):
+        """In a small window, since a software renderer spends the time on the pixels."""
+        p.host(role="observer", player_limit=2, turn_limit=60, map="one_land_mass", map_size="64x36", parameters={"seed": 14, "starting_city_count": 4, "protection_turn_count": 2, "max_turn_count": 60})
+        p.add_bot(1)
+        p.add_bot(2)
+        p.play(click("Start", "Host Game"), {"wait": {"replay": True}})
+        p.play(click("Speed", "Replay"), {"wait": {"item": "As they come"}}, click("As they come"), {"wait": {"game_over": True}, "timeout_s": OBSERVED_GAME_TIMEOUT_S}, CORNER)
+        p.play(click("Leave Game", "Game"), {"wait": {"item": "Leave"}}, click("Leave"), {"wait": {"item": "Replays"}})
+        p.quit()
+        self.directory = Path(p.working_directory)
+
+
+OBSERVED_GAME = Observed_game()
 
 
 def pictures_of_observing(new_program):
     p = new_program("observing", size=WINDOW_SIZE)
-    p.host(role="observer", player_limit=2, turn_limit=60, map="one_land_mass", map_size="64x36", parameters={"seed": 14, "starting_city_count": 4, "protection_turn_count": 2, "max_turn_count": 60})
-    p.add_bot(1)
-    p.add_bot(2)
-    p.play(click("Start", "Host Game"), {"wait": {"replay": True}})
-    p.play(click("Speed", "Replay"), {"wait": {"item": "As they come"}}, click("As they come"), {"wait": {"game_over": True}, "timeout_s": OBSERVED_GAME_TIMEOUT_S}, CORNER)
-    p.play(click("Leave Game", "Game"), {"wait": {"item": "Leave"}}, click("Leave"), {"wait": {"item": "Replays"}})
+    OBSERVED_GAME.give_recording(new_program, p)
     p.play(click("Replays", "Menu"), {"wait": {"item": "Open"}}, CORNER)
     p.picture("replays", "Replays")
     p.play(click("Open", "Replays"), {"wait": {"reviewing": True, "replay": True}}, CORNER)
@@ -509,7 +534,8 @@ def take_pictures(executable, work, groups=None, densities=DENSITIES, program_cl
                 program.stop()
 
     with concurrent.futures.ThreadPoolExecutor(max(2, min(5, (os.cpu_count() or 2) // 2))) as executor: # a group has two programs at most, of which one waits
-        futures = [executor.submit(run, group, ratio, scale) for group in groups or GROUPS for ratio, scale in densities]
+        jobs    = [(group, ratio, scale) for ratio, scale in densities for group in groups or GROUPS] # the second use of the observed game comes late
+        futures = [executor.submit(run, *job) for job in jobs]
         try:
             for future in concurrent.futures.as_completed(futures):
                 future.result()
