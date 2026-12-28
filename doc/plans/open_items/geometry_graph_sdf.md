@@ -15,6 +15,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   shadow lookup extends the sliver's plane over a texel of about 1 cm. The
   ring is a torus projected to a sphere, two layers in one place (1664 of 4096
   triangles face inward). Try a triangulation that avoids slivers first.
+  A gyro pentagon of a positive ratio starts with three points on one line, so its fan has a triangle without area on a
+  flat facet, and the solid wireframe lacks those edges; one that starts at the second split point (`gyro.cpp`) has none.
 - Faster tests, evaluation and loading of the geometry graph, less memory:
   `doc/plans/geometry_graph/evaluation_speed.md`, step by step in its order.
 - `Imgui_renderer::render_draw_data()` replaces its retained texture references
