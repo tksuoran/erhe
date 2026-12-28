@@ -117,8 +117,8 @@ kind of content a round-trip needs.
    end to end.
 3. **Skins.** Joints (node indices) plus an inverseBindMatrices accessor, with
    `Node::skinIndex` on skinned mesh nodes (erhe stores the skin on
-   `erhe::scene::Mesh::skin`). The optional glTF `skeleton` field is omitted,
-   because `Skin_data::skeleton` is never populated by the importer.
+   `erhe::scene::Mesh::skin`). The optional glTF `skeleton` field (`Skin_data::skeleton`)
+   is read, and written when its node is in the exported subtree.
 4. **Camera correctness.** `Projection::Type::other` and `generic_frustum`
    export as a best-effort core approximation rather than aborting a save, and
    the importer keeps `perspective_z_near` on perspective cameras. Under this design the
