@@ -160,6 +160,7 @@ class UnitTestRunner:
             self.test_geometry_csg_union,
             self.test_geometry_csg_intersection,
             self.test_geometry_csg_difference,
+            self.test_csg_refuses_points_that_are_not_finite,
             # New tools (functionality since d6282ce)
             self.test_new_tools_registered,
             self.test_set_mesh_component_mode,
@@ -754,6 +755,27 @@ class UnitTestRunner:
 
     def test_geometry_csg_difference(self):
         self._run_csg_op("Geometry.Difference")
+
+    def test_csg_refuses_points_that_are_not_finite(self):
+        """The world positions of the tool are too big for a float: the operation tells why and records nothing."""
+        self._require_scene()
+        nodes = {}
+        for name in ("Not Finite Target", "Not Finite Tool"):
+            nodes[name] = self.client.call_ok("create_shape", {
+                "scene_name": self.scene_name, "shape": "box", "name": name, "size": [1.0, 1.0, 1.0]})["node_id"]
+        tool = nodes["Not Finite Tool"]
+        self.client.call_ok("set_node_transform", {
+            "scene_name": self.scene_name, "node_id": tool, "translation": [3e38, 0.0, 0.0], "scale": [3e38, 1.0, 1.0]})
+        undo_before = len(self.client.call_ok("get_undo_redo_stack")["undo"])
+        self.client.call_ok("csg", {
+            "scene_name": self.scene_name, "operation": "union", "node_id": nodes["Not Finite Target"], "tool_node_id": tool})
+        assert self.client.wait_async(timeout=15.0), "csg did not settle"
+        notice = self.client.call_ok("get_async_status").get("refusal_notice", "")
+        assert "the second mesh has a point that is not finite" in notice, f"refusal_notice '{notice}'"
+        undo_after = len(self.client.call_ok("get_undo_redo_stack")["undo"])
+        assert undo_after == undo_before, f"a refused csg changed the undo stack ({undo_before} -> {undo_after})"
+        for _ in range(3):  # the transform and the shapes
+            self.client.call_ok("undo")
 
     # -- New tools (functionality since d6282ce) ----------------------------
 

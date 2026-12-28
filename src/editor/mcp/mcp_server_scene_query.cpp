@@ -3736,6 +3736,8 @@ auto Mcp_server::query_async_status(const json& args) -> std::string
         }
     }
     result["failed_loads"] = std::move(failed_loads);
+    // A geometry tool replies before its operation runs, so this is where its refusal shows; it can be older than the last call.
+    result["refusal_notice"] = (m_context.operation_stack != nullptr) ? m_context.operation_stack->get_refusal_notice() : std::string{};
     if (m_context.lightmap_partitioner != nullptr) {
         const Lightmap_partitioner::Prepare_progress progress    = m_context.lightmap_partitioner->get_prepare_progress();
         const Lightmap_partitioner::Prepare_result&  last_result = m_context.lightmap_partitioner->get_last_prepare_result();

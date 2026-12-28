@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/remesh.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 
@@ -310,6 +311,8 @@ private:
 
 void Remesh::build()
 {
+    check_geogram_input(source_mesh);
+
     // Geogram algorithms (CVT remesh_smooth, mesh_repair) - see geogram_lock().
     const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
 
@@ -406,6 +409,8 @@ private:
 
 void Decimate::build()
 {
+    check_geogram_input(source_mesh);
+
     // Geogram algorithms (mesh_decimate, mesh_repair) - see geogram_lock().
     const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
 

@@ -2,6 +2,9 @@
 
 #include "geometry_graph/geometry_graph_node.hpp"
 
+#include <string>
+#include <vector>
+
 namespace editor {
 
 // Node wrapping a parameterless geometry operation with the canonical
@@ -17,9 +20,13 @@ public:
 
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
+    [[nodiscard]] auto get_warnings          () const -> std::vector<std::string> override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override;
+    void take_evaluation_state(const Geometry_graph_node& from) override;
 
 private:
-    Operation m_operation;
+    Operation   m_operation;
+    std::string m_problem; // of the last evaluation
 };
 
 }

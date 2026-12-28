@@ -6,6 +6,7 @@
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "graph_editor/json_number.hpp"
 
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/csg/difference.hpp"
 #include "erhe_geometry/operation/csg/intersection.hpp"
@@ -69,11 +70,15 @@ void Boolean_node::evaluate(Geometry_graph& graph)
         return;
     }
 
-    // Geogram reports bodies it cannot cut by an exception.
     std::shared_ptr<erhe::geometry::Geometry> destination = std::make_shared<erhe::geometry::Geometry>("boolean");
     try {
         run(*lhs, *rhs, *destination, graph.get_boolean_mode());
-    } catch (const std::exception& exception) {
+    } catch (const erhe::geometry::Geogram_input_error& error) {
+        log_graph_editor->warn("{} node: {}", get_name(), error.what());
+        m_problem = error.what();
+        set_output(0, Geometry_payload{});
+        return;
+    } catch (const std::exception& exception) { // Geogram's, for bodies that it cannot cut
         log_graph_editor->warn("{} node: {}", get_name(), exception.what());
         m_problem = "the two bodies cannot be cut or joined as they lie; move one a little";
         set_output(0, Geometry_payload{});

@@ -12,6 +12,7 @@
 #include "scene/scene_root.hpp"
 #include "tools/mesh_component_selection.hpp"
 
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_physics/icollision_shape.hpp"
 #include "erhe_scene/scene.hpp"
@@ -270,7 +271,7 @@ void Mesh_operation::make_entry(
         erhe::geometry::operation::Geometry_component_selection remap_destination;
 
         auto after_geometry = std::make_shared<erhe::geometry::Geometry>();
-        {
+        try {
             // The operation implementations reach geogram algorithms
             // (mesh_repair, CVT remesh/smooth, booleans, Delaunay)
             // which must not run concurrently with other geogram
@@ -286,6 +287,9 @@ void Mesh_operation::make_entry(
                 geogram_guard.lock();
             }
             geometry_operation(*before_geometry.get(), *after_geometry.get(), captured.source, selected_facets, remap_source, &remap_destination);
+        } catch (const erhe::geometry::Geogram_input_error& error) {
+            set_refused(fmt::format("mesh '{}': {}", captured.source.name, error.what()));
+            return;
         }
 
         auto sanitize_warnings = after_geometry->sanitize();

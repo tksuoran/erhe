@@ -10,6 +10,7 @@
 #include "scene/node_physics_system.hpp"
 #include "scene/scene_root.hpp"
 
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/bake_transform.hpp"
 #include "erhe_geometry/operation/conway/ambo.hpp"
@@ -1172,7 +1173,7 @@ auto Binary_mesh_operation::make_operations(
     // implementations (and merge) reach Geogram, which must not run
     // concurrently with other Geogram invocations - see geogram_lock().
     std::shared_ptr<erhe::geometry::Geometry> out_geometry = std::make_shared<erhe::geometry::Geometry>(operation_name);
-    {
+    try {
         const std::lock_guard<std::recursive_mutex> geogram_guard{erhe::geometry::geogram_lock()};
         erhe::geometry::Geometry transformed_lhs{};
         erhe::geometry::Geometry transformed_rhs{};
@@ -1193,6 +1194,8 @@ auto Binary_mesh_operation::make_operations(
         );
 
         out_geometry->get_mesh().vertices.set_single_precision();
+    } catch (const erhe::geometry::Geogram_input_error& error) {
+        return make_refused_parameters(parameters, error.what());
     }
 
     const uint64_t flags =

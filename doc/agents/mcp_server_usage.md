@@ -1701,10 +1701,13 @@ curl -X POST http://127.0.0.1:3743/mcp \
   -d '{"jsonrpc":"2.0","id":"1","method":"tools/call","params":{"name":"get_async_status","arguments":{}}}'
 ```
 
-Returns: `{pending, running, queued_operations, pending_scene_commits, asset_loads, texture_encodes, idle, failed_loads, lightmap_prepare?, background, background_idle}`.
+Returns: `{pending, running, queued_operations, pending_scene_commits, asset_loads, texture_encodes, idle, failed_loads, refusal_notice, lightmap_prepare?, background, background_idle}`.
 `failed_loads` lists the most recent failed asset loads as `{path, error}`
 (`doc/editor/async_asset_loading.md` "Failed loads"); `reset_editor_state`
-clears it. `background` reports each owner of background work
+clears it. `refusal_notice` is the last refusal that the status bar shows,
+also of a geometry tool that replied `queued` before its operation ran; the
+next key or mouse press clears it, else it stays, so it can be older than the
+last call. `background` reports each owner of background work
 (`brush_geometry`, `scene_payload_release`, `asset_browser`,
 `kit_thumbnails`, `texture_file_loader`, `lightmap_streamer`,
 `terrain_texture_coordinates`, `pvs_page_streamer`, `shader_variants` (the

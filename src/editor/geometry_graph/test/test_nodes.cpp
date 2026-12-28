@@ -1074,6 +1074,40 @@ TEST(Geometry_graph_nodes, a_bool_output_feeds_an_int_input)
     }
 }
 
+// (-1) ^ 0.5 as a radius: the node that cannot take the mesh tells why, and the rest of the run goes on.
+TEST(Geometry_graph_nodes, a_mesh_that_is_not_finite_is_a_problem_of_the_node)
+{
+    Test_graph           test;
+    Geometry_graph_node& radius  = test.add("math", {{"operation", static_cast<int>(Math_node::Math_operation::power)}, {"a", -1.0f}, {"b", 0.5f}});
+    Geometry_graph_node& ball    = test.add("mesh_sphere");
+    Geometry_graph_node& box     = test.add("mesh_box");
+    Geometry_graph_node& repair  = test.add("repair");
+    Geometry_graph_node& boolean = test.add("mesh_boolean");
+    Geometry_graph_node& after   = test.add("passthrough");
+    test.connect(radius, ball,    0);
+    test.connect(ball,   repair,  0);
+    test.connect(box,    boolean, 0);
+    test.connect(ball,   boolean, 1);
+    test.connect(box,    after,   0);
+    test.graph.evaluate();
+    const auto is_told = [](const Geometry_graph_node& node, const std::string& problem) {
+        const std::vector<std::string> warnings = node.get_warnings();
+        return node.get_evaluation_problem().starts_with(problem) && (std::ranges::find(warnings, node.get_evaluation_problem()) != warnings.end());
+    };
+    EXPECT_TRUE(is_told(repair,  "the mesh has a point that is not finite"))       << repair .get_evaluation_problem();
+    EXPECT_TRUE(is_told(boolean, "the second mesh has a point that is not finite")) << boolean.get_evaluation_problem();
+    EXPECT_EQ(repair .get_output(0).get_geometry(), nullptr);
+    EXPECT_EQ(boolean.get_output(0).get_geometry(), nullptr);
+    EXPECT_NE(after  .get_output(0).get_geometry(), nullptr);
+
+    radius.read_parameters({{"operation", static_cast<int>(Math_node::Math_operation::power)}, {"a", 1.0f}, {"b", 0.5f}});
+    test.graph.evaluate();
+    EXPECT_EQ(repair .get_evaluation_problem(), "");
+    EXPECT_EQ(boolean.get_evaluation_problem(), "");
+    EXPECT_NE(repair .get_output(0).get_geometry(), nullptr);
+    EXPECT_NE(boolean.get_output(0).get_geometry(), nullptr);
+}
+
 TEST(Geometry_graph_nodes, other_types_do_not_link)
 {
     using Key = editor::Geometry_pin_key;

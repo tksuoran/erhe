@@ -1,6 +1,7 @@
 #include "erhe_geometry/operation/repair.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/octree.hpp"
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -30,6 +31,8 @@ Repair::Repair(const Geometry& source, Geometry& destination)
 
 void Repair::build()
 {
+    check_geogram_input(source_mesh);
+
     // Geogram algorithms (mesh_repair, MeshSurfaceIntersection) - see geogram_lock().
     const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
 

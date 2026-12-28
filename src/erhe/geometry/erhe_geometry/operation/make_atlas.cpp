@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/make_atlas.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 
@@ -588,6 +589,16 @@ void generate_mesh_atlas_texture_coordinates(
     // read-only type registries) - so concurrent per-facet unwraps of
     // DIFFERENT meshes may run in parallel on worker threads.
 
+    const bool per_facet = parameterizer == Atlas_parameterizer::per_facet;
+    if (!per_facet) {
+        try {
+            check_geogram_input(mesh);
+        } catch (const Geogram_input_error&) {
+            attributes.bind(); // the caller unbound them
+            throw;
+        }
+    }
+
     // Precondition: attributes is UNBOUND (see header). mesh_make_atlas() reads
     // vertices.point() in double precision and grows charts across facet
     // adjacency, so ensure both are in place before the call.
@@ -599,7 +610,6 @@ void generate_mesh_atlas_texture_coordinates(
     // will actually rasterize at. Per-facet mode always packs here (its UVs
     // start unpacked in mesh units); without a caller density it assumes a
     // 1024-texel page for gutter sizing.
-    const bool   per_facet    = parameterizer == Atlas_parameterizer::per_facet;
     const bool   own_packing  = (chart_pack_texel_density > 0.0) || per_facet;
     const double target_texels = (chart_pack_texel_density > 0.0)
         ? std::max(4.0, std::ceil(std::sqrt(mesh_surface_area(mesh)) * chart_pack_texel_density))

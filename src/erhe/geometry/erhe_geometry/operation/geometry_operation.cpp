@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/operation_timing.hpp"
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_verify/verify.hpp"
@@ -76,10 +77,16 @@ void order_mesh_elements(GEO::Mesh& mesh)
 
 void Geometry_operation::run_mesh_boolean_operation(const char* operation, const Boolean_mode mode)
 {
+    ERHE_VERIFY(rhs_mesh != nullptr);
+    check_geogram_input(source_mesh, "the first mesh");
+    check_geogram_input(*rhs_mesh,   "the second mesh");
+    // Geogram drops such a triangle, and its tessellation of a larger facet reads outside of its arrays
+    check_no_repeated_vertices(source_mesh, 4, "the first mesh");
+    check_no_repeated_vertices(*rhs_mesh,   4, "the second mesh");
+
     // Geogram algorithm (mesh_boolean_operation) - see geogram_lock().
     const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
 
-    ERHE_VERIFY(rhs_mesh != nullptr);
     GEO::Mesh lhs_double;
     lhs_double.copy(source_mesh, true);
     lhs_double.vertices.set_double_precision();

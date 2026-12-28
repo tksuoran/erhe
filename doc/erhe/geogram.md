@@ -114,6 +114,46 @@ flight, and hull inputs are small enough that the parallel build buys nothing.
 When the fork gains a reentrant thread manager (per-invocation context instead
 of the static counter) and upstream #68 lands, this contract can be relaxed.
 
+## Input check
+
+Geogram checks its input with assertions, most of them in debug builds only:
+in a release build a NaN position leads to an index outside of an array. Every
+entry into an algorithm that takes a mesh therefore calls
+`check_geogram_input()` (`erhe_geometry/geogram_input.hpp`) first, which reads
+the mesh once and throws `Geogram_input_error`, whose text is for the user:
+
+- **Refused**: a position that is not finite, and a facet that names no vertex
+  of the mesh.
+- **Refused by the booleans and the frame field only**
+  (`check_no_repeated_vertices()`): a facet with a vertex at two corners in a
+  row. The booleans refuse it from four corners on, as Geogram's tessellation
+  of it can read outside of its arrays; the frame field always, as
+  `Geometry::build_edges()` verifies that there is none.
+- **Taken**: such facets elsewhere, a facet or a point twice, a triangle
+  without area, open and non-manifold meshes. `mesh_repair()` and the
+  intersection code drop or join these, which is the work of `repair()`. For a
+  facet with a repeated vertex, a debug build of Geogram asserts in the
+  booleans, remesh and the atlas, where a release build gives the result.
+
+| Entry | On a refusal |
+|---|---|
+| `operation::repair()`, `remesh()`, `decimate()`, `generate_frame_field_tangents()` | throws, the destination is untouched |
+| `operation::union_()`, `intersection()`, `difference()` | throws, and names the first or the second mesh |
+| `operation::make_atlas()`, `generate_mesh_atlas_texture_coordinates()`, except `per_facet`, which has no Geogram algorithm | throws, the attributes are bound |
+| `make_convex_hull()` | false and a warning, as for points without volume; it reads the positions only |
+| `Json_library` polyhedron load | false and an error in the log |
+
+`mesh_from_triangle_soup()` calls `colocate()` on points; the glTF and USD
+importers leave out positions that are not finite. `weld()` and `smooth()` hold
+the lock but run code of erhe alone.
+
+The editor turns the exception into a refusal where the operation runs:
+a graph node shows it as its evaluation problem and gives no output
+(`doc/editor/geometry_nodes.md`), a mesh operation is refused with it
+(`doc/editor/operations.md` "Refused geometry operations"). A new caller of a
+Geogram algorithm calls the check, and a new caller of these operations catches
+`Geogram_input_error`.
+
 ## Degenerate convex hull input
 
 Geogram's Delaunay has no usable answer for a point set that spans no volume,

@@ -82,6 +82,7 @@ void make_atlas(
 // mutates the corner/facet/vertex attribute stores, which would invalidate live
 // handles); on return attributes are bound again. Used both by make_atlas()
 // (source->destination) and by Geometry::process() (in place).
+// Throws Geogram_input_error, with the attributes bound and the mesh unchanged, unless the parameterizer is per_facet.
 void generate_mesh_atlas_texture_coordinates(
     GEO::Mesh&                mesh,
     Mesh_attributes&          attributes,

@@ -577,7 +577,10 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   a curve off its local xy plane warns and gives the projection.
 - **Parameterless operations share one class**: triangulate, normalize, reverse
   and repair are instances of `Geometry_unary_operation_node` (a label plus a
-  function pointer) rather than four near-identical classes.
+  function pointer) rather than four near-identical classes. A mesh that Geogram
+  cannot take (`doc/erhe/geogram.md` "Input check"), for example with a NaN
+  radius, gives repair and `mesh_boolean` no output and a warning
+  (`get_evaluation_problem()`); the rest of the graph is evaluated.
 - **Combiners and values**: join, math, float / integer / vector / bool
   constants, passthrough, and `transform_from_node`
   (`doc/editor/geometry_graph_transform_from_node.md`).

@@ -314,6 +314,7 @@ degenerate, and `sanitize()` removes it from the result of an operation; a
 facet that comes back to a vertex later stays.
 
 ## Notes
+- Operations that run a Geogram algorithm refuse a mesh it cannot take with `Geogram_input_error` (`doc/erhe/geogram.md` "Input check").
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
 - Conversion helpers exist between `glm` and `GEO` vector/matrix types.
 - Attribute interpolation during operations uses weighted source tracking per destination element.

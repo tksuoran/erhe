@@ -1,6 +1,8 @@
 #include "geometry_graph/nodes/geometry_unary_operation_node.hpp"
+#include "editor_log.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 
 #include <imgui/imgui.h>
@@ -18,6 +20,7 @@ Geometry_unary_operation_node::Geometry_unary_operation_node(const char* label, 
 void Geometry_unary_operation_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
+    m_problem.clear();
     const std::shared_ptr<erhe::geometry::Geometry> source = get_input(0).get_geometry();
     if (!source) {
         set_output(0, Geometry_payload{});
@@ -27,8 +30,34 @@ void Geometry_unary_operation_node::evaluate(Geometry_graph&)
     // normalize, reverse, repair) runs its own full post-processing (connect +
     // build_edges included), so re-running them would be pure redundancy.
     std::shared_ptr<erhe::geometry::Geometry> destination = std::make_shared<erhe::geometry::Geometry>(get_name());
-    m_operation(*source.get(), *destination.get());
+    try {
+        m_operation(*source.get(), *destination.get());
+    } catch (const erhe::geometry::Geogram_input_error& error) {
+        log_graph_editor->warn("{} node: {}", get_name(), error.what());
+        m_problem = error.what();
+        set_output(0, Geometry_payload{});
+        return;
+    }
     set_output(0, Geometry_payload{.value = destination});
+}
+
+auto Geometry_unary_operation_node::get_evaluation_problem() const -> std::string
+{
+    return m_problem;
+}
+
+void Geometry_unary_operation_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    m_problem = static_cast<const Geometry_unary_operation_node&>(from).m_problem;
+}
+
+auto Geometry_unary_operation_node::get_warnings() const -> std::vector<std::string>
+{
+    std::vector<std::string> warnings = Geometry_graph_node::get_warnings();
+    if (!m_problem.empty()) {
+        warnings.push_back(m_problem);
+    }
+    return warnings;
 }
 
 void Geometry_unary_operation_node::imgui()
@@ -39,6 +68,7 @@ void Geometry_unary_operation_node::imgui()
         graph_text_line();
         ImGui::Text("Vertices: %u Facets: %u", mesh.vertices.nb(), mesh.facets.nb());
     }
+    graph_show_warnings(*this);
 }
 
 }

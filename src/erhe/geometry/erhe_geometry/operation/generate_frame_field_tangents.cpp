@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/generate_frame_field_tangents.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 
@@ -97,6 +98,9 @@ private:
 
 void Generate_frame_field_tangents::build()
 {
+    check_geogram_input(source_mesh);
+    check_no_repeated_vertices(source_mesh, 1); // build_edges()
+
     destination.get_attributes().unbind();
     destination_mesh.copy(source_mesh, true);
     destination.get_attributes().bind();

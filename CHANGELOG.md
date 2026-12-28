@@ -176,6 +176,13 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `sqlite3 <scene>.erhe_terrain "SELECT count(*) FROM item;"`. The journal file is gone afterwards.
 - erhe editor: Close and Exit with Save keep a scene open, with the reason in the status bar, when its terrains or the files of its
   kit shapes and groups could not be saved. The scene closed before, and those edits were lost.
+- `erhe::geometry`: repair, booleans, remesh, decimate, frame field tangents and the atlas throw `Geogram_input_error`, with a
+  reason for the user, for a mesh with a position that is not finite or a facet that names no vertex; such a mesh could end the
+  program. `make_convex_hull()` returns false for such positions. The checks are `check_geogram_input()`,
+  `check_no_repeated_vertices()` and `find_non_finite_vertex()` (`doc/erhe/geogram.md` "Input check").
+- erhe editor: a node graph that gives a mesh with a point that is not a number to Repair or Mesh Boolean, such as a sphere whose
+  radius is the square root of a negative number, shows the reason on the node. Version 0.1.0 ends there, and what was not saved
+  is lost.
 
 ## [0.1.0] - 2026-12-26
 

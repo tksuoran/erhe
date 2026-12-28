@@ -389,6 +389,13 @@ read-only part, and a call without an active scene. It logs the reason and keeps
 it; `run_reporting_refusal()` runs an operation and returns it, and the MCP
 geometry tools reply with it as their error.
 
+A mesh that Geogram cannot take (`doc/erhe/geogram.md` "Input check") is found
+when the operation runs on its worker. `Mesh_operation::make_entry()` and
+`Binary_mesh_operation` then refuse the operation with the reason: no mesh
+changes, nothing is recorded, and the status bar, the log and
+`refusal_notice` of the MCP tool `get_async_status` tell it. Make Atlas tells it
+in the Lightmap window and falls back to the per-facet unwrap.
+
 ## Threading and re-entrancy
 
 `Operation_stack` is main-thread-only and takes no lock around execution.

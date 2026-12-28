@@ -57,6 +57,7 @@
 #define ERHE_CONVEX_HULL_USE_QUICKHULL 0
 
 #include "erhe_geometry/geogram_format.hpp"
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_verify/verify.hpp"
 #include "erhe_math/math_util.hpp"
 
@@ -871,6 +872,12 @@ auto make_convex_hull(const GEO::Mesh& source, GEO::Mesh& destination) -> bool
 
     try {
         const GEO::index_t nb_pts = source.vertices.nb();
+
+        const GEO::index_t non_finite_vertex = find_non_finite_vertex(source);
+        if (non_finite_vertex != GEO::NO_INDEX) {
+            log_geometry->warn("make_convex_hull: refusing a point that is not finite (vertex {} of {})", non_finite_vertex, nb_pts);
+            return false;
+        }
 
         // make_convex_hull() always emits a 3D triangle mesh, so the source
         // points are read as vec3 and the hull is built in single precision.

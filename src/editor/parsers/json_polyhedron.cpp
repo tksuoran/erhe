@@ -1,6 +1,7 @@
 #include "parsers/json_polyhedron.hpp"
 #include "editor_log.hpp"
 
+#include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_profile/profile.hpp"
@@ -156,6 +157,7 @@ auto Json_library::make_geometry(erhe::geometry::Geometry& geometry, const std::
             }
         }
 
+        erhe::geometry::check_geogram_input(mesh);
         {
             // Geogram algorithm; callers include the parallel brush init
             // tasks - see erhe::geometry::geogram_lock().
