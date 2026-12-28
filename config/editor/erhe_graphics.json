@@ -25,13 +25,14 @@
         "force_emulate_multi_draw_indirect": false
     },
     "vulkan": {
-        "_version": 3,
+        "_version": 4,
         "disable_ray_tracing": false,
         "vulkan_validation_layers": false,
         "vulkan_gpu_assisted_validation": false,
         "use_kosmickrisp": false,
         "use_moltenvk": false,
-        "max_api_version": "1.3"
+        "max_api_version": "1.3",
+        "memory_block_size_mib": 0
     },
     "metal": { "disable_gpu_frame_capture": true }
 }
