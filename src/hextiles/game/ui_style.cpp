@@ -26,7 +26,7 @@ constexpr float question_button_width = 150.0f;
 
 [[nodiscard]] auto get_sized_button_width(const char* const label, const float width) -> float
 {
-    return is_touch() ? std::max({scaled(width), dp(104.0f), get_button_width(label)}) : scaled(width);
+    return std::max({scaled(width), is_touch() ? dp(104.0f) : 0.0f, get_button_width(label)});
 }
 
 enum class Button_shape : unsigned int {

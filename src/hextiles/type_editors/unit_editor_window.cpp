@@ -28,7 +28,7 @@ Unit_editor_window::Unit_editor_window(
 
 void Unit_editor_window::imgui()
 {
-    const ImVec2 button_size{scaled(110.0f), 0.0f};
+    const ImVec2 button_size{scaled(130.0f), 0.0f};
 
     m_menu_window.file_notice_imgui(); // why Load or Save was refused
 

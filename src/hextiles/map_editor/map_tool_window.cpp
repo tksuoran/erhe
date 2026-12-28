@@ -38,7 +38,7 @@ Map_tool_window::Map_tool_window(
 
 void Map_tool_window::imgui()
 {
-    const ImVec2 button_size{scaled(100.0f), 0.0f};
+    const ImVec2 button_size{scaled(130.0f), 0.0f};
 
     if (ImGui::Button("Back to Menu", button_size)) {
         m_menu_window.show_menu();
