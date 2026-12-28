@@ -857,7 +857,7 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         File:      LICENSE of the package
 
  * SPIRV-Cross
-        Origin:    <https://github.com/tksuoran/SPIRV-Cross>
+        Origin:    <https://github.com/KhronosGroup/SPIRV-Cross>
         Comes in:  fetched by CMake (CPM); with ERHE_GRAPHICS_API=metal
         Used for:  SPIR-V to Metal shading language
         License:   Apache-2.0
@@ -966,7 +966,7 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Comes in:  fetched by CMake (CPM); with ERHE_GRAPHICS_API=vulkan
         Used for:  Vulkan memory allocation
         License:   MIT
-        Copyright: Copyright (c) 2017-2025 Advanced Micro Devices, Inc.
+        Copyright: Copyright (c) 2017-2026 Advanced Micro Devices, Inc.
         File:      LICENSE.txt of the package
 
  * wuffs

@@ -607,6 +607,9 @@ CPMAddPackage(
 # Enable GLM_GTX_component_wise
 add_definitions(-DGLM_ENABLE_EXPERIMENTAL)
 
+# One tag for the Vulkan SDK group (doc/cmake_conventions.md "Vulkan SDK group")
+set(ERHE_VULKAN_SDK_TAG vulkan-sdk-1.4.370.0)
+
 # Force ERHE_SPIRV on for Metal and Vulkan before the glslang fetch
 if (${ERHE_GRAPHICS_API} STREQUAL "metal" OR ${ERHE_GRAPHICS_API} STREQUAL "metal4" OR ${ERHE_GRAPHICS_API} STREQUAL "vulkan")
     set(ERHE_SPIRV "ON" CACHE STRING "Enable SPIR-V" FORCE)
@@ -615,16 +618,12 @@ endif ()
 if (ERHE_SPIRV)
     # SPIRV-Tools for the optimizer (glslang ENABLE_OPT; erhe::graphics runs
     # spirv-opt's performance passes when Graphics_config::spirv_optimization
-    # is on, doc/erhe/graphics.md "SPIR-V optimization"). SPIRV-Tools is
-    # pinned at upstream 19e35eae (merge-return use-after-free fix #6885;
-    # Debug builds assert in MergeReturnPass on standard.frag), ahead of the
-    # known_good.json of the glslang commit below and of any release (v2026.4
-    # lacks it); SPIRV-Headers is the revision that commit's DEPS names. Move
-    # back to glslang's known_good pair once it includes the fix.
+    # is on, doc/erhe/graphics.md "SPIR-V optimization").
     CPMAddPackage(
         NAME              SPIRV-Headers
         GITHUB_REPOSITORY KhronosGroup/SPIRV-Headers
-        GIT_TAG           cb42dec3830d3ac67fa449ecdc0c0f73d5e74498
+        GIT_TAG           ${ERHE_VULKAN_SDK_TAG}
+        GIT_SHALLOW       TRUE
         OPTIONS
             "SPIRV_HEADERS_ENABLE_TESTS OFF"
             "SPIRV_HEADERS_ENABLE_INSTALL OFF"
@@ -632,7 +631,8 @@ if (ERHE_SPIRV)
     CPMAddPackage(
         NAME              SPIRV-Tools
         GITHUB_REPOSITORY KhronosGroup/SPIRV-Tools
-        GIT_TAG           19e35eae1ab1574f31704ac002d77cbad6a064aa
+        GIT_TAG           ${ERHE_VULKAN_SDK_TAG}
+        GIT_SHALLOW       TRUE
         OPTIONS
             "SPIRV-Headers_SOURCE_DIR ${SPIRV-Headers_SOURCE_DIR}"
             "SPIRV_SKIP_TESTS ON"
@@ -642,36 +642,15 @@ if (ERHE_SPIRV)
             "SPIRV_TOOLS_BUILD_STATIC ON"
             "ENABLE_RTTI ON"
     )
-    # At this pin SPIRV-Tools-shared and SPIRV-Tools-static both carry the
-    # build-version.inc custom command with no dependency between them, which
-    # the Xcode "new build system" refuses at generate time. Upstream fixed it
-    # in KhronosGroup/SPIRV-Tools 342d3e5d26d0 (spirv-tools-build-version
-    # target, after vulkan-sdk-1.4.363.0); drop this once the pin includes it.
-    if (CMAKE_GENERATOR STREQUAL "Xcode")
-        add_dependencies(SPIRV-Tools-shared SPIRV-Tools-static)
-    endif ()
     CPMAddPackage(
         NAME              glslang
-        VERSION           16.3.0
-        # erhe integration branch of glslang (branch `erhe` in tksuoran/glslang =
-        # upstream main + downstream fixes), carrying two fixes for upstream bugs in
-        # NonSemantic.Shader.DebugInfo emission that spirv-val rejects under
-        # VUID-VkShaderModuleCreateInfo-pCode-08737 (strict on Mesa KosmicKrisp /
-        # Vulkan-on-Metal; merely tolerated by desktop drivers):
-        #   1. Builder::createConstVariable passes the OpConstantComposite id as the
-        #      Variable operand of DebugGlobalVariable. Affects every compute shader
-        #      (synthesised gl_WorkGroupSize) plus any file-scope const composite
-        #      array. See doc/reference/glslang_bug_report_debugglobalvariable.md.
-        #   2. makeMemberDebugType emits a DebugTypeMember Column that refers to the
-        #      original (pre-preprocessing) source and can exceed the embedded
-        #      DebugSource line length (KhronosGroup/glslang #3862, exposed by the
-        #      DebugSource line/column check added in SPIRV-Tools #5986 / Vulkan SDK
-        #      1.4.350); now emits column 0 like every other DebugInfo instruction.
-        # The fork (rather than a CPM PATCHES patch) keeps the build free of any host
-        # `patch` invocation - see the fork rule in
-        # doc/cmake_conventions.md. Move back to KhronosGroup/glslang and bump the tag once upstream
-        # ships both fixes.
-        GIT_TAG           6ee8c2531efcf16e1531d7a1259dd7100c1db020
+        # Fork: ERHE_VULKAN_SDK_TAG plus one commit. Upstream writes line and
+        # column of the source before preprocessing into DebugTypeMember, which
+        # spirv-val rejects where they lie outside of the DebugSource
+        # (KhronosGroup/glslang#3862); the commit writes 0. A new
+        # ERHE_VULKAN_SDK_TAG needs a new tag of the fork.
+        GIT_TAG           erhe-2026-12-28
+        GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY tksuoran/glslang
         OPTIONS
                       "GLSLANG_TESTS OFF"
@@ -708,7 +687,7 @@ elseif (${ERHE_GRAPHICS_API} STREQUAL "vulkan")
     add_definitions(-DVK_NO_PROTOTYPES=)
     CPMAddPackage(
         NAME              Vulkan-Headers
-        GIT_TAG           vulkan-sdk-1.4.357.0
+        GIT_TAG           ${ERHE_VULKAN_SDK_TAG}
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY KhronosGroup/Vulkan-Headers
     )
@@ -719,7 +698,7 @@ elseif (${ERHE_GRAPHICS_API} STREQUAL "vulkan")
     set(ERHE_VULKAN_HEADERS_INCLUDE_DIR "${Vulkan-Headers_SOURCE_DIR}/include")
     CPMAddPackage(
         NAME              VulkanMemoryAllocator
-        VERSION           3.3.0
+        VERSION           3.5.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
     )
@@ -738,7 +717,7 @@ elseif (${ERHE_GRAPHICS_API} STREQUAL "vulkan")
     set(VULKAN_HEADERS_INSTALL_DIR "${Vulkan-Headers_SOURCE_DIR}" CACHE PATH "Use CPM Vulkan-Headers" FORCE)
     CPMAddPackage(
         NAME              volk
-        GIT_TAG           vulkan-sdk-1.4.357.0
+        GIT_TAG           ${ERHE_VULKAN_SDK_TAG}
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY zeux/volk
     )
@@ -764,16 +743,11 @@ elseif ((${ERHE_GRAPHICS_API} STREQUAL "metal") OR (${ERHE_GRAPHICS_API} STREQUA
         GITHUB_REPOSITORY bkaradzic/metal-cpp
         GIT_TAG           c9727bc9468a90d7ea8fc89d5ee03b8d8992a570 # branch metal-cpp_27
     )
-    # Fork: upstream SPIRV-Cross emits the helpers for `precise` arithmetic
-    # as [[clang::optnone]] functions, which Apple's compiler cannot inline
-    # (about 4x the forward pass cost on Bistro). Branch
-    # msl-inline-precise-helpers emits them inline with scoped fp pragmas
-    # from MSL 3.2 (doc/erhe/metal_backend.md "Precise arithmetic"). Return
-    # to KhronosGroup/SPIRV-Cross once an upstream release has the change.
     CPMAddPackage(
         NAME              SPIRV-Cross
-        GITHUB_REPOSITORY tksuoran/SPIRV-Cross
-        GIT_TAG           5dbbf6da16b69387b624b82834bbffcefc33fcfa
+        GITHUB_REPOSITORY KhronosGroup/SPIRV-Cross
+        GIT_TAG           ${ERHE_VULKAN_SDK_TAG}
+        GIT_SHALLOW       TRUE
     )
 elseif (${ERHE_GRAPHICS_API} STREQUAL "none")
     message(STATUS "Erhe configured to use null graphics backend (headless).")

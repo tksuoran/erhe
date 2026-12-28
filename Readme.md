@@ -323,7 +323,7 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [simdjson](https://github.com/simdjson/simdjson) | Apache-2.0 OR MIT | JSON parsing |
 | [simdutf](https://github.com/simdutf/simdutf) | Apache-2.0 OR MIT | Unicode and base64 conversion of fastgltf |
 | [spdlog](https://github.com/gabime/spdlog) | MIT | logging |
-| [SPIRV-Cross](https://github.com/tksuoran/SPIRV-Cross) | Apache-2.0 | SPIR-V to Metal shading language |
+| [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) | Apache-2.0 | SPIR-V to Metal shading language |
 | [SPIRV-Headers](https://github.com/KhronosGroup/SPIRV-Headers) | MIT | SPIR-V definitions |
 | [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools) | Apache-2.0 | SPIR-V optimizer |
 | [sqlite3](https://www.sqlite.org/) | blessing | asset store database |
