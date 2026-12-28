@@ -4,7 +4,7 @@
 #include "erhe_imgui/imgui_window.hpp"
 #include "erhe_log/log.hpp"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <fmt/format.h>
 
 #include <spdlog/sinks/sink.h>

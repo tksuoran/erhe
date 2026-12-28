@@ -134,7 +134,8 @@ public:
     return (host == "127.0.0.1") || (host == "localhost") || (host == "[::1]");
 }
 
-// SocketStream limits the total time of the reads; this adds the same for the writes of the reply.
+// The stream of one connection: it limits the total time of the reads and of the writes of each request.
+// set_max_timeout() is not forwarded: httplib would lift the limit after the headers.
 class Deadline_stream final : public httplib::Stream
 {
 public:
@@ -146,12 +147,17 @@ public:
         const time_t                    write_usec,
         const std::chrono::milliseconds request_read_time
     )
-        : m_stream{
-            sock, read_sec, read_usec, write_sec, write_usec,
-            static_cast<time_t>(request_read_time.count()), std::chrono::steady_clock::now()
-        }
+        : m_stream           {sock, read_sec, read_usec, write_sec, write_usec}
+        , m_request_read_time{request_read_time}
     {
     }
+
+    void start_request()
+    {
+        m_stream.set_max_timeout(static_cast<time_t>(m_request_read_time.count()));
+        m_write_time = std::chrono::steady_clock::duration{0};
+    }
+    void set_readable_hint() { m_stream.set_readable_hint(); }
 
     auto is_readable  () const -> bool override { return m_stream.is_readable(); }
     auto wait_readable() const -> bool override { return m_stream.wait_readable(); }
@@ -178,9 +184,13 @@ public:
     auto socket  () const -> socket_t override { return m_stream.socket(); }
     auto duration() const -> time_t   override { return m_stream.duration(); }
     void set_read_timeout(const time_t sec, const time_t usec) override { m_stream.set_read_timeout(sec, usec); }
+    void set_read_interrupt(std::function<bool()> interrupted) override { m_stream.set_read_interrupt(std::move(interrupted)); }
+    auto buffered_data(std::size_t& size) const -> const char* override { return m_stream.buffered_data(size); }
+    void consume_buffered(const std::size_t size) override { m_stream.consume_buffered(size); }
 
 private:
     httplib::detail::SocketStream       m_stream;
+    std::chrono::milliseconds           m_request_read_time;
     std::chrono::steady_clock::duration m_write_time{0};
 };
 
@@ -272,10 +282,14 @@ auto Mcp_http_server::process_and_close_socket(const socket_t sock) -> bool
         int         local_port  = 0;
         httplib::detail::get_remote_ip_and_port(sock, remote_address, remote_port);
         httplib::detail::get_local_ip_and_port (sock, local_address,  local_port);
+        // One stream for the connection: its buffer can hold the start of the next request.
+        Deadline_stream connection{sock, read_timeout_sec_, read_timeout_usec_, write_timeout_sec_, write_timeout_usec_, m_request_read_time};
+        std::size_t     served = 0;
         result = httplib::detail::process_server_socket_core(
-            svr_sock_, sock, keep_alive_max_count_, keep_alive_timeout_sec_,
-            [&](const bool close_connection, bool& connection_closed) -> bool {
-                Deadline_stream stream{sock, read_timeout_sec_, read_timeout_usec_, write_timeout_sec_, write_timeout_usec_, m_request_read_time};
+            connection, served, keep_alive_max_count_,
+            [&]() -> bool { return httplib::detail::keep_alive(svr_sock_, sock, keep_alive_timeout_sec_); },
+            [&](Deadline_stream& stream, const bool close_connection, bool& connection_closed) -> bool {
+                stream.start_request();
                 return process_request(
                     stream, remote_address, remote_port, local_address, local_port, close_connection, connection_closed, nullptr
                 );
