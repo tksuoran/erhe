@@ -183,6 +183,9 @@ void Lattice_deform::build()
             ? glm::vec3{cage_from_local * glm::vec4{position, 1.0f}}
             : position;
         const glm::vec3  stu = glm::clamp((position_cage - m_parameters.cage_min) / extent, glm::vec3{0.0f}, glm::vec3{1.0f});
+        if (glm::any(glm::isnan(stu))) {
+            continue; // in no cell: the point is not finite
+        }
         const glm::vec3  displacement_cage = (m_parameters.interpolation == Lattice_interpolation::bezier)
             ? bezier_displacement(stu)
             : trilinear_displacement(stu);

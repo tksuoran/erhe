@@ -10,9 +10,11 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <memory>
 
 using erhe::geometry::get_pointf;
+using erhe::geometry::set_pointf;
 using erhe::geometry::operation::Lattice_deform_parameters;
 using erhe::geometry::operation::Lattice_interpolation;
 using erhe::geometry::operation::lattice_control_point_count;
@@ -174,6 +176,25 @@ TEST(LatticeDeform, CageTransformRotatesOffsets)
     std::unique_ptr<erhe::geometry::Geometry> result = apply(*box, parameters);
     // Rotating (1,0,0) by 90 degrees about z gives (0,1,0)
     expect_displaced(*box, *result, [](const GEO::vec3f&) { return GEO::vec3f{0.0f, 1.0f, 0.0f}; }, 1e-4f);
+}
+
+// A vertex that is not finite is in no cell and goes to the origin, as in every operation (Geometry::sanitize()); the others are moved.
+TEST(LatticeDeform, NonFiniteVertexIsInNoCell)
+{
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        for (const Lattice_interpolation interpolation : {Lattice_interpolation::trilinear, Lattice_interpolation::bezier}) {
+            std::unique_ptr<erhe::geometry::Geometry> box = make_test_box();
+            set_pointf(box->get_mesh().vertices, 0, GEO::vec3f{bad, bad, bad});
+            Lattice_deform_parameters parameters = make_params(glm::ivec3{2, 2, 2}, glm::vec3{-1.0f}, glm::vec3{1.0f});
+            parameters.interpolation = interpolation;
+            std::fill(parameters.control_point_offsets.begin(), parameters.control_point_offsets.end(), glm::vec3{0.0f, 1.0f, 0.0f});
+            const std::unique_ptr<erhe::geometry::Geometry> result = apply(*box, parameters);
+            EXPECT_EQ(GEO::length(get_pointf(result->get_mesh().vertices, 0)), 0.0f);
+            for (GEO::index_t vertex = 1; vertex < box->get_mesh().vertices.nb(); ++vertex) {
+                EXPECT_NEAR(get_pointf(result->get_mesh().vertices, vertex).y, get_pointf(box->get_mesh().vertices, vertex).y + 1.0f, 1e-5f);
+            }
+        }
+    }
 }
 
 // Invalid parameters (offset count mismatch, degenerate cage) pass the

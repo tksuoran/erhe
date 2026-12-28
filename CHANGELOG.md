@@ -185,6 +185,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   is lost.
 - `erhe::geometry`: `weld()` throws `Geogram_input_error` for a mesh with a position that is not finite. An infinite one ended
   the program before, and a NaN became 0.
+- `erhe::geometry`: `lattice_deform()` puts a point that is not finite at the origin, as the other operations do; it read outside
+  of an array before, which ended the program.
 
 ## [0.1.0] - 2026-12-26
 
