@@ -5030,7 +5030,7 @@ private:
             apply_texture(material.occlusionTexture.value(), create_samplers.occlusion, Gltf_material_texture_slot::occlusion, true);
             create_data.occlusion_texture_strength = material.occlusionTexture.value().strength;
         }
-        create_data.emissive = material.emissiveStrength * glm::vec3{material.emissiveFactor[0], material.emissiveFactor[1], material.emissiveFactor[2]};
+        create_data.emissive = material.emissiveStrength.value_or(1.0f) * glm::vec3{material.emissiveFactor[0], material.emissiveFactor[1], material.emissiveFactor[2]};
         if (material.emissiveTexture.has_value()) {
             apply_texture(material.emissiveTexture.value(), create_samplers.emissive, Gltf_material_texture_slot::emissive, false);
         } {
@@ -5052,9 +5052,8 @@ private:
             create_data.roughness.x = std::max(pbr_data.roughnessFactor, 0.001f);
             create_data.roughness.y = std::max(pbr_data.roughnessFactor, 0.001f);
 
-            // KHR_materials_ior: fastgltf always provides the scalar (spec
-            // default 1.5 when the extension is absent).
-            create_data.ior = material.ior;
+            // KHR_materials_ior: 1.5 is the default of the specification.
+            create_data.ior = material.ior.value_or(1.5f);
             // KHR_materials_transmission: factor only for now
             // (transmissionTexture is not imported yet).
             if (material.transmission) {
@@ -12916,7 +12915,9 @@ private:
             // ior differs from the 1.5 spec default / when the transmission
             // pointer is set. Editor scene save/load rides this export, so
             // this IS the persistence path for both fields.
-            gltf_material.ior = data.ior;
+            if (data.ior != 1.5f) {
+                gltf_material.ior = data.ior;
+            }
             if (data.transmission > 0.0f) {
                 gltf_material.transmission.emplace();
                 gltf_material.transmission->transmissionFactor = data.transmission;
@@ -15650,19 +15651,19 @@ private:
     void declare_material_extensions()
     {
         for (const fastgltf::Material& material : m_gltf_asset.materials) {
-            if (material.anisotropy)              declare_extension_used("KHR_materials_anisotropy");
-            if (material.clearcoat)               declare_extension_used("KHR_materials_clearcoat");
-            if (material.diffuseTransmission)     declare_extension_used("KHR_materials_diffuse_transmission");
-            if (material.dispersion != 0.0f)      declare_extension_used("KHR_materials_dispersion");
-            if (material.emissiveStrength != 1.0f) declare_extension_used("KHR_materials_emissive_strength");
-            if (material.ior != 1.5f)             declare_extension_used("KHR_materials_ior");
-            if (material.iridescence)             declare_extension_used("KHR_materials_iridescence");
-            if (material.sheen)                   declare_extension_used("KHR_materials_sheen");
-            if (material.specular)                declare_extension_used("KHR_materials_specular");
-            if (material.specularGlossiness)      declare_extension_used("KHR_materials_pbrSpecularGlossiness");
-            if (material.transmission)            declare_extension_used("KHR_materials_transmission");
-            if (material.unlit)                   declare_extension_used("KHR_materials_unlit");
-            if (material.volume)                  declare_extension_used("KHR_materials_volume");
+            if (material.anisotropy)                    declare_extension_used("KHR_materials_anisotropy");
+            if (material.clearcoat)                     declare_extension_used("KHR_materials_clearcoat");
+            if (material.diffuseTransmission)           declare_extension_used("KHR_materials_diffuse_transmission");
+            if (material.dispersion.has_value())        declare_extension_used("KHR_materials_dispersion");
+            if (material.emissiveStrength.has_value())  declare_extension_used("KHR_materials_emissive_strength");
+            if (material.ior.has_value())               declare_extension_used("KHR_materials_ior");
+            if (material.iridescence)                   declare_extension_used("KHR_materials_iridescence");
+            if (material.sheen)                         declare_extension_used("KHR_materials_sheen");
+            if (material.specular)                      declare_extension_used("KHR_materials_specular");
+            if (material.specularGlossiness)            declare_extension_used("KHR_materials_pbrSpecularGlossiness");
+            if (material.transmission)                  declare_extension_used("KHR_materials_transmission");
+            if (material.unlit)                         declare_extension_used("KHR_materials_unlit");
+            if (material.volume)                        declare_extension_used("KHR_materials_volume");
         }
     }
 };
