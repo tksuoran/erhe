@@ -81,13 +81,12 @@ Key SPIRV-Cross options:
 GLSL `precise` (SPIR-V `NoContraction`, used for the view-relative and
 light-relative positions of the shadow lookups) reaches MSL as calls to
 SPIRV-Cross helpers (`spvFAdd`, `spvFSub`, `spvFMul` and the matrix
-forms). From MSL 3.2 the SPIRV-Cross fork pinned in `CMakeLists.txt`
-emits them as ordinary inlinable functions whose bodies start with
-`#pragma metal fp math_mode(safe)` and `#pragma metal fp contract(off)`,
-which keeps each operation exact. Below MSL 3.2, and in upstream
-SPIRV-Cross, the helpers are declared `[[clang::optnone]]`: Apple's
-compiler cannot inline them, and on Bistro (43 lights, M4 Pro) the
-forward pass costs about four times as much as with the inlined helpers.
+forms). From MSL 3.2 it emits them as ordinary inlinable functions whose
+bodies start with `#pragma metal fp math_mode(safe)` and
+`#pragma metal fp contract(off)`, which keeps each operation exact. A
+SPIRV-Cross without KhronosGroup/SPIRV-Cross#2721 declares the helpers
+`[[clang::optnone]]`: Apple's compiler cannot inline them, and on Bistro
+(43 lights, M4 Pro) the forward pass costs about four times as much.
 MoltenVK compiles the Vulkan backend's shaders with its own bundled
 SPIRV-Cross and has the optnone cost until it ships the change.
 

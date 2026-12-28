@@ -29,17 +29,17 @@ Failing shader: `visualize_depth fragment`. Failing instruction: `DebugGlobalVar
 
 ### `VUID-VkShaderModuleCreateInfo-pCode-08737` with `DebugGlobalVariable`
 
-Cause: glslang 16.x emits `DebugGlobalVariable` with `Variable` = `OpConstantComposite` / `OpSpecConstantComposite` for global const composites and the synthesised `gl_WorkGroupSize`. The fix lives in the `tksuoran/glslang` fork (branch `erhe`) pinned by `CMakeLists.txt`'s `glslang` `CPMAddPackage` (CPM PATCHES is banned repo-wide); it substitutes `DebugInfoNone` and resolves this for every shader.
+Cause: glslang 16.x emits `DebugGlobalVariable` with `Variable` = `OpConstantComposite` / `OpSpecConstantComposite` for global const composites and the synthesised `gl_WorkGroupSize`. The specification allows that; validation layers older than SDK 1.4.335 reject it (KhronosGroup/SPIRV-Tools#6382). Android builds carry no debug info, so there it means that `c_spirv_debug_info` in `glsl_to_spirv.cpp` is on; on a desktop, update the Vulkan SDK.
 
 If a fresh shader you just added still fails:
 
 1. **Check it's not a stale cache**. The cache key includes `GLSLANG_VERSION_*`, but if you bypassed the version bump and only changed `SpvOptions`, bump the trailing `vN` tag in `Spirv_cache::make_settings_salt` and uninstall + install on device to wipe `/data/data/<pkg>/files/spirv_cache/`.
-2. **Check the fork fix is in the active build**. Inspect `.cpm_cache/glslang/<hash>/SPIRV/SpvBuilder.cpp` for `variableOperand`; if missing, delete the cache + the corresponding `_deps/glslang-*` dirs and rebuild so CPM re-clones the pinned `tksuoran/glslang` commit.
+2. **Check the version of the validation layer** that reports it (`validationLayerVersion` in `android-project/app/build.gradle`, or the installed SDK).
 3. **Disassemble the SPIR-V** to identify `%679` (or whatever the validator points at):
    ```
    "$VULKAN_SDK/Bin/spirv-dis.exe" <cached.spv> | grep -B2 "%679 ="
    ```
-   If it's an `OpConstantComposite`, the fork fix should have caught it -- check (2). If it's something else (e.g. `OpSpecConstantOp`), this is a different glslang bug; see `doc/reference/glslang_bug_report_debugglobalvariable.md` for the related glslang #4186 family.
+   If it's an `OpConstantComposite`, the layer is too old -- check (2). If it's something else (e.g. `OpSpecConstantOp`), this is a different glslang bug; see `doc/reference/glslang_bug_report_debugglobalvariable.md` for the related glslang #4186 family.
 
 **NEVER disable `NonSemantic.Shader.DebugInfo.100`** in `glsl_to_spirv.cpp` SpvOptions to silence this. The runtime debug info is wanted, the validation layer is wanted, and per-shader / per-bug fixes are the agreed approach. (Standing user decision.)
 
@@ -68,7 +68,6 @@ After applying a source-level fix:
 ## Cross-references
 
 - `doc/reference/glslang_bug_report_debugglobalvariable.md` -- root-cause writeup of the recurring `DebugGlobalVariable` family of issues.
-- The `glslang` `CPMAddPackage` in the root `CMakeLists.txt` -- the `tksuoran/glslang` fork pin that carries the fix.
 - `doc/quest.md` section "Vulkan validation layer" -- end-to-end guide for enabling the validation layer.
 - `erhe-quest-validation` skill -- enable validation if it isn't on yet.
 - `erhe-quest-launch` skill -- canonical build/install/launch sequence + headset prompt rule.

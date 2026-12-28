@@ -66,14 +66,9 @@ Read first: the backend's document (`doc/erhe/vulkan_backend.md`,
   `Fragment_invocation_capture_test.counts_per_pipeline_bind_range` reads
   a quarter of the expected fragment shader invocations (64 for 256, 4 for
   16, 1 for 4), so `erhe_graphics_gpu_tests` fails under `ctest` there.
-- MoltenVK: the SPIRV-Cross inline-precise-helper fix needs an upstream PR
-  and release (`doc/plans/apple_gpu_shader_gap.md`); swapchain min image
+- MoltenVK: the SPIRV-Cross inline-precise-helper fix has to reach a MoltenVK
+  release (`doc/plans/apple_gpu_shader_gap.md`); swapchain min image
   count per present mode is untested on MoltenVK.
-- SPIRV-Tools is pinned at upstream `19e35eae` with SPIRV-Headers from its
-  DEPS, ahead of the `known_good.json` of the `tksuoran/glslang` commit
-  (`CMakeLists.txt`); built and tested on macOS only. Check the Windows,
-  Linux and Android CI builds, and move back to glslang's pair once glslang
-  includes the fix.
 - A headless Metal Debug editor once stopped in the render thread's "tick:
   submit + end_frame" (watchdog "Main loop STALLED") during the persistence
   group of `scripts/level_tools_verify.py` (2026-11-18, step 79 work); the

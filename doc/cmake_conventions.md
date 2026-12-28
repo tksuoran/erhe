@@ -121,6 +121,25 @@ what a package of the program holds ([building.md](building.md) "Release package
   defect, spec non-compliance), bumping to the newest release that fixes it is
   the preferred fix over carrying a downstream patch or fork. Carry a
   downstream change only when no released upstream version fixes it yet.
+- **Vulkan SDK group.** Vulkan-Headers, volk, SPIRV-Headers, SPIRV-Tools,
+  glslang and SPIRV-Cross have a tag for each Vulkan SDK, and are tested
+  together at it. `ERHE_VULKAN_SDK_TAG` in the root `CMakeLists.txt` names that
+  tag once; a new one is the newest that all six have. A fork of one of them
+  (the comment beside its pin says why) is based on the same tag where it can
+  be. The installed Vulkan SDK gives the validation layers only and may be
+  older or newer.
+- **A new glslang or SPIRV-Tools is checked with non-semantic debug info on.**
+  Many drivers lack the feature that turns it on ("SPIR-V debug info" in
+  [erhe/graphics.md](erhe/graphics.md)), and a run on them proves nothing about
+  it. Let `get_non_semantic_debug_info()` in `glsl_to_spirv.cpp` return `on`
+  for a local build, start the editor headless with an empty `spirv_cache/`,
+  and run the `spirv-val` of the tag over the `.spv` files there. A driver
+  without the feature refuses the first shaders and ends the editor; the files
+  are written before that.
+- `scripts/dependency_versions.py` lists every pin with the newest version of
+  the dependency. The skill `erhe-dependency-update`
+  (`.claude/skills/erhe-dependency-update/SKILL.md`) is the procedure for a
+  round of updates, which each release starts with.
 - **Downstream changes live in a fork, never in a patch file.** CPM's
   `PATCHES` keyword relies on a host `patch` program, which is not portable
   (GitHub Windows CI runners have a broken Strawberry-Perl `patch.exe` 2.5.9

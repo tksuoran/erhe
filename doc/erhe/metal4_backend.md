@@ -37,7 +37,7 @@ METAL_BACKEND=metal4 scripts/run_graphics_tests_metal.sh
 
 `ERHE_GRAPHICS_API=metal4` (Apple platforms only) uses the same CPM packages
 as `metal` (metal-cpp `metal-cpp_27`, which carries the `MTL4*` headers, and
-the SPIRV-Cross fork). The metal-cpp umbrella header `Metal/Metal.hpp` does
+SPIRV-Cross). The metal-cpp umbrella header `Metal/Metal.hpp` does
 not include `MTL4AccelerationStructure.hpp`; the acceleration structure code
 includes it itself.
 
