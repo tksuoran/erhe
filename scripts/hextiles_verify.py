@@ -265,6 +265,7 @@ port_reservations = []
 
 SEARCH_PORT_VARIABLE = "ERHE_HEXTILES_SEARCH_PORT"  # of the search for open lobbies; 0 turns it off
 CLOCK_VARIABLE = "ERHE_DETERMINISTIC_CLOCK"
+RANDOM_SEED = 63  # of what the windows draw at random, so that a game of Host Game is the same one in each run
 WALL_CLOCK = {CLOCK_VARIABLE: "0"}  # for a Player whose subject is the wall clock
 LISTEN_ADDRESS_VARIABLE = "ERHE_HEXTILES_LISTEN_ADDRESS"  # where the lobby of hextiles listens (doc/hextiles.md "Network play")
 LOOPBACK = "127.0.0.1"  # the lobbies of the tests listen there: no other computer reaches them, and no firewall asks about them
@@ -356,11 +357,12 @@ class Player:
         self.request_count = 0
         self.answer_timeout_s = GUARD_S
         self.view = None
-        self._write("steps_0.json", [self._next_steps(1)])
         self.log = os.path.join(self.directory, "log.txt")
         environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_USER_DIRECTORY=working_directory, ERHE_AUTOMATED_TEST="1",
                            **{CLOCK_VARIABLE: "1", LISTEN_ADDRESS_VARIABLE: LOOPBACK, SEARCH_PORT_VARIABLE: "0", **(environment or {})})
         environment = {name: value for name, value in environment.items() if value is not None}  # None takes a variable away
+        is_deterministic = environment.get(CLOCK_VARIABLE, "0") != "0"
+        self._write("steps_0.json", [*([{"random_seed": RANDOM_SEED}] if is_deterministic else []), self._next_steps(1)])  # before a window shows a random number
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
                                             env=environment, stdout=output, stderr=subprocess.STDOUT)
@@ -4887,8 +4889,10 @@ def check_touch_map(player):
 
 def rest(player, updates):
     """What the program does in so many updates without input: the view, and how many frames were drawn before the one of the view."""
-    before = player.view["frames"]
-    view = player.play({"wait": {"updates": updates}})
+    path = player._path("rest.json")  # in the same steps: the program goes on while this script is between two of its own
+    view = player.play({"view": path}, {"wait": {"updates": updates}})
+    with open(path, encoding="utf-8") as file:
+        before = json.load(file)["frames"]
     passed = view["frames"]["updates"] - before["updates"]
     check(passed >= updates, f"{passed} updates have passed")
     return view, view["frames"]["drawn"] - before["drawn"] - 1

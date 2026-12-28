@@ -97,7 +97,6 @@ class Program(hextiles_verify.Player):
         super().__init__(name, str(executable), str(directory), "manual", arguments=("--tablet", f"{size}@{scale:g}", *arguments), environment={"TZ": "UTC", **(environment or {})})
         self.seen  = seen
         self.scale = scale
-        self.play({"random_seed": 63}) # before a window shows a random number: also the order in which the glyphs of a text come into their texture changes a pixel
 
     def receive(self):
         try:
