@@ -577,7 +577,7 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         File:      src/erhe/geometry/mikktspace/mikktspace.hpp
 
  * mimalloc
-        Origin:    <https://github.com/tksuoran/mimalloc>
+        Origin:    <https://github.com/microsoft/mimalloc>
         Comes in:  fetched by CMake (CPM); with ERHE_MALLOC_LIBRARY=mimalloc
         Used for:  memory allocator
         License:   MIT

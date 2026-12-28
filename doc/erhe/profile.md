@@ -42,5 +42,7 @@ depending on the selected backend.
   `erhe_profile` links the allocator target (`${ERHE_MALLOC_TARGET}`, also linked by the executables)
   and `profile.cpp` defines the replacement global `operator new` / `operator delete`:
   `<mimalloc-new-delete.h>` for mimalloc, `erhe_profile/jemalloc_new_delete.hpp` for jemalloc.
+  With Tracy, mimalloc is built with `MI_TRACK=CUSTOM` and `profile.cpp` defines its two
+  hooks, which report each allocation and free with its callstack to Tracy.
   jemalloc is built with the `je_` prefix (`cmake/jemalloc.cmake`), so C `malloc` / `free`
   stay on the platform allocator and only C++ allocations go through jemalloc.

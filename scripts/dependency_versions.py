@@ -27,7 +27,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Packages whose pin follows a branch other than the default one; for a fork, the upstream branch it starts from.
-BRANCHES = {"metal-cpp": "metal-cpp_27", "mimalloc": "main"}
+BRANCHES = {"metal-cpp": "metal-cpp_27"}
 
 # The newest vulkan-sdk-* tag that all of these have is the shared version.
 VULKAN_SDK_GROUP = (

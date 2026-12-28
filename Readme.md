@@ -288,7 +288,7 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | mesh optimization |
 | [metal-cpp](https://github.com/bkaradzic/metal-cpp) | Apache-2.0 | Metal C++ bindings |
 | [MikkTSpace](https://github.com/mmikk/MikkTSpace) | Zlib | tangent space |
-| [mimalloc](https://github.com/tksuoran/mimalloc) | MIT | memory allocator |
+| [mimalloc](https://github.com/microsoft/mimalloc) | MIT | memory allocator |
 | [miniaudio](https://github.com/mackron/miniaudio) | Unlicense OR MIT-0 | sound |
 | [miniupnpc](https://github.com/miniupnp/miniupnp) | BSD-3-Clause | opening a router port by UPnP |
 | [miniz](https://github.com/richgel999/miniz) | MIT | zip extraction |
