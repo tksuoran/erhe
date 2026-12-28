@@ -151,6 +151,7 @@ Exit code 0 = every check passed.
 
 import argparse
 import contextlib
+import ctypes
 import json
 import math
 import os
@@ -1428,6 +1429,32 @@ def phase_reexport_and_open(args, work, source, source_images, first_status):
 
 
 RECORD_UPDATE = "UPDATE asset SET value = ? WHERE name = ?"
+
+
+@contextlib.contextmanager
+def unreadable(path):
+    """Another program cannot read the file inside the block."""
+    if os.name != "nt":
+        mode = os.stat(path).st_mode
+        os.chmod(path, 0)
+        try:
+            yield
+        finally:
+            os.chmod(path, mode)
+        return
+    # chmod takes only the write access on Windows: hold the file without sharing.
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype  = ctypes.c_void_p
+    kernel32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    generic_read, open_existing = 0x80000000, 3
+    handle = kernel32.CreateFileW(os.path.abspath(path), generic_read, 0, None, open_existing, 0, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def tweak_store(source_path, destination_path, sql, parameters):
@@ -3536,11 +3563,17 @@ def phase_world_space(args, work):
         check("world: a second Export in a new process makes nothing and writes the prepared asset anew",
               (made == 0) and rewritten(second) and (second.get("export", {}).get("scene_key") == first_scene_key), counts_text(second))
         editor.close(scene)
-        for suffix in (".glb", ".erhe_editor"):
-            shutil.move(os.path.join(source_dir, "world" + suffix), os.path.join(away_dir, "world" + suffix))
-        for leftover in ("-wal", "-shm"):
-            if os.path.exists(editor_asset + leftover):
-                shutil.move(editor_asset + leftover, os.path.join(away_dir, "world.erhe_editor" + leftover))
+    finally:
+        editor.stop()
+
+    # The editor holds the editor asset until it exits, and Windows does not move an open file.
+    for suffix in (".glb", ".erhe_editor"):
+        shutil.move(os.path.join(source_dir, "world" + suffix), os.path.join(away_dir, "world" + suffix))
+    for leftover in ("-wal", "-shm"):
+        if os.path.exists(editor_asset + leftover):
+            shutil.move(editor_asset + leftover, os.path.join(away_dir, "world.erhe_editor" + leftover))
+    editor = Asset_editor(args.editor)
+    try:
         run = editor.load(prepared)
         check("world: with the source away the prepared asset opens as the prepared run", run == "world.pc", run)
         run_images = render_world(editor, run, images_dir, "prepared_run")
@@ -3761,11 +3794,17 @@ def phase_pvs(args, work):
         check("pvs: a second Export (reuse) in a new process makes nothing and writes the prepared asset anew (R9.4)",
               (made == 0) and rewritten(second) and (second.get("export", {}).get("scene_key") == reuse_key), counts_text(second))
         editor.close(scene)
-        for suffix in (".glb", ".erhe_editor"):
-            shutil.move(os.path.join(source_dir, "pvs" + suffix), os.path.join(away_dir, "pvs" + suffix))
-        for leftover in ("-wal", "-shm"):
-            if os.path.exists(editor_asset + leftover):
-                shutil.move(editor_asset + leftover, os.path.join(away_dir, "pvs.erhe_editor" + leftover))
+    finally:
+        editor.stop()
+
+    # The editor holds the editor asset until it exits, and Windows does not move an open file.
+    for suffix in (".glb", ".erhe_editor"):
+        shutil.move(os.path.join(source_dir, "pvs" + suffix), os.path.join(away_dir, "pvs" + suffix))
+    for leftover in ("-wal", "-shm"):
+        if os.path.exists(editor_asset + leftover):
+            shutil.move(editor_asset + leftover, os.path.join(away_dir, "pvs.erhe_editor" + leftover))
+    editor = Asset_editor(args.editor)
+    try:
         run = editor.load(prepared)
         status = pvs_status(editor, run)
         run_views = wait_pvs_views(editor, run, lambda views: any(view.get("tested", 0) > 0 for view in views))
@@ -4086,21 +4125,15 @@ def phase_several_files(args, work):
         prepared_sha = sha256_of(prepared)
 
         # R10.8: an unreadable prefab source fails the Export naming it; the prepared asset is unchanged.
-        os.chmod(prefab_b, 0)
-        try:
+        with unreadable(prefab_b):
             failed = editor.export(scene)
-        finally:
-            os.chmod(prefab_b, 0o644)
         check("R10.8: Export fails naming the unreadable prefab source",
               (failed.get("state") == "failed") and ("prefab_b.glb" in failed.get("error", "")) and ("cannot be read" in failed.get("error", "")),
               failed.get("error", "")[:200])
         check("R10.8: the failed Export leaves the prepared asset unchanged", sha256_of(prepared) == prepared_sha)
         container = os.path.join(directory, "materials.gltf")
-        os.chmod(container, 0)
-        try:
+        with unreadable(container):
             failed = editor.export(scene)
-        finally:
-            os.chmod(container, 0o644)
         check("R10.8: Export fails naming the unreadable material container",
               (failed.get("state") == "failed") and ("material container" in failed.get("error", "")) and ("materials.gltf" in failed.get("error", "")),
               failed.get("error", "")[:200])
