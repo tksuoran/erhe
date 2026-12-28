@@ -49,13 +49,17 @@ void push_motion(const float x, const float y)
     push(event);
 }
 
-void push_wheel(const float steps, const float x, const float y)
+// Later than any time that a test reaches: the wheel does not come to rest
+constexpr Uint64 c_not_at_rest = Uint64{1} << 62u;
+
+void push_wheel(const float steps, const float x, const float y, const Uint64 timestamp = c_not_at_rest)
 {
     SDL_Event event{};
-    event.type          = SDL_EVENT_MOUSE_WHEEL;
-    event.wheel.y       = steps;
-    event.wheel.mouse_x = x;
-    event.wheel.mouse_y = y;
+    event.type            = SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.timestamp = timestamp;
+    event.wheel.y         = steps;
+    event.wheel.mouse_x   = x;
+    event.wheel.mouse_y   = y;
     push(event);
 }
 
@@ -185,16 +189,17 @@ TEST(Mouse_as_finger, long_turn_puts_the_fingers_down_again)
 TEST(Mouse_as_finger, wheel_at_rest_lifts_its_fingers)
 {
     Context_window window{make_configuration()};
-    push_wheel(1.0f, 100.0f, 50.0f);
-    EXPECT_EQ(poll_fingers(window).size(), 4u);
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+    push_wheel(1.0f, 100.0f, 50.0f, SDL_GetTicksNS());
     std::vector<Finger_event> fingers;
-    while (fingers.empty() && (std::chrono::steady_clock::now() < deadline)) {
-        fingers = poll_fingers(window);
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::minutes{5};
+    while ((fingers.size() < 6) && (std::chrono::steady_clock::now() < deadline)) {
+        const std::vector<Finger_event> more = poll_fingers(window);
+        fingers.insert(fingers.end(), more.begin(), more.end());
     }
-    ASSERT_EQ(fingers.size(), 2u);
-    EXPECT_EQ(fingers[0].phase, Finger_phase::up);
-    EXPECT_EQ(fingers[1].phase, Finger_phase::up);
+    ASSERT_EQ(fingers.size(), 6u);
+    EXPECT_EQ(fingers[3].phase, Finger_phase::move);
+    EXPECT_EQ(fingers[4].phase, Finger_phase::up);
+    EXPECT_EQ(fingers[5].phase, Finger_phase::up);
 }
 
 TEST(Mouse_as_finger, close_and_touch_screen_work_beside_it)

@@ -98,7 +98,7 @@ int main(int argc, char** argv)
     std::printf("\nTo reproduce: %s --seed 0x%016llX\n\n", argv[0], static_cast<unsigned long long>(seed));
 
     const auto start  = std::chrono::steady_clock::now();
-    const auto result = erhe::item::test::run_hierarchy_smoke(seed, duration);
+    const auto result = erhe::item::test::run_hierarchy_smoke(seed, erhe::item::test::Smoke_limit{.duration_seconds = duration});
     const auto end    = std::chrono::steady_clock::now();
     const auto elapsed = std::chrono::duration<double>(end - start).count();
 

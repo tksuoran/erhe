@@ -804,12 +804,13 @@ private:
 
 } // anonymous namespace
 
-// Runs random cases for ERHE_SPHERE_SMOKE_SECONDS (default 1) from seed
+// Runs c_smoke_case_count random cases, or as many as ERHE_SPHERE_SMOKE_SECONDS has time for, from seed
 // ERHE_SPHERE_SMOKE_SEED (default 20261017). Every failure reports the seed,
 // iteration and kind, and the points as hexadecimal floats.
 TEST(Sphere, smoke_pseudorandom_cases)
 {
-    const double        seconds = env_value("ERHE_SPHERE_SMOKE_SECONDS", 1.0);
+    const double        seconds = env_value("ERHE_SPHERE_SMOKE_SECONDS", 0.0);
+    constexpr std::size_t c_smoke_case_count = 20000;
     const std::uint64_t seed    = static_cast<std::uint64_t>(env_value("ERHE_SPHERE_SMOKE_SEED", 20261017.0));
     Smoke_generator generator{seed};
     std::array<std::size_t, static_cast<std::size_t>(Case_kind::count)> per_kind{};
@@ -817,7 +818,11 @@ TEST(Sphere, smoke_pseudorandom_cases)
     std::size_t iteration = 0;
     std::size_t failures  = 0;
     for (;; ++iteration) {
-        if ((iteration % 64) == 0) {
+        if (seconds <= 0.0) {
+            if (iteration == c_smoke_case_count) {
+                break;
+            }
+        } else if ((iteration % 64) == 0) {
             const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
             if (elapsed.count() >= seconds) {
                 break;
@@ -836,7 +841,7 @@ TEST(Sphere, smoke_pseudorandom_cases)
         }
     }
     std::ostringstream summary;
-    summary << "sphere smoke: seed " << seed << ", " << iteration << " cases in " << seconds << " s, " << failures << " failures;";
+    summary << "sphere smoke: seed " << seed << ", " << iteration << " cases, " << failures << " failures;";
     for (std::size_t k = 0; k < per_kind.size(); ++k) {
         summary << " " << case_name(static_cast<Case_kind>(k)) << "=" << per_kind[k];
     }

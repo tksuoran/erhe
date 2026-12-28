@@ -1,9 +1,18 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 namespace erhe::item::test {
+
+class Smoke_limit
+{
+public:
+    double      duration_seconds{std::numeric_limits<double>::infinity()};
+    std::size_t operations      {std::numeric_limits<std::size_t>::max()};
+};
 
 struct Smoke_result
 {
@@ -18,9 +27,9 @@ struct Smoke_result
     std::size_t errors{0};
 };
 
-// Runs hierarchy smoke test for the given duration (seconds).
-// Fully deterministic given the same seed.
+// Runs hierarchy smoke test until the first of the limits.
+// Fully deterministic given the same seed and operation limit.
 // Returns statistics about what was done.
-auto run_hierarchy_smoke(uint64_t seed, double duration_seconds) -> Smoke_result;
+auto run_hierarchy_smoke(uint64_t seed, const Smoke_limit& limit) -> Smoke_result;
 
 } // namespace erhe::item::test

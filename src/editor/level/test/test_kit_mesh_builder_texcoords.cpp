@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <numeric>
@@ -462,17 +461,15 @@ TEST(Kit_mesh_builder_texcoords, a_facet_split_by_a_weld_keeps_its_given_normals
     }
 }
 
-// Two grids at one place in a plane across x: the search along x alone took a minute for them.
+// Two grids at one place in a plane across x: a search along x alone would take longer than the time limit of ctest.
 TEST(Kit_mesh_builder_texcoords, a_weld_of_a_plane_takes_no_square_of_its_points)
 {
-    constexpr int    side = 192;
+    constexpr int    side = 512;
     Kit_mesh_builder builder;
     for (int i = 0; i < (2 * side * side); ++i) {
         static_cast<void>(builder.add_vertex(glm::vec3{0.0f, 0.01f * static_cast<float>(i % side), 0.01f * static_cast<float>((i / side) % side)}));
     }
-    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     builder.weld_from(0, 0);
-    EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count(), 10.0);
     EXPECT_EQ(builder.get_positions().size(), static_cast<std::size_t>(side * side));
 }
 

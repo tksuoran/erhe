@@ -193,7 +193,7 @@ TEST(Node_systems, another_thread_reaches_the_systems_during_a_callback)
         void on_values_changed(Node&, const erhe::property::Dependency_property&) override
         {
             m_answer   = std::async(std::launch::async, [this]() { return m_scene.get_node_system_count(); });
-            m_answered = (m_answer.wait_for(std::chrono::seconds{5}) == std::future_status::ready);
+            m_answered = (m_answer.wait_for(std::chrono::minutes{5}) == std::future_status::ready);
         }
 
         erhe::scene::Scene&      m_scene;

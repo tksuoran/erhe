@@ -293,6 +293,26 @@ TEST(Stored_colocation, swapped_point_ids_build_a_different_mesh)
     EXPECT_EQ(std::memcmp(&a0, &b1, sizeof(GEO::vec3f)), 0);
 }
 
+// Set while a lock is held: who takes the lock afterwards finds it set
+class Release_flag
+{
+public:
+    void set()
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_is_set = true;
+    }
+    [[nodiscard]] auto is_set() -> bool
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        return m_is_set;
+    }
+
+private:
+    std::mutex m_mutex;
+    bool       m_is_set{false};
+};
+
 TEST(Stored_colocation, supplied_path_takes_no_geogram_lock)
 {
     const Triangle_soup soup = make_soup();
@@ -300,10 +320,11 @@ TEST(Stored_colocation, supplied_path_takes_no_geogram_lock)
     erhe::primitive::mesh_from_triangle_soup(soup, colocated.geometry.get_mesh(), colocated.mappings, colocated.colocation);
 
     // This thread holds the geogram lock while another thread converts. A
-    // conversion that takes the lock blocks until it is released, so it does
-    // not finish within the wait; one that does not take it finishes.
+    // conversion that takes the lock ends after the release; one that does
+    // not take it finishes.
+    Release_flag released;
     const auto convert_on_other_thread = [&](const Conversion_path path) -> std::future<bool> {
-        return std::async(std::launch::async, [&soup, &colocated, path]() -> bool {
+        return std::async(std::launch::async, [&soup, &colocated, &released, path]() -> bool {
             erhe::geometry::Geometry geometry{"locked"};
             Element_mappings         mappings;
             if (path == Conversion_path::supplied) {
@@ -312,14 +333,14 @@ TEST(Stored_colocation, supplied_path_takes_no_geogram_lock)
                 );
             }
             erhe::primitive::mesh_from_triangle_soup(soup, geometry.get_mesh(), mappings);
-            return true;
+            return released.is_set();
         });
     };
 
     {
         std::unique_lock<std::recursive_mutex> geogram_guard{erhe::geometry::geogram_lock()};
         std::future<bool> result = convert_on_other_thread(Conversion_path::supplied);
-        const std::future_status status = result.wait_for(std::chrono::seconds{30});
+        const std::future_status status = result.wait_for(std::chrono::minutes{5});
         EXPECT_EQ(status, std::future_status::ready) << "supplied path waited for geogram_lock()";
         geogram_guard.unlock();
         EXPECT_TRUE(result.get());
@@ -329,10 +350,18 @@ TEST(Stored_colocation, supplied_path_takes_no_geogram_lock)
     {
         std::unique_lock<std::recursive_mutex> geogram_guard{erhe::geometry::geogram_lock()};
         std::future<bool> result = convert_on_other_thread(Conversion_path::colocate);
-        const std::future_status status = result.wait_for(std::chrono::milliseconds{500});
-        EXPECT_EQ(status, std::future_status::timeout) << "colocate path did not wait for geogram_lock()";
+        for (int i = 0; i < 50; ++i) { // the work of many conversions: one that does not wait ends meanwhile
+            erhe::geometry::Geometry geometry{"meanwhile"};
+            Element_mappings         mappings;
+            EXPECT_TRUE(
+                erhe::primitive::mesh_from_triangle_soup(
+                    soup, colocated.colocation.vertex_points, colocated.colocation.point_count, geometry.get_mesh(), mappings
+                )
+            );
+        }
+        released.set();
         geogram_guard.unlock();
-        EXPECT_TRUE(result.get());
+        EXPECT_TRUE(result.get()) << "colocate path did not wait for geogram_lock()";
     }
 }
 

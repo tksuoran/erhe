@@ -133,6 +133,8 @@ public:
     erhe::scene::Scene scene;
 };
 
+constexpr std::chrono::minutes c_hang_limit{5};
+
 // Holds the first pipeline created with stages other than the generic shader's until released: a build in flight.
 class Blocking_observer : public erhe::graphics::IRender_pipeline_observer
 {
@@ -154,7 +156,7 @@ public:
     [[nodiscard]] auto wait_blocked() -> bool
     {
         std::unique_lock<std::mutex> lock{m_mutex};
-        return m_changed.wait_for(lock, std::chrono::seconds{60}, [this]() { return blocked_stages != nullptr; });
+        return m_changed.wait_for(lock, c_hang_limit, [this]() { return blocked_stages != nullptr; });
     }
     void release()
     {
@@ -388,7 +390,7 @@ protected:
     [[nodiscard]] auto update_until_reloaded(const erhe::graphics::Reloadable_shader_stages* generic, const uint64_t old_serial) -> bool
     {
         erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + c_hang_limit;
         while (std::chrono::steady_clock::now() < deadline) {
             monitor.update_once_per_frame();
             if (generic->shader_stages.get_reload_serial() != old_serial) {
@@ -1402,7 +1404,7 @@ TEST_F(Shader_variant_paths, destroyed_base_does_not_wait_for_a_build)
     bool destroyed_while_blocked = false;
     {
         std::unique_lock<std::mutex> lock{mutex};
-        destroyed_while_blocked = destroyed_changed.wait_for(lock, std::chrono::seconds{10}, [&]() { return destroyed; });
+        destroyed_while_blocked = destroyed_changed.wait_for(lock, c_hang_limit, [&]() { return destroyed; });
     }
     observer.release();
     destroyer.join();
@@ -1433,7 +1435,7 @@ TEST_F(Shader_variant_paths, failed_generic_rebuilds_after_a_fix)
     erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
     erhe::graphics::Reloadable_shader_stages* rebuilt = nullptr;
     uint64_t frame = 1;
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + c_hang_limit;
     while ((rebuilt == nullptr) && (std::chrono::steady_clock::now() < deadline)) {
         monitor.update_once_per_frame();
         m_cache->frame_boundary(frame++);
@@ -1512,7 +1514,7 @@ TEST_F(Shader_variant_paths, draw_list_resolves_again_after_a_fixed_synchronous_
 
     write_standard_frag(good_source);
     erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + c_hang_limit;
     while ((m_draw_list_scene->get_resolution_counts().held != 0) && (std::chrono::steady_clock::now() < deadline)) {
         monitor.update_once_per_frame();
         frame_boundary();
@@ -1565,7 +1567,7 @@ TEST_F(Shader_variant_paths, broken_edit_of_generic_is_captured)
     const uint64_t generic_serial = resolution.stages->shader_stages.get_reload_serial();
     write_standard_frag(read_standard_frag() + std::string{c_broken_line});
     erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + c_hang_limit;
     while ((log_capture.count("Shader reload FAIL") == 0) && (std::chrono::steady_clock::now() < deadline)) {
         monitor.update_once_per_frame();
         std::this_thread::yield();

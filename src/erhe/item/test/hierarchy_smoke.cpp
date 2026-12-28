@@ -94,7 +94,7 @@ void collect_subtree(erhe::Hierarchy* node, std::vector<erhe::Hierarchy*>& out)
 
 } // namespace
 
-auto run_hierarchy_smoke(const uint64_t seed, const double duration_seconds) -> Smoke_result
+auto run_hierarchy_smoke(const uint64_t seed, const Smoke_limit& limit) -> Smoke_result
 {
     Smoke_result result;
     result.seed = seed;
@@ -122,7 +122,7 @@ auto run_hierarchy_smoke(const uint64_t seed, const double duration_seconds) -> 
     while (true) {
         const auto now     = std::chrono::steady_clock::now();
         const auto elapsed = std::chrono::duration<double>(now - start).count();
-        if (elapsed >= duration_seconds) {
+        if ((elapsed >= limit.duration_seconds) || (result.operations >= limit.operations)) {
             break;
         }
 

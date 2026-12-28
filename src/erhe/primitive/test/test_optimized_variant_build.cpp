@@ -154,6 +154,26 @@ using erhe::primitive::Normal_style;
 using erhe::primitive::Primitive_render_shape;
 
 // A box shape with the CPU buffers and the Build_info its builds use.
+// Set while a lock is held: who takes the lock afterwards finds it set
+class Release_flag
+{
+public:
+    void set()
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_is_set = true;
+    }
+    [[nodiscard]] auto is_set() -> bool
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        return m_is_set;
+    }
+
+private:
+    std::mutex m_mutex;
+    bool       m_is_set{false};
+};
+
 class In_place_edit_fixture : public ::testing::Test
 {
 protected:
@@ -267,15 +287,27 @@ TEST_F(In_place_edit_fixture, a_build_writes_nothing_into_the_geometry)
 TEST_F(In_place_edit_fixture, a_direct_build_waits_for_the_edit)
 {
     erhe::primitive::Primitive primitive{geometry};
-    std::future<bool>          built;
+    std::shared_ptr<Geometry>  other_geometry = std::make_shared<Geometry>("other");
+    erhe::geometry::shapes::make_box(other_geometry->get_mesh(), -1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+    Release_flag               released;
+    std::promise<void>         build_starts;
+    std::promise<void>         raytrace_starts;
+    std::future<bool>          built;    // these two are true when the build ends after the edit
     std::future<bool>          raytrace;
     {
         const std::unique_lock<std::shared_mutex> content_lock = geometry->lock_content_for_edit();
-        built    = std::async(std::launch::async, [this]() { return shape.make_buffer_mesh(build_info, Normal_style::corner_normals); });
-        raytrace = std::async(std::launch::async, [&primitive]() { return primitive.make_raytrace(); });
-        EXPECT_EQ(built   .wait_for(std::chrono::milliseconds{100}), std::future_status::timeout);
-        EXPECT_EQ(raytrace.wait_for(std::chrono::milliseconds{100}), std::future_status::timeout);
+        built    = std::async(std::launch::async, [&]() { build_starts.set_value(); return shape.make_buffer_mesh(build_info, Normal_style::corner_normals) && released.is_set(); });
+        raytrace = std::async(std::launch::async, [&]() { raytrace_starts.set_value(); return primitive.make_raytrace() && released.is_set(); });
+        build_starts   .get_future().wait();
+        raytrace_starts.get_future().wait();
+        for (int i = 0; i < 200; ++i) { // the work of many builds: one that does not wait ends meanwhile
+            erhe::primitive::Primitive other{other_geometry};
+            EXPECT_TRUE(other.make_raytrace());
+        }
+        erhe::geometry::set_pointf(geometry->get_mesh().vertices, 0, GEO::vec3f{5.0f, 0.0f, 0.0f});
+        released.set();
     }
     EXPECT_TRUE(built.get());
     EXPECT_TRUE(raytrace.get());
+    EXPECT_EQ(get_max_x(), 5.0f) << "the build has the edit";
 }

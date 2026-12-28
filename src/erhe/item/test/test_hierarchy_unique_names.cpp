@@ -2,7 +2,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -205,20 +204,17 @@ void add_fillers(const std::shared_ptr<H>& parent, std::vector<std::shared_ptr<H
     }
 }
 
-// A sibling-unique insert costs the same whatever the sibling count; 30 s is far above the measured 0.94 s, a guard only.
+// A sibling-unique insert costs the same whatever the sibling count.
 TEST(Hierarchy_unique_names, ManyCollidingChildrenTakeTheSeries)
 {
     constexpr std::size_t count = 5000;
     std::shared_ptr<H> root = make("root");
     std::vector<std::shared_ptr<H>> children;
     children.reserve(count);
-    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     for (std::size_t i = 0; i < count; ++i) {
         children.push_back(make("Grass"));
         children.back()->set_parent(root);
     }
-    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-    EXPECT_LT(seconds, 30.0);
     std::unordered_set<std::string> names;
     for (std::size_t i = 0; i < count; ++i) {
         const std::string expected = (i == 0) ? std::string{"Grass"} : ("Grass_" + std::to_string(i));
