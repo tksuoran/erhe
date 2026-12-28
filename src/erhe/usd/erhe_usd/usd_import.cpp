@@ -912,7 +912,7 @@ public:
 
     std::size_t                set_count   {0};
     std::size_t                vertex_count{0};
-    std::vector<std::uint32_t> indices; // set_count * 4 per vertex
+    std::vector<std::uint16_t> indices; // set_count * 4 per vertex
     std::vector<float>         weights; // set_count * 4 per vertex
 };
 
@@ -952,7 +952,7 @@ public:
     const std::size_t slots = set_count * c_joints_per_set;
     result.set_count    = set_count;
     result.vertex_count = vertex_count;
-    result.indices.assign(vertex_count * slots, 0u);
+    result.indices.assign(vertex_count * slots, std::uint16_t{0});
     result.weights.assign(vertex_count * slots, 0.0f);
 
     // One influence of one vertex, sorted by weight so the strongest survive
@@ -961,10 +961,11 @@ public:
     {
     public:
         float         weight{0.0f};
-        std::uint32_t index {0};
+        std::uint16_t index {0};
     };
     std::vector<Influence> influences;
     influences.reserve(element_size);
+    std::size_t too_large_count = 0;
     for (std::size_t vertex = 0; vertex < vertex_count; ++vertex) {
         influences.clear();
         for (std::size_t element = 0; element < element_size; ++element) {
@@ -974,7 +975,11 @@ public:
             if ((weight <= 0.0f) || (index < 0)) {
                 continue;
             }
-            influences.push_back(Influence{.weight = weight, .index = static_cast<std::uint32_t>(index)});
+            if (index > std::numeric_limits<std::uint16_t>::max()) {
+                ++too_large_count;
+                continue;
+            }
+            influences.push_back(Influence{.weight = weight, .index = static_cast<std::uint16_t>(index)});
         }
         std::stable_sort(
             influences.begin(),
@@ -991,6 +996,12 @@ public:
             result.indices[(vertex * slots) + i] = influences[i].index;
             result.weights[(vertex * slots) + i] = influences[i].weight * scale;
         }
+    }
+    if (too_large_count > 0) {
+        log_usd->warn(
+            "USD prim '{}': {} influences name a joint past {}, the last one a vertex can name - left out",
+            usd_mesh.abs_path, too_large_count, std::numeric_limits<std::uint16_t>::max()
+        );
     }
     return result;
 }
@@ -4872,7 +4883,8 @@ private:
             soup->vertex_format.streams.front().emplace_back(Format::format_32_vec4_float, Vertex_attribute_usage::color, 0);
         }
         for (std::size_t set = 0; set < joint_influences.set_count; ++set) {
-            soup->vertex_format.streams.front().emplace_back(Format::format_32_vec4_uint,  Vertex_attribute_usage::joint_indices, set);
+            // The widest joint index of a soup (doc/erhe/primitive.md) and of a glTF file.
+            soup->vertex_format.streams.front().emplace_back(Format::format_16_vec4_uint,  Vertex_attribute_usage::joint_indices, set);
             soup->vertex_format.streams.front().emplace_back(Format::format_32_vec4_float, Vertex_attribute_usage::joint_weights, set);
         }
         soup->vertex_format.streams.front().finalize_stride();
@@ -4941,7 +4953,7 @@ private:
                     const std::size_t slots = joint_influences.set_count * c_joints_per_set;
                     for (std::size_t set = 0; set < joint_influences.set_count; ++set) {
                         const std::size_t   base = (usd_vertex * slots) + (set * c_joints_per_set);
-                        const std::uint32_t index_values[4] = {
+                        const std::uint16_t index_values[4] = {
                             joint_influences.indices[base + 0],
                             joint_influences.indices[base + 1],
                             joint_influences.indices[base + 2],

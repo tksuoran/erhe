@@ -1158,7 +1158,8 @@ the conversion builds exactly that.
 - `primvars:skel:jointIndices` / `jointWeights` are vertex-variability
   primvars, so they land on the vertex the USD point became - on the geogram
   vertex for a geometry-normative mesh and on every corner of that point for a
-  soup mesh. erhe carries two sets of four influences per vertex; the strongest
+  soup mesh, whose joint indices are uint16; an influence that names a joint
+  past 65535 is left out with a warning. erhe carries two sets of four influences per vertex; the strongest
   `4 * set_count` of the `elementSize` USD authors are kept, their weights
   normalized to sum to one, and an `elementSize` above eight is one warning
   per mesh.

@@ -7,11 +7,13 @@
 
 #include "test_temporary_directory.hpp"
 
+#include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_item/hierarchy.hpp"
 #include "erhe_item/item.hpp"
 #include "erhe_item/typed.hpp"
 #include "erhe_primitive/primitive.hpp"
+#include "erhe_primitive/triangle_soup.hpp"
 #include "erhe_property/property_metadata.hpp"
 #include "erhe_scene/animation.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -27,6 +29,8 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -247,6 +251,50 @@ TEST_F(Usd_skinning, joint_influences_land_on_the_vertices_normalized)
         }
         // elementSize is 2, so the second set is not written at all.
         EXPECT_FALSE(attributes.vertex_joint_indices(1).try_get(vertex).has_value()) << "vertex " << vertex;
+    }
+}
+
+// A subdivision cage is a triangle soup, whose joint indices are 8 or 16 bits
+// wide (doc/erhe/primitive.md); glTF has no wider ones.
+TEST(Usd_skinning_cage, joint_influences_land_on_the_soup)
+{
+    std::string                       text   = read_file(test_data_path("skinning.usda"));
+    const std::string                 scheme = "subdivisionScheme = \"none\"";
+    const std::string::size_type      begin  = text.find(scheme);
+    ASSERT_NE(begin, std::string::npos);
+    text.replace(begin, scheme.size(), "subdivisionScheme = \"catmullClark\"");
+    const std::filesystem::path path = temporary_path("skinning_cage.usda");
+    std::ofstream{path, std::ios::binary} << text;
+
+    const std::shared_ptr<erhe::scene::Node> root   = std::make_shared<erhe::scene::Xform>("import_root");
+    const erhe::usd::Usd_load_result         result = load(path, root);
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const std::shared_ptr<erhe::Hierarchy> body = find_prim(root, "body");
+    ASSERT_NE(body, nullptr);
+    const std::vector<erhe::scene::Mesh_primitive>&        primitives = static_cast<const erhe::scene::Mesh*>(body.get())->get_primitives();
+    ASSERT_EQ(primitives.size(), 1u);
+    const std::shared_ptr<erhe::primitive::Triangle_soup>& soup = primitives.front().primitive->render_shape->get_triangle_soup();
+    ASSERT_NE(soup, nullptr);
+    using erhe::dataformat::Vertex_attribute_usage;
+    const erhe::dataformat::Attribute_stream joints  = soup->vertex_format.find_attribute(Vertex_attribute_usage::joint_indices, 0);
+    const erhe::dataformat::Attribute_stream weights = soup->vertex_format.find_attribute(Vertex_attribute_usage::joint_weights, 0);
+    ASSERT_NE(joints.attribute, nullptr);
+    ASSERT_NE(weights.attribute, nullptr);
+    ASSERT_EQ(joints.attribute->format,  erhe::dataformat::Format::format_16_vec4_uint);
+    ASSERT_EQ(weights.attribute->format, erhe::dataformat::Format::format_32_vec4_float);
+    ASSERT_EQ(soup->get_vertex_count(), 4u);
+    const std::uint16_t expected_joints [4][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 0}};
+    const float         expected_weights[4][2] = {{1.0f, 0.0f}, {0.75f, 0.25f}, {0.75f, 0.25f}, {1.0f, 0.0f}};
+    for (std::size_t vertex = 0; vertex < 4; ++vertex) {
+        std::uint16_t joint_values [4];
+        float         weight_values[4];
+        const std::uint8_t* const source = soup->vertex_data.data() + (vertex * joints.stream->stride);
+        std::memcpy(joint_values,  source + joints.attribute->offset,  sizeof(joint_values));
+        std::memcpy(weight_values, source + weights.attribute->offset, sizeof(weight_values));
+        for (std::size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ  (joint_values [i], expected_joints [vertex][i])        << "vertex " << vertex << " slot " << i;
+            EXPECT_NEAR(weight_values[i], expected_weights[vertex][i], 1e-5f) << "vertex " << vertex << " slot " << i;
+        }
     }
 }
 

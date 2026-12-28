@@ -1060,6 +1060,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Fixed
 
+- `erhe::usd`: the joint indices of a triangle soup are 16 bits wide, as those of a glTF import; a scene with such a mesh did not export as `.gltf` (`doc/erhe/usd.md`).
 - `erhe::gltf`: a file whose `ERHE_pvs` or optimized mesh data lacks a member loads without that data; the whole file was refused.
 - `erhe::codegen`: a number in a configuration file that is beyond the range of `float` is reported as a wrong value and the field keeps its default; it became infinity, which the next save wrote as null.
 - `erhe::geometry`: `Frame_carry` moves the stored `facet_centroid` of the facets a vertex move changes; `get_facets()` gives `Facet_element` (`doc/erhe/geometry.md` "Corner frames").
