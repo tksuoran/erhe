@@ -171,12 +171,6 @@ auto c_str(const VkObjectType object_type) -> const char*
         case VK_OBJECT_TYPE_PERFORMANCE_CONFIGURATION_INTEL: return "PERFORMANCE_CONFIGURATION_INTEL";
         case VK_OBJECT_TYPE_DEFERRED_OPERATION_KHR:          return "DEFERRED_OPERATION_KHR";
         case VK_OBJECT_TYPE_INDIRECT_COMMANDS_LAYOUT_NV:     return "INDIRECT_COMMANDS_LAYOUT_NV";
-#ifdef VK_ENABLE_BETA_EXTENSIONS
-        case VK_OBJECT_TYPE_CUDA_MODULE_NV:                  return "CUDA_MODULE_NV";
-#endif
-#ifdef VK_ENABLE_BETA_EXTENSIONS
-        case VK_OBJECT_TYPE_CUDA_FUNCTION_NV:                return "CUDA_FUNCTION_NV";
-#endif
         case VK_OBJECT_TYPE_BUFFER_COLLECTION_FUCHSIA:       return "BUFFER_COLLECTION_FUCHSIA";
         case VK_OBJECT_TYPE_MICROMAP_EXT:                    return "MICROMAP_EXT";
         case VK_OBJECT_TYPE_TENSOR_ARM:                      return "TENSOR_ARM";

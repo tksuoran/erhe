@@ -311,7 +311,7 @@ themselves (see `doc/agents/windows.md`):
 -   `scripts/configure_xcode_metal4.sh` -- Metal 4 backend (`build_xcode_metal4`, `ERHE_GRAPHICS_API=metal4`)
 -   `scripts/configure_xcode_metal4_box3d.sh` -- Metal 4 backend with Box3D physics (`build_xcode_metal4_box3d`, `ERHE_PHYSICS_LIBRARY=box3d`)
 -   `scripts/configure_xcode_metal_asan.sh` -- Metal with AddressSanitizer
--   `scripts/configure_xcode_vulkan.sh` -- Vulkan backend (MoltenVK or KosmicKrisp)
+-   `scripts/configure_xcode_vulkan.sh` -- Vulkan backend (KosmicKrisp)
 -   `scripts/configure_xcode_vulkan_asan.sh` -- Vulkan with AddressSanitizer
 -   `scripts/configure_xcode_vulkan_minimal.sh` -- Vulkan with optional libraries off
 -   `scripts/configure_ninja_macos_vulkan.sh` -- Vulkan backend with Ninja, a Debug build in `build_ninja_macos_vulkan/` (what CI builds)

@@ -211,6 +211,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   triangle without area. Corner indices, the direction of the generated facet texture coordinates (set 1) and the points of
   a Distribute node on a gyro mesh change with it.
 
+### Removed
+
+- `erhe::graphics`: `Device_info::use_constant_alpha_color_blend_factors`, which was false on MoltenVK alone. MoltenVK is not supported on macOS; the Vulkan driver there is KosmicKrisp.
+
 ### Fixed
 
 - `erhe::gltf`: a `.glb` export of an invalid document fails with the reason in `Gltf_export_document::error`, as a `.gltf` export does; the invalid file was written.

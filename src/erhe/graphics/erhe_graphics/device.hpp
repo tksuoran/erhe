@@ -263,11 +263,6 @@ public:
     // depthClamp device feature (enabled whenever the physical device has it);
     // OpenGL (core since 3.2) and Metal always support it.
     bool use_depth_clamp             {true};
-    // Blending_factor::constant_alpha / one_minus_constant_alpha are valid as
-    // color (rgb) blend factors. Vulkan: false only on a portability-subset
-    // device whose constantAlphaColorBlendFactors feature is false (MoltenVK);
-    // OpenGL and Metal always support them.
-    bool use_constant_alpha_color_blend_factors{true};
     // Base_render_pipeline_create_info::color_blend_attachments is honoured.
     // Vulkan: the independentBlend device feature; OpenGL and Metal always.
     bool independent_blend           {true};

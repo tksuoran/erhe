@@ -28,6 +28,13 @@ Read first: the backend's document (`doc/erhe/vulkan_backend.md`,
   windowed. The scenario is the `mcp_server_tests` case
   `scene_close_and_reset_with_mesh_operations_and_import_in_flight`.
 - CI: LeakSanitizer is not enabled.
+- MoltenVK is not supported (user, 2026-12-28) and the portability subset is
+  gone from the code. Remove the workarounds that are left: `use_moltenvk`,
+  the instance extension `VK_KHR_portability_enumeration` (first see on a Mac
+  that KosmicKrisp is found without it), the forced indirect draw emulation,
+  the `CONSTANT_COLOR` blend factors in `app_rendering.cpp`, the immutable
+  comparison samplers and `moltenvk_display_timing`; then its mentions in the
+  documents and in Work order item 6.
 
 ## Needs another platform or hardware
 
@@ -81,13 +88,6 @@ Read first: the backend's document (`doc/erhe/vulkan_backend.md`,
 
 ## Needs the user
 
-- MoltenVK retirement. The user ruled on 2026-12-05 that MoltenVK no longer
-  needs to be supported (`doc/agents/macos.md` "Vulkan drivers"). About thirty
-  documents still mention it (plans for frame pacing, the Metal backend, PVS
-  and others, `doc/erhe/vulkan_backend.md` "Portability subset"), Work order
-  item 6 names MoltenVK fullscreen, and the code keeps its MoltenVK-only paths
-  (the portability subset). Whether to sweep the documents and remove those
-  paths waits for the user.
 - **39.** Power save as an input of the frame pacer: built, enforcement on; the
   user's test on the Radeon 890M machine remains, including the frames
   over 200 ms seen after focus returned (`doc/plans/power_save_pacing.md`
