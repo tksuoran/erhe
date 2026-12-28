@@ -26,6 +26,10 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
   takes over 4 GB at times. Find what holds it (the shadow maps and the vertex
   pools of closed scenes first), and let a failed image allocation not end the
   editor.
+- GPU memory of several open scenes: each scene with a viewport takes about 2 GB
+  at the default quality (shadow, tint and cube maps about 700 MB, then the
+  multisampled viewport images and the mesh pools); four in
+  `skeleton_editing_verify.py` reach 8 GB. Free the images of a hidden viewport.
 - Metal: `scripts/rc_texel_verify.py` fails (779, 184, 7695 and 2491 texels
   differ) where Vulkan passes: radiance cascades or their readback.
 - `--headless` with OpenGL (the user, 2026-12-27): an editor that runs, renders
