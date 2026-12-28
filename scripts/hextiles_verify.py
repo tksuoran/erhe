@@ -72,6 +72,9 @@ Groups; without an --only-* option all of them run:
                  SIGTERM and a second run that takes the game up again, a stop at the time limit, a game with --host
                  (scripts/hextiles_host.py) on the biggest map; no process is left
 
+Every hextiles runs on the deterministic clock (doc/hextiles.md "Clock"), so nothing depends on how fast this computer is: a player
+is on the wall clock only when that is what is looked at (WALL_CLOCK). A time limit here is a guard that ends a run which hangs.
+
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
 
@@ -107,8 +110,9 @@ import editor_build
 import hextiles_fake_router
 
 REPO_ROOT = editor_build.REPO_ROOT
-WAIT_FOR_DRIVER_S = 600  # how long a process waits for its next steps
-ANSWER_TIMEOUT_S = 180
+# Guards, for a run that hangs: a check that comes near one of them on a slow computer has another fault
+GUARD_S = 600
+WAIT_FOR_DRIVER_S = 3600  # how long a process waits for its next steps
 SEED = 14
 # Short distances, so that a city is within reach in the first turns
 PARAMETERS = {"seed": SEED, "coastal_city_count": 40, "land_city_count": 50, "minimum_city_distance": 4, "starting_city_count": 3}
@@ -260,6 +264,8 @@ port_reservations = []
 
 
 SEARCH_PORT_VARIABLE = "ERHE_HEXTILES_SEARCH_PORT"  # of the search for open lobbies; 0 turns it off
+CLOCK_VARIABLE = "ERHE_DETERMINISTIC_CLOCK"
+WALL_CLOCK = {CLOCK_VARIABLE: "0"}  # for a Player whose subject is the wall clock
 LISTEN_ADDRESS_VARIABLE = "ERHE_HEXTILES_LISTEN_ADDRESS"  # where the lobby of hextiles listens (doc/hextiles.md "Network play")
 LOOPBACK = "127.0.0.1"  # the lobbies of the tests listen there: no other computer reaches them, and no firewall asks about them
 ALL_INTERFACES = "0.0.0.0"
@@ -308,7 +314,7 @@ def get_listen_addresses(pid, port):
     """The addresses at which the process listens on the TCP port; None where they cannot be read (Linux and Windows can)."""
     if sys.platform == "win32":
         addresses = []
-        output = subprocess.run(["netstat", "-a", "-n", "-o", "-p", "TCP"], check=True, capture_output=True, text=True, timeout=60).stdout
+        output = subprocess.run(["netstat", "-a", "-n", "-o", "-p", "TCP"], check=True, capture_output=True, text=True, timeout=GUARD_S).stdout
         for line in output.splitlines():
             fields = line.split()
             # the name of the state is translated; a listening socket has no peer
@@ -348,12 +354,12 @@ class Player:
         if not plays_recap:
             self._turn_recap_off()
         self.request_count = 0
-        self.answer_timeout_s = ANSWER_TIMEOUT_S
+        self.answer_timeout_s = GUARD_S
         self.view = None
         self._write("steps_0.json", [self._next_steps(1)])
         self.log = os.path.join(self.directory, "log.txt")
         environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_USER_DIRECTORY=working_directory, ERHE_AUTOMATED_TEST="1",
-                           **{LISTEN_ADDRESS_VARIABLE: LOOPBACK, SEARCH_PORT_VARIABLE: "0", **(environment or {})})
+                           **{CLOCK_VARIABLE: "1", LISTEN_ADDRESS_VARIABLE: LOOPBACK, SEARCH_PORT_VARIABLE: "0", **(environment or {})})
         environment = {name: value for name, value in environment.items() if value is not None}  # None takes a variable away
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
@@ -382,9 +388,9 @@ class Player:
         """Gives the process steps and does not wait for them."""
         self.request_count += 1
         n = self.request_count
+        steps = [{"timeout_s": GUARD_S, **step} for step in steps]
         self._write(f"steps_{n}.json", [*steps, {"view": self._path(f"view_{n}.json")}, self._next_steps(n + 1)])
-        # a step with a limit of its own may take that long
-        self.answer_timeout_s = ANSWER_TIMEOUT_S + sum(step.get("timeout_s", 0) for step in steps if isinstance(step, dict))
+        self.answer_timeout_s = GUARD_S + sum(step["timeout_s"] for step in steps)  # a step that runs out of time ends the process before
 
     def receive(self):
         """The view after the last steps."""
@@ -413,16 +419,13 @@ class Player:
     def quit(self):
         self.request_count += 1
         self._write(f"steps_{self.request_count}.json", [{"quit": True}])
-        return self.process.wait(timeout=ANSWER_TIMEOUT_S)
+        return self.process.wait(timeout=GUARD_S)
 
     def stop(self):
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
         check_vulkan_log(self.log, is_program_log=True)
-
-
-AGENT_LINE_TIMEOUT_S = 30
 
 
 class Command_counter:
@@ -491,7 +494,7 @@ class Agent:
         self.write(json.dumps(message))
         return None if notification else self.last_id
 
-    def read(self, timeout=AGENT_LINE_TIMEOUT_S):
+    def read(self, timeout=GUARD_S):
         """The next message of the process, or None at the end of its output; TimeoutError when there is none in time."""
         try:
             item = self._lines.get(timeout=timeout)
@@ -513,7 +516,7 @@ class Agent:
         message["position"] = position
         return message
 
-    def answer(self, request_id, timeout=AGENT_LINE_TIMEOUT_S):
+    def answer(self, request_id, timeout=GUARD_S):
         """The answer with this id; the others that arrive first are kept."""
         deadline = time.monotonic() + timeout
         while request_id not in self.stash:
@@ -524,7 +527,7 @@ class Agent:
             self.stash[message.get("id")] = message
         return self.stash.pop(request_id)
 
-    def request(self, method, params=None, timeout=AGENT_LINE_TIMEOUT_S):
+    def request(self, method, params=None, timeout=GUARD_S):
         return self.answer(self.send(method, params), timeout)
 
     def send_call(self, tool, arguments=None):
@@ -533,7 +536,7 @@ class Agent:
             self.rules_requests.add(request_id)
         return request_id
 
-    def result(self, request_id, timeout=AGENT_LINE_TIMEOUT_S):
+    def result(self, request_id, timeout=GUARD_S):
         """(is_error, text) of the answer to a call."""
         message = self.answer(request_id, timeout)
         if "result" not in message:
@@ -544,7 +547,7 @@ class Agent:
             self.positions.append(message["position"])
         return message["result"]["isError"], text
 
-    def call(self, tool, arguments=None, timeout=AGENT_LINE_TIMEOUT_S):
+    def call(self, tool, arguments=None, timeout=GUARD_S):
         return self.result(self.send_call(tool, arguments), timeout)
 
     def is_running(self):
@@ -552,7 +555,7 @@ class Agent:
 
     def end_input(self):
         self.process.stdin.close()
-        return self.process.wait(timeout=30)
+        return self.process.wait(timeout=GUARD_S)
 
     def stop(self):
         """Only the process that this object started."""
@@ -1556,7 +1559,7 @@ def run_matchups(player):
     name = "hextiles_sim" + os.path.splitext(player.executable)[1]
     with open(os.path.join(directory, "output.txt"), "w", encoding="utf-8") as output:
         subprocess.run([os.path.join(os.path.dirname(player.executable), name), "--matchups", "--fights", "1", "--output", directory],
-                       cwd=player.working_directory, check=True, stdout=output, stderr=subprocess.STDOUT, timeout=ANSWER_TIMEOUT_S)
+                       cwd=player.working_directory, check=True, stdout=output, stderr=subprocess.STDOUT, timeout=GUARD_S)
     with open(os.path.join(directory, "matchups.json"), encoding="utf-8") as file:
         result = json.load(file)
     return result, {(m["terrain_class"], m["attacker"], m["defender"]): m for m in result["matchups"]}
@@ -1662,7 +1665,7 @@ def check_oracle_in_game(host, client):
 
 
 OBSERVED_GAME_PARAMETERS = {"seed": SEED}
-OBSERVED_GAME_TIMEOUT_S = 600
+OBSERVED_GAME_TIMEOUT_S = 3600  # a guard too; the replay of a whole game is shown
 NO_REPLAY_ITEMS = ("Live", "Speed", "View", "< Turn", "Play", "Pause")
 
 
@@ -2727,9 +2730,9 @@ def check_recap(player, target):
     check(view["recap"]["position"] == position and not view["recap"]["is_playing"], "Pause stops it")
     view = player.play(click("Recap Position", "Reports"))
     check(0 < view["recap"]["position"] < end, f"a click into the middle of the slider goes to step {view['recap']['position']} of {end}")
-    began = time.monotonic()
-    view = player.play({"presentation_time": "run"}, click("|<", "Reports"), click("Play", "Reports"), {"wait": {"recap": False}, "timeout_s": 60})
-    took = time.monotonic() - began
+    began = view["frames"]["updates"]
+    view = player.play({"presentation_time": "run"}, click("|<", "Reports"), click("Play", "Reports"), {"wait": {"recap": False}})
+    took = (view["frames"]["updates"] - began) / 60
     check(took > 2 * 3 * 1.2, f"at half speed the three shots take {took:.1f} s")
     check(view["is_own_turn"] and own_hit_points(view) == hit_points and view["selected_unit"] == selected, "and then the map shows the units as they are now")
     view = player.play(click("Play", "Reports"), {"key": "x"})
@@ -2748,7 +2751,7 @@ def check_recap_at_turn_start(host, client, target, gun_id):
     host.play(click_hex(target, "right"), {"wait": {"animating": False}})
     view = finish_turn(host, client)
     check(view["recap"]["is_shown"] and view["recap"]["is_at_turn_start"], "the recap plays when the turn starts")
-    client.play({"wait": {"recap": False}, "timeout_s": 30})
+    client.play({"wait": {"recap": False}})
     view = toggle_turn_start(client)
     check(view["is_own_turn"] and not view["recap"]["is_at_turn_start"], "to its end, and the option is off again")
     finish_turn(client, host)
@@ -2859,7 +2862,7 @@ def start_touch_player(executable, base_directory, name, tablet, font_size=None,
     if font_size is not None:
         with open(os.path.join(state, "view.json"), "w", encoding="utf-8") as file:
             json.dump({"ui_font_size": font_size, "play_recap_at_turn_start": False}, file)
-    return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet, *(("--draw-on-demand",) if draws_on_demand else ())), environment={"ERHE_DETERMINISTIC_CLOCK": "1", **(environment or {})})
+    return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet, *(("--draw-on-demand",) if draws_on_demand else ())), environment=environment)
 
 
 def go_back(player, page):
@@ -3080,7 +3083,7 @@ def check_touch_game(player):
         if any(item["label"] == "End Anyway" for item in view["item_rects"]):
             check_item_sizes(view, "Panel", [], "question about the cities")
             view = player.play(tap("End Anyway"))
-        view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+        view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}})
         check(view["turn"] == turn + 1, f"a tap on End Turn ends the turn from the {tab} tab")
     view = player.play(tap("Menu", window="Map Menu"), tap("Leave Game", window="Menu"))
     check_item_sizes(view, "Menu", [], "question before the game is left")
@@ -3149,7 +3152,7 @@ def check_touch_settings(player):
     check(player.quit() == 0, "the program ends")
 
     again = Player("Ann", player.executable, player.working_directory, "hextiles_verify_touch_settings_again",
-                   arguments=("--touch", "--tablet", "1280x800@1.5"), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+                   arguments=("--touch", "--tablet", "1280x800@1.5"))
     try:
         again.play(tap("Host Game", window="Menu"))
         view = host_bot_game(again)
@@ -3416,10 +3419,10 @@ def check_touch_search(executable, base_directory, name="touch_search", tablet="
     player = start_touch_player(executable, base_directory, name, tablet, environment=environment)
     directory = f"{base_directory}_{name}_host"
     make_working_directory(directory)
-    host = Player("Bob", executable, directory, f"hextiles_verify_{name}_host", environment={"ERHE_DETERMINISTIC_CLOCK": "1", **environment})
+    host = Player("Bob", executable, directory, f"hextiles_verify_{name}_host", environment=environment)
 
     def wait_for_lobbies(count):
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + GUARD_S
         view = player.play()
         while len(view["open_lobbies"]) != count and time.monotonic() < deadline:
             view = player.play({"wait": {"updates": 5}})
@@ -3461,7 +3464,11 @@ def check_touch_search(executable, base_directory, name="touch_search", tablet="
         check(view["lobby"] == ["Bob", "Player 2"] and view["open_lobbies"] == [], f"a tap on Join joins it: {view['lobby']}")
         player.play(tap("Cancel", window="Join Game"))
         check(len(wait_for_lobbies(1)) == 1, "after Cancel it is found again")
-        check(host.quit() == 0 and wait_for_lobbies(0) == [], "a host that is gone is taken from the list")
+        check(host.quit() == 0, "the host ends")
+        player.play({"wait": {"updates": 600}})
+        check(len(player.view["open_lobbies"]) == 1, "10 s of frames are no silence of another program")
+        player.play({"advance_time": 8.0})  # longer than the search waits for an answer
+        check(wait_for_lobbies(0) == [], "a host that is gone is taken from the list")
         check(player.quit() == 0, "the script of touch_search ends without a failure")
     finally:
         player.stop()
@@ -3815,7 +3822,7 @@ def check_touch(executable, base_directory):
         directory = f"{base_directory}_{name}_host"
         make_working_directory(directory)
         shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
-        host = Player("Bob", executable, directory, f"hextiles_verify_{name}_host", environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+        host = Player("Bob", executable, directory, f"hextiles_verify_{name}_host")
         try:
             check_touch_play(host, player, f"{tablet} with a font of {font_size or 16:.0f}")
             check(player.quit() == 0 and host.quit() == 0, f"the scripts of {name} end without a failure")
@@ -3957,7 +3964,7 @@ def check_touch_pause(player):
     tap_panel(player, PAUSES[0])
     turn = player.view["turn"]
     tap_end_turn(player)
-    view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+    view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}})
     city = own_unit(view, before["id"])
     check((city["pause_turns_left"], city["production_progress"]) == (0, before["production_progress"]), f"a pause of one turn is over after it, and the progress is still {city['production_progress']}")
     player.play(map_view(6.0, center=city["location"]))
@@ -4094,7 +4101,7 @@ def check_touch_city(player):
     city_id = city_of(view)["id"]
     turn = view["turn"]
     tap_end_turn(player)
-    view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60}, tap("City", window="Panel"))
+    view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}}, tap("City", window="Panel"))
     view = pick_city(player, city_id)
     city = view["touch"]["city"]
     check(city["makes"] == "Makes Infantry" and ", 1 of " in city["ready"], f"a turn later it has progress: {city['makes']}, {city['ready']}")
@@ -4279,7 +4286,7 @@ def check_touch_orders(player, executable, base_directory):
     """Orders by taps alone, against a second program that the steps of a mouse play."""
     directory = f"{base_directory}_touch_enemy"
     make_working_directory(directory)
-    enemy = Player("Bob", executable, directory, "hextiles_verify_touch_enemy", environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    enemy = Player("Bob", executable, directory, "hextiles_verify_touch_enemy")
     try:
         port = find_free_port()
         player.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": dict(SHORT_GAME_PARAMETERS, production_factor=1)}}, {"wait": {"state": "lobby"}})
@@ -4430,7 +4437,7 @@ def check_touch_unknown(player):
             player.play(tap(DIRECTIONS[max(moves, key=lambda index: distance(view, states[index]["position"], home))], window="Panel"), {"wait": {"animating": False}})
         else:
             tap_end_turn(player)
-            player.play({"wait": {"own_turn": True, "min_turn": view["turn"] + 1}, "timeout_s": 60})
+            player.play({"wait": {"own_turn": True, "min_turn": view["turn"] + 1}})
             tap_panel(player, "Unit")
     sight = 4  # of a city of size 4
     wrong = [state for state in states if (state["terrain_tile"] is None) != (distance(view, state["position"], home) > sight)]
@@ -4707,7 +4714,7 @@ def check_touch_cargo(player, lobby_scroll=-2000):
         while not units_of_type(player.view, product) and player.view["turn"] < last_turn:
             turn = player.view["turn"]
             tap_end_turn(player)
-            player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+            player.play({"wait": {"own_turn": True, "min_turn": turn + 1}})
         check_finished_city(player, product, "Skip" if product == "Infantry" else "Next")
     ship = units_of_type(player.view, "Transport")[0]["id"]
     engineers = units_of_type(player.view, "Engineers")[0]["id"]
@@ -4775,7 +4782,7 @@ def check_touch_cargo(player, lobby_scroll=-2000):
     player.screenshot("82_touch_ship")
     turn = player.view["turn"]
     tap_end_turn(player)
-    player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+    player.play({"wait": {"own_turn": True, "min_turn": turn + 1}})
     tap_unit(player, ship)
     view = tap_panel(player, "Unit")
     if "Next in Hex" in item_labels(view, "Panel"):
@@ -4919,7 +4926,7 @@ def check_wall_clock(player):
     """A tap that ends a wait of a second, for which the time of the last update is an old one."""
     updates = {"wait": {"updates": 3}}
     before = player.play(updates)["frames"]
-    for _ in range(ANSWER_TIMEOUT_S):
+    for _ in range(GUARD_S):
         frames = player.play(updates)["frames"]
         if frames["drawn"] - before["drawn"] <= 1:
             break
@@ -4994,14 +5001,30 @@ def check_rejoin_after_background(host, client):
         view = client.play({"wait": {"state": "playing", "min_own_units": 1}})
         check(view["state"] == "playing", "a client that lost its connection in the background rejoins by itself, also when the network comes later")
         host.play({"wait": {"away_players": 0}})
+        client.send({"wait": {"state": "closed"}}, {"wait": {"state": "playing", "min_own_units": 1}}, click("Units", "Game"))  # before: it is back in some frames
         proxy.break_connections(block=False)
-        view = client.play({"wait": {"state": "closed"}}, {"wait": {"state": "playing", "min_own_units": 1}}, click("Units", "Game"))
+        view = client.receive()
         check("Units" in view["windows"], "so does one that notices the loss after its return, and no question is left open")
+        host.play({"wait": {"away_players": 0}})
+
+        view = client.play({"wait": {"updates": 3000}})
+        check(view["state"] == "playing", "50 s of frames are no silence of the host")
+        client.send({"wait": {"state": "closed"}}, {"wait": {"state": "playing", "min_own_units": 1}})
+        host.play({"advance_time": FROZEN_TIME_S}, {"wait": {"away_players": 1}})
+        view = client.receive()
+        check(view["state"] == "playing", "a client that was silent for too long for the host is given up, and rejoins")
+        host.play({"wait": {"away_players": 0}})
+        client.play({"advance_time": 60.0}, {"wait": {"state": "closed"}})  # also the time after the return in which it rejoins by itself
+        view = client.play({"wait": {"updates": 180}})
+        check(view["state"] == "closed" and view["end"] == "The connection to the host was lost", f"a host that was silent for too long is given up, long after the return for good: {view['end']}")
+        client.play(click("Back to Menu", "Disconnected"))
+        rejoin(client)
+        client.play({"wait": {"state": "playing", "min_own_units": 1}})
     finally:
         proxy.close()
 
 
-FROZEN_TIME_S = 34  # the host gives up a connection after 30 s of silence
+FROZEN_TIME_S = 34  # a connection that was silent for 30 s is given up
 
 
 def start_background_bot_game(player):
@@ -5011,38 +5034,30 @@ def start_background_bot_game(player):
 
 
 def check_frozen_with_bot(executable, base_directory, arguments):
-    """The system freezes a program (Android in the background); the bot of the program plays on after it."""
-    players = {}
-    try:
-        # A program in front, as on a computer that slept, does not take the time as a standstill: the host drops the bot, which rejoins
-        for name, is_background in (("in the background", True), ("in front", False)):
-            directory = f"{base_directory}_background_{name.replace(' ', '_')}"
-            make_working_directory(directory)
-            shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
-            players[name] = Player("Ann", executable, directory, "hextiles_verify_background_frozen", arguments=arguments)
-            start_background_bot_game(players[name])
-            players[name].play(*([{"background": True}] if is_background else []), {"wait": {"updates": 30}})
-        closed_before = read_log(players["in front"]).count("connection close detected")
-        for player in players.values():
-            player.process.send_signal(signal.SIGSTOP)
-        time.sleep(FROZEN_TIME_S)  # a stopped program reports nothing: this time is what is tested
-        for player in players.values():
-            player.process.send_signal(signal.SIGCONT)
-        for name, player in players.items():
-            before = player.view["turn"]
-            view = player.play(*([{"background": False}] if name == "in the background" else []), {"wait": {"updates": 90}})
+    """The system freezes a program (Android in the background), which advance_time stands for; the bot of the program plays on after it."""
+    lost_text = "connection close detected"
+    # A program in front, as on a computer that slept, does not take the time as a standstill: the host drops the bot, which rejoins
+    for name, is_background in (("in the background", True), ("in front", False)):
+        directory = f"{base_directory}_background_{name.replace(' ', '_')}"
+        make_working_directory(directory)
+        shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+        player = Player("Ann", executable, directory, "hextiles_verify_background_frozen", arguments=arguments)
+        try:
+            start_background_bot_game(player)
+            player.play(*([{"background": True}] if is_background else []), {"wait": {"updates": 2000}})
+            lost_before = read_log(player).count(lost_text)
+            check(player.view["away_players"] == [], f"33 s of frames {name} are no silence of the bot")
+            before = player.play({"advance_time": FROZEN_TIME_S})["turn"]
+            play_until(player, lambda view: read_log(player).count(lost_text) > lost_before)
+            view = player.play(*([{"background": False}] if is_background else []), {"wait": {"away_players": 0}}, {"wait": {"updates": 90}})
             check(view["away_players"] == [], f"the bot of a program {name} is there after it was frozen: away {view['away_players']}")
             question = [tap("End Anyway")] if any(item["label"] == "End Anyway" for item in player.play(tap("End Turn", window="Map End Turn"))["item_rects"]) else []
             view = player.play(*question, {"wait": {"own_turn": True, "min_turn": before + 1}})
             check(view["turn"] == before + 1 and view["away_players"] == [], f"and plays its turn: turn {view['turn']}")
-        # The one in the background rejoins too when it was frozen in the middle of an update
-        closed_count = read_log(players["in front"]).count("connection close detected") - closed_before
-        check(closed_count == 1, f"the bot in front has lost its connection and is back: {closed_count}")
-        check(all(player.quit() == 0 for player in players.values()), "the scripts end without a failure")
-    finally:
-        for player in players.values():
-            if player.process.poll() is None:
-                player.process.send_signal(signal.SIGCONT)
+            lost_count = read_log(player).count(lost_text) - lost_before
+            check(lost_count == 1, f"the bot has lost its connection once and is back: {lost_count}")
+            check(player.quit() == 0, "the script ends without a failure")
+        finally:
             player.stop()
 
 
@@ -5057,7 +5072,7 @@ def check_background(executable, base_directory):
     make_working_directory(directory)
     shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
     touch = ("--touch", "--tablet", "1280x800@1.5", "--draw-on-demand", "--sound", "silent")
-    player = Player("Ann", executable, directory, "hextiles_verify_background", arguments=touch, environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    player = Player("Ann", executable, directory, "hextiles_verify_background", arguments=touch)
     try:
         check_draw_on_demand(player)
         check_background_game(player)
@@ -5067,14 +5082,13 @@ def check_background(executable, base_directory):
         check(text.count("Sound is played with") == 1, "the sound device that was stopped is started again, ten times")
     finally:
         player.stop()
-    player = Player("Ann", executable, directory, "hextiles_verify_background_clock", arguments=touch)
+    player = Player("Ann", executable, directory, "hextiles_verify_background_clock", arguments=touch, environment=WALL_CLOCK)
     try:
         check_wall_clock(player)
         check(player.quit() == 0, "the script ends without a failure")
     finally:
         player.stop()
-    if hasattr(signal, "SIGSTOP"):
-        check_frozen_with_bot(executable, base_directory, touch)
+    check_frozen_with_bot(executable, base_directory, touch)
     client_directory = directory + "_client"
     make_working_directory(client_directory)
     host   = Player("Ann", executable, directory, "hextiles_verify_background_host")
@@ -5092,8 +5106,8 @@ def check_turns_of_the_computer(executable, base_directory):
     directory = base_directory + "_recap"
     make_working_directory(directory)
     shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
-    # A step without a report is held for three frames: by the time of the system a slow program is past the recap before a reply
-    player = Player("Ann", executable, directory, "hextiles_verify_recap", environment={"ERHE_DETERMINISTIC_CLOCK": "1"}, plays_recap=True)
+    # A step without a report is held for three frames
+    player = Player("Ann", executable, directory, "hextiles_verify_recap", plays_recap=True)
     agent = None
     try:
         port = find_free_port()
@@ -5122,11 +5136,11 @@ def check_turns_of_the_computer(executable, base_directory):
             view = player.receive()
             if seen_count > 0:
                 break
-            player.play({"wait": {"recap": False}, "timeout_s": 60})
+            player.play({"wait": {"recap": False}})
         check(seen_count > 0, f"the map holds still in {turn} turns of the agent, also when it moves in sight")
         check(view["recap"]["is_shown"] and view["recap"]["is_playing"] and not view["recap"]["is_holding"], f"then the recap plays the {view['recap']['end']} steps that the player saw")
         player.screenshot("58_recap_of_an_agent")
-        view = player.play({"wait": {"recap": False}, "timeout_s": 60})
+        view = player.play({"wait": {"recap": False}})
         check(view["is_own_turn"] and not view["recap"]["is_holding"] and view["recap"]["is_available"] and view["enemy_units"] != before["enemy_units"],
               "and the turn goes on in the present, with the enemy where it is now")
         leave_game(player)
@@ -5187,9 +5201,9 @@ def check_ranged_attack(host, client):
     check(after["shots_left"] == 3 and after["ammunition"] == 18, "the next turn brings the shots back, and the city the ammunition")
 
 
-def play_until(player, condition, timeout_s=10):
+def play_until(player, condition):
     """The view of the player once it meets the condition, or the last one: what another process did arrives when it arrives."""
-    deadline = time.monotonic() + timeout_s
+    deadline = time.monotonic() + GUARD_S
     view = player.play()
     while not condition(view) and time.monotonic() < deadline:
         view = player.play()
@@ -5983,7 +5997,7 @@ def check_tileset_marks(marked):
 
 def wait_for_reloads(player, count):
     """Plays views until the process has loaded saved images this often."""
-    end = time.monotonic() + 30
+    end = time.monotonic() + GUARD_S
     while player.play()["tile_set_reload_count"] < count and time.monotonic() < end:
         pass
     return player.view["tile_set_reload_count"]
@@ -6023,7 +6037,7 @@ def check_tileset_reload(marked, directory):
         before = refusals()
         with open(path, "wb") as file:
             file.write(broken)
-        end = time.monotonic() + 30
+        end = time.monotonic() + GUARD_S
         while refusals() == before and time.monotonic() < end:
             marked.play()
         color = center_color("reload_broken")
@@ -6128,7 +6142,7 @@ def check_icon_cache(executable, base_directory):
         shutil.rmtree(path) if os.path.isdir(path) else os.path.exists(path) and os.remove(path)
 
     def start(name):
-        player = Player(name, executable, directory, "hextiles_verify_icons_" + name.replace(" ", "_"), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+        player = Player(name, executable, directory, "hextiles_verify_icons_" + name.replace(" ", "_"))
         try:
             player.play(click("Map Editor", "Menu"), click("Elevation", "Map Generator"))  # the pointer leaves the map
             # Two players of 56 places in the unit tiles, after 8 other tiles; the last two are in the half size of a unit in a stack
@@ -6308,14 +6322,18 @@ def start_agent(host, name, port, tag, *arguments):
     return Agent(name, agent_executable(host), directory, port, *arguments)
 
 
-def wait_for_text(agent, part, tool="get_state", tries=40):
-    """Calls wait until the text has the part; the wait is the pause."""
-    text = ""
-    for _ in range(tries):
-        text = agent.call("wait", {"timeout_s": 2})[1]
-        if part in text:
+def wait_for_text(agent, *parts, wait_s=0.2):
+    """Calls wait until the text has one of the parts; the wait, which only a turn or an end cuts short, is the pause."""
+    deadline = time.monotonic() + GUARD_S
+    while True:
+        text = agent.call("wait", {"timeout_s": wait_s})[1]
+        if any(part in text for part in parts) or "NO CONNECTION" in text or time.monotonic() > deadline:
             return text
-    return text
+
+
+def wait_for_turn(agent):
+    """The text of wait when the agent has its turn, the game is over or the agent is out."""
+    return wait_for_text(agent, "YOUR TURN", "GAME OVER", "you are out", wait_s=50)
 
 
 def check_agent_protocol(agent, port, host):
@@ -6413,7 +6431,7 @@ def agent_turn_commands(agent, state, role):
 
 def play_agent_turn(agent, role, notes):
     """wait, get_state, get_moves for the units, one command with the turn's commands ending with end_round."""
-    is_error, text = agent.call("wait", {"timeout_s": 50})
+    text = wait_for_turn(agent)
     if "GAME OVER" in text or "you are out" in text:
         return text
     if "YOUR TURN" not in text:
@@ -6456,7 +6474,7 @@ def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=No
         agent.skip_count = 0
         agent.is_attacking = False
         agent.command_texts = []
-    first_texts = [agent.call("wait", {"timeout_s": 10})[1] for agent in agents]
+    first_texts = [wait_for_text(agent, "You are P") for agent in agents]
     order = [agent for agent, text in zip(agents, first_texts) if "You are P1" in text] + [agent for agent, text in zip(agents, first_texts) if "You are P2" in text]
     check(len(order) == 2, "the two agents are P1 and P2")
     is_over = False
@@ -6474,6 +6492,8 @@ def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=No
             text = play_agent_turn(order[index], roles[order[index].name], notes)
             if pending is not None and index == 0:
                 is_error, pending_text = order[1].result(pending)
+                if "call wait again" in pending_text:  # the turn before took longer than the wait
+                    pending_text = wait_for_turn(order[1])
                 check("YOUR TURN" in pending_text and "not your turn yet" not in pending_text, "a pending wait returns when the turn of the player begins")
                 pending = None
             if "GAME OVER" in text:
@@ -6495,7 +6515,7 @@ def play_agents(host, agents, roles, turn_limit, is_done=lambda: False, hooks=No
 def end_game_by_resignation(order, roles, notes):
     """A game that takes too long: the one that does not attack resigns."""
     loser = next((agent for agent in order if roles[agent.name] != "attacker"), order[1])
-    text = loser.call("wait", {"timeout_s": 50}, timeout=AGENT_LINE_TIMEOUT_S + 50)[1]
+    wait_for_turn(loser)
     is_error, text = loser.call("command", {"commands": ["resign"]})
     notes.append(f"{loser.name} resigns: {text!r}")
     return loser
@@ -6519,7 +6539,7 @@ def check_leaks(host, agents):
     can be ahead by the commands that it carried out while the result was on its way: a unit that only these show would pass."""
     leaks = find_leaks(["u1 u2", "u1 u3"], [0, 1], [{1, 2}, {1}, {3}])
     check(leaks == [(3, 1)], "a unit that is seen later only is a leak, one that was seen before is not")
-    view = host.play(*choose_in_replay("Speed", "As they come"), {"wait": {"game_over": True}, "timeout_s": 120})
+    view = host.play(*choose_in_replay("Speed", "As they come"), {"wait": {"game_over": True}})
     end = view["replay"]["end"]
     directory = os.path.join(host.directory, "leaks")
     shutil.rmtree(directory, ignore_errors=True)
@@ -6584,7 +6604,7 @@ def make_lose_connection_hook(proxy, host):
         is_error, text = bob.call("wait", {"timeout_s": 1})
         check(not is_error and "is lost" in text and "call wait again" in text, "wait during the loss returns at its timeout")
         proxy.unblock()
-        text = wait_for_text(bob, "YOUR TURN", tries=60)
+        text = wait_for_text(bob, "back in the game")  # the last view, which a wait during the loss tells, says YOUR TURN too
         check("YOUR TURN" in text and "back in the game" in text, "the agent rejoins by itself and wait returns the turn, with the news that it is back")
         view = host.play({"wait": {"away_players": 0}})
         check(view["away_players"] == [], "the host has it back")
@@ -6601,7 +6621,7 @@ def make_restart_hook(host, port):
         host.play({"wait": {"away_players": 1}})
         again = Agent("Ann", agent_executable(host), ann.working_directory, port)
         again.texts, again.positions, again.command_counter = ann.texts, ann.positions, ann.command_counter  # the same player, for the check of what it named
-        text = again.call("wait", {"timeout_s": 50})[1]
+        text = wait_for_text(again, "You are P")
         check("You are P1" in text or "You are P2" in text, "an agent that was killed and started again rejoins")
         state = again.call("get_state", {"full": True})[1]
         check("YOUR CITIES" in state and '"Ann" you' in state, "and has its seat, its cities and units")
@@ -6701,7 +6721,7 @@ def check_hide_and_disband(host, agent):
             break
         command_and_end_round(agent, commands, [])
         commands = []
-        agent.call("wait", {"timeout_s": 50})
+        wait_for_turn(agent)
     text = agent.call("command", {"commands": [f"hide {unit}", f"surface {unit}", f"hide {unit}"]})[1]
     row = next(row for row in parse_agent_state(agent.call("get_state", {"full": True})[1])["units"] if row.startswith(unit + " "))
     check(text.startswith("1 ok\n2 ok\n3 ok\n") and " hidden" in row, f"hide and surface are carried out and the state marks the unit: {row}")
@@ -6709,7 +6729,7 @@ def check_hide_and_disband(host, agent):
         shown = own_unit(view, int(unit[1:]))
         return shown is not None and shown["is_low"]
 
-    check(is_shown_low(play_until(host, is_shown_low, timeout_s=60)), "the host, which watches, sees the mode when its replay is there")
+    check(is_shown_low(play_until(host, is_shown_low)), "the host, which watches, sees the mode when its replay is there")
     text = agent.call("command", {"commands": ["end_round"]})[1]
     check("orders_missing" in text and unit not in re.findall(r"u\d+", text.partition("\n")[0]), "a hidden unit is not asked for an order")
     text = agent.call("command", {"commands": [f"disband {unit} u9999"]})[1]
@@ -6719,9 +6739,9 @@ def check_hide_and_disband(host, agent):
 def check_agent_building(host, agent, other):
     """Engineers builds a road at once and a fortress over turns, in which it needs no other order."""
     def play_other():
-        other.call("wait", {"timeout_s": 50})
+        wait_for_turn(other)
         command_and_end_round(other, [], [])
-        return agent.call("wait", {"timeout_s": 50})[1]
+        return wait_for_turn(agent)
 
     if "YOUR TURN" not in agent.call("get_state")[1]:
         play_other()
@@ -6750,7 +6770,7 @@ def check_agent_building(host, agent, other):
         text += play_other()
     check(f"Your {unit} Engineers at " in text and "has built a fortress." in text, "the news tell that it is done")
     is_seen = lambda view: any("has built a fortress" in report["text"] for report in view["reports"])
-    check(is_seen(play_until(host, is_seen, timeout_s=60)), "and so does the replay of the host")
+    check(is_seen(play_until(host, is_seen)), "and so does the replay of the host")
 
 
 def play_capture_game(host):
@@ -6772,7 +6792,7 @@ def play_capture_game(host):
         check_agent_building(host, loser, captor)
         is_error, text = loser.call("command", {"commands": ["resign"]})
         check("REFUSED" not in text, "the other one resigns")
-        text = captor.call("wait", {"timeout_s": 20})[1]
+        text = wait_for_turn(captor)
         check("GAME OVER" in text and "you won" in text, "and the one that captured wins")
         check_leaks(host, order)
         check_after_the_game(order, captor.name)
@@ -6786,7 +6806,7 @@ def check_refusal(host, port):
     """A third agent at a full lobby is told so, and does not try again."""
     cid = start_agent(host, "Cid", port, "g3")
     try:
-        is_error, text = cid.call("wait", {"timeout_s": 30})
+        text = wait_for_text(cid, "NO CONNECTION")
         check("NO CONNECTION" in text and "no free place" in text, f"an agent that the host refuses is told why by wait: {text.strip()[:80]}")
         is_error, text = cid.call("get_state")
         check(not is_error and "NO CONNECTION" in text, "and by get_state")
@@ -6806,22 +6826,22 @@ def play_bot_game(host):
         ann, bot = agents
         check(sorted(view["lobby_kinds"]) == ["agent", "bot"], "the lobby has an agent and a bot")
         for _ in range(3):
-            is_error, text = ann.call("wait", {"timeout_s": 50})
+            text = wait_for_turn(ann)
             check("YOUR TURN" in text, "the agent has its turn beside a bot process")
             units, cities = (re.search(title + r": ([u\d ]+)", text) for title in ("need an order", "need produce"))
             orders = make_missing_orders(units.group(1) if units else "", cities.group(1) if cities else "")
             text = ann.call("command", {"commands": [*orders, "end_round"]})[1]
             check("REFUSED" not in text, "a skip for its units and a product for its cities end its turn")
-        ann.call("wait", {"timeout_s": 50})
+        wait_for_turn(ann)
         check_hide_and_disband(host, ann)
         city = next(row.split()[0] for row in parse_agent_state(ann.call("get_state", {"full": True})[1])["cities"])
         text = ann.call("command", {"commands": [f"skip {city}", f"produce {city} none"]})[1]
         check(text.count(" city_must_produce: ") == 2, "a city cannot be skipped and not told to make nothing")
         view = host.play({"wait": {"min_turn": 3}})
         check(view["turn"] >= 3 and bot.is_running(), "the bot process plays its turns")
-        ann.call("wait", {"timeout_s": 50})
+        wait_for_turn(ann)
         ann.call("command", {"commands": ["resign"]})
-        check(bot.process.wait(timeout=60) == 0, "the bot process ends with 0 when the game is over")
+        check(bot.process.wait(timeout=GUARD_S) == 0, "the bot process ends with 0 when the game is over")
         check(ann.end_input() == 0, "and the agent at the end of its input")
         check(bot.stdout_lines == [], "the bot process writes nothing to standard output")
     finally:
@@ -6843,7 +6863,7 @@ def play_turn_limit_game(host):
         check(text.startswith("1 ok\n2 REFUSED 'tell P2 me' bad_player: "), "an agent writes to another one outside its turn, and not to itself")
         for turn in range(1, limit + 1):
             for agent in agents:
-                _, text = agent.call("wait", {"timeout_s": 50})
+                text = wait_for_turn(agent)
                 texts[agent.name, turn] = text
                 unit = re.search(r"need an order: (u\d+)", text)
                 commands = [f"disband {unit.group(1)}"] if (turn == 1 and agent is bob) else []
@@ -7005,7 +7025,7 @@ def play_continued_games(host, client, players):
     log_path = os.path.join(host.directory, "refused_log.txt")  # on Windows the log does not go to the standard output
     result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory,
                             env={**os.environ, "ERHE_USER_DIRECTORY": host.working_directory, "ERHE_LOG_FILE": log_path, LISTEN_ADDRESS_VARIABLE: LOOPBACK},
-                            capture_output=True, timeout=120)
+                            capture_output=True, timeout=GUARD_S)
     with open(log_path, encoding="utf-8", errors="replace") as file:
         refusals = [line.strip() for line in file if "The game is over" in line]
     check(result.returncode != 0 and len(refusals) > 0, f"and the program ends without a window: {result.returncode}, {refusals}"
@@ -7441,7 +7461,7 @@ def play_internet_games(host, client, players):
 
 LAUNCHER = os.path.join(REPO_ROOT, "scripts", "hextiles_agents.py")
 FAKE_CLAUDE = os.path.join(REPO_ROOT, "scripts", "hextiles_fake_claude.py")
-LAUNCHER_TIMEOUT_S = 300
+LAUNCHER_TIMEOUT_S = 1800  # a guard for whole games
 FAKE_USAGE = {"input": 10, "output": 20, "cache read": 300, "cache write": 4000}  # of one session of the stand-in
 FAKE_COST = 0.25
 
@@ -7454,7 +7474,7 @@ def run_launcher(host, directory, port, *arguments, environment=None, keep=False
                "--claude", claude or f"{shlex.quote(sys.executable)} {shlex.quote(FAKE_CLAUDE)}", *arguments]
     output_path = f"{directory}{tag}.out"
     with open(output_path, "w", encoding="utf-8") as output:
-        process = subprocess.Popen(command, env=dict(os.environ, **{LISTEN_ADDRESS_VARIABLE: LOOPBACK, **(environment or {})}), stdout=output, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(command, env=dict(os.environ, **{CLOCK_VARIABLE: "1", LISTEN_ADDRESS_VARIABLE: LOOPBACK, **(environment or {})}), stdout=output, stderr=subprocess.STDOUT)
     return process, output_path
 
 
@@ -7466,7 +7486,7 @@ def finish_launcher(process, output_path, timeout=LAUNCHER_TIMEOUT_S):
             process.kill()  # only the process that this script started; Windows sends no SIGINT to one process
         else:
             process.send_signal(signal.SIGINT)
-        code = process.wait(timeout=60)
+        code = process.wait(timeout=GUARD_S)
         check(False, f"the launcher did not end in {timeout} s")
     with open(output_path, encoding="utf-8") as file:
         return code, file.read()
@@ -7501,7 +7521,7 @@ def read_fake_pids(directory):
     return pids
 
 
-def wait_for_no_process(pids, timeout_s=30):
+def wait_for_no_process(pids, timeout_s=GUARD_S):
     """The pids were started by the launcher; nothing is signalled, only looked at."""
     deadline = time.monotonic() + timeout_s
     alive = list(pids)
@@ -7522,7 +7542,7 @@ def is_running(pid):
                 return file.read().rsplit(")", 1)[1].split()[0] != "Z"
         except OSError:
             return False
-    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=60).stdout.strip()
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=GUARD_S).stdout.strip()
     return state != "" and not state.startswith("Z")
 
 
@@ -7556,7 +7576,7 @@ def is_running_on_windows(pid):
 def check_dry_run(host, directory):
     port = find_free_port()
     process, output_path = run_launcher(host, directory, port, "--agents", "2", "--dry-run", environment={"FAKE_CLAUDE_MODE": "hang"})
-    code, text = finish_launcher(process, output_path, 60)
+    code, text = finish_launcher(process, output_path)
     check(code == 0, "--dry-run ends with 0")
     commands = [line for line in text.split("\n") if "hextiles_fake_claude.py" in line and " -p " in line]
     check(len(commands) == 2, "it prints the command of each agent")
@@ -7585,7 +7605,7 @@ def check_launcher_game(host, directory):
     port = find_free_port()
     names = ("Ann", "Bob")
     environment = {"FAKE_CLAUDE_EARLY_NAME": "Bob", "FAKE_CLAUDE_RESIGN_NAME": "Bob"}
-    process, output_path = run_launcher(host, directory, port, "--agents", "2", "--names", *names, "--time-limit-minutes", "5", "--max-restarts", "2", environment=environment)
+    process, output_path = run_launcher(host, directory, port, "--agents", "2", "--names", *names, "--time-limit-minutes", "30", "--max-restarts", "2", environment=environment)
     try:
         host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
         view = host.play({"wait": {"lobby_players": 2}})
@@ -7598,7 +7618,7 @@ def check_launcher_game(host, directory):
             process.wait()
     print(text, flush=True)
     check(code == 0, "the launcher ends with 0 when the game is over")
-    view = host.play({"wait": {"game_over": True}, "timeout_s": 60})
+    view = host.play({"wait": {"game_over": True}})
     check(view["winner"] >= 0 and view["players"][1 - view["winner"]]["eliminated"], "the game was played to the end: one has resigned")
     table = parse_launcher_table(text)
     check(sorted(table) == ["Ann", "Bob", "total"], "the table has a row for each agent and the total")
@@ -7635,8 +7655,19 @@ def glob_tickets(agent_directory):
 def check_launcher_time_limit(host, directory):
     """Sessions that never end: the time limit stops them, by pid, and the launcher says so."""
     port = find_free_port()
-    process, output_path = run_launcher(host, directory, port, "--agents", "2", "--time-limit-minutes", "0.1", environment={"FAKE_CLAUDE_MODE": "hang"})
-    code, text = finish_launcher(process, output_path, 120)
+    jump_path = directory + ".jump"
+    if os.path.exists(jump_path):
+        os.remove(jump_path)
+    process, output_path = run_launcher(host, directory, port, "--agents", "2", "--time-limit-minutes", "60", environment={"FAKE_CLAUDE_MODE": "hang"},
+                                        launcher=("-c", TIME_JUMPS_AT_A_FILE, jump_path, LAUNCHER))
+
+    def have_spoken():
+        paths = [os.path.join(directory, name, "session_1.jsonl") for name in ("Ann", "Bob")]
+        return all(os.path.isfile(path) and count_text(path, '"tool_use"') == 1 for path in paths)
+    editor_build.wait_for_process_condition(process, have_spoken, GUARD_S, "the messages of both sessions")
+    with open(jump_path, "w", encoding="ascii"):
+        pass
+    code, text = finish_launcher(process, output_path)
     print(text, flush=True)
     check(code == 1 and "stopping the sessions: the time limit" in text, "at the time limit the launcher stops the sessions and ends with 1")
     table = parse_launcher_table(text)
@@ -7649,7 +7680,7 @@ def check_launcher_time_limit(host, directory):
     check(table["Ann"]["cost USD"] == f"~{cost:.4f}" and table["total"]["cost USD"] == f"~{2 * cost:.4f}" and "~ is an estimate" in text, "and the cost is marked as an estimate")
 
 
-def wait_for_output(process, output_path, part, timeout_s=60):
+def wait_for_output(process, output_path, part, timeout_s=GUARD_S):
     """Until the launcher has printed the part; it flushes each line."""
     def has_part():
         with open(output_path, encoding="utf-8") as file:
@@ -7660,11 +7691,11 @@ def wait_for_output(process, output_path, part, timeout_s=60):
 def check_launcher_refusals(host, directory):
     """What is no game: names that share a directory, a session that does not start or does nothing."""
     port = find_free_port()
-    code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "2", "--names", "A b", "a_b"), 60)
+    code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "2", "--names", "A b", "a_b"))
     check(code == 2 and "would have the same directory" in text and not os.path.exists(directory), "two names with one directory are refused before anything is made")
-    code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "1", claude=f"{shlex.quote(sys.executable)} -c pass"), 60)
+    code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "1", claude=f"{shlex.quote(sys.executable)} -c pass"))
     check(code == 1 and parse_launcher_table(text).get("Ann", {}).get("ended", "").startswith("never played"), "a session that ends without a game is no game over, and the launcher ends with 1")
-    code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "1", claude=os.path.join(directory, "no_such_program")), 60)
+    code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "1", claude=os.path.join(directory, "no_such_program")))
     check(code == 1 and "did not start" in text and "Traceback" not in text, "neither is a program that does not start")
 
 
@@ -7698,10 +7729,26 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
+# The time limit of the launcher is over when the file of the first argument is there
+TIME_JUMPS_AT_A_FILE = """
+import os, runpy, subprocess, sys, threading, time
+jump_path = sys.argv[1]
+monotonic = time.monotonic
+time.monotonic = lambda: monotonic() + (86400.0 if os.path.exists(jump_path) else 0.0)
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def count_text(path, text):
+    with open(path, encoding="utf-8", errors="replace") as file:
+        return file.read().count(text)
+
+
 def check_launcher_signal_at_the_start(host, directory):
     port = find_free_port()
     process, output_path = run_launcher(host, directory, port, "--agents", "3", environment={"FAKE_CLAUDE_MODE": "hang"}, launcher=("-c", SIGNAL_AT_THE_FIRST_START, LAUNCHER))
-    code, text = finish_launcher(process, output_path, 60)
+    code, text = finish_launcher(process, output_path)
     table = parse_launcher_table(text)
     check(code == 1 and [table.get(name, {}).get("ended") for name in ("Ann", "Bob", "Cid")] == ["stopped"] * 3, "a SIGTERM while the sessions are started stops all of them")
     pids = [int(pid) for pid in re.findall(r"started, pid (\d+)", text)]
@@ -7716,16 +7763,16 @@ def check_launcher_out_and_stop(host, directory):
     if os.path.exists(stop_path):
         os.remove(stop_path)
     raises_signal = sys.platform == "win32"
-    process, output_path = run_launcher(host, directory, port, "--agents", "3", "--time-limit-minutes", "5", launcher=("-c", SIGNAL_AT_A_FILE, stop_path, LAUNCHER) if raises_signal else ())
+    process, output_path = run_launcher(host, directory, port, "--agents", "3", "--time-limit-minutes", "30", launcher=("-c", SIGNAL_AT_A_FILE, stop_path, LAUNCHER) if raises_signal else ())
     processes = [process]
     try:
         host.play({"host": {"port": port, "role": "observer", "map_size": "64x36", "player_limit": 3, "parameters": FOUR_PLAYERS_PARAMETERS}}, {"wait": {"state": "lobby"}})
         host.play({"wait": {"lobby_players": 3}})
-        code, text = finish_launcher(*run_launcher(host, directory + "_full", port, "--agents", "1", "--names", "Dora"), 60)
+        code, text = finish_launcher(*run_launcher(host, directory + "_full", port, "--agents", "1", "--names", "Dora"))
         ended = parse_launcher_table(text).get("Dora", {}).get("ended", "")
         check(code == 1 and ended.startswith("ended: ") and "no free place" in ended, f"an agent that finds the lobby full is no game over: {ended}")
         host.play(click("Start", "Host Game"), {"wait": {"replay": True}})
-        code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "3", keep=True, tag="_second"), 60)
+        code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "3", keep=True, tag="_second"))
         check(code == 1 and "another launcher runs" in text, "a second launcher with the same directory is refused")
 
         with open(os.path.join(directory, "Bob", "resign"), "w", encoding="ascii"):
@@ -7738,7 +7785,7 @@ def check_launcher_out_and_stop(host, directory):
                 pass
         else:
             process.send_signal(signal.SIGTERM)
-        code, text = finish_launcher(process, output_path, 60)
+        code, text = finish_launcher(process, output_path)
         table = parse_launcher_table(text)
         check("Bob: session 2" not in text and table["Bob"]["ended"] == "out", "the session of a player who is out is not started again")
         check(code == 1 and table["Ann"]["ended"] == "stopped" and table["Cid"]["ended"] == "stopped", "a SIGTERM stops the others, whose game is not over")
@@ -7747,10 +7794,10 @@ def check_launcher_out_and_stop(host, directory):
         view = host.play({"wait": {"away_players": 3}})
         check(view["replay"] is not None, "the game of the host waits for them")
 
-        code, text = finish_launcher(*run_launcher(host, directory, port + 1 if port < 65535 else port - 1, "--agents", "3", keep=True, tag="_port"), 60)
+        code, text = finish_launcher(*run_launcher(host, directory, port + 1 if port < 65535 else port - 1, "--agents", "3", keep=True, tag="_port"))
         check(code == 1 and "another game" in text and glob_tickets(os.path.join(directory, "Ann")) == 1, "the directory is refused for another port, and keeps its tickets")
 
-        process, output_path = run_launcher(host, directory, port, "--agents", "3", "--time-limit-minutes", "5", keep=True, tag="_again")
+        process, output_path = run_launcher(host, directory, port, "--agents", "3", "--time-limit-minutes", "30", keep=True, tag="_again")
         processes.append(process)
         wait_for_output(process, output_path, "Cid: session 2 started")
         host.play({"wait": {"away_players": 1}})
@@ -7762,7 +7809,7 @@ def check_launcher_out_and_stop(host, directory):
         check(code == 0 and [table[name]["ended"] for name in names] == ["game over", "out", "game over"], "the same directory takes the game up again, and the launcher ends with 0")
         check([table[name]["sessions"] for name in names] == ["1", "0", "1"] and "Ann: session 2 started" in text, "Bob gets no session, and the sessions are numbered on")
         check(all(os.path.isfile(os.path.join(directory, "Ann", f"session_{n}.jsonl")) for n in (1, 2)), "the output of the first run is still there")
-        code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "3", keep=True, tag="_over"), 60)
+        code, text = finish_launcher(*run_launcher(host, directory, port, "--agents", "3", keep=True, tag="_over"))
         check(code == 1 and "is over" in text, "a game that is over is not taken up")
         check(wait_for_no_process(read_fake_pids(directory)) == [], "no process is left")
         leave_game(host)
@@ -7778,7 +7825,7 @@ def check_launcher_with_a_host(host, directory):
     recordings = directory + "_recordings"
     shutil.rmtree(recordings, ignore_errors=True)
     process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "128x72", "--seed", "7", "--land-cities", "12", "--recordings", recordings,
-                                        "--time-limit-minutes", "5", environment={"FAKE_CLAUDE_RESIGN_NAME": "Bob"})
+                                        "--time-limit-minutes", "30", environment={"FAKE_CLAUDE_RESIGN_NAME": "Bob"})
     code, text = finish_launcher(process, output_path)
     print(text, flush=True)
     check(code == 0 and re.search(r"host: game started: .* on 128x72", text) is not None, "--host starts a host without a window with a map of the size")
@@ -7791,31 +7838,34 @@ def check_launcher_with_a_host(host, directory):
     host_pid = int(re.search(r"host: hextiles has pid (\d+)", text).group(1))
     check(wait_for_no_process([host_pid, *read_fake_pids(directory)]) == [], "no process is left")
 
-    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--recordings", recordings, "--time-limit-minutes", "5")
+    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--recordings", recordings, "--time-limit-minutes", "30")
     wait_for_output(process, output_path, "host: turn 2 ended")
     process.kill()  # so that it can stop nothing itself
     process.wait()
     with open(output_path, encoding="utf-8") as file:
         host_pid = int(re.search(r"host: hextiles has pid (\d+)", file.read()).group(1))
-    check(wait_for_no_process([host_pid], 60) == [], "a launcher that is killed takes the host with it")
+    check(wait_for_no_process([host_pid]) == [], "a launcher that is killed takes the host with it")
     def has_copy():
         return len([name for name in os.listdir(recordings) if name.endswith(".jsonl")]) == 2
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + GUARD_S
     while not has_copy() and time.monotonic() < deadline:
         threading.Event().wait(0.1)
     check(has_copy(), "and the recording is kept")
     sessions = read_fake_pids(directory)[::2]  # they outlive a launcher that is killed
-    for pid in wait_for_no_process(sessions, 1):
-        os.kill(pid, signal.SIGTERM)
+    for pid in filter(is_running, sessions):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass  # it has ended by itself meanwhile
     check(wait_for_no_process(read_fake_pids(directory)) == [], "no process is left")
 
     # The game that was stopped goes on
     path = max((os.path.join(recordings, name) for name in os.listdir(recordings)), key=os.path.getmtime)
     last_turn = [line for line in read_recording(path)[2] if line["type"] == "turn_end"][-1]["turn"]
     process, output_path = run_launcher(host, directory, 0, "--host", "--continue", path, "--bots", "1", keep=True)
-    code, text = finish_launcher(process, output_path, 60)
+    code, text = finish_launcher(process, output_path)
     check(code != 0 and "--bots does not go with --continue" in text, "--continue takes no other game")
-    process, output_path = run_launcher(host, directory, 0, "--host", "--continue", path, "--recordings", recordings, "--time-limit-minutes", "5", environment={"FAKE_CLAUDE_RESIGN_NAME": "Bob"})
+    process, output_path = run_launcher(host, directory, 0, "--host", "--continue", path, "--recordings", recordings, "--time-limit-minutes", "30", environment={"FAKE_CLAUDE_RESIGN_NAME": "Bob"})
     code, text = finish_launcher(process, output_path)
     print(text, flush=True)
     seats = [f"host: the game goes on in turn {last_turn}: {a} (agent), {b} (agent)" for a, b in (("Ann", "Bob"), ("Bob", "Ann"))]  # in the order in which they joined
@@ -7838,7 +7888,7 @@ def check_launcher_turn_limit(host, directory):
     code, text = finish_launcher(process, output_path)
     check(code != 0 and "--turn-limit is 0, or 3 " in text, f"a turn limit inside the protection is refused: {text.strip().splitlines()[-1]}")
     process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "64x36", "--turn-limit", "4", "--turn-seconds", "50", "--recordings", recordings,
-                                        "--time-limit-minutes", "5", environment={"FAKE_CLAUDE_DISBAND_NAME": "Ann"})
+                                        "--time-limit-minutes", "30", environment={"FAKE_CLAUDE_DISBAND_NAME": "Ann"})
     code, text = finish_launcher(process, output_path)
     print(text, flush=True)
     check(code == 0 and re.search(r"host: game over in turn 4: P\d has won by the turn limit", text) is not None, "the host tells the winner and the reason")

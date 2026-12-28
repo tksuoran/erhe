@@ -129,7 +129,11 @@ class Host:
         self.old_recordings = set(hextiles_verify.recording_paths(self.directory))
         # agents of other computers reach this host: it listens on all interfaces unless the caller names an address
         variable = hextiles_verify.LISTEN_ADDRESS_VARIABLE
-        self.player = hextiles_verify.Player("host", arguments.hextiles, self.directory, "hextiles_host", environment={variable: os.environ.get(variable)})
+        # a game of people and agents runs on the wall clock, by which the turns are limited; hextiles_verify.py asks for the other one
+        environment = {variable: os.environ.get(variable), **hextiles_verify.WALL_CLOCK}
+        if hextiles_verify.CLOCK_VARIABLE in os.environ:
+            environment[hextiles_verify.CLOCK_VARIABLE] = os.environ[hextiles_verify.CLOCK_VARIABLE]
+        self.player = hextiles_verify.Player("host", arguments.hextiles, self.directory, "hextiles_host", environment=environment)
 
     def wait_until(self, condition, description):
         """Looks at what the process has written until the condition is met."""

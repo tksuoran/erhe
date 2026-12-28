@@ -94,7 +94,7 @@ class Program(hextiles_verify.Player):
         (Path(directory) / "doc" / "manual.html").touch() # so that the item of the menu is as in a package
         if seen.max_width:
             forget_menu_place(Path(directory))
-        super().__init__(name, str(executable), str(directory), "manual", arguments=("--tablet", f"{size}@{scale:g}", *arguments), environment={"TZ": "UTC", "ERHE_DETERMINISTIC_CLOCK": "1", **(environment or {})})
+        super().__init__(name, str(executable), str(directory), "manual", arguments=("--tablet", f"{size}@{scale:g}", *arguments), environment={"TZ": "UTC", **(environment or {})})
         self.seen  = seen
         self.scale = scale
 

@@ -74,7 +74,7 @@ class Server:
             self.process.stdin.close()
         except OSError:
             pass
-        self.process.wait(timeout=30)
+        self.process.wait(timeout=600)
 
 
 def say(message):

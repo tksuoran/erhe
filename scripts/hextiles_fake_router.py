@@ -54,7 +54,7 @@ class Fake_router:
             for name, value in values.items():
                 setattr(self, name, value)
 
-    def wait_until(self, condition, timeout_s=30):
+    def wait_until(self, condition, timeout_s=600):
         """Whether the condition, which gets the router, holds in time."""
         with self.changed:
             return self.changed.wait_for(lambda: condition(self), timeout_s)
