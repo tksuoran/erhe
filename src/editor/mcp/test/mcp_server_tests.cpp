@@ -1390,6 +1390,37 @@ TEST_F(Mcp_test, close_scene_with_a_material_output_node_releases_everything)
     close_scene_with_an_assigning_graph("material_output");
 }
 
+// Channel locks can take the whole drag back; the gizmo and the Transform window then show the node, not the drag.
+TEST_F(Mcp_test, a_drag_that_the_channel_locks_refuse_leaves_the_gizmo_at_the_node)
+{
+    Mcp_env&          env    = Mcp_env::get();
+    Mcp_client&       client = env.client();
+    const std::string scene  = env.scene_name();
+
+    const Mcp_client::Tool_result shape = client.call_tool("create_shape", json{{"scene_name", scene}, {"shape", "box"}, {"name", "locked box"}, {"motion_mode", "none"}});
+    ASSERT_FALSE(shape.is_error) << shape.text;
+    ASSERT_TRUE(wait_until_idle(client, 30000));
+    const json id = client.call_tool("get_node_details", json{{"scene_name", scene}, {"node_name", "locked box"}}).payload["id"];
+    for (const json& arguments : {
+        json{{"scene_name", scene}, {"ids", {id}}, {"flags", {"lock_rotation_x", "lock_rotation_y", "lock_rotation_z"}}},
+        json{{"scene_name", scene}, {"ids", {id}}}
+    }) {
+        const Mcp_client::Tool_result result = client.call_tool(arguments.contains("flags") ? "set_item_flags" : "select_items", arguments);
+        ASSERT_FALSE(result.is_error) << result.text;
+    }
+    advance_frames(client, 3);
+    const auto anchor = [&client]() -> json {
+        const Mcp_client::Tool_result state = client.call_tool("get_transform_state", json::object());
+        EXPECT_FALSE(state.is_error) << state.text;
+        return state.payload["anchor_frame"];
+    };
+    const json before = anchor();
+    const Mcp_client::Tool_result drag = client.call_tool("drag_selection", json{{"rotation_axis", {0.0, 1.0, 0.0}}, {"rotation_angle_deg", 40.0}, {"frames", 4}});
+    ASSERT_FALSE(drag.is_error) << drag.text;
+    advance_frames(client, 3);
+    EXPECT_EQ(anchor(), before);
+}
+
 // Scene close and reset_editor_state while async mesh operations on the
 // scene's meshes and a glTF import into it are in flight
 // (doc/editor/coding_rules.md "Scenes and tasks"): the close waits for a task

@@ -4170,6 +4170,8 @@ auto Transform_tool::record_transform_operation() -> std::string
         edits.push_back(Keying_request{.item = entry.node, .properties = std::move(end.components)});
     }
     if (!changed) {
+        // No operation touches the nodes, which places the anchor: a refused drag has left it at the drag's pose.
+        update_target_nodes(nullptr);
         return {};
     }
 
