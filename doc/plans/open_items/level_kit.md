@@ -15,6 +15,8 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
+- The slowest test cases with MSVC Debug, on a busy machine: `Kit_parameter_handle.faces_follow_bounds` 168 s,
+  `proportional_handles_follow_bounds` 116 s, `grips_are_at_the_mesh` 78 s. No shard is near the limit of 600 s by them.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per

@@ -41,6 +41,10 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 
 ## Needs another platform or hardware
 
+- MSVC, seen twice on one machine: `erhe_geometry.lib : fatal error LNK1235: corrupt or invalid COFF symbol table` in a Debug
+  build of the kit test programs (Visual Studio generator, 10 jobs); the same build passed when started again. The second time
+  the library was 1.5 hours old and another program had linked with it seconds before. The programs link incrementally, the code
+  has `/Zi`, and Windows Defender was on; not known: whether two links read the library at once. To work on when it comes in CI.
 - `editor --headless` (`doc/agents/editor_runs.md` "Headless runs") is built
   and tested on Linux Vulkan only (2026-12-12). Build the Metal, Metal 4 and
   Windows trees and run `ctest -L "gpu|editor"` there; the configure wrappers
