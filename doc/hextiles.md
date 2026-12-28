@@ -1884,7 +1884,8 @@ selection and the moments of "Animation"; `Sound_player` (`game/sound_player.hpp
 
 The sound device is opened at the first sound. Without one the log has an info line of `hextiles.sound` and the game goes on in
 silence; it is tried again when the player switches the sound on (Sound Effects, or a volume above 0) and when the program comes back from the background.
-On Android the stream is not a low latency one (`ma_performance_profile_conservative`, periods of 40 ms): on a Samsung S23 the
+On Android the stream is not a low latency one (`ma_performance_profile_conservative`, periods of 40 ms, which
+miniaudio passes on only with `aaudio.allowSetBufferCapacity`): on a Samsung S23 the
 audio driver sometimes fails to route a low latency (MMAP) stream of AAudio to the speaker, and its start ends after 1 s with
 `AAUDIO_ERROR_DISCONNECTED`. `Sound_player` mixes in the thread of the device; a mutex protects what the mixer plays from the main thread. Sounds are made and freed outside of it, attached and detached under it, so that the device never waits for the allocator. The device is closed
 before the mixer and the samples are freed. The option `--sound` is `standard`, `none`, `silent` (mixed, and nothing is heard) or

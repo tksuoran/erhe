@@ -212,6 +212,7 @@ private:
         // The low latency stream of AAudio does not always start: doc/hextiles.md "Sound"
         config.performanceProfile       = ma_performance_profile_conservative;
         config.periodSizeInMilliseconds = 40;
+        config.aaudio.allowSetBufferCapacity = true; // else miniaudio ignores the period size
 #endif
         result = ma_device_init(&m_context, &config, &m_device);
         if (result != MA_SUCCESS) {
