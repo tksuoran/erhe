@@ -139,7 +139,7 @@ what a package of the program holds ([building.md](building.md) "Release package
 - `scripts/dependency_versions.py` lists every pin with the newest version of
   the dependency. The skill `erhe-dependency-update`
   (`.claude/skills/erhe-dependency-update/SKILL.md`) is the procedure for a
-  round of updates, which each release starts with.
+  round of updates, which comes before each release.
 - **Downstream changes live in a fork, never in a patch file.** CPM's
   `PATCHES` keyword relies on a host `patch` program, which is not portable
   (GitHub Windows CI runners have a broken Strawberry-Perl `patch.exe` 2.5.9
