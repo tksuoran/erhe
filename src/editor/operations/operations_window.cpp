@@ -1931,8 +1931,8 @@ void Operations::imgui()
         if (visible("Gyro")) {
             ImGui::PushID("Gyro");
             ImGui::PushID("ratio");
-            ImGui::SliderFloat("##", &m_gyro_ratio, 0.01f, 0.49f, "%.2f");
-            if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Gyro: Edge split position (1/3 = standard gyro)"); }
+            ImGui::SliderFloat("##", &m_gyro_ratio, -0.49f, 0.49f, "%.2f");
+            if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Gyro: Edge split position (1/3 = standard gyro, negative = twist the other way)"); }
             ImGui::PopID();
             if (operation_button("Gyro", &m_gyro_command, selection_aware_mode, button_size)) {
                 gyro();

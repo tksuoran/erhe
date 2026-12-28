@@ -9,11 +9,6 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- Gyro with a ratio above 0.5 folds the mesh: the split points at `ratio` and
-  `1 - ratio` change their order on the edge (`gyro.cpp`), so one of five
-  triangles of a sphere faces inward and shadows its neighbours. 0 to 1 is the
-  range of the node and of `scripts/geometry_nodes_smoke_test.py` (0.9).
-  Decide between a range up to 0.5 and the mirrored twist above it.
 - Shadow dots on normalized gyro and join meshes (`creation_1`, red sphere,
   violet ring, "Warm Key" light): the split points of a gyro pentagon are almost
   on one line, so its triangles are slivers down to 0.06 mm high, and a point

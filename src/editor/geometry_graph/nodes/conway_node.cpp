@@ -109,8 +109,8 @@ const erhe::property::Property<float> Conway_node::gyro_ratio_property =
             .default_value = 1.0f / 3.0f,
             .flags         = erhe::property::Property_flags::none,
             .ui            = erhe::property::Property_ui{
-                .min          = 0.0f,
-                .max          = 1.0f,
+                .min          = -0.5f,
+                .max          = 0.5f,
                 .step         = 0.005f,
                 .group        = "Parameters",
                 .label        = "Ratio",
@@ -198,7 +198,7 @@ void Conway_node::imgui()
         }
         case Conway_operation::gyro: {
             graph_parameter_row("Ratio");
-            if (ImGui::DragFloat("##ratio", &m_gyro_ratio, 0.005f, 0.0f, 1.0f)) { mark_dirty(); }
+            if (ImGui::DragFloat("##ratio", &m_gyro_ratio, 0.005f, -0.5f, 0.5f)) { mark_dirty(); }
             break;
         }
         default: {

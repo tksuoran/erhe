@@ -1407,8 +1407,8 @@ def section_parameter_sweeps():
             print(f"  conway operation {op_index}: FAILED counts={counts}")
         undo(1)
     check(S, "conway all 9 operators produce geometry (each undone)", all_ok)
-    sweep(conway, {"kis_height": 0.0, "truncate_ratio": 0.1, "chamfer_ratio": 0.1, "gyro_ratio": 0.1},
-                  {"kis_height": 1.0, "truncate_ratio": 0.45, "chamfer_ratio": 0.9, "gyro_ratio": 0.9},
+    sweep(conway, {"kis_height": 0.0, "truncate_ratio": 0.1, "chamfer_ratio": 0.1, "gyro_ratio": -0.45},
+                  {"kis_height": 1.0, "truncate_ratio": 0.45, "chamfer_ratio": 0.9, "gyro_ratio": 0.45},
           verify=lambda: geometry_counts(conway)[0] > 0, label="conway ratios")
 
     # Per-operator Conway node types (palette "Conway" group): each operator

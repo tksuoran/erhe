@@ -2,7 +2,23 @@
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace erhe::geometry::operation {
+
+namespace {
+
+constexpr float c_max_split_ratio = 0.5f;
+
+// Which edge of a corner gives its pentagon both split points
+enum class Twist_direction : unsigned int
+{
+    previous_edge = 0, // positive ratio
+    next_edge     = 1  // negative ratio, the mirror image
+};
+
+} // anonymous namespace
 
 class Gyro : public Geometry_operation
 {
@@ -10,12 +26,14 @@ public:
     Gyro(const Geometry& source, Geometry& destination, float ratio, const std::set<GEO::index_t>* selected_facets);
 
     void build();
-    float m_ratio;
+    float           m_split_ratio;
+    Twist_direction m_twist_direction;
 };
 
 Gyro::Gyro(const Geometry& source, Geometry& destination, float ratio, const std::set<GEO::index_t>* selected_facets)
     : Geometry_operation{source, destination}
-    , m_ratio{ratio}
+    , m_split_ratio     {std::min(std::abs(ratio), c_max_split_ratio)}
+    , m_twist_direction {(ratio < 0.0f) ? Twist_direction::next_edge : Twist_direction::previous_edge}
 {
     m_selected_facets = selected_facets;
 }
@@ -23,9 +41,13 @@ Gyro::Gyro(const Geometry& source, Geometry& destination, float ratio, const std
 void Gyro::build()
 {
     // For each corner in a selected src facet, create a pentagon from:
-    // (prev edge midpoint 0, prev edge midpoint 1, corner vertex,
-    //  next edge midpoint 0, face centroid)
-    // ratio controls the edge split positions (ratio and 1 - ratio).
+    // Twist_direction::previous_edge:
+    //   (prev edge midpoint 0, prev edge midpoint 1, corner vertex,
+    //    next edge midpoint 0, face centroid)
+    // Twist_direction::next_edge:
+    //   (prev edge midpoint 1, corner vertex,
+    //    next edge midpoint 0, next edge midpoint 1, face centroid)
+    // The split points are at m_split_ratio and 1 - m_split_ratio on every edge.
     //
     // Gyro keeps both split points on the original edge segment (it never moves a
     // vertex or split point off the geometry), so unlike Catmull-Clark there is no
@@ -49,8 +71,9 @@ void Gyro::build()
         make_new_dst_vertex_from_src_facet_centroid(src_facet);
     }
 
-    // Two split points (ratio, 1 - ratio) on every edge incident to a selected facet.
-    make_selected_edge_midpoints({m_ratio, 1.0f - m_ratio});
+    // Two split points on every edge incident to a selected facet. The ratio is at
+    // most 0.5, so split points 0 and 1 are in traversal order on the edge.
+    make_selected_edge_midpoints({m_split_ratio, 1.0f - m_split_ratio});
 
     // Fan each selected facet into pentagons. All edges of a selected facet carry
     // both split points, so the NO_VERTEX guard never fires here; it is kept for
@@ -73,9 +96,11 @@ void Gyro::build()
             const GEO::index_t previous_edge_midpoint_0 = get_src_edge_new_vertex(a, b, 0);
             const GEO::index_t previous_edge_midpoint_1 = get_src_edge_new_vertex(a, b, 1);
             const GEO::index_t next_edge_midpoint_0     = get_src_edge_new_vertex(b, c, 0);
+            const GEO::index_t next_edge_midpoint_1     = get_src_edge_new_vertex(b, c, 1);
             if (previous_edge_midpoint_0 == GEO::NO_VERTEX ||
                 previous_edge_midpoint_1 == GEO::NO_VERTEX ||
-                next_edge_midpoint_0     == GEO::NO_VERTEX) {
+                next_edge_midpoint_0     == GEO::NO_VERTEX ||
+                next_edge_midpoint_1     == GEO::NO_VERTEX) {
                 continue;
             }
             // Split-point corners keep only this facet's share of the split
@@ -83,11 +108,18 @@ void Gyro::build()
             // weights) so corner attributes (texcoord seams, hard corner
             // normals) are not blended across the edge.
             const GEO::index_t new_dst_facet = make_new_dst_facet_from_src_facet(src_facet, 5);
-            make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 0, previous_edge_midpoint_0, src_facet);
-            make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 1, previous_edge_midpoint_1, src_facet);
-            make_new_dst_corner_from_src_corner            (new_dst_facet, 2, src_corner);
-            make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 3, next_edge_midpoint_0, src_facet);
-            make_new_dst_corner_from_src_facet_centroid    (new_dst_facet, 4, src_facet);
+            if (m_twist_direction == Twist_direction::previous_edge) {
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 0, previous_edge_midpoint_0, src_facet);
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 1, previous_edge_midpoint_1, src_facet);
+                make_new_dst_corner_from_src_corner            (new_dst_facet, 2, src_corner);
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 3, next_edge_midpoint_0, src_facet);
+            } else {
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 0, previous_edge_midpoint_1, src_facet);
+                make_new_dst_corner_from_src_corner            (new_dst_facet, 1, src_corner);
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 2, next_edge_midpoint_0, src_facet);
+                make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 3, next_edge_midpoint_1, src_facet);
+            }
+            make_new_dst_corner_from_src_facet_centroid(new_dst_facet, 4, src_facet);
         }
     }
 

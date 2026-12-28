@@ -8,7 +8,7 @@ struct("Operation_params",
     omit_defaults=True,
     fields=[
         field("kis_height",                   Float, added_in=1, default="0.0f",       short_desc="Kis apex height",            long_desc="Conway Kis: apex height along the face normal (0 = flat).",                          visible=True, developer=False),
-        field("gyro_ratio",                   Float, added_in=1, default="1.0f / 3.0f", short_desc="Gyro ratio",                 long_desc="Conway Gyro: edge split position (1/3 = standard gyro).",                            visible=True, developer=False),
+        field("gyro_ratio",                   Float, added_in=1, default="1.0f / 3.0f", short_desc="Gyro ratio",                 long_desc="Conway Gyro: edge split position, -0.5 .. 0.5 (1/3 = standard gyro, negative = twist the other way).", visible=True, developer=False),
         field("bevel_ratio",                  Float, added_in=1, default="0.5f",       short_desc="Chamfer bevel ratio",        long_desc="Conway Chamfer: bevel ratio (how much each face shrinks).",                          visible=True, developer=False),
         field("truncate_ratio",               Float, added_in=1, default="1.0f / 3.0f", short_desc="Truncate ratio",             long_desc="Conway Truncate: cut depth (1/3 = standard, 0.5 = ambo).",                           visible=True, developer=False),
         field("remesh_target_vertex_count",   Int,   added_in=1, default="2000",       short_desc="Remesh target vertex count", long_desc="Isotropic / Anisotropic Remesh: target vertex count (Geogram nb_points).",            visible=True, developer=False),

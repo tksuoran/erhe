@@ -176,6 +176,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING`.
 - `erhe::window`: `show_start_failure(configuration, reason, advice)` takes a `Start_failure_advice`, whether the box says what
   the build needs of the graphics driver.
+- `erhe::geometry`: `operation::gyro()` clamps its ratio to -0.5 .. 0.5, and a negative ratio twists the other way
+  (`doc/erhe/geometry.md` "Gyro ratio"). A ratio above 0.5 folded the mesh before; it now gives the result of 0.5.
 
 ### Fixed
 

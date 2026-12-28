@@ -7,11 +7,19 @@
 #include "erhe_geometry/operation/conway/meta.hpp"
 #include "erhe_geometry/operation/conway/subdivide.hpp"
 #include "erhe_geometry/operation/conway/truncate.hpp"
+#include "erhe_geometry/shapes/disc.hpp"
 #include "erhe_geometry/shapes/regular_polyhedron.hpp"
+#include "erhe_geometry/shapes/sphere.hpp"
 
 #include <geogram/basic/geometry.h>
 
 #include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <map>
+#include <set>
+#include <utility>
 
 using erhe::geometry::get_pointf;
 
@@ -41,6 +49,102 @@ auto apply_op(
     std::unique_ptr<erhe::geometry::Geometry> result = std::make_unique<erhe::geometry::Geometry>(name);
     op(source, *result);
     return result;
+}
+
+using Position_key = std::array<long, 3>;
+using Facet_key    = std::set<Position_key>;
+
+auto make_gyro(const erhe::geometry::Geometry& source, const float ratio) -> std::unique_ptr<erhe::geometry::Geometry>
+{
+    return apply_op(source, "gyro",
+        [ratio](const erhe::geometry::Geometry& s, erhe::geometry::Geometry& d) {
+            erhe::geometry::operation::gyro(s, d, ratio);
+        }
+    );
+}
+
+auto get_corner_position(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t local_corner) -> GEO::vec3f
+{
+    return get_pointf(mesh.vertices, mesh.facets.vertex(facet, local_corner));
+}
+
+// Positions rounded to 1e-4, x multiplied by x_sign (-1: mirror image)
+auto get_position_key(const GEO::vec3f p, const float x_sign) -> Position_key
+{
+    return Position_key{std::lround(1.0e4f * x_sign * p.x), std::lround(1.0e4f * p.y), std::lround(1.0e4f * p.z)};
+}
+
+auto get_vertex_keys(const GEO::Mesh& mesh, const float x_sign) -> std::multiset<Position_key>
+{
+    std::multiset<Position_key> keys;
+    for (const GEO::index_t vertex : mesh.vertices) {
+        keys.insert(get_position_key(get_pointf(mesh.vertices, vertex), x_sign));
+    }
+    return keys;
+}
+
+auto get_facet_keys(const GEO::Mesh& mesh, const float x_sign) -> std::multiset<Facet_key>
+{
+    std::multiset<Facet_key> keys;
+    for (const GEO::index_t facet : mesh.facets) {
+        Facet_key key;
+        for (GEO::index_t i = 0; i < mesh.facets.nb_corners(facet); ++i) {
+            key.insert(get_position_key(get_corner_position(mesh, facet, i), x_sign));
+        }
+        keys.insert(key);
+    }
+    return keys;
+}
+
+class Edge_counts
+{
+public:
+    GEO::index_t repeated{0}; // directed edges used by more than one facet
+    GEO::index_t open    {0}; // directed edges without an opposite one
+};
+
+auto count_edges(const GEO::Mesh& mesh) -> Edge_counts
+{
+    std::map<std::pair<GEO::index_t, GEO::index_t>, int> directed_edges;
+    for (const GEO::index_t facet : mesh.facets) {
+        const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+        for (GEO::index_t i = 0; i < corner_count; ++i) {
+            ++directed_edges[std::make_pair(mesh.facets.vertex(facet, i), mesh.facets.vertex(facet, (i + 1) % corner_count))];
+        }
+    }
+    Edge_counts counts{};
+    for (const auto& [edge, count] : directed_edges) {
+        if (count != 1) {
+            ++counts.repeated;
+        }
+        if (!directed_edges.contains(std::make_pair(edge.second, edge.first))) {
+            ++counts.open;
+        }
+    }
+    return counts;
+}
+
+// Triangles around the facet's mean position that face the origin
+auto count_inward_triangles(const GEO::Mesh& mesh) -> GEO::index_t
+{
+    GEO::index_t inward_count = 0;
+    for (const GEO::index_t facet : mesh.facets) {
+        const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+        GEO::vec3f center{0.0f, 0.0f, 0.0f};
+        for (GEO::index_t i = 0; i < corner_count; ++i) {
+            center += get_corner_position(mesh, facet, i);
+        }
+        center = (1.0f / static_cast<float>(corner_count)) * center;
+        for (GEO::index_t i = 0; i < corner_count; ++i) {
+            const GEO::vec3f p      = get_corner_position(mesh, facet, i);
+            const GEO::vec3f q      = get_corner_position(mesh, facet, (i + 1) % corner_count);
+            const GEO::vec3f normal = GEO::cross(p - center, q - center);
+            if (GEO::dot(normal, center) <= 0.0f) {
+                ++inward_count;
+            }
+        }
+    }
+    return inward_count;
 }
 
 } // anonymous namespace
@@ -305,4 +409,107 @@ TEST(ConwayTopology, Gyro_Ratio_Changes_Positions)
         }
     }
     EXPECT_TRUE(any_differ);
+}
+
+TEST(ConwayTopology, Gyro_Negative_Ratio_Is_Mirror_Image)
+{
+    std::unique_ptr<erhe::geometry::Geometry> cube     = make_solid("cube", erhe::geometry::shapes::make_cube);
+    std::unique_ptr<erhe::geometry::Geometry> positive = make_gyro(*cube, 1.0f / 3.0f);
+    std::unique_ptr<erhe::geometry::Geometry> negative = make_gyro(*cube, -1.0f / 3.0f);
+    const GEO::Mesh& p = positive->get_mesh();
+    const GEO::Mesh& n = negative->get_mesh();
+
+    EXPECT_EQ(n.vertices.nb(), 38u);
+    EXPECT_EQ(n.edges.nb(),    60u);
+    EXPECT_EQ(n.facets.nb(),   24u);
+    EXPECT_EQ(p.edges.nb(),    60u);
+
+    // The corner of the source vertex tells which edge gives both split points.
+    for (const GEO::index_t facet : n.facets) {
+        ASSERT_EQ(n.facets.nb_corners(facet), 5u);
+        EXPECT_LT(p.facets.vertex(facet, 2), 8u);
+        EXPECT_LT(n.facets.vertex(facet, 1), 8u);
+    }
+
+    for (const GEO::Mesh* mesh : {&p, &n}) {
+        const Edge_counts edge_counts = count_edges(*mesh);
+        EXPECT_EQ(edge_counts.repeated, 0u);
+        EXPECT_EQ(edge_counts.open,     0u);
+        EXPECT_EQ(count_inward_triangles(*mesh), 0u);
+    }
+
+    EXPECT_EQ(get_vertex_keys(n, 1.0f), get_vertex_keys(p, -1.0f));
+    EXPECT_EQ(get_facet_keys (n, 1.0f), get_facet_keys (p, -1.0f));
+    EXPECT_NE(get_facet_keys (n, 1.0f), get_facet_keys (p,  1.0f));
+}
+
+TEST(ConwayTopology, Gyro_Ratio_Is_Clamped)
+{
+    std::unique_ptr<erhe::geometry::Geometry> cube = make_solid("cube", erhe::geometry::shapes::make_cube);
+    for (const float sign : {1.0f, -1.0f}) {
+        std::unique_ptr<erhe::geometry::Geometry> outside = make_gyro(*cube, sign * 0.9f);
+        std::unique_ptr<erhe::geometry::Geometry> limit   = make_gyro(*cube, sign * 0.5f);
+        const GEO::Mesh& a = outside->get_mesh();
+        const GEO::Mesh& b = limit  ->get_mesh();
+        ASSERT_EQ(a.vertices.nb(),      b.vertices.nb());
+        ASSERT_EQ(a.facet_corners.nb(), b.facet_corners.nb());
+        for (const GEO::index_t vertex : a.vertices) {
+            EXPECT_EQ(GEO::distance(get_pointf(a.vertices, vertex), get_pointf(b.vertices, vertex)), 0.0f);
+        }
+        for (const GEO::index_t corner : a.facet_corners) {
+            EXPECT_EQ(a.facet_corners.vertex(corner), b.facet_corners.vertex(corner));
+        }
+    }
+}
+
+// Split points coincide at these ratios: edges of zero length, but no facet is lost and nothing is NaN.
+TEST(ConwayTopology, Gyro_Degenerate_Ratios)
+{
+    std::unique_ptr<erhe::geometry::Geometry> cube = make_solid("cube", erhe::geometry::shapes::make_cube);
+    for (const float ratio : {0.0f, -0.0f, 0.5f, -0.5f}) {
+        SCOPED_TRACE(ratio);
+        std::unique_ptr<erhe::geometry::Geometry> result = make_gyro(*cube, ratio);
+        const GEO::Mesh& mesh = result->get_mesh();
+        EXPECT_EQ(mesh.vertices.nb(), 38u);
+        EXPECT_EQ(mesh.facets.nb(),   24u);
+        const Edge_counts edge_counts = count_edges(mesh);
+        EXPECT_EQ(edge_counts.repeated, 0u);
+        EXPECT_EQ(edge_counts.open,     0u);
+        for (const GEO::index_t vertex : mesh.vertices) {
+            const GEO::vec3f p = get_pointf(mesh.vertices, vertex);
+            EXPECT_TRUE(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z));
+            const GEO::vec3f normal = result->get_attributes().vertex_normal_smooth.get(vertex);
+            EXPECT_NEAR(GEO::length(normal), 1.0f, 1.0e-3f) << "vertex " << vertex;
+        }
+        for (const GEO::index_t facet : mesh.facets) {
+            const GEO::vec3f normal = erhe::geometry::mesh_facet_normalf(mesh, facet);
+            EXPECT_GT(GEO::length(normal), 0.1f) << "facet " << facet << " has no area";
+        }
+    }
+}
+
+TEST(ConwayTopology, Gyro_Sphere_Has_No_Inward_Facets)
+{
+    std::unique_ptr<erhe::geometry::Geometry> sphere = std::make_unique<erhe::geometry::Geometry>("sphere");
+    erhe::geometry::shapes::make_sphere(sphere->get_mesh(), 1.0f, 16, 8);
+    sphere->process({.flags = erhe::geometry::Geometry::process_flag_connect | erhe::geometry::Geometry::process_flag_build_edges});
+    for (const float ratio : {-0.49f, -0.4f, -1.0f / 3.0f, -0.2f, -0.01f, 0.01f, 0.2f, 1.0f / 3.0f, 0.4f, 0.49f}) {
+        std::unique_ptr<erhe::geometry::Geometry> result = make_gyro(*sphere, ratio);
+        EXPECT_EQ(count_inward_triangles(result->get_mesh()), 0u) << "ratio " << ratio;
+    }
+}
+
+TEST(ConwayTopology, Gyro_Negative_Ratio_Keeps_Border_Edges)
+{
+    std::unique_ptr<erhe::geometry::Geometry> disc = std::make_unique<erhe::geometry::Geometry>("disc");
+    erhe::geometry::shapes::make_disc(disc->get_mesh(), 1.0f, 0.5f, 8, 2);
+    disc->process({.flags = erhe::geometry::Geometry::process_flag_connect | erhe::geometry::Geometry::process_flag_build_edges});
+    const Edge_counts source_edge_counts = count_edges(disc->get_mesh());
+    ASSERT_GT(source_edge_counts.open, 0u);
+    for (const float ratio : {0.3f, -0.3f}) {
+        std::unique_ptr<erhe::geometry::Geometry> result = make_gyro(*disc, ratio);
+        const Edge_counts edge_counts = count_edges(result->get_mesh());
+        EXPECT_EQ(edge_counts.repeated, 0u);
+        EXPECT_EQ(edge_counts.open,     3u * source_edge_counts.open); // two split points on each border edge
+    }
 }

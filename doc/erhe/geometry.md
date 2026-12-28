@@ -52,6 +52,17 @@ Geogram), and primitive shape generators.
 - **erhe libraries:** `erhe::math`, `erhe::log`, `erhe::verify`, `erhe::profile`
 - **External:** Geogram (core mesh library), glm
 
+## Gyro ratio
+
+`operation::gyro()` clamps its ratio to -0.5 .. 0.5. The two split points of an
+edge are at `|ratio|` and `1 - |ratio|`, so they never pass each other, which
+would fold the pentagons. The sign is the direction of the twist: the pentagon
+of a corner has both split points of the edge before the corner and the nearer
+one of the edge after it, and with a negative ratio the nearer one of the edge
+before and both of the edge after. A negative ratio on a mirror-symmetric mesh
+gives the mirror image of the positive one. At 0 split points lie on the edge's
+ends, and at 0.5 and -0.5 on each other, so facets have edges of zero length.
+
 ## Shape texture coordinates
 
 Texture coordinate 0 follows erhe's image convention, row 0 of an image at
