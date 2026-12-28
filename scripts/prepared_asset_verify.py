@@ -1432,7 +1432,7 @@ RECORD_UPDATE = "UPDATE asset SET value = ? WHERE name = ?"
 
 def tweak_store(source_path, destination_path, sql, parameters):
     shutil.copyfile(source_path, destination_path)
-    with sqlite3.connect(destination_path) as connection:
+    with contextlib.closing(sqlite3.connect(destination_path)) as connection:
         connection.execute(sql, parameters)
         connection.commit()
 
@@ -2553,8 +2553,9 @@ def phase_graph_meshes(args, work):
               not edited["restored_from_bake"] and edited["baked_input_key"] != key, str(edited))
         reader.close(reopened)
 
-        with sqlite3.connect(sidecar) as database:
+        with contextlib.closing(sqlite3.connect(sidecar)) as database:  # a connection's own with block does not close it
             database.execute("UPDATE item SET meta = '{}' WHERE kind = ?", (KIND_GRAPH_MESH_BAKE,))
+            database.commit()
         reopened = reader.load(save_as)
         cold = publication(reader, reopened, graph_name)
         check("mesh bakes: a damaged sidecar item falls back to evaluation",
