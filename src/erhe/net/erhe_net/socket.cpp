@@ -81,12 +81,14 @@ Socket::Socket(
     const SOCKET                        socket,
     const std::string&                  address,
     const std::shared_ptr<Tls_context>& tls_context,
-    const int                           connect_timeout_ms
+    const int                           connect_timeout_ms,
+    const erhe::time::Clock&            clock
 )
     : m_socket            {socket}
     , m_address           {address}
     , m_tls_context       {tls_context}
     , m_connect_timeout_ms{connect_timeout_ms}
+    , m_clock             {&clock}
 {
     set_state(Connection_state::connecting);
     start_session();
@@ -112,6 +114,7 @@ Socket::Socket(Socket&& other) noexcept
     , m_is_handshaking    {other.m_is_handshaking}
     , m_is_sending_over   {other.m_is_sending_over}
     , m_connect_timeout_ms{other.m_connect_timeout_ms}
+    , m_clock             {other.m_clock}
     , m_deadline          {other.m_deadline}
     , m_disconnect_reason {other.m_disconnect_reason}
 {
@@ -141,6 +144,7 @@ auto Socket::operator=(Socket&& other) noexcept -> Socket&
     m_is_handshaking     = other.m_is_handshaking;
     m_is_sending_over    = other.m_is_sending_over;
     m_connect_timeout_ms = other.m_connect_timeout_ms;
+    m_clock              = other.m_clock;
     m_deadline           = other.m_deadline;
     m_disconnect_reason  = other.m_disconnect_reason;
     other.m_socket    = INVALID_SOCKET;
@@ -268,13 +272,13 @@ auto Socket::connect_next_address() -> bool
 
 void Socket::restart_timeout()
 {
-    m_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{m_connect_timeout_ms};
+    m_deadline = m_clock->now() + std::chrono::milliseconds{m_connect_timeout_ms};
 }
 
 void Socket::check_timeout()
 {
     const bool has_deadline = (m_state == Connection_state::connecting) || (m_state == Connection_state::closing);
-    if (!has_deadline || (std::chrono::steady_clock::now() < m_deadline)) {
+    if (!has_deadline || (m_clock->now() < m_deadline)) {
         return;
     }
     if (m_state == Connection_state::closing) {
@@ -803,7 +807,7 @@ auto Socket::post_poll_listen(const Poll_events& events) -> std::optional<Socket
     }
     const std::string address_string = to_address_string(reinterpret_cast<const sockaddr*>(&address), length);
     log_socket->info("Accepted a connection from {}", address_string);
-    return std::make_optional<Socket>(accept_res, address_string, m_tls_context, m_connect_timeout_ms);
+    return std::make_optional<Socket>(accept_res, address_string, m_tls_context, m_connect_timeout_ms, *m_clock);
 }
 
 } // namespace erhe::net

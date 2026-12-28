@@ -136,6 +136,11 @@ void Client::set_connect_timeout(const int timeout_ms)
     m_impl->m_socket.set_connect_timeout(timeout_ms);
 }
 
+void Client::set_clock(const erhe::time::Clock& clock)
+{
+    m_impl->m_socket.set_clock(clock);
+}
+
 void Client::disconnect()
 {
     m_impl->m_socket.disconnect();

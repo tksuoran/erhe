@@ -228,8 +228,9 @@ private:
 
 }
 
-Port_mapping::Port_mapping()
-    : m_limit{std::make_unique<Request_limit>()}
+Port_mapping::Port_mapping(const erhe::time::Clock& clock)
+    : m_clock{clock}
+    , m_limit{std::make_unique<Request_limit>(clock)}
 {
 }
 
@@ -282,8 +283,12 @@ void Port_mapping::set_status(const Port_mapping_status& status)
 
 auto Port_mapping::wait_for_stop(const std::chrono::milliseconds time) -> bool
 {
-    std::unique_lock<std::mutex> lock{m_mutex};
-    return m_changed.wait_for(lock, time, [this]() -> bool { return m_is_asked_to_stop; });
+    std::unique_lock<std::mutex>                lock{m_mutex};
+    const std::chrono::steady_clock::time_point deadline = m_clock.now() + time;
+    while (!m_is_asked_to_stop && (m_clock.now() < deadline)) {
+        m_clock.wait_until(m_changed, lock, deadline);
+    }
+    return m_is_asked_to_stop;
 }
 
 void Port_mapping::run()

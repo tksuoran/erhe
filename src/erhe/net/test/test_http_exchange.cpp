@@ -1,12 +1,13 @@
 #include "erhe_net/http_exchange.hpp"
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/request_limit.hpp"
+#include "erhe_time/manual_clock.hpp"
 
 #include <gtest/gtest.h>
 
 #include <array>
 #include <chrono>
-#include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -45,11 +46,12 @@ constexpr std::size_t c_max_body_size = 1000;
     return state;
 }
 
-// Sends a text, then another one again and again until the client closes or the server ends
+// Sends a text, then another one again and again until the client closes or the server ends. After each of these it calls
+// on_sent, in its thread, with how many it has sent.
 class Repeating_server
 {
 public:
-    Repeating_server(const std::string& begin, const std::string& repeated, const std::chrono::milliseconds pause)
+    Repeating_server(const std::string& begin, const std::string& repeated, const std::function<void(int)>& on_sent)
         : m_listener{::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)}
     {
         sockaddr_in address{};
@@ -61,7 +63,7 @@ public:
         EXPECT_EQ(::listen(m_listener, 1), 0);
         EXPECT_TRUE(prepare_socket(m_listener));
         m_port   = ntohs(address.sin_port);
-        m_thread = std::thread{[this, begin, repeated, pause]() -> void { run(begin, repeated, pause); }};
+        m_thread = std::thread{[this, begin, repeated, on_sent]() -> void { run(begin, repeated, on_sent); }};
     }
 
     ~Repeating_server()
@@ -70,7 +72,6 @@ public:
             const std::lock_guard<std::mutex> lock{m_mutex};
             m_is_ending = true;
         }
-        m_changed.notify_all();
         m_thread.join();
         closesocket(m_listener);
     }
@@ -81,16 +82,15 @@ public:
     [[nodiscard]] auto get_port() const -> int { return m_port; }
 
 private:
-    // True at the end of the server
-    [[nodiscard]] auto wait(const std::chrono::milliseconds time) -> bool
+    [[nodiscard]] auto is_ending() -> bool
     {
-        std::unique_lock<std::mutex> lock{m_mutex};
-        return m_changed.wait_for(lock, time, [this]() -> bool { return m_is_ending; });
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        return m_is_ending;
     }
 
     [[nodiscard]] auto wait_ready(const SOCKET socket, const short events) -> bool
     {
-        while (!wait(std::chrono::milliseconds{0})) {
+        while (!is_ending()) {
             pollfd entry{};
             entry.fd     = socket;
             entry.events = events;
@@ -118,7 +118,7 @@ private:
         return true;
     }
 
-    void run(const std::string& begin, const std::string& repeated, const std::chrono::milliseconds pause)
+    void run(const std::string& begin, const std::string& repeated, const std::function<void(int)>& on_sent)
     {
         if (!wait_ready(m_listener, POLLIN)) {
             return;
@@ -128,7 +128,8 @@ private:
             return;
         }
         if (prepare_socket(connection) && send(connection, begin)) {
-            while (send(connection, repeated) && !wait(pause)) {
+            for (int count = 1; !is_ending() && send(connection, repeated); ++count) {
+                on_sent(count);
             }
         }
         closesocket(connection);
@@ -137,7 +138,6 @@ private:
     SOCKET                  m_listener;
     int                     m_port{0};
     std::mutex              m_mutex;
-    std::condition_variable m_changed;
     bool                    m_is_ending{false};
     std::thread             m_thread;
 };
@@ -218,20 +218,23 @@ TEST(Http_exchange_test, the_time_is_that_of_the_whole_request)
     const std::vector<std::string> begins{"", "HTTP/1.1 200 OK\r\nX: ", "HTTP/1.1 200 OK\r\n\r\n"};
     for (const std::string& begin : begins) {
         SCOPED_TRACE(begin);
-        const Repeating_server server{begin, begin.empty() ? "H" : "x", std::chrono::milliseconds{20}};
-        Request_limit          limit;
+        erhe::time::Manual_clock clock;
+        const Repeating_server   server{begin, begin.empty() ? "H" : "x", [&clock](int) -> void { clock.advance(std::chrono::milliseconds{20}); }};
+        Request_limit            limit{clock};
         limit.start();
-        Http_answer                                 answer;
-        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-        EXPECT_NE(exchange_http(limit, get_loopback(), server.get_port(), "GET / HTTP/1.1\r\n\r\n", std::chrono::milliseconds{300}, 1'000'000, answer), Http_result::ok);
-        EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds{3});
+        Http_answer answer;
+        EXPECT_EQ(
+            exchange_http(limit, get_loopback(), server.get_port(), "GET / HTTP/1.1\r\n\r\n", std::chrono::milliseconds{300}, 1'000'000, answer),
+            Http_result::no_answer
+        );
     }
 }
 
 TEST(Http_exchange_test, interim_answers_without_end_are_a_bad_answer)
 {
-    const Repeating_server server{"", repeat("HTTP/1.1 100 Continue\r\n\r\n", 100), std::chrono::milliseconds{0}};
-    Request_limit          limit;
+    const Repeating_server server{"", repeat("HTTP/1.1 100 Continue\r\n\r\n", 100), [](int) -> void {}};
+    const erhe::time::Manual_clock clock; // stands
+    Request_limit                  limit{clock};
     limit.start();
     Http_answer answer;
     EXPECT_EQ(
@@ -242,19 +245,18 @@ TEST(Http_exchange_test, interim_answers_without_end_are_a_bad_answer)
 
 TEST(Http_exchange_test, stop_ends_a_request_that_gets_data)
 {
-    const Repeating_server server{"HTTP/1.1 200 OK\r\n\r\n", "x", std::chrono::milliseconds{5}};
-    Request_limit          limit;
+    const erhe::time::Manual_clock clock; // stands: only the stop ends the request
+    Request_limit                  limit{clock};
     limit.start();
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-    std::thread stopper{[&limit]() -> void {
-        std::this_thread::sleep_for(std::chrono::milliseconds{100}); // in the middle of the answer
-        limit.stop();
-    }};
-    Http_answer answer;
+    const auto stop_in_the_middle = [&limit](const int count) -> void {
+        if (count == 20) {
+            limit.stop();
+        }
+    };
+    const Repeating_server server{"HTTP/1.1 200 OK\r\n\r\n", "x", stop_in_the_middle};
+    Http_answer            answer;
     EXPECT_EQ(
         exchange_http(limit, get_loopback(), server.get_port(), "GET / HTTP/1.1\r\n\r\n", std::chrono::seconds{20}, 1'000'000, answer),
         Http_result::no_answer
     );
-    stopper.join();
-    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds{5});
 }

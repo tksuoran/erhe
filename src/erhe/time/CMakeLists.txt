@@ -3,6 +3,10 @@ add_library(${_target})
 add_library(erhe::time ALIAS ${_target})
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_time/clock.cpp
+    erhe_time/clock.hpp
+    erhe_time/manual_clock.cpp
+    erhe_time/manual_clock.hpp
     erhe_time/sleep.cpp
     erhe_time/sleep.hpp
     erhe_time/time_log.cpp

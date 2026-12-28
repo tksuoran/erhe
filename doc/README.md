@@ -185,6 +185,7 @@ flowchart TD
     math --> profile
     message_bus --> profile
     net --> log
+    net --> time
     physics --> item
     physics --> math
     primitive --> geometry

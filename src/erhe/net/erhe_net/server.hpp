@@ -11,6 +11,8 @@
 #include <string>
 #include <string_view>
 
+namespace erhe::time { class Clock; }
+
 namespace erhe::net {
 
 // How many connections a server holds (doc/erhe/net.md "Limits of a server"). An address is that of a computer or of the router it is behind.
@@ -45,6 +47,9 @@ public:
 
     // For the TLS handshake of a client and for closing after disconnect(); 10 seconds by default, set it before listen()
     void set_connect_timeout(int timeout_ms);
+
+    // The clock of that timeout, for a test; before listen(). The steady clock by default.
+    void set_clock(const erhe::time::Clock& clock);
 
     // For the connections that come after this
     void set_connection_limits(const Connection_limits& limits);

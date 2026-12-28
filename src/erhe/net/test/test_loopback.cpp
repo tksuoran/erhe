@@ -1,6 +1,7 @@
 #include "erhe_net/client.hpp"
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/server.hpp"
+#include "erhe_time/manual_clock.hpp"
 
 #include <gtest/gtest.h>
 
@@ -24,7 +25,8 @@ using namespace erhe::net;
 
 namespace {
 
-constexpr const char* c_address = "127.0.0.1";
+constexpr const char*          c_address = "127.0.0.1";
+constexpr std::chrono::minutes c_hang_limit{5};
 
 auto find_free_port() -> int
 {
@@ -128,6 +130,21 @@ enum class Transport : unsigned int {
     return certificate;
 }
 
+// Polls the end that closes until its timeout is over, which the clock reaches in two steps: it has not closed after the first one
+template <typename End>
+void expect_close_at_timeout(End& end, erhe::time::Manual_clock& clock, const std::chrono::milliseconds timeout)
+{
+    clock.advance(timeout - std::chrono::milliseconds{1});
+    for (int i = 0; i < 10; ++i) {
+        end.poll(1);
+    }
+    EXPECT_EQ(end.get_state(), Connection_state::closing);
+    clock.advance(std::chrono::milliseconds{1});
+    end.poll(1);
+    EXPECT_EQ(end.get_state(), Connection_state::closed);
+    end.poll(0); // tells the reason
+}
+
 class Loopback : public testing::TestWithParam<Transport>
 {
 protected:
@@ -154,6 +171,7 @@ protected:
 
     auto listen(Server& server, const int port) -> bool
     {
+        server.set_clock(m_clock);
         if (GetParam() == Transport::ipv4_key) {
             return server.listen(m_address, port, make_key(1));
         }
@@ -162,6 +180,7 @@ protected:
 
     auto connect_to(Client& client, const int port) -> bool
     {
+        client.set_clock(m_clock);
         if (GetParam() == Transport::ipv4_key) {
             return client.connect(m_address, port, make_key(1));
         }
@@ -175,10 +194,10 @@ protected:
         return connect_to(client, m_port);
     }
 
-    // Polls both ends until the condition holds; false when it does not in 20 seconds
+    // Polls both ends until the condition holds; false when it never does
     auto poll_until(const std::function<bool()>& condition) -> bool
     {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const auto deadline = std::chrono::steady_clock::now() + c_hang_limit;
         while (!condition()) {
             if (std::chrono::steady_clock::now() > deadline) {
                 return false;
@@ -200,6 +219,7 @@ protected:
 
     const char*              m_address{nullptr};
     int                      m_port{0};
+    erhe::time::Manual_clock m_clock; // of every timeout: none is over unless the test moves it
     Server                   m_server;
     Client                   m_client;
     std::vector<std::string> m_server_received;
@@ -222,7 +242,7 @@ TEST_P(Loopback, connecting_to_a_closed_port_closes_the_client)
 {
     Client client;
     ASSERT_TRUE(connect_to(client, find_free_port()));
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    const auto deadline = std::chrono::steady_clock::now() + c_hang_limit;
     while (client.get_state() != Connection_state::closed) {
         ASSERT_NE(client.get_state(), Connection_state::connected);
         ASSERT_LT(std::chrono::steady_clock::now(), deadline);
@@ -285,8 +305,11 @@ TEST(Loopback_descriptors, descriptors_above_the_select_limit_work)
     }
 
     {
+        const erhe::time::Manual_clock clock;
         Server      server;
         Client      client;
+        server.set_clock(clock);
+        client.set_clock(clock);
         std::string received;
         server.set_receive_handler(
             [&received](Connection_id, std::span<const std::byte> message) {
@@ -297,7 +320,7 @@ TEST(Loopback_descriptors, descriptors_above_the_select_limit_work)
         ASSERT_TRUE(server.listen(c_address, port));
         ASSERT_TRUE(client.connect(c_address, port));
         bool       sent     = false;
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const auto deadline = std::chrono::steady_clock::now() + c_hang_limit;
         while (received.empty()) {
             ASSERT_LT(std::chrono::steady_clock::now(), deadline);
             client.poll(1);
@@ -443,13 +466,8 @@ TEST_P(Loopback, disconnect_of_the_server_ends_when_the_client_does_not_read)
     m_server.set_disconnected_handler([&reasons](Connection_id, const Disconnect_reason reason) -> void { reasons.push_back(reason); });
     ASSERT_TRUE(wait_connected());
     while (m_server.broadcast(make_message(0, 300'000)) == 1) {} // the client is not polled from here on
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     m_server.disconnect();
-    while (reasons.empty() && ((std::chrono::steady_clock::now() - start) < (10 * timeout))) {
-        m_server.poll(1);
-    }
-    EXPECT_GE(std::chrono::steady_clock::now() - start, timeout);
-    EXPECT_EQ(m_server.get_state(), Connection_state::closed);
+    expect_close_at_timeout(m_server, m_clock, timeout);
     EXPECT_EQ(reasons, std::vector<Disconnect_reason>{Disconnect_reason::local_request});
 }
 
@@ -461,13 +479,8 @@ TEST_P(Loopback, disconnect_of_the_client_ends_when_the_server_does_not_read)
     ASSERT_TRUE(wait_connected());
     m_client.set_connect_timeout(static_cast<int>(timeout.count()));
     while (m_client.send(make_message(0, 300'000)) == Send_result::queued) {} // the server is not polled from here on
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     m_client.disconnect();
-    while (reasons.empty() && ((std::chrono::steady_clock::now() - start) < (10 * timeout))) {
-        m_client.poll(1);
-    }
-    EXPECT_GE(std::chrono::steady_clock::now() - start, timeout);
-    EXPECT_EQ(m_client.get_state(), Connection_state::closed);
+    expect_close_at_timeout(m_client, m_clock, timeout);
     EXPECT_EQ(reasons, std::vector<Disconnect_reason>{Disconnect_reason::local_request});
 }
 
@@ -498,18 +511,16 @@ TEST_P(Loopback, a_peer_that_does_not_close_is_dropped_after_the_timeout)
     ASSERT_TRUE(wait_connected());
     m_client.disconnect();
     m_client.disconnect();
-    m_server.set_connect_timeout(200);
+    constexpr std::chrono::milliseconds timeout{200};
+    m_server.set_connect_timeout(static_cast<int>(timeout.count()));
     std::vector<Disconnect_reason> reasons;
     m_server.set_disconnected_handler([&reasons](Connection_id, const Disconnect_reason reason) { reasons.push_back(reason); });
     ASSERT_TRUE(poll_until([this]() { return m_server.get_client_count() == 0; }));
     Raw_peer peer{m_port};
     ASSERT_TRUE(poll_until([this]() { return m_server.get_client_count() == 1; }));
     reasons.clear();
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     m_server.disconnect();
-    EXPECT_EQ(m_server.get_state(), Connection_state::closing);
-    ASSERT_TRUE(poll_until([this]() { return m_server.get_state() == Connection_state::closed; }));
-    EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds{200});
+    expect_close_at_timeout(m_server, m_clock, timeout);
     m_server.poll(0);
     EXPECT_EQ(reasons, std::vector<Disconnect_reason>{Disconnect_reason::local_request});
 }
@@ -617,13 +628,13 @@ TEST_P(Loopback, disconnected_handlers_may_close_other_clients)
             }
         }
     );
-    m_server.set_connect_timeout(200); // a Raw_peer does not close its end
+    m_server.set_connect_timeout(200); // a Raw_peer does not close its end: the time passes below
     ASSERT_TRUE(wait_connected());
     Raw_peer second{m_port};
     Raw_peer third {m_port};
     ASSERT_TRUE(poll_until([&]() { return connected.size() == 3; }));
     m_server.disconnect(connected[1]);
-    ASSERT_TRUE(poll_until([&]() { return disconnected_count == 3; }));
+    ASSERT_TRUE(poll_until([&]() { m_clock.advance(std::chrono::milliseconds{5}); return disconnected_count == 3; }));
     EXPECT_EQ(m_server.get_client_count(), 0u);
     EXPECT_EQ(m_server.get_state(), Connection_state::listening);
 }
@@ -696,7 +707,7 @@ TEST_P(Loopback, sending_to_a_disconnected_peer_fails_without_a_signal)
     m_client.disconnect(); // at once
 
     // The first sends may still succeed, until the reset of the peer arrives
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    const auto deadline = std::chrono::steady_clock::now() + c_hang_limit;
     while (m_server.broadcast("anyone there") == 1) {
         ASSERT_LT(std::chrono::steady_clock::now(), deadline);
     }
@@ -724,13 +735,15 @@ protected:
     void SetUp() override
     {
         m_port = find_free_port();
+        m_server.set_clock(m_clock);
+        m_client.set_clock(m_clock);
         m_server.set_connected_handler   ([this](Connection_id, const std::string& address) { m_server_events.push_back(address); });
         m_server.set_disconnected_handler([this](Connection_id, Disconnect_reason reason)   { m_server_events.emplace_back(c_str(reason)); });
         m_client.set_connected_handler   ([this]()                         { m_client_events.emplace_back("connected"); });
         m_client.set_disconnected_handler([this](Disconnect_reason reason) { m_client_events.emplace_back(c_str(reason)); });
     }
 
-    // False when neither end has an event in 20 seconds
+    // False when neither end ever has an event
     auto poll_until_client_event() -> bool
     {
         return poll_until([this]() { return !m_client_events.empty(); });
@@ -738,7 +751,7 @@ protected:
 
     auto poll_until(const std::function<bool()>& condition) -> bool
     {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        const auto deadline = std::chrono::steady_clock::now() + c_hang_limit;
         while (!condition()) {
             if (std::chrono::steady_clock::now() > deadline) {
                 return false;
@@ -761,6 +774,7 @@ protected:
     using Events = std::vector<std::string>;
 
     int    m_port{0};
+    erhe::time::Manual_clock m_clock; // of every timeout: none is over unless the test moves it
     Server m_server;
     Client m_client;
     Events m_server_events;
@@ -886,14 +900,17 @@ TEST_F(Connect_test, a_key_is_needed_at_both_ends)
 
     const int certificate_port = find_free_port();
     Server    certificate_server;
+    certificate_server.set_clock(m_clock);
     ASSERT_TRUE(certificate_server.listen("127.0.0.1", certificate_port, get_certificate()));
     Client client;
+    client.set_clock(m_clock);
     ASSERT_TRUE(client.connect("127.0.0.1", certificate_port, make_key(1)));
     ASSERT_TRUE(poll_until([&]() { client.poll(1); certificate_server.poll(1); return client.get_state() == Connection_state::closed; }));
     EXPECT_EQ(certificate_server.get_client_count(), 0u);
 
     const int plain_port = find_free_port();
     Server    plain_server;
+    plain_server.set_clock(m_clock);
     ASSERT_TRUE(plain_server.listen("127.0.0.1", plain_port));
     ASSERT_TRUE(client.connect("127.0.0.1", plain_port, make_key(1)));
     ASSERT_TRUE(poll_until([&]() { client.poll(1); plain_server.poll(1); return client.get_state() == Connection_state::closed; }));
@@ -923,6 +940,7 @@ TEST_F(Connect_test, strangers_that_hold_handshakes_do_not_keep_others_out)
     EXPECT_FALSE(strangers.back()->is_closed_by_server());
 
     Client late;
+    late.set_clock(m_clock);
     ASSERT_TRUE(late.connect("127.0.0.1", m_port, make_key(1)));
     ASSERT_TRUE(poll_until([&]() { late.poll(1); return m_server_events.size() == 2; }));
     EXPECT_EQ(m_server.get_client_count(), 2u);
@@ -965,6 +983,7 @@ TEST_F(Connect_test, connections_without_a_key_are_limited)
         SCOPED_TRACE(test_case.name);
         const int port = find_free_port();
         Server    server;
+        server.set_clock(m_clock);
         server.set_connection_limits(test_case.limits);
         ASSERT_TRUE(server.listen("127.0.0.1", port));
         std::vector<std::unique_ptr<Raw_peer>> peers;
@@ -987,19 +1006,24 @@ TEST_F(Connect_test, connections_without_a_key_are_limited)
 
 TEST_F(Connect_test, a_silent_peer_does_not_hold_a_tls_handshake)
 {
-    // The system accepts the connection, and this server is never polled
+    // The time passes as each end polls. The system accepts the connection, and this server is never polled.
+    constexpr std::chrono::milliseconds step{5};
     Server silent;
     ASSERT_TRUE(silent.listen("127.0.0.1", m_port));
     m_client.set_connect_timeout(50);
     ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, Tls_client_config{.trusted_certificates = get_certificate().certificate, .server_name = {}}));
-    ASSERT_TRUE(poll_until_client_event());
+    poll_some_more(); // into the handshake
+    EXPECT_EQ(m_client_events, Events{});
+    ASSERT_TRUE(poll_until([&]() { m_clock.advance(step); return !m_client_events.empty(); }));
     EXPECT_EQ(m_client_events, Events{"connect failed"});
 
     const int port = find_free_port();
     m_server.set_connect_timeout(50);
     ASSERT_TRUE(m_server.listen("127.0.0.1", port, get_certificate()));
     Raw_peer peer{port};
-    ASSERT_TRUE(poll_until([&]() { return peer.is_closed_by_server(); }));
+    poll_some_more();
+    EXPECT_FALSE(peer.is_closed_by_server());
+    ASSERT_TRUE(poll_until([&]() { m_clock.advance(step); return peer.is_closed_by_server(); }));
     EXPECT_EQ(m_server_events, Events{});
 }
 
@@ -1012,15 +1036,17 @@ TEST_F(Connect_test, disconnect_ends_when_the_peer_reads_slowly)
     Raw_peer peer{m_port};
     ASSERT_TRUE(poll_until([this]() -> bool { return m_server_events.size() == 1; }));
     while (m_server.broadcast(make_message(0, 300'000)) == 1) {}
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-    m_server.disconnect();
     std::array<char, 256> buffer{};
     std::size_t           read_byte_count = 0;
-    while ((m_server_events.size() == 1) && ((std::chrono::steady_clock::now() - start) < (10 * timeout))) {
+    ASSERT_TRUE(poll_until([&]() -> bool { read_byte_count += peer.receive(buffer); return read_byte_count > 0; }));
+    m_server.disconnect();
+    constexpr int         step_count = 100;
+    for (int i = 0; i < step_count; ++i) {
+        EXPECT_EQ(m_server_events.size(), 1u) << i;
         read_byte_count += peer.receive(buffer);
+        m_clock.advance(timeout / step_count);
         m_server.poll(1);
     }
-    EXPECT_GE(std::chrono::steady_clock::now() - start, timeout);
     EXPECT_GT(read_byte_count, 0u);
     EXPECT_EQ(m_server_events, (Events{"127.0.0.1", c_str(Disconnect_reason::local_request)}));
 }
@@ -1035,6 +1061,7 @@ TEST_F(Connect_test, tls_tells_a_cut_connection_from_an_orderly_end)
     ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 2; }));
     {
         Client cut;
+        cut.set_clock(m_clock);
         ASSERT_TRUE(cut.connect("127.0.0.1", m_port, config));
         ASSERT_TRUE(poll_until([&]() { cut.poll(1); return m_server_events.size() == 3; }));
     }

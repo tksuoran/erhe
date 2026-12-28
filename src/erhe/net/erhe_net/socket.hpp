@@ -4,6 +4,7 @@
 #include "erhe_net/ring_buffer.hpp"
 #include "erhe_net/net_os.hpp"
 #include "erhe_net/tls_connection.hpp"
+#include "erhe_time/clock.hpp"
 
 #include <chrono>
 #include <functional>
@@ -25,7 +26,7 @@ public:
     Socket();
 
     // For a client that a server accepted; with a tls_context the handshake follows, in the connecting state
-    Socket(SOCKET socket, const std::string& address, const std::shared_ptr<Tls_context>& tls_context, int connect_timeout_ms);
+    Socket(SOCKET socket, const std::string& address, const std::shared_ptr<Tls_context>& tls_context, int connect_timeout_ms, const erhe::time::Clock& clock);
     ~Socket() noexcept;
     Socket(const Socket&) = delete;
     void operator=(const Socket&) = delete;
@@ -42,6 +43,7 @@ public:
 
     // For each address of the server, for the TLS handshake, and from disconnect() until the peer has closed
     void set_connect_timeout (int timeout_ms)  { m_connect_timeout_ms = timeout_ms; }
+    void set_clock           (const erhe::time::Clock& clock) { m_clock = &clock; }
     void check_timeout       ();
 
     // Closes once the queued data is sent and the peer has closed, or at the timeout, which takes further polls; a second call closes at once
@@ -92,6 +94,7 @@ private:
     bool                            m_is_handshaking    {false};
     bool                            m_is_sending_over   {false}; // in the closing state: the peer has been told
     int                             m_connect_timeout_ms{10'000};
+    const erhe::time::Clock*        m_clock{&erhe::time::get_steady_clock()};
     std::chrono::steady_clock::time_point m_deadline;
 
     // Set when a connection or a connection attempt ends

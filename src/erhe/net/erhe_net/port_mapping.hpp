@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_time/clock.hpp"
+
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -79,7 +81,7 @@ public:
 class Port_mapping
 {
 public:
-    Port_mapping();
+    explicit Port_mapping(const erhe::time::Clock& clock = erhe::time::get_steady_clock());
     ~Port_mapping() noexcept; // closes the port; waits for the router, at most a few seconds
     Port_mapping  (const Port_mapping&) = delete;
     auto operator=(const Port_mapping&) -> Port_mapping& = delete;
@@ -99,6 +101,7 @@ private:
     void change_status (Port_mapping_status status);            // with the mutex
     [[nodiscard]] auto wait_for_stop(std::chrono::milliseconds time) -> bool;
 
+    const erhe::time::Clock&             m_clock;               // of the lease and of the waits for the router
     mutable std::mutex                   m_mutex;
     mutable std::condition_variable      m_changed;
     std::optional<Port_mapping_settings> m_wanted;              // not yet taken by the thread

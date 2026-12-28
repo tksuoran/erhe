@@ -9,6 +9,8 @@
 #include <span>
 #include <string_view>
 
+namespace erhe::time { class Clock; }
+
 namespace erhe::net {
 
 // Handlers run inside poll() only (doc/erhe/net.md "Connection rules").
@@ -33,6 +35,9 @@ public:
 
     // For each address of the server, again for the TLS handshake, and for closing after disconnect(); 10 seconds by default
     void set_connect_timeout(int timeout_ms);
+
+    // The clock of that timeout, for a test; before connect(). The steady clock by default.
+    void set_clock(const erhe::time::Clock& clock);
 
     // Starts connecting, and closes the current connection; false when it could not start
     auto connect   (const char* address, int port) -> bool;

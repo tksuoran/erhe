@@ -19,6 +19,7 @@ target_link_libraries(${_target}
         erhe::net
         erhe::file
         erhe::log
+        erhe::time
         httplib::httplib
         GTest::gtest
 )

@@ -15,7 +15,7 @@ namespace erhe::net::test {
 namespace {
 
 constexpr const char*          c_service = "urn:schemas-upnp-org:service:WANIPConnection:1";
-constexpr std::chrono::seconds c_timeout{20};
+constexpr std::chrono::minutes c_timeout{5}; // against a hang
 
 [[nodiscard]] auto make_udp_socket(int& out_port) -> SOCKET
 {
@@ -67,6 +67,9 @@ Fake_router::Fake_router()
         m_state.requests.push_back("description");
         m_changed.notify_all();
         response.set_content(make_description(), "text/xml");
+        if (m_state.behavior.last_request == "description") {
+            pass_time_of_answer();
+        }
     });
     m_server->Post("/control", [this](const httplib::Request& request, httplib::Response& response) -> void {
         const std::string header = request.get_header_value("SOAPAction"); // "<service>#<action>"
@@ -78,6 +81,7 @@ Fake_router::Fake_router()
         response.status = status;
         response.set_content(answer, "text/xml");
     });
+    m_server->set_read_timeout(c_timeout);
     m_http_port = m_server->bind_to_any_port("127.0.0.1");
     EXPECT_GT(m_http_port, 0);
     m_http_thread = std::thread{[this]() -> void { m_server->listen_after_bind(); }};
@@ -112,6 +116,19 @@ auto Fake_router::get_test_router() const -> Test_router
 auto Fake_router::get_http_port() const -> int
 {
     return m_http_port;
+}
+
+auto Fake_router::get_clock() -> erhe::time::Manual_clock&
+{
+    return m_clock;
+}
+
+// The client reads the clock before each look at its socket. The reads from here on: at most one for the deadline, one before
+// the look that finds what was sent, and the one at which the time is over.
+void Fake_router::pass_time_of_answer()
+{
+    constexpr std::chrono::seconds longest_wait{1};
+    m_clock.advance_at_read(3, longest_wait);
 }
 
 void Fake_router::change(const std::function<void(State&)>& change)
@@ -153,6 +170,7 @@ void Fake_router::run_udp()
                 entries[i].fd, buffer.data(), static_cast<int>(buffer.size()), 0, reinterpret_cast<sockaddr*>(&from), &from_length
             );
             std::string answer;
+            bool        is_waiting = false;
             {
                 const std::lock_guard<std::mutex> lock{m_mutex};
                 if (m_is_ending) {
@@ -163,29 +181,32 @@ void Fake_router::run_udp()
                 }
                 const std::string request{buffer.data(), static_cast<std::size_t>(size)};
                 if (i == 0) {
-                    answer_nat_pmp(request, answer);
+                    is_waiting = answer_nat_pmp(request, answer);
                 } else {
-                    answer_search(request, answer);
+                    is_waiting = answer_search(request, answer);
                 }
             }
             m_changed.notify_all();
             if (!answer.empty()) {
                 ::sendto(entries[i].fd, answer.data(), static_cast<int>(answer.size()), 0, reinterpret_cast<const sockaddr*>(&from), from_length);
             }
+            if (is_waiting) {
+                pass_time_of_answer();
+            }
         }
     }
 }
 
-void Fake_router::answer_nat_pmp(const std::string& request, std::string& out_answer)
+auto Fake_router::answer_nat_pmp(const std::string& request, std::string& out_answer) -> bool
 {
     const Router_behavior& behavior   = m_state.behavior;
     const bool             is_address = request.size() == 2;
     const uint32_t         lease_s    = is_address ? 0 : get_number(request, 8, 4);
     m_state.requests.push_back(is_address ? "nat-pmp address" : ((lease_s == 0) ? "nat-pmp unmap" : "nat-pmp map"));
     switch (behavior.nat_pmp) {
-        case Router_behavior::Protocol::silent:    return;
-        case Router_behavior::Protocol::hangs:     return;
-        case Router_behavior::Protocol::garbage:   out_answer = "no such protocol here, go away"; return;
+        case Router_behavior::Protocol::silent:    return true;
+        case Router_behavior::Protocol::hangs:     return false;
+        case Router_behavior::Protocol::garbage:   out_answer = "no such protocol here, go away"; return false;
         case Router_behavior::Protocol::too_short: break;
         case Router_behavior::Protocol::answers:   break;
     }
@@ -218,26 +239,29 @@ void Fake_router::answer_nat_pmp(const std::string& request, std::string& out_an
     }
     if (behavior.nat_pmp == Router_behavior::Protocol::too_short) {
         out_answer.resize(9);
+        return true;
     }
+    return false;
 }
 
-void Fake_router::answer_search(const std::string& request, std::string& out_answer)
+auto Fake_router::answer_search(const std::string& request, std::string& out_answer) -> bool
 {
     const Router_behavior& behavior = m_state.behavior;
     m_state.requests.push_back("search");
     const std::string target = "urn:schemas-upnp-org:device:InternetGatewayDevice:1";
     if (request.find(target) == std::string::npos) {
-        return;
+        return false;
     }
     switch (behavior.upnp) {
-        case Router_behavior::Protocol::silent:    return;
-        case Router_behavior::Protocol::hangs:     return;
-        case Router_behavior::Protocol::garbage:   out_answer = std::string(1500, '\xff'); return;
-        case Router_behavior::Protocol::too_short: out_answer = "HTTP/1.1 200 OK\r\nST: "; return;
+        case Router_behavior::Protocol::silent:    return true;
+        case Router_behavior::Protocol::hangs:     return false;
+        case Router_behavior::Protocol::garbage:   out_answer = std::string(1500, '\xff'); return true;
+        case Router_behavior::Protocol::too_short: out_answer = "HTTP/1.1 200 OK\r\nST: "; return true;
         case Router_behavior::Protocol::answers:   break;
     }
     const std::string location = behavior.location.empty() ? fmt::format("http://127.0.0.1:{}/description.xml", m_http_port) : behavior.location;
     out_answer = fmt::format("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=120\r\nST: {}\r\nUSN: uuid:1::{}\r\nLOCATION: {}\r\n\r\n", target, target, location);
+    return !behavior.location.empty(); // it leads nowhere
 }
 
 auto Fake_router::make_description() const -> std::string
@@ -262,6 +286,9 @@ void Fake_router::answer_upnp(const std::string& action, const std::string& body
     if (behavior.soap == Router_behavior::Protocol::hangs) {
         m_changed.wait(lock, [this]() -> bool { return m_is_ending || (m_state.behavior.soap != Router_behavior::Protocol::hangs); });
         return;
+    }
+    if (action == behavior.last_request) {
+        pass_time_of_answer();
     }
     if (behavior.soap == Router_behavior::Protocol::garbage) {
         out_answer = "<a><b></c>\xff<errorCode>x</errorCode><<<<NewExternalIPAddress>1.2.3.4";

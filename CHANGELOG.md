@@ -49,6 +49,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::imgui`: `Imgui_settings::strong_font` and `Imgui_renderer::strong_font()`, a heavier weight of the primary font for a program that names one.
 - `erhe::window`: `Window_configuration::screen_orientation`, `landscape` as before or `any` (`doc/erhe/window.md` "Orientation of the screen"), and `turn_emulated_screen()` for tests.
 - `erhe::window`: `Context_window::has_native_window()` (`doc/erhe/window.md` "Background").
+- `erhe::time`: `Clock` is the time that a class with a time limit reads and waits for, `get_steady_clock()` the real one, and `Manual_clock`
+  the one that a test moves (`doc/erhe/time.md` "Clock").
+- `erhe::net`: `Client::set_clock()` and `Server::set_clock()`, and a `Clock` for the constructors of `Port_mapping` and `Request_limit`;
+  the steady clock by default (`doc/erhe/net.md` "Tests").
 - `erhe::net`: `Datagram_socket` and `get_broadcast_addresses()` (`doc/erhe/net.md` "Datagrams").
 - `erhe::net`: `get_network_state()` tells whether this computer has a network and is in that of a host (`doc/erhe/net.md`).
 - `erhe::log`: `initialize_log_sinks()` takes a `Log_file`; `always` writes `logs/log.txt` on Android too (`doc/erhe/log.md`).

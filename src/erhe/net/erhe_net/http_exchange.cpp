@@ -75,7 +75,7 @@ public:
         if (!is_error_busy(get_net_last_error())) {
             return false;
         }
-        const std::chrono::steady_clock::time_point deadline = std::min(m_deadline, std::chrono::steady_clock::now() + connect_time);
+        const std::chrono::steady_clock::time_point deadline = std::min(m_deadline, m_limit.now() + connect_time);
         return (wait(POLLOUT, deadline) == Wait_result::ready) && (get_socket_option(m_socket, Socket_option::Error) == 0);
     }
 
@@ -120,7 +120,7 @@ private:
     [[nodiscard]] auto wait(const short events, const std::chrono::steady_clock::time_point deadline) const -> Wait_result
     {
         for (;;) {
-            const std::chrono::milliseconds rest  = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+            const std::chrono::milliseconds rest  = std::chrono::ceil<std::chrono::milliseconds>(deadline - m_limit.now());
             const std::chrono::milliseconds slice = m_limit.get_time(Request_limit::poll_interval);
             if ((rest.count() <= 0) || (slice.count() <= 0)) {
                 return Wait_result::over;
@@ -328,7 +328,7 @@ auto exchange_http(
     Http_answer&                    out_answer
 ) -> Http_result
 {
-    Http_connection connection{limit, std::chrono::steady_clock::now() + time};
+    Http_connection connection{limit, limit.now() + time};
     if (!connection.connect(address, port) || !connection.send(request)) {
         return Http_result::no_answer;
     }

@@ -4,7 +4,10 @@
 
 namespace erhe::net {
 
-Port_mapping::Port_mapping() = default;
+Port_mapping::Port_mapping(const erhe::time::Clock& clock)
+    : m_clock{clock}
+{
+}
 
 Port_mapping::~Port_mapping() noexcept = default;
 

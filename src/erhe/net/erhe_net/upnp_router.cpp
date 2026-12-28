@@ -172,7 +172,7 @@ auto Upnp_router::find() -> Port_mapping_failure
                 static_cast<void>(udp.send(search_address.value(), m_search_port, datagram));
             }
         }
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + search_wait;
+        const std::chrono::steady_clock::time_point deadline = m_limit.now() + search_wait;
         for (;;) {
             std::size_t          size   = 0;
             const Receive_result result = udp.receive(deadline, buffer, size);

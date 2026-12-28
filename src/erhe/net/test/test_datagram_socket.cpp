@@ -12,7 +12,7 @@ namespace {
 
 [[nodiscard]] auto wait_for_datagram(Datagram_socket& socket, Datagram& out_datagram) -> bool
 {
-    const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+    const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::minutes{5};
     while (std::chrono::steady_clock::now() < end) {
         if (socket.receive(out_datagram)) {
             return true;

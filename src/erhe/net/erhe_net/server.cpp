@@ -302,6 +302,11 @@ void Server::set_connect_timeout(const int timeout_ms)
     m_impl->m_listen_socket.set_connect_timeout(timeout_ms);
 }
 
+void Server::set_clock(const erhe::time::Clock& clock)
+{
+    m_impl->m_listen_socket.set_clock(clock);
+}
+
 void Server::set_connection_limits(const Connection_limits& limits)
 {
     m_impl->m_limits = limits;

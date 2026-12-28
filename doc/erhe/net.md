@@ -236,4 +236,8 @@ buffer, the local addresses, the port mapping against a router that
 `fake_router.cpp` plays at 127.0.0.1, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
 plain, encrypted and with a shared key: stalled readers, also while closing, peers that leave or send bad input,
 handlers that disconnect, a last message to a peer that still sends, the events, the certificates, keys and peers TLS
-refuses, and the limits of a server. The answers of HTTP are read from texts and from a server that stalls.
+refuses, and the limits of a server. The answers of HTTP are read from texts and from a server that never ends.
+
+Every timeout reads an `erhe::time::Clock` (`Client::set_clock()`, `Server::set_clock()`, the constructors of `Port_mapping` and
+`Request_limit`), and the tests pass a `Manual_clock`: no answer is too late on a slow computer, and no test waits for a timeout. The fake
+router moves the clock when it leaves a request without the answer that the client waits for.

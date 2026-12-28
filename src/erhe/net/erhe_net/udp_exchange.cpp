@@ -57,7 +57,7 @@ auto Udp_exchange::receive(const std::chrono::steady_clock::time_point deadline,
         return Receive_result::failed;
     }
     for (int error_count = 0; error_count < max_error_count;) {
-        const std::chrono::milliseconds rest  = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        const std::chrono::milliseconds rest  = std::chrono::ceil<std::chrono::milliseconds>(deadline - m_limit.now());
         const std::chrono::milliseconds slice = m_limit.get_time(Request_limit::poll_interval);
         if (slice.count() <= 0) {
             return Receive_result::stopped;

@@ -1,4 +1,5 @@
 #include "erhe_net/nat_pmp.hpp"
+#include "erhe_net/request_limit.hpp"
 #include "erhe_net/udp_exchange.hpp"
 
 #include <algorithm>
@@ -72,7 +73,7 @@ auto Nat_pmp::exchange(const std::span<const uint8_t> request, const std::span<u
         if (!udp.send(m_router, m_router_port, request)) {
             return failure;
         }
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + wait;
+        const std::chrono::steady_clock::time_point deadline = m_limit.now() + wait;
         for (;;) {
             std::size_t          size   = 0;
             const Receive_result result = udp.receive(deadline, buffer, size);

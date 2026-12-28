@@ -25,7 +25,7 @@ namespace {
 using Protocol = Router_behavior::Protocol;
 
 constexpr int                  c_port = 34567; // nobody listens there
-constexpr std::chrono::seconds c_timeout{30};
+constexpr std::chrono::minutes c_timeout{5}; // against a hang
 
 [[nodiscard]] auto make_address(const std::string& text) -> in_addr
 {
@@ -43,7 +43,7 @@ class Port_mapping_test_ends
 {
 public:
     Fake_router  router;
-    Port_mapping mapping;
+    Port_mapping mapping{router.get_clock()};
 };
 
 // Every request of these tests goes to the fake router: a test router is always set, and the access is test_router_only
@@ -95,7 +95,7 @@ protected:
         Port_mapping_failure failure{Port_mapping_failure::none};
     };
 
-    // Each with a router of its own and all at once: most of the time is the waits for answers that do not come
+    // Each with a router of its own and all at once
     static void expect_failures(const std::span<const Failure_case> cases)
     {
         std::vector<std::unique_ptr<Port_mapping_test_ends>> ends;
@@ -119,7 +119,7 @@ protected:
     }
 
     Fake_router  router;
-    Port_mapping mapping;
+    Port_mapping mapping{router.get_clock()};
 };
 
 const Router_behavior c_nat_pmp{.nat_pmp = Protocol::answers};
@@ -212,7 +212,7 @@ TEST_F(Port_mapping_test, closes_when_the_object_goes_away)
     for (const Router_behavior& behavior : {c_nat_pmp, c_upnp}) {
         behave(behavior);
         {
-            Port_mapping other;
+            Port_mapping other{router.get_clock()};
             other.start(make_settings());
             ASSERT_TRUE(router.wait_until([](const Fake_router::State& state) -> bool { return !state.entries.empty(); }));
         }
@@ -251,11 +251,15 @@ TEST_F(Port_mapping_test, renews_at_half_of_the_lease)
         Port_mapping_settings settings = make_settings();
         settings.lease = std::chrono::seconds{1};
         behave(behavior);
-        const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
         mapping.start(settings);
         EXPECT_EQ(wait_while(Port_mapping_state::asking), make_open_status(c_port));
-        EXPECT_TRUE(router.wait_until([&name](const Fake_router::State& state) -> bool { return count(state, name) >= 3; }));
-        EXPECT_GE(std::chrono::steady_clock::now() - begin, std::chrono::milliseconds{1000});
+        const std::ptrdiff_t old_count = count(router.get_state(), name);
+        for (int i = 1; i <= 2; ++i) {
+            const std::chrono::steady_clock::time_point begin = router.get_clock().now();
+            router.get_clock().advance_to_next_deadline();
+            EXPECT_EQ(router.get_clock().now() - begin, std::chrono::milliseconds{500});
+            EXPECT_TRUE(router.wait_until([&](const Fake_router::State& state) -> bool { return count(state, name) == (old_count + i); }));
+        }
         EXPECT_EQ(mapping.get_status(), make_open_status(c_port));
         stop();
         EXPECT_TRUE(router.get_state().entries.empty());
@@ -273,6 +277,7 @@ TEST_F(Port_mapping_test, renews_by_the_lease_that_the_router_gives)
     behave(behavior);
     const std::ptrdiff_t old_count = count(router.get_state(), "nat-pmp map");
     mapping.start(settings);
+    router.get_clock().advance_to_next_deadline();
     EXPECT_TRUE(router.wait_until([old_count](const Fake_router::State& state) -> bool { return count(state, "nat-pmp map") >= (old_count + 2); }));
 }
 
@@ -289,16 +294,19 @@ TEST_F(Port_mapping_test, tells_a_new_address_and_a_lost_port)
         Router_behavior behavior = good;
         behavior.external_address = "203.0.113.8";
         behave(behavior);
+        router.get_clock().advance_to_next_deadline();
         status = mapping.wait_for_change(status, c_timeout);
         EXPECT_EQ(status, make_open_status(c_port, "203.0.113.8"));
 
         behavior.external_address = "100.64.1.1";
         behave(behavior);
+        router.get_clock().advance_to_next_deadline();
         status = mapping.wait_for_change(status, c_timeout);
         EXPECT_EQ(status, (Port_mapping_status{.state = Port_mapping_state::lost, .failure = Port_mapping_failure::no_public_address}));
         EXPECT_TRUE(router.get_state().entries.empty());
 
         behave(good);
+        router.get_clock().advance_to_next_deadline();
         EXPECT_EQ(mapping.wait_for_change(status, c_timeout), make_open_status(c_port));
         stop();
         EXPECT_TRUE(router.get_state().entries.empty());
@@ -364,7 +372,7 @@ TEST_F(Port_mapping_test, a_router_without_a_public_address_opens_nothing)
         expect_failure(Router_behavior{.nat_pmp = Protocol::answers, .external_address = address}, Port_mapping_failure::no_public_address);
         expect_failure(Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = address}, Port_mapping_failure::no_public_address);
     }
-    expect_failure(Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = ""}, Port_mapping_failure::no_public_address);
+    expect_failure(Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = "", .last_request = "GetExternalIPAddress"}, Port_mapping_failure::no_public_address);
     const Fake_router::State state = router.get_state();
     EXPECT_EQ(count(state, "nat-pmp map") + count(state, "AddPortMapping"), 0);
 }
@@ -378,37 +386,34 @@ TEST_F(Port_mapping_test, bad_answers_open_nothing)
         {Router_behavior{.nat_pmp = Protocol::too_short}, Port_mapping_failure::bad_answer},
         {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::garbage}, Port_mapping_failure::bad_answer},
         {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::too_short}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .soap = Protocol::garbage}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .soap = Protocol::too_short}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = "1.2.3.4.5"}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = std::string(5000, '1')}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = std::string(50000, '1')}, Port_mapping_failure::bad_answer},
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .soap = Protocol::garbage, .last_request = "GetExternalIPAddress"}, Port_mapping_failure::bad_answer},
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .soap = Protocol::too_short, .last_request = "GetExternalIPAddress"}, Port_mapping_failure::bad_answer},
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = "1.2.3.4.5", .last_request = "GetExternalIPAddress"}, Port_mapping_failure::bad_answer},
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = std::string(5000, '1'), .last_request = "GetExternalIPAddress"}, Port_mapping_failure::bad_answer},
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .external_address = std::string(50000, '1'), .last_request = "GetExternalIPAddress"}, Port_mapping_failure::bad_answer},
         {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .location = "http://192.0.2.1/description.xml"}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .description = "<root><service>"}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .description_size = 1000000}, Port_mapping_failure::bad_answer},
-        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .description = elsewhere}, Port_mapping_failure::bad_answer}
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .description = "<root><service>", .last_request = "description"}, Port_mapping_failure::bad_answer},
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .description_size = 1000000, .last_request = "description"}, Port_mapping_failure::bad_answer},
+        {Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .description = elsewhere, .last_request = "description"}, Port_mapping_failure::bad_answer}
     }};
     expect_failures(cases);
 }
 
 TEST_F(Port_mapping_test, stops_while_it_asks)
 {
-    // Between the searches
-    behave(Router_behavior{});
+    // The time stands in this test: only the stop ends a wait. Between the searches:
+    behave(Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::hangs});
     mapping.start(make_settings());
     ASSERT_TRUE(router.wait_until([](const Fake_router::State& state) -> bool { return count(state, "search") > 0; }));
-    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     stop();
-    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::milliseconds{900});
 
     // While the router holds a request: the wait ends all the same
     {
-        Port_mapping other;
+        Port_mapping other{router.get_clock()};
         behave(Router_behavior{.nat_pmp = Protocol::garbage, .upnp = Protocol::answers, .soap = Protocol::hangs});
         other.start(make_settings());
         ASSERT_TRUE(router.wait_until([](const Fake_router::State& state) -> bool { return count(state, "GetExternalIPAddress") > 0; }));
     }
-    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds{10});
     behave(c_upnp);
 
     // At any moment: what was opened is closed
