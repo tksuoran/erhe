@@ -27,8 +27,6 @@ save: `doc/editor/scene_serialization.md`.
   writer resolves them).
 - A soup that does not prepare always shows as missing in the status.
 - The Basis encoder is scalar; its time on large PNG textures is unmeasured.
-- A `.glb` save does not validate its document: `writeGltfBinary` of the fastgltf fork ignores `ValidateAsset`, so an invalid
-  file is written without a word, where a `.gltf` save fails.
 - A `.gltf` save on Windows replaces a read-only `.bin`: the write of several files moves the old one aside first
   (`src/erhe/file/erhe_file/file.cpp`). A comment at `find_write_target()` says that Windows refuses it.
 - File > "Save glTF (standard)" tells of a failure in the log only (`export_gltf_to()` in `operations_window.cpp`).

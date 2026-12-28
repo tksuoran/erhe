@@ -76,7 +76,6 @@ public:
         return joint;
     }
 
-    // The text form: fastgltf validates that one alone.
     [[nodiscard]] auto write(const std::filesystem::path& path) const -> erhe::gltf::Gltf_export_document
     {
         erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(

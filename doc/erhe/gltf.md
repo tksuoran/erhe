@@ -704,6 +704,15 @@ writes the slot empty. A slot without a value is written from the texture
 it holds. The editor writes the slots of texture graph bakes this way
 (`doc/editor/graph_texture.md` "Saving and Export").
 
+## Validation of an export
+
+Every document, `.glb` and `.gltf`, goes through `fastgltf::validate()` before
+it is written. An invalid one is refused: `Gltf_export_document::error` has the
+reason and nothing is written. The exporter makes the call for a `.glb` itself,
+since `writeGltfBinary()` does not look at `ExportOptions::ValidateAsset`. For
+the check, a texture whose image only `ERHE_texture_ktx2` names has it as its
+core source: fastgltf refuses a texture without an image that it knows of.
+
 ## Skins on export
 
 glTF asks for `JOINTS_0` and `WEIGHTS_0` on every primitive of a skinned node,
@@ -726,8 +735,8 @@ index past 65535. The rest of the scene is written. A scene save passes the
 entries on as `Scene_save_result::lost_content` (`doc/editor/operations.md`
 "Unsaved changes").
 
-fastgltf validates a text export only, so the tests write `.gltf`:
-`test_gltf_skin.cpp`, and `scripts/skinned_mesh_gltf_verify.py` in the editor.
+Tests: `test_gltf_skin.cpp`, and `scripts/skinned_mesh_gltf_verify.py` in the
+editor.
 
 ## Exporting on a worker thread
 

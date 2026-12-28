@@ -13823,6 +13823,19 @@ private:
         return sampler_index;
     }
 
+    // fastgltf refuses a texture without an image and does not know ERHE_texture_ktx2, so for the check the core source names those images.
+    [[nodiscard]] auto validate_document() -> fastgltf::Error
+    {
+        for (const auto& [texture_index, image_index] : m_texture_ktx2_entries) {
+            m_gltf_asset.textures[texture_index].imageIndex = image_index;
+        }
+        const fastgltf::Error error = fastgltf::validate(m_gltf_asset);
+        for (const auto& [texture_index, image_index] : m_texture_ktx2_entries) {
+            m_gltf_asset.textures[texture_index].imageIndex.reset();
+        }
+        return error;
+    }
+
     [[nodiscard]] auto is_ktx2_image(const std::size_t image_index) const -> bool
     {
         const fastgltf::sources::BufferView* buffer_view = std::get_if<fastgltf::sources::BufferView>(&m_gltf_asset.images.at(image_index).data);
@@ -15788,12 +15801,19 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
         *m_arguments.prepared_statistics = m_prepared_statistics;
     }
 
+    const auto fail_invalid = [this](const fastgltf::Error error) -> Gltf_export_document {
+        fail_export(fmt::format("the glTF document is not valid: {}", fastgltf::getErrorMessage(error)));
+        return make_failed_document();
+    };
     if (m_arguments.binary) {
-        auto expected_result = exporter.writeGltfBinary(m_gltf_asset, fastgltf::ExportOptions::ValidateAsset);
+        // writeGltfBinary() does not look at ExportOptions::ValidateAsset.
+        if (const fastgltf::Error error = validate_document(); error != fastgltf::Error::None) {
+            return fail_invalid(error);
+        }
+        auto expected_result = exporter.writeGltfBinary(m_gltf_asset, fastgltf::ExportOptions::None);
         auto* result = expected_result.get_if();
         if (result == nullptr) {
-            fail_export(fmt::format("the glTF document is not valid: {}", fastgltf::getErrorMessage(expected_result.error())));
-            return make_failed_document();
+            return fail_invalid(expected_result.error());
         }
         return Gltf_export_document{
             .bytes        = std::string(reinterpret_cast<const char*>(result->output.data()), result->output.size()),
@@ -15810,8 +15830,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
     );
     auto* result = expected_result.get_if();
     if (result == nullptr) {
-        fail_export(fmt::format("the glTF document is not valid: {}", fastgltf::getErrorMessage(expected_result.error())));
-        return make_failed_document();
+        return fail_invalid(expected_result.error());
     }
     // Any file fastgltf names itself would be written by no one.
     const auto names_file = [](const std::vector<std::optional<std::filesystem::path>>& paths) -> bool {

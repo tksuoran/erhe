@@ -192,6 +192,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::gltf`: a `.glb` export of an invalid document fails with the reason in `Gltf_export_document::error`, as a `.gltf` export does; the invalid file was written.
 - `erhe::asset_store`: `Asset_store::roll_back_hot_journal()` (`Journal_rollback`) brings a container back to its last commit after a
   writer that died inside its transaction, and the reasons of a failed open carry SQLite's extended result code
   (`doc/erhe/asset_store.md`).

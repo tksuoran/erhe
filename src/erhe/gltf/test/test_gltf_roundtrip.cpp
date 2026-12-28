@@ -35,6 +35,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <chrono>
 #include <string>
 #include <vector>
@@ -1930,4 +1931,27 @@ TEST(Gltf_roundtrip, leaf_material_round_trips)
     EXPECT_EQ(loaded_values.diffuse_transmission,       values.diffuse_transmission);
     EXPECT_EQ(loaded_values.diffuse_transmission_color, values.diffuse_transmission_color);
     EXPECT_EQ(loaded_values.thickness,                  values.thickness);
+}
+
+// Neither form of file is written from a document that fastgltf finds invalid, here a node at infinity.
+TEST(Gltf_roundtrip, an_invalid_document_is_refused_in_both_forms)
+{
+    erhe::scene::Scene                               scene{"source", nullptr};
+    const std::shared_ptr<erhe::scene::Xform>        node = std::make_shared<erhe::scene::Xform>("lost in space");
+    node->enable_flag_bits(erhe::Item_flags::content);
+    node->set_parent(scene.get_root_node());
+    const auto write = [&scene](const bool binary) -> erhe::gltf::Gltf_export_document {
+        return erhe::gltf::export_gltf_document(
+            erhe::gltf::Gltf_export_arguments{.root_node = *scene.get_root_node(), .binary = binary}, binary ? "invalid.glb" : "invalid.gltf"
+        );
+    };
+    EXPECT_FALSE(write(true ).empty());
+    EXPECT_FALSE(write(false).empty());
+    node->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{std::numeric_limits<float>::infinity(), 0.0f, 0.0f}});
+    const erhe::gltf::Gltf_export_document binary = write(true);
+    const erhe::gltf::Gltf_export_document text   = write(false);
+    EXPECT_TRUE(binary.empty());
+    EXPECT_TRUE(text.empty());
+    EXPECT_NE(binary.error.find("not valid"), std::string::npos) << binary.error;
+    EXPECT_EQ(binary.error, text.error);
 }
