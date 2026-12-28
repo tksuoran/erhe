@@ -11387,6 +11387,18 @@ private:
         m_export_failed = true;
     }
 
+    [[nodiscard]] auto make_failed_document() const -> Gltf_export_document
+    {
+        return Gltf_export_document{.bytes = {}, .error = fmt::format("{}", fmt::join(m_errors, "; "))};
+    }
+
+    // Content of the scene that the file does not have (Gltf_export_document::lost_content).
+    void add_loss(std::string text)
+    {
+        log_gltf->warn("glTF export: {}", text);
+        m_lost_content.push_back(std::move(text));
+    }
+
     std::unordered_map<erhe::primitive::Triangle_soup*, Export_entry> m_erhe_triangle_soup_entries;
     [[nodiscard]] auto process_triangle_soup(
         erhe::primitive::Primitive_render_shape&            render_shape,
@@ -12318,6 +12330,101 @@ private:
         return entry;
     }
 
+    // JOINTS_n / WEIGHTS_n of a Geometry's vertices: glTF requires set 0 on
+    // every primitive of a skinned node. The weights share the dump's bytes.
+    void add_geometry_influences(
+        Export_entry&                             entry,
+        const erhe::geometry::Geometry_flat_data& flat,
+        const std::vector<std::size_t>&           attribute_views
+    )
+    {
+        const auto find_vertex_record = [&flat](const std::string_view name) -> std::optional<std::size_t> {
+            for (std::size_t i = 0, end = flat.attributes.size(); i < end; ++i) {
+                const erhe::geometry::Geometry_attribute_record& record = flat.attributes[i];
+                if ((record.element == "vertex") && (record.name == name)) {
+                    return i;
+                }
+            }
+            return std::nullopt;
+        };
+        // An influence attribute that some vertex has a value of; the bytes of a vertex without one are zero.
+        const auto find_influence_record = [&flat, &find_vertex_record](const std::string& name) -> std::optional<std::size_t> {
+            const std::optional<std::size_t> present = find_vertex_record("present_" + name);
+            const std::optional<std::size_t> index   = find_vertex_record(name);
+            if (!present.has_value() || !index.has_value()) {
+                return std::nullopt;
+            }
+            const std::vector<std::byte>& present_bytes = flat.attributes[present.value()].bytes;
+            const bool has_value = std::any_of(present_bytes.begin(), present_bytes.end(), [](const std::byte value) { return value != std::byte{0}; });
+            ERHE_VERIFY(flat.attributes[index.value()].bytes.size() == (flat.vertex_count * 4 * sizeof(uint32_t)));
+            return has_value ? index : std::nullopt;
+        };
+
+        const std::array<std::pair<const char*, const char*>, 2> sets{{
+            {erhe::geometry::c_joint_indices_0, erhe::geometry::c_joint_weights_0},
+            {erhe::geometry::c_joint_indices_1, erhe::geometry::c_joint_weights_1}
+        }};
+        for (std::size_t set = 0; set < sets.size(); ++set) {
+            const std::optional<std::size_t> joints  = find_influence_record(sets[set].first);
+            const std::optional<std::size_t> weights = find_influence_record(sets[set].second);
+            if (!joints.has_value() || !weights.has_value()) {
+                return; // glTF numbers the sets without a gap
+            }
+            // glTF joint indices are 8 or 16 bits wide.
+            const std::vector<std::byte>& wide_bytes = flat.attributes[joints.value()].bytes;
+            std::vector<uint8_t>          narrow_bytes(flat.vertex_count * 4 * sizeof(uint16_t));
+            for (std::size_t i = 0, end = flat.vertex_count * 4; i < end; ++i) {
+                uint32_t wide{0};
+                std::memcpy(&wide, wide_bytes.data() + (i * sizeof(uint32_t)), sizeof(uint32_t));
+                if (wide > std::numeric_limits<uint16_t>::max()) {
+                    add_loss(fmt::format("a vertex of a mesh names joint {}, the last one of glTF is {} - the mesh is written without its joint set {}", wide, std::numeric_limits<uint16_t>::max(), set));
+                    return;
+                }
+                const uint16_t narrow = static_cast<uint16_t>(wide);
+                std::memcpy(narrow_bytes.data() + (i * sizeof(uint16_t)), &narrow, sizeof(uint16_t));
+            }
+            // Set 0 of a vertex without weights: the first influence has all of it (doc/erhe/primitive.md "Skinning weights").
+            std::size_t weight_view = attribute_views[weights.value()];
+            if (set == 0) {
+                std::vector<std::byte> filled_bytes = flat.attributes[weights.value()].bytes;
+                bool                   is_filled    = false;
+                for (std::size_t vertex = 0; vertex < flat.vertex_count; ++vertex) {
+                    std::array<float, 4> values;
+                    std::memcpy(values.data(), filled_bytes.data() + (vertex * sizeof(values)), sizeof(values));
+                    if (std::all_of(values.begin(), values.end(), [](const float value) { return value == 0.0f; })) {
+                        values[0] = 1.0f;
+                        std::memcpy(filled_bytes.data() + (vertex * sizeof(values)), values.data(), sizeof(values));
+                        is_filled = true;
+                    }
+                }
+                if (is_filled) {
+                    weight_view = add_raw_buffer_view(std::span<const std::byte>{filled_bytes});
+                }
+            }
+            constexpr std::size_t joint_stride = 4 * sizeof(uint16_t);
+            const std::size_t     joint_view   = add_stream_view(std::move(narrow_bytes), joint_stride);
+            const auto add_attribute = [this, &entry, &flat](const std::string& name, const std::size_t view, const fastgltf::ComponentType component_type) {
+                entry.attributes.emplace_back(std::string{name}, m_gltf_asset.accessors.size());
+                m_gltf_asset.accessors.emplace_back(
+                    fastgltf::Accessor{
+                        .byteOffset      = 0,
+                        .count           = flat.vertex_count,
+                        .normalized      = false,
+                        .type            = fastgltf::AccessorType::Vec4,
+                        .componentType   = component_type,
+                        .max             = {},
+                        .min             = {},
+                        .bufferViewIndex = view,
+                        .sparse          = {},
+                        .name            = std::string{name}
+                    }
+                );
+            };
+            add_attribute(fmt::format("JOINTS_{}",  set), joint_view,  fastgltf::ComponentType::UnsignedShort);
+            add_attribute(fmt::format("WEIGHTS_{}", set), weight_view, fastgltf::ComponentType::Float);
+        }
+    }
+
     [[nodiscard]] auto process_geometry(erhe::geometry::Geometry* geometry) -> Export_entry
     {
         ERHE_VERIFY(geometry != nullptr);
@@ -12392,11 +12499,14 @@ private:
 
         bool dual_listed_normal = false;
         const char* separator = "";
+        std::vector<std::size_t> attribute_views; // parallel to flat.attributes
+        attribute_views.reserve(flat.attributes.size());
         for (const erhe::geometry::Geometry_attribute_record& record : flat.attributes) {
             const std::byte* record_bytes = record.bytes.data();
             const std::size_t buffer_view_index = add_raw_buffer_view(
                 std::span<const std::byte>{record_bytes, record.bytes.size()}
             );
+            attribute_views.push_back(buffer_view_index);
             json += fmt::format(
                 "{}{{\"name\":\"{}\",\"element\":\"{}\",\"element_type\":\"{}\",\"element_size\":{},\"dimension\":{},\"item_count\":{},\"buffer_view\":{}}}",
                 separator,
@@ -12451,6 +12561,7 @@ private:
         }
         json += "]}";
         entry.erhe_geometry_extension = std::move(json);
+        add_geometry_influences(entry, flat, attribute_views);
 
         m_erhe_geometry_entries.insert({geometry, entry});
         return entry;
@@ -13592,6 +13703,7 @@ private:
     // (Gltf_image_source::read()); export_gltf() then returns nothing.
     bool                                m_export_failed{false};
     std::vector<std::string>            m_errors; // what the user is told
+    std::vector<std::string>            m_lost_content; // Gltf_export_document::lost_content
     bool                                m_is_written{false}; // export_gltf() was called: its working state is used up
 
     // Runs the Basis -> raw block (ASTC 4x4 / BC) transcodes process_image() queued, in
@@ -14197,11 +14309,62 @@ private:
     std::vector<std::pair<std::size_t, const erhe::scene::Skin*>>       m_pending_node_skins; // gltf node index -> skin
     std::unordered_map<const erhe::scene::Skin*, std::optional<std::size_t>> m_exported_skins;
 
+    enum class Influence_value : unsigned int { joint, weight };
+
+    // glTF requires JOINTS_0 and WEIGHTS_0 on every primitive of a skinned node.
+    // One without them follows the first joint, as erhe draws it (doc/erhe/primitive.md).
+    void complete_influences(fastgltf::Mesh& mesh)
+    {
+        for (fastgltf::Primitive& primitive : mesh.primitives) {
+            if (
+                (primitive.findAttribute("JOINTS_0")  != primitive.attributes.end()) &&
+                (primitive.findAttribute("WEIGHTS_0") != primitive.attributes.end())
+            ) {
+                continue;
+            }
+            std::erase_if(primitive.attributes, [](const fastgltf::Attribute& attribute) {
+                return std::string_view{attribute.name}.starts_with("JOINTS_") || std::string_view{attribute.name}.starts_with("WEIGHTS_");
+            });
+            const std::size_t         vertex_count = m_gltf_asset.accessors[primitive.findAttribute("POSITION")->accessorIndex].count;
+            constexpr std::size_t     stride       = 4;
+            std::vector<uint8_t>      joints (vertex_count * stride, uint8_t{0});
+            std::vector<uint8_t>      weights(vertex_count * stride, uint8_t{0});
+            for (std::size_t i = 0; i < vertex_count; ++i) {
+                weights[i * stride] = 255;
+            }
+            const auto add_attribute = [this, &primitive, vertex_count](const char* const name, std::vector<uint8_t>&& bytes, const Influence_value value) {
+                const std::size_t view = add_stream_view(std::move(bytes), stride);
+                primitive.attributes.emplace_back(std::string{name}, m_gltf_asset.accessors.size());
+                m_gltf_asset.accessors.emplace_back(
+                    fastgltf::Accessor{
+                        .byteOffset      = 0,
+                        .count           = vertex_count,
+                        .normalized      = (value == Influence_value::weight),
+                        .type            = fastgltf::AccessorType::Vec4,
+                        .componentType   = fastgltf::ComponentType::UnsignedByte,
+                        .max             = {},
+                        .min             = {},
+                        .bufferViewIndex = view,
+                        .sparse          = {},
+                        .name            = std::string{name}
+                    }
+                );
+            };
+            add_attribute("JOINTS_0",  std::move(joints),  Influence_value::joint);
+            add_attribute("WEIGHTS_0", std::move(weights), Influence_value::weight);
+        }
+    }
+
     void process_skins()
     {
         for (const auto& [node_index, skin] : m_pending_node_skins) {
+            const auto mesh_index = m_gltf_asset.nodes[node_index].meshIndex;
+            if (!mesh_index.has_value()) {
+                continue; // nothing to skin: the mesh has no facets (process_mesh())
+            }
             const std::optional<std::size_t> skin_index = process_skin(skin);
             if (skin_index.has_value()) {
+                complete_influences(m_gltf_asset.meshes[mesh_index.value()]);
                 m_gltf_asset.nodes[node_index].skinIndex = skin_index.value();
             }
         }
@@ -14222,18 +14385,17 @@ private:
         for (const std::shared_ptr<erhe::scene::Node>& joint : skin_data.joints) {
             const std::optional<std::size_t> joint_index = find_gltf_node_index(joint);
             if (!joint_index.has_value()) {
-                log_gltf->warn(
-                    "glTF export: skin '{}' joint '{}' is outside the exported subtree - skipping skin",
-                    captured.name,
-                    get_captured_name(joint.get())
-                );
+                add_loss(fmt::format(
+                    "skin '{}' has the joint '{}', which is not written - its meshes are written without the skin",
+                    captured.name, get_captured_name(joint.get())
+                ));
                 m_exported_skins.insert({skin, std::nullopt});
                 return std::nullopt;
             }
             gltf_skin.joints.emplace_back(joint_index.value());
         }
         if (gltf_skin.joints.empty()) {
-            log_gltf->warn("glTF export: skin '{}' has no joints - skipping skin", captured.name);
+            add_loss(fmt::format("skin '{}' has no joints - its meshes are written without the skin", captured.name));
             m_exported_skins.insert({skin, std::nullopt});
             return std::nullopt;
         }
@@ -14252,10 +14414,10 @@ private:
         }
         if (!skin_data.inverse_bind_matrices.empty()) {
             if (skin_data.inverse_bind_matrices.size() != skin_data.joints.size()) {
-                log_gltf->warn(
-                    "glTF export: skin '{}' has {} inverse bind matrices for {} joints - omitting inverseBindMatrices",
+                add_loss(fmt::format(
+                    "skin '{}' has {} inverse bind matrices for {} joints - written without them",
                     captured.name, skin_data.inverse_bind_matrices.size(), skin_data.joints.size()
-                );
+                ));
             } else {
                 const float* matrix_floats = reinterpret_cast<const float*>(skin_data.inverse_bind_matrices.data());
                 gltf_skin.inverseBindMatrices = add_float_accessor(
@@ -15059,7 +15221,7 @@ private:
                 continue;
             }
             if (i != 0) {
-                log_gltf->error("glTF export: buffer {} holds data in memory - only buffer 0 can be written as the .bin", i);
+                fail_export(fmt::format("buffer {} holds data in memory - only buffer 0 can be written as the .bin", i));
                 return false;
             }
             const std::string file_name = m_buffer_file_stem + ".bin";
@@ -15294,7 +15456,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
     if (m_export_failed) {
         // A source the file must carry could not be read (logged where it
         // failed): no partial file.
-        return Gltf_export_document{.bytes = {}, .error = fmt::format("{}", fmt::join(m_errors, "; "))};
+        return make_failed_document();
     }
 
     // After every node pass (the columns name node indices), before
@@ -15630,16 +15792,17 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
         auto expected_result = exporter.writeGltfBinary(m_gltf_asset, fastgltf::ExportOptions::ValidateAsset);
         auto* result = expected_result.get_if();
         if (result == nullptr) {
-            log_gltf->error("glTF export: fastgltf writeGltfBinary failed: {}", fastgltf::getErrorMessage(expected_result.error()));
-            return {};
+            fail_export(fmt::format("the glTF document is not valid: {}", fastgltf::getErrorMessage(expected_result.error())));
+            return make_failed_document();
         }
         return Gltf_export_document{
-            .bytes = std::string(reinterpret_cast<const char*>(result->output.data()), result->output.size())
+            .bytes        = std::string(reinterpret_cast<const char*>(result->output.data()), result->output.size()),
+            .lost_content = std::move(m_lost_content)
         };
     }
     Gltf_export_document document{};
     if (!move_buffer_to_external_file(document.external_files)) {
-        return {};
+        return make_failed_document();
     }
     auto expected_result = exporter.writeGltfJson(
         m_gltf_asset,
@@ -15647,18 +15810,19 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
     );
     auto* result = expected_result.get_if();
     if (result == nullptr) {
-        log_gltf->error("glTF export: fastgltf writeGltfJson failed: {}", fastgltf::getErrorMessage(expected_result.error()));
-        return {};
+        fail_export(fmt::format("the glTF document is not valid: {}", fastgltf::getErrorMessage(expected_result.error())));
+        return make_failed_document();
     }
     // Any file fastgltf names itself would be written by no one.
     const auto names_file = [](const std::vector<std::optional<std::filesystem::path>>& paths) -> bool {
         return std::any_of(paths.begin(), paths.end(), [](const std::optional<std::filesystem::path>& path) -> bool { return path.has_value(); });
     };
     if (names_file(result->bufferPaths) || names_file(result->imagePaths) || names_file(result->filePaths)) {
-        log_gltf->error("glTF export: the text document references a file with no bytes to write - nothing exported");
-        return {};
+        fail_export("the text document references a file with no bytes to write");
+        return make_failed_document();
     }
-    document.bytes = std::move(result->output);
+    document.bytes        = std::move(result->output);
+    document.lost_content = std::move(m_lost_content);
     return document;
 }
 

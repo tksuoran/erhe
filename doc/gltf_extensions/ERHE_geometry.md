@@ -39,6 +39,8 @@ Core-payload contract when this extension is present:
   every vertex - the dump also contains allocated-but-unset attributes
   (zero bytes, `present_*` mask false), which must not become core
   accessors (glTF requires e.g. unit-length `NORMAL` for every element).
+  Joint weights with such vertices are written as `WEIGHTS_0` from a completed
+  copy.
   Corner-element attributes cannot be dual-listed (they are not
   per-vertex), so shading falls back to spec-mandated flat shading in
   viewers that only read core data.

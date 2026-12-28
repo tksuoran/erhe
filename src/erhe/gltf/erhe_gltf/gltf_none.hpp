@@ -502,7 +502,8 @@ class Gltf_export_document
 public:
     std::string                   bytes;
     std::vector<Gltf_export_file> external_files{};
-    std::string                   error{}; // names what could not be read, when that is why the document is empty
+    std::string                   error{}; // why the document is empty, when it is
+    std::vector<std::string>      lost_content{}; // content of the scene that the file does not have, one entry each
 
     [[nodiscard]] auto empty         () const -> bool { return bytes.empty(); }
     [[nodiscard]] auto get_byte_count() const -> std::size_t;

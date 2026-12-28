@@ -704,6 +704,31 @@ writes the slot empty. A slot without a value is written from the texture
 it holds. The editor writes the slots of texture graph bakes this way
 (`doc/editor/graph_texture.md` "Saving and Export").
 
+## Skins on export
+
+glTF asks for `JOINTS_0` and `WEIGHTS_0` on every primitive of a skinned node,
+with joint indices of 8 or 16 bits. The exporter writes them from what the
+primitive has:
+
+- a triangle soup: its own attributes, whose joint indices are uint8 or uint16
+  (`doc/erhe/primitive.md`);
+- a Geometry: joint sets 0 and 1 of its vertices, the indices as
+  `UNSIGNED_SHORT`, the weights over the bytes of the `ERHE_geometry` dump, or
+  over a copy when a vertex has no weight and gets 1 on its first influence;
+- neither has influences: every vertex follows joint 0, which is how erhe
+  draws such a vertex (`doc/erhe/primitive.md` "Skinning weights").
+
+`Gltf_export_document::lost_content` has one entry for each thing that the
+file cannot hold, by name: a skin with a joint that is not written (its node
+is outside the exported tree) or without joints, whose meshes are written
+without it; inverse bind matrices that are not one for each joint; a joint
+index past 65535. The rest of the scene is written. A scene save passes the
+entries on as `Scene_save_result::lost_content` (`doc/editor/operations.md`
+"Unsaved changes").
+
+fastgltf validates a text export only, so the tests write `.gltf`:
+`test_gltf_skin.cpp`, and `scripts/skinned_mesh_gltf_verify.py` in the editor.
+
 ## Exporting on a worker thread
 
 A `Gltf_export` is made on the thread that owns the scene. Its constructor

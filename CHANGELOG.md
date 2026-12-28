@@ -88,6 +88,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `end_layout_scaling()` enclose an edit of several steps. New: `Imgui_renderer::get_ui_font_size()`, `Imgui_host::get_ui_scale()`.
 - `erhe::window`: `Window_close_event::source` (`Close_source` `window` or `quit`) says whether the window or the program is to
   end; `Context_window::bring_to_front()` restores a minimized window and raises it.
+- `erhe::gltf`: `Gltf_export_document::lost_content` lists the skins that the written file does not have (`doc/erhe/gltf.md` "Skins on export").
 - `erhe::usd`: `Usd_save_result::lost_content` lists what a reload of the written file does not give back (`doc/erhe/usd.md`
   "Lost content"); `warning` has it too. `Usd_save_prim_references::is_sealed` marks an instance whose content the caller locks.
 - `erhe::property`: `Property_flags::item_flag` and `set_by_program` mark the properties that are bits of the item flags, and those
@@ -1060,6 +1061,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Fixed
 
+- `erhe::gltf`: a scene with a skinned Geometry exports, with `JOINTS_n` and `WEIGHTS_n` (`doc/erhe/gltf.md` "Skins on export"); the `.gltf` export failed and the `.glb` had a skin without them. `Gltf_export_document::error` has the reason when the document is not valid.
 - `erhe::usd`: the joint indices of a triangle soup are 16 bits wide, as those of a glTF import; a scene with such a mesh did not export as `.gltf` (`doc/erhe/usd.md`).
 - `erhe::gltf`: a file whose `ERHE_pvs` or optimized mesh data lacks a member loads without that data; the whole file was refused.
 - `erhe::codegen`: a number in a configuration file that is beyond the range of `float` is reported as a wrong value and the field keeps its default; it became infinity, which the next save wrote as null.
