@@ -29,8 +29,9 @@ model.
   VRAM each) in one scene exhaust a 12 GB GPU and the editor aborts with
   `VK_ERROR_OUT_OF_DEVICE_MEMORY` instead of refusing the import or the
   bakes (2026-12-07, Material Maker groups final pass).
-- **36.** mango GPU texture compression, on `main`: the open points, the return
-  to an upstream mango pin once t0rakka/mango#72 and #73 merge, and the
+- mango is held at upstream 6fd95d49 (root `CMakeLists.txt`). Newer versions rewrite the BC7 kernel and record into a
+  `BlockBatch`: port the fork's kernel headers and the Vulkan and Metal block encoders; #72, #73 and #75 are upstream.
+- **36.** mango GPU texture compression, on `main`: the open points and the
   worktree cleanup (`doc/plans/mango_texture_compression.md` "Remaining").
 - astc-encoder: `astcenc_context_alloc()` rewrites global tables that other
   encodes read at the same time (nine ThreadSanitizer reports of the graph
