@@ -1,0 +1,103 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "World"
+{
+    def Xform "Proto"
+    {
+        double3 xformOp:translate = (0, 1, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Mesh "a"
+        {
+            uniform token subdivisionScheme = "none"
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 2, 3]
+            point3f[] points = [(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1)]
+        }
+    }
+
+    def Xform "Nest"
+    {
+        def Xform "In" (
+            references = </World/Proto>
+        )
+        {
+        }
+    }
+
+    def Xform "Both" (
+        references = [@reftarget.usda@</Widget>, </World/Proto>]
+    )
+    {
+        double3 xformOp:translate = (5, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Order" (
+        references = [</World/Proto>, @reftarget.usda@</Widget>]
+    )
+    {
+        over "a"
+        {
+            token visibility = "invisible"
+        }
+
+        over "plate"
+        {
+            double3 xformOp:translate = (0, 0, 7)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Same" (
+        references = [</World/Proto>, </World/Nest/In>]
+    )
+    {
+    }
+
+    def Xform "Pay" (
+        references = </World/Proto>
+        payload = @reftarget.usda@</Library/Gadget>
+    )
+    {
+    }
+
+    def Mesh "Shaped" (
+        references = @reftarget.usda@</Library/Gadget>
+    )
+    {
+        uniform token subdivisionScheme = "none"
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1)]
+    }
+
+    def Scope "Folder"
+    {
+        def Xform "Inst" (
+            references = </World/Proto>
+        )
+        {
+            double3 xformOp:translate = (0, 0, 9)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Deep" (
+        references = </World/Nest>
+    )
+    {
+        over "In"
+        {
+            over "a"
+            {
+                token visibility = "invisible"
+            }
+        }
+    }
+}

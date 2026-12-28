@@ -72,6 +72,9 @@ class Instance_override final
 {
 public:
     std::string                          relative_path{};
+    // Which of the carrier's clones the path starts at, counted over all its arcs; the path then names every item on
+    // the way. Not set: a path of a composed stage, looked for below each clone (find_instance_item).
+    std::optional<std::size_t>           clone_index{};
     std::vector<Instance_override_value> values{};
     bool                                 transform_overridden{false};
     glm::mat4                            transform           {1.0f};
@@ -83,6 +86,10 @@ public:
     // USD GeomSubset is a prim below its mesh and X4's variant bindings name
     // one.
     std::string                          material_path{};
+    // The bound material itself, when no arc supplies it; the path is then not looked at.
+    std::shared_ptr<erhe::primitive::Material> material{};
+    // Of `material` in the file the entry was read from, for its reader.
+    std::optional<std::size_t>           material_index{};
     // The authored xformOp stack of the transform, when the item carries one
     // (doc/erhe/usd_compatibility_design.md M8). An item without one is described by
     // `transform` alone.
@@ -95,6 +102,7 @@ class Instance_override_item final
 {
 public:
     std::string            relative_path;
+    std::size_t            clone_index         {0}; // of the clone the path starts at, among those of the carrier
     const erhe::Item_base* item                {nullptr};
     bool                   transform_overridden{false};
     // The primitives of the item's mesh whose material differs from the
@@ -186,7 +194,8 @@ void capture_override_base_value(
 );
 
 // Put `overrides` back on the items of a freshly attached instance: each
-// entry names the item at its relative path below the first of the carrier's
+// entry names the item at its relative path below the clone it states, else
+// below the first of the carrier's
 // children that has one, except an entry whose path ends in the name of a
 // group of facets, which names a primitive of the mesh the rest of the path
 // names. A material binding is resolved below the carrier first and in the

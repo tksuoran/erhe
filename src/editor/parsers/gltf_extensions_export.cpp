@@ -358,10 +358,10 @@ void add_material_asset_references(
 // scene's root prim, or an `import_root` child of it, whose children the
 // writer writes in the root's place, giving the same paths in the file. Any
 // other set (a USD-born per-prim set, a second imported asset's) belongs to
-// no glTF root and is named in a warning instead.
+// no glTF root and is lost content.
 [[nodiscard]] auto find_exported_variant_set(
-    Scene_root&                  scene_root,
-    const std::filesystem::path& export_path
+    Scene_root&              scene_root,
+    std::vector<std::string>& out_lost_content
 ) -> const Variant_set*
 {
     Variant_table& variant_table = scene_root.get_variant_table();
@@ -382,9 +382,8 @@ void add_material_asset_references(
             exported = &set;
             continue;
         }
-        log_parsers->warn(
-            "save glTF '{}': variant set '{}' on '{}' is not the file's own variant list - it is not written",
-            erhe::file::to_string(export_path), set.set_name, set.get_prim_path()
+        out_lost_content.push_back(
+            fmt::format("the variant set '{}' of '{}' is not the one that a glTF file can hold - it is not written", set.set_name, set.get_prim_path())
         );
     }
     return exported;
@@ -474,8 +473,8 @@ void add_gltf_editor_state(
     if (scene_file) {
         add_material_asset_references(arguments, scene_root, scene_root.get_content_library(), export_path);
         arguments.user_flags = erhe::gltf::User_flag_export::all_items;
-        for (auto& [node, external_asset] : arguments.external_assets) {
-            external_asset.flag_overrides = is_sealed_instance_carrier(*node)
+        for (auto& [node, instance] : arguments.external_assets) {
+            instance.flag_overrides = is_sealed_instance_carrier(*node)
                 ? erhe::scene::Instance_flag_overrides::ignore
                 : erhe::scene::Instance_flag_overrides::collect;
         }
@@ -488,7 +487,7 @@ void add_gltf_editor_state(
     // KHR_materials_variants (doc/erhe/usd_compatibility_design.md X4): the scene's
     // variant set goes back into the file it came from, and its selection
     // into the ERHE_scene settings below.
-    const Variant_set* const exported_variant_set = find_exported_variant_set(scene_root, export_path);
+    const Variant_set* const exported_variant_set = find_exported_variant_set(scene_root, arguments.lost_content);
     if (exported_variant_set != nullptr) {
         collect_gltf_material_variants(arguments, *exported_variant_set, export_path);
     }
@@ -756,7 +755,11 @@ void add_gltf_editor_state(
                             library_folders.push_back(std::move(entry));
                         }
                     }
+                    const bool is_carrier = is_instance_carrier(prim);
                     for (const std::shared_ptr<erhe::Hierarchy>& child : prim.get_children()) {
+                        if (is_carrier && child->get_reference()) {
+                            continue; // the content of an arc is in its own file
+                        }
                         // A resource prim's children are not saved (a Graph Texture's bakes bake again at load); nor is a session-only subtree.
                         if (!content_library->has_item(*child) && !is_session_only(*child)) {
                             const uint64_t flag_bits   = child->get_flag_bits();
@@ -1042,7 +1045,9 @@ void add_gltf_editor_state(
     // A scene file keeps its library: every library material and texture, used or not (doc/editor/scene_serialization.md).
     if (scene_file && content_library) {
         for (const std::shared_ptr<erhe::primitive::Material>& material : content_library->get_all<erhe::primitive::Material>()) {
-            add_extra_material(material);
+            if (!is_instance_content(*material) || !material->get_reference()) { // the file of the instance has it
+                add_extra_material(material);
+            }
         }
         for (const std::shared_ptr<erhe::graphics::Texture>& texture : content_library->get_all<erhe::graphics::Texture>()) {
             arguments.extra_textures.push_back(texture);

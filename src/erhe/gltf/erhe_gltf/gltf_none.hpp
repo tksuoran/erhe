@@ -6,6 +6,7 @@
 #include "gltf_export_progress.hpp"
 #include "gltf_item_flags.hpp"
 #include "erhe_primitive/lod.hpp"
+#include "erhe_item/composition_arc.hpp"
 #include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/physics_description.hpp"
 
@@ -77,6 +78,15 @@ public:
     std::string name;
     std::string uid;
     std::size_t file_index{0};
+};
+
+class Gltf_instance_arc
+{
+public:
+    std::size_t                                      external_asset_index{0};
+    std::string                                      prim_path;
+    erhe::Composition_arc_kind                       kind{erhe::Composition_arc_kind::reference};
+    std::vector<erhe::Composition_variant_selection> variant_selections;
 };
 
 // Whether a parse sets the content hash (erhe::hash::Content_hash) of each
@@ -212,6 +222,7 @@ public:
     std::vector<Gltf_file_reference>        files;
     std::vector<Gltf_external_asset>        external_assets;
     std::vector<std::optional<std::size_t>> node_external_assets;
+    std::map<std::size_t, std::vector<Gltf_instance_arc>> node_instance_arcs;
     // The sparse overrides a carrier node's ERHE_node extension holds, by
     // node index (doc/erhe/usd_compatibility_design.md X2). The parse records them;
     // the caller applies them when it attaches the external asset's content.
@@ -329,10 +340,19 @@ struct Gltf_parse_arguments
 class Gltf_export_external_asset
 {
 public:
-    std::filesystem::path path;
-    std::string           mime_type;
-    std::string           name;
-    erhe::scene::Instance_flag_overrides flag_overrides{erhe::scene::Instance_flag_overrides::ignore};
+    std::filesystem::path                            path;
+    std::string                                      mime_type;
+    std::string                                      name;
+    std::string                                      prim_path{};
+    erhe::Composition_arc_kind                       kind{erhe::Composition_arc_kind::reference};
+    std::vector<erhe::Composition_variant_selection> variant_selections{};
+};
+
+class Gltf_export_instance
+{
+public:
+    std::vector<Gltf_export_external_asset> arcs;
+    erhe::scene::Instance_flag_overrides    flag_overrides{erhe::scene::Instance_flag_overrides::ignore};
 };
 
 enum class User_flag_export : unsigned int {
@@ -454,8 +474,9 @@ public:
     const erhe::scene::Node&                root_node;
     bool                                    binary{true};
     const erhe::scene::Physics_description* physics_data{nullptr};
-    std::map<const erhe::scene::Node*, Gltf_export_external_asset> external_assets;
+    std::map<const erhe::scene::Node*, Gltf_export_instance> external_assets;
     std::unordered_set<const erhe::Hierarchy*> folders;
+    std::vector<std::string> lost_content;
     std::map<const erhe::primitive::Material*, Gltf_export_asset_reference> material_asset_references;
     std::function<std::shared_ptr<const Gltf_image_source>(const erhe::graphics::Texture*)> image_source_provider;
     std::vector<std::shared_ptr<erhe::scene::Animation>> animations;

@@ -3,13 +3,15 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace erhe { class Hierarchy; class Item_base; }
 namespace erhe::property { class Dependency_property; }
-namespace erhe::scene { enum class Instance_flag_overrides : unsigned int; }
+namespace erhe::primitive { class Material; }
+namespace erhe::scene { class Instance_override; }
 
 namespace erhe::gltf {
 
@@ -67,15 +69,19 @@ void apply_item_user_flags(erhe::Item_base& item, const std::vector<std::string>
 // visible / shadow_cast / lightmapped come from properties, not flags.
 [[nodiscard]] auto item_local_properties_to_json(const erhe::Item_base& item) -> std::string;
 
-// The sparse overrides the prefab instance under `carrier` holds
+// The sparse overrides a prefab instance holds, from collect_instance_overrides()
 // (doc/erhe/usd_compatibility_design.md X2, doc/gltf_extensions/ERHE_node.md), as
 // the ERHE_node "overrides" array: one object per item that holds any, with
 // its M1 path below the arc's target clone, its local values in the same
-// name -> D16 text form "properties" uses, and its local transform as 16
+// name -> D16 text form "properties" uses, the material it binds with its glTF
+// index when material_index() gives one, and its local transform as 16
 // floats when it differs from the template counterpart's. The empty string
 // when the instance holds none, so the member is written only where there is
 // something to write.
-[[nodiscard]] auto instance_overrides_to_json(const erhe::Hierarchy& carrier, erhe::scene::Instance_flag_overrides flags) -> std::string;
+[[nodiscard]] auto instance_overrides_to_json(
+    const std::vector<erhe::scene::Instance_override>&                                   overrides,
+    const std::function<std::optional<std::size_t>(const erhe::primitive::Material&)>& material_index
+) -> std::string;
 
 // Applies one serialized local value; false (logged) for an unknown name
 // or a value that does not parse as the property's type.

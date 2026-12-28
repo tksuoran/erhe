@@ -49,6 +49,7 @@
 #include "erhe_item/scope.hpp"
 #include "erhe_item/typed.hpp"
 #include "erhe_scene/node.hpp"
+#include "erhe_scene/point_instancer.hpp"
 #include "erhe_scene/trs_transform.hpp"
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/scene.hpp"
@@ -885,6 +886,9 @@ void read_instance_overrides(
         }
         erhe::scene::Instance_override entry{};
         entry.relative_path = std::string{path};
+        std::uint64_t clone_index{0};
+        static_cast<void>(override_object.at_key("target").get_uint64().get(clone_index)); // absent: 0
+        entry.clone_index = static_cast<std::size_t>(clone_index);
         simdjson::dom::object properties_object;
         if (override_object.at_key("properties").get_object().get(properties_object) == simdjson::SUCCESS) {
             for (const simdjson::dom::key_value_pair property : properties_object) {
@@ -904,6 +908,10 @@ void read_instance_overrides(
         if (override_object.at_key("material").get_string().get(material_path) == simdjson::SUCCESS) {
             entry.material_path = std::string{material_path};
         }
+        std::uint64_t material_index{0};
+        if (override_object.at_key("material_index").get_uint64().get(material_index) == simdjson::SUCCESS) {
+            entry.material_index = static_cast<std::size_t>(material_index);
+        }
         simdjson::dom::array transform_array;
         if (override_object.at_key("transform").get_array().get(transform_array) == simdjson::SUCCESS) {
             std::size_t index = 0;
@@ -919,6 +927,76 @@ void read_instance_overrides(
         }
         out_overrides.push_back(std::move(entry));
     }
+}
+
+// The ERHE_node "arcs" array of a carrier node (doc/gltf_extensions/ERHE_node.md).
+[[nodiscard]] auto read_instance_arcs(
+    const simdjson::dom::object& extension_object,
+    const std::string&           node_name,
+    const std::size_t            external_asset_count
+) -> std::vector<Gltf_instance_arc>
+{
+    std::vector<Gltf_instance_arc> arcs;
+    simdjson::dom::element         arcs_element;
+    if (extension_object.at_key("arcs").get(arcs_element) != simdjson::SUCCESS) {
+        return arcs;
+    }
+    simdjson::dom::array arcs_array;
+    if (arcs_element.get_array().get(arcs_array) != simdjson::SUCCESS) {
+        log_gltf->warn("node '{}': ERHE_node \"arcs\" is no array - ignored", node_name);
+        return arcs;
+    }
+    for (const simdjson::dom::element arc_element : arcs_array) {
+        simdjson::dom::object arc_object;
+        std::uint64_t         external_asset_index{0};
+        if (
+            (arc_element.get_object().get(arc_object) != simdjson::SUCCESS) ||
+            (arc_object.at_key("external_asset").get_uint64().get(external_asset_index) != simdjson::SUCCESS) ||
+            (external_asset_index >= external_asset_count)
+        ) {
+            log_gltf->warn("node '{}': an entry of ERHE_node \"arcs\" names no external asset - it is skipped", node_name);
+            continue;
+        }
+        Gltf_instance_arc arc{.external_asset_index = static_cast<std::size_t>(external_asset_index)};
+        std::string_view  text;
+        if (arc_object.at_key("prim_path").get_string().get(text) == simdjson::SUCCESS) {
+            arc.prim_path = std::string{text};
+        }
+        if (arc_object.at_key("kind").get_string().get(text) == simdjson::SUCCESS) {
+            if (text == "payload") {
+                arc.kind = erhe::Composition_arc_kind::payload;
+            } else if (text != "reference") {
+                log_gltf->warn("node '{}': unknown kind '{}' of an arc - it is read as a reference", node_name, text);
+            }
+        }
+        simdjson::dom::array variants_array;
+        if (arc_object.at_key("variants").get_array().get(variants_array) == simdjson::SUCCESS) {
+            for (const simdjson::dom::element variant_element : variants_array) {
+                simdjson::dom::object variant_object;
+                std::string_view      path;
+                std::string_view      set_name;
+                std::string_view      variant_name;
+                if (
+                    (variant_element.get_object().get(variant_object) != simdjson::SUCCESS) ||
+                    (variant_object.at_key("path").get_string().get(path) != simdjson::SUCCESS) ||
+                    (variant_object.at_key("set_name").get_string().get(set_name) != simdjson::SUCCESS) ||
+                    (variant_object.at_key("variant_name").get_string().get(variant_name) != simdjson::SUCCESS)
+                ) {
+                    log_gltf->warn("node '{}': an entry of \"variants\" of an arc is not complete - it is skipped", node_name);
+                    continue;
+                }
+                arc.variant_selections.push_back(
+                    erhe::Composition_variant_selection{
+                        .relative_path = std::string{path},
+                        .set_name      = std::string{set_name},
+                        .variant_name  = std::string{variant_name}
+                    }
+                );
+            }
+        }
+        arcs.push_back(std::move(arc));
+    }
+    return arcs;
 }
 
 [[nodiscard]] auto is_number(std::string_view s) -> bool
@@ -9189,6 +9267,10 @@ auto parse_gltf_file(const Gltf_parse_arguments& arguments) -> Gltf_data
                         if (!overrides.empty()) {
                             result.node_instance_overrides.emplace(i, std::move(overrides));
                         }
+                        std::vector<Gltf_instance_arc> arcs = read_instance_arcs(extension_object, prim->get_name(), result.external_assets.size());
+                        if (!arcs.empty()) {
+                            result.node_instance_arcs.emplace(i, std::move(arcs));
+                        }
                     }
                     // The object references the payload resolves by glTF
                     // node index, before the halves below: the "properties"
@@ -10963,6 +11045,7 @@ private:
         std::string                              instance_members; // the same, for the kind of node this is
         std::string                              curve_path;       // the ERHE_curve value; empty for no curve
         std::vector<Item_object_reference_value> node_references;
+        std::vector<erhe::scene::Instance_override> overrides; // of the instance the node carries
         std::unique_ptr<Captured_camera>         camera_data;
         std::unique_ptr<Captured_light>          light_data;
         std::vector<Captured_prim>               children;
@@ -11185,16 +11268,19 @@ private:
         if (const erhe::scene::Curve* const curve = dynamic_cast<const erhe::scene::Curve*>(out.node); curve != nullptr) {
             out.curve_path = erhe::gltf::curve_path_to_json(curve->get_path());
         }
-        if (m_arguments.external_assets.contains(out.node)) {
+        const bool is_carrier = m_arguments.external_assets.contains(out.node);
+        if (is_carrier) {
             // The instance content is not written - the referenced file
             // supplies it - but the overrides the user made inside the
             // instance are the referencing file's own
             // (doc/erhe/usd_compatibility_design.md X2).
-            const std::string overrides = instance_overrides_to_json(*out.node, m_arguments.external_assets.at(out.node).flag_overrides);
-            if (!overrides.empty()) {
-                out.instance_members = fmt::format(",\"overrides\":{}", overrides);
+            out.overrides = erhe::scene::collect_instance_overrides(*out.node, m_arguments.external_assets.at(out.node).flag_overrides);
+            for (const erhe::scene::Instance_override& entry : out.overrides) {
+                capture_material(entry.material);
             }
-            return out;
+        }
+        if (dynamic_cast<const erhe::scene::Point_instancer*>(out.node) != nullptr) {
+            add_loss(fmt::format("'{}' is a point instancer - a glTF file holds its instances alone", out.name));
         }
         if (const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(out.node); mesh != nullptr) {
             // Exclusion hook (doc/editor/gltf_scene_roundtrip.md phase 3): an
@@ -11202,7 +11288,7 @@ private:
             // controlled) - the node exports without it (no glTF mesh, no
             // mesh_flags, no skin).
             if (m_arguments.excluded_mesh_data.contains(mesh)) {
-                out.instance_members = ",\"prim_class\":\"Mesh\"";
+                out.instance_members += ",\"prim_class\":\"Mesh\"";
             } else {
                 out.mesh = mesh;
                 capture_mesh(mesh);
@@ -11214,17 +11300,21 @@ private:
         if (const erhe::scene::Light* const light = dynamic_cast<const erhe::scene::Light*>(out.node); light != nullptr) {
             out.light_data = std::make_unique<Captured_light>(capture_light(*light));
         }
-        capture_children(*out.node, out.children);
+        capture_children(*out.node, out.children, is_carrier ? Children_of::carrier : Children_of::prim);
         return out;
     }
 
     // The direct children the file holds. An import root on the identity path is no node of the file
     // (is_transparent_import_root), its children are in its place.
-    void capture_children(const erhe::Hierarchy& parent, std::vector<Captured_prim>& out)
+    enum class Children_of : unsigned int {
+        prim    = 0,
+        carrier = 1 // of an instance: without the content of its arcs, whose items have a counterpart
+    };
+    void capture_children(const erhe::Hierarchy& parent, std::vector<Captured_prim>& out, const Children_of children_of = Children_of::prim)
     {
         for (const std::shared_ptr<erhe::Hierarchy>& child : parent.get_children()) {
             const std::shared_ptr<const erhe::Typed> prim = std::dynamic_pointer_cast<const erhe::Typed>(child);
-            if (!prim) {
+            if (!prim || ((children_of == Children_of::carrier) && prim->get_reference())) {
                 continue;
             }
             const uint64_t flag_bits = prim->get_flag_bits();
@@ -11329,10 +11419,11 @@ private:
                 );
             }
         }
-        if (m_arguments.external_assets.contains(node)) {
-            return; // the "overrides" of ERHE_node
-        }
+        const bool is_carrier = m_arguments.external_assets.contains(node);
         for (const std::shared_ptr<erhe::Hierarchy>& child : item.get_children()) {
+            if (is_carrier && child->get_reference()) {
+                continue; // the "overrides" of ERHE_node
+            }
             capture_user_flags(*child);
         }
     }
@@ -14713,6 +14804,49 @@ private:
         return external_asset_index;
     }
 
+    // The ERHE_node "arcs" member with its leading comma; empty when the node's externalAsset says it all.
+    [[nodiscard]] auto instance_arcs_member(const std::vector<Gltf_export_external_asset>& arcs) -> std::string
+    {
+        const Gltf_export_external_asset& first = arcs.front();
+        if (
+            (arcs.size() == 1) && first.prim_path.empty() && first.variant_selections.empty() &&
+            (first.kind == erhe::Composition_arc_kind::reference)
+        ) {
+            return {};
+        }
+        std::string out{",\"arcs\":["};
+        const char* arc_separator = "";
+        for (const Gltf_export_external_asset& arc : arcs) {
+            out += fmt::format("{}{{\"external_asset\":{}", arc_separator, get_external_asset_index(arc));
+            if (!arc.prim_path.empty()) {
+                out += ",\"prim_path\":";
+                append_json_string(out, arc.prim_path);
+            }
+            if (arc.kind == erhe::Composition_arc_kind::payload) {
+                out += ",\"kind\":\"payload\"";
+            }
+            if (!arc.variant_selections.empty()) {
+                out += ",\"variants\":[";
+                const char* variant_separator = "";
+                for (const erhe::Composition_variant_selection& selection : arc.variant_selections) {
+                    out += fmt::format("{}{{\"path\":", variant_separator);
+                    append_json_string(out, selection.relative_path);
+                    out += ",\"set_name\":";
+                    append_json_string(out, selection.set_name);
+                    out += ",\"variant_name\":";
+                    append_json_string(out, selection.variant_name);
+                    out += "}";
+                    variant_separator = ",";
+                }
+                out += "]";
+            }
+            out += "}";
+            arc_separator = ",";
+        }
+        out += "]";
+        return out;
+    }
+
     // ERHE_node (+ ERHE_light for light-carrying nodes) extension members
     // per emitted glTF node (doc/editor/gltf_scene_roundtrip.md phase 3):
     // persistent Item flags by name, the mesh prim's Item flags (core
@@ -14904,16 +15038,22 @@ private:
         gltf_node.transform = world_space ? from_erhe(erhe::scene::Trs_transform{}) : prim.transform;
 
         // glTF 2.1: a prefab-instance node is written as an externalAsset
-        // reference. Children are not exported - the
-        // instantiated content comes from the referenced file.
-        const auto external_asset_it = m_arguments.external_assets.find(prim.node);
+        // reference beside what the prim is itself. The content of its arcs
+        // is not exported - it comes from the referenced files.
+        std::string instance_members  = prim.instance_members;
+        const auto  external_asset_it = m_arguments.external_assets.find(prim.node);
         if (external_asset_it != m_arguments.external_assets.end()) {
-            gltf_node.externalAssetIndex = get_external_asset_index(external_asset_it->second);
-            const std::size_t gltf_external_node_index = m_gltf_asset.nodes.size();
-            m_gltf_asset.nodes.emplace_back(std::move(gltf_node));
-            m_erhe_node_to_gltf_node_index.insert({prim.node, gltf_external_node_index});
-            record_node_extensions(prim, gltf_external_node_index, prim.instance_members);
-            return gltf_external_node_index;
+            const std::vector<Gltf_export_external_asset>& arcs = external_asset_it->second.arcs;
+            ERHE_VERIFY(!arcs.empty());
+            gltf_node.externalAssetIndex = get_external_asset_index(arcs.front());
+            instance_members += instance_arcs_member(arcs);
+            const std::string overrides = instance_overrides_to_json(
+                prim.overrides,
+                [this](const erhe::primitive::Material& material) -> std::optional<std::size_t> { return process_material(&material); }
+            );
+            if (!overrides.empty()) {
+                instance_members += fmt::format(",\"overrides\":{}", overrides);
+            }
         }
 
         // A Mesh prim is written as one glTF node with `mesh` set (C5); a
@@ -14944,7 +15084,7 @@ private:
         m_gltf_asset.nodes.emplace_back(std::move(gltf_node));
         m_erhe_node_to_gltf_node_index.insert({prim.node, gltf_node_index});
         // A baked mesh is written as the bake operation leaves it (doc/editor/world_space_bake.md).
-        record_node_extensions(prim, gltf_node_index, prim.instance_members, world_space ? erhe::Item_flags::lock_channel_mask : uint64_t{0});
+        record_node_extensions(prim, gltf_node_index, instance_members, world_space ? erhe::Item_flags::lock_channel_mask : uint64_t{0});
         if (prim.mesh != nullptr) {
             const erhe::scene::Skin* const skin = get_captured(*prim.mesh).skin;
             if (skin != nullptr) {
@@ -15531,6 +15671,9 @@ void Gltf_exporter::capture()
 {
     ERHE_PROFILE_FUNCTION();
 
+    for (const std::string& loss : m_arguments.lost_content) {
+        add_loss(loss);
+    }
     if (m_arguments.mesh_item_document.empty()) {
         capture_children(m_arguments.root_node, m_prims);
         if (m_arguments.prepared_mesh_data == Prepared_mesh_data::write) {

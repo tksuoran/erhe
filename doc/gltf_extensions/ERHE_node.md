@@ -59,16 +59,44 @@ Carries the erhe Item state of a node that core glTF cannot express:
 - `prim_type_name` (optional): the USD `typeName` token a `Typed` prim
   carries, empty for a typeless `def`. Written for `"prim_class":
   "Typed"` only - a `Scope` names its own token.
+- `arcs` (optional): the composition arcs of the prefab instance the node
+  carries, in their order (`doc/erhe/item.md` "Composition arcs"). The
+  `externalAsset` of a glTF 2.1 node names one file and no part of it, so this
+  member is written when the instance has several arcs, or one that says more
+  than its file. `externalAsset` is then the asset of the first arc, which is
+  all that a reader without this member takes, and the reader of the member
+  takes the arcs from it alone. One entry per arc:
+  - `external_asset`: index into the root `externalAssets`. Two arcs into one
+    file name the same entry.
+  - `prim_path` (optional): the prim of a USD file, for example
+    `/World/Chair`; absent for the default prim of the file and for a glTF
+    file. A file can be named by its own prims this way.
+  - `kind` (optional): `reference` (the default) or `payload`, which a USD
+    save writes back.
+  - `variants` (optional): the variants the arc selects in its target, each
+    with the `path` of the prim below the target (empty for the target), the
+    `set_name` and the `variant_name`.
+
+  An entry without a valid `external_asset` is skipped with a warning, and an
+  unknown `kind` is read as a reference with a warning. An arc whose file does
+  not load, or that would make a file contain itself, stays an arc of the
+  instance without content, so that a save writes it again.
 - `overrides` (optional): the sparse overrides the prefab instance the
   node carries holds (`doc/erhe/usd_compatibility_design.md` X2). A carrier node
-  is written with `externalAssetIndex` and no children - the referenced
-  file supplies the instance content - but a value the user changed inside
+  is written with what it is itself, for example a mesh, with `externalAsset`
+  and with those children alone that no arc
+  supplies - the referenced files supply the instance content - but a value the user changed inside
   the instance belongs to this file, and this is where it travels. One
   entry per item inside the instance that holds any; what an override is
   is stated once, in `src/erhe/scene/erhe_scene/instance_override.hpp`.
   - `path`: the item's path below the arc's target clone, in the erhe
     path form (`Hierarchy::get_path()`, names separated by `/`). The empty
     path is the target clone itself.
+  - `target` (optional): which target clone the path starts at, an index over
+    the targets of all arcs in their order (an arc into a glTF file has one
+    per root node of the file); absent for 0. When the clone does not have the
+    path, because the file of the arc has changed, the first one that has it
+    takes the entry.
   - `properties`: the item's own local values, in the same name to text
     form `properties` above uses; `active` rides it like any other. A scene
     save adds the user flags ([flags.md](flags.md) "User flags") that differ
@@ -82,10 +110,13 @@ Carries the erhe Item state of a node that core glTF cannot express:
     binds a material the template counterpart's mesh does not. A binding
     that covers one group of facets rather than the whole mesh is an entry
     of its own whose `path` ends in the name of the group.
+  - `material_index` (optional): the same material as an index into the
+    `materials` of this file, written for a material that no arc supplies.
+    The reader takes it before `material`, whose path is that of the scene the
+    file was saved from.
 
-  The reader records them and the editor applies them to the fresh clones
-  while they are still writable, which is what lets a sealed glTF instance
-  receive them; a template reload re-reads the overrides off the clones
+  The reader records them and the editor applies them once every instance of
+  the file has its content, also to a sealed glTF instance; a template reload re-reads the overrides off the clones
   and puts them back, so an edit inside an instance survives it.
 - `mesh_flags` (optional): the persistent Item flags of the node's mesh
   prim. They ride the node because core glTF meshes have no erhe
@@ -102,10 +133,14 @@ Carries the erhe Item state of a node that core glTF cannot express:
     "prim_class": "Typed",
     "prim_type_name": "Cube",
     "style": "Warm lights",
+    "arcs": [
+        {"external_asset": 0, "prim_path": "/World/Robot", "variants": [{"path": "", "set_name": "color", "variant_name": "red"}]},
+        {"external_asset": 1, "kind": "payload"}
+    ],
     "overrides": [
         {"path": "arm", "properties": {"visible": "false"}, "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 1,2,3,1]},
-        {"path": "arm/plate", "properties": {"active": "false"}},
-        {"path": "arm/plate/front", "properties": {}, "material": "Materials/Copper"}
+        {"path": "arm/plate", "target": 1, "properties": {"active": "false"}},
+        {"path": "arm/plate/front", "properties": {}, "material": "Materials/Copper", "material_index": 3}
     ],
     "mesh_flags": ["content", "visible", "shadow_cast", "id", "show_in_ui"]
 }

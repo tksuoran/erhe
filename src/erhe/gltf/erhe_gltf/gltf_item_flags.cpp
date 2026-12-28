@@ -177,9 +177,11 @@ void append_json_string(std::string& out, const std::string_view text)
 
 } // anonymous namespace
 
-auto instance_overrides_to_json(const erhe::Hierarchy& carrier, const erhe::scene::Instance_flag_overrides flags) -> std::string
+auto instance_overrides_to_json(
+    const std::vector<erhe::scene::Instance_override>&                                   overrides,
+    const std::function<std::optional<std::size_t>(const erhe::primitive::Material&)>& material_index
+) -> std::string
 {
-    const std::vector<erhe::scene::Instance_override> overrides = erhe::scene::collect_instance_overrides(carrier, flags);
     if (overrides.empty()) {
         return std::string{};
     }
@@ -189,6 +191,9 @@ auto instance_overrides_to_json(const erhe::Hierarchy& carrier, const erhe::scen
         out += entry_separator;
         out += "{\"path\":";
         append_json_string(out, entry.relative_path);
+        if (entry.clone_index.value_or(0) != 0) {
+            out += fmt::format(",\"target\":{}", entry.clone_index.value());
+        }
         out += ",\"properties\":{";
         const char* value_separator = "";
         for (const erhe::scene::Instance_override_value& value : entry.values) {
@@ -202,6 +207,10 @@ auto instance_overrides_to_json(const erhe::Hierarchy& carrier, const erhe::scen
         if (!entry.material_path.empty()) {
             out += ",\"material\":";
             append_json_string(out, entry.material_path);
+        }
+        const std::optional<std::size_t> index = entry.material ? material_index(*entry.material) : std::optional<std::size_t>{};
+        if (index.has_value()) {
+            out += fmt::format(",\"material_index\":{}", index.value());
         }
         if (entry.transform_overridden) {
             out += ",\"transform\":[";

@@ -57,7 +57,7 @@ it runs, and the list of what is and is not persisted, is
 | physics motion_mode detail (which of the two kinematic modes a kinematic body is in) | `ERHE_node` `properties`; KHR_physics_rigid_bodies has a single isKinematic bool |
 | physics materials, collision filters, joint settings, including unreferenced library items | the same extension's top-level arrays |
 | node joints | KHR_physics_rigid_bodies joints |
-| prefab instances | glTF 2.1 externalAssets |
+| prefab instances | glTF 2.1 externalAssets, `ERHE_node` `arcs` and `overrides` |
 | brushes plus content-library folder tree | `ERHE_brushes` root extension referencing unreferenced meshes |
 | graph textures / graph meshes (node-graph JSON) plus bindings | `ERHE_node_graphs` root extension plus node and material entries |
 | layout nodes and per-child layout hints | the `Layout.*` values of the nodes, in `ERHE_node` `properties` |

@@ -149,6 +149,7 @@ void collect_flag_overrides(
 void collect_item(
     const erhe::Hierarchy&                  item,
     const std::string&                      relative_path,
+    const std::size_t                       clone_index,
     const Instance_flag_overrides           flag_overrides,
     const std::set<const erhe::Item_base*>& joints,
     std::vector<Instance_override_item>&    out_items
@@ -195,6 +196,7 @@ void collect_item(
         out_items.push_back(
             Instance_override_item{
                 .relative_path        = relative_path,
+                .clone_index          = clone_index,
                 .item                 = &item,
                 .transform_overridden = transform_overridden,
                 .materials            = std::move(materials),
@@ -210,7 +212,7 @@ void collect_item(
         const std::string child_path = relative_path.empty()
             ? child->get_name()
             : (relative_path + "/" + child->get_name());
-        collect_item(*child.get(), child_path, flag_overrides, joints, out_items);
+        collect_item(*child.get(), child_path, clone_index, flag_overrides, joints, out_items);
     }
 }
 
@@ -387,11 +389,10 @@ enum class Instance_level : unsigned int {
 // path that names no material and a group name no primitive carries cost one
 // warning each.
 void apply_material_binding(
-    erhe::Hierarchy&       carrier,
-    erhe::Hierarchy&       target,
-    const std::string&     relative_path,
-    const std::string&     material_path,
-    const std::string_view subset
+    erhe::Hierarchy&         carrier,
+    erhe::Hierarchy&         target,
+    const Instance_override& entry,
+    const std::string_view   subset
 )
 {
     Mesh* mesh = dynamic_cast<Mesh*>(&target);
@@ -399,17 +400,17 @@ void apply_material_binding(
         log->warn(
             "instance '{}': the override of '{}' binds a material to an item that is no mesh",
             carrier.get_name(),
-            relative_path
+            entry.relative_path
         );
         return;
     }
-    const std::shared_ptr<erhe::primitive::Material> material = find_bound_material(carrier, material_path);
+    const std::shared_ptr<erhe::primitive::Material> material = entry.material ? entry.material : find_bound_material(carrier, entry.material_path);
     if (!material) {
         log->warn(
             "instance '{}': the override of '{}' binds '{}', which names no material - the binding is dropped",
             carrier.get_name(),
-            relative_path,
-            material_path
+            entry.relative_path,
+            entry.material_path
         );
         return;
     }
@@ -429,8 +430,27 @@ void apply_material_binding(
     log->warn(
         "instance '{}': the override of '{}' binds a group of facets the mesh does not hold - the binding is dropped",
         carrier.get_name(),
-        relative_path
+        entry.relative_path
     );
+}
+
+// The item an override is of. With a clone index the path is the one collect_item() made: it names every level, also
+// the clones of nested carriers. Any other path is a composed one, as is this one when the file of the arc has changed.
+[[nodiscard]] auto find_override_item(erhe::Hierarchy& carrier, const std::optional<std::size_t> clone_index, const std::string& relative_path) -> erhe::Hierarchy*
+{
+    if (clone_index.has_value()) {
+        std::size_t index = 0;
+        for (const std::shared_ptr<erhe::Hierarchy>& clone : carrier.get_children()) {
+            if (clone && clone->get_reference() && (index++ == clone_index.value())) {
+                erhe::Hierarchy* const target = relative_path.empty() ? clone.get() : erhe::find_by_path(*clone, relative_path);
+                if (target != nullptr) {
+                    return target;
+                }
+                break;
+            }
+        }
+    }
+    return find_instance_item(carrier, relative_path);
 }
 
 // An override whose path names no item, holding nothing but a material
@@ -439,7 +459,7 @@ void apply_material_binding(
 // names the mesh. True when the entry was taken this way.
 [[nodiscard]] auto apply_subset_binding(erhe::Hierarchy& carrier, const Instance_override& entry) -> bool
 {
-    if (entry.material_path.empty() || !entry.values.empty() || entry.transform_overridden) {
+    if ((entry.material_path.empty() && !entry.material) || !entry.values.empty() || entry.transform_overridden) {
         return false;
     }
     const std::size_t      separator = entry.relative_path.rfind('/');
@@ -449,11 +469,11 @@ void apply_material_binding(
     const std::string_view subset    = (separator == std::string::npos)
         ? std::string_view{entry.relative_path}
         : std::string_view{entry.relative_path}.substr(separator + 1);
-    erhe::Hierarchy* target = find_instance_item(carrier, mesh_path);
+    erhe::Hierarchy* target = find_override_item(carrier, entry.clone_index, mesh_path);
     if ((target == nullptr) || (dynamic_cast<Mesh*>(target) == nullptr)) {
         return false;
     }
-    apply_material_binding(carrier, *target, entry.relative_path, entry.material_path, subset);
+    apply_material_binding(carrier, *target, entry, subset);
     return true;
 }
 
@@ -599,9 +619,11 @@ auto collect_instance_override_items(const erhe::Hierarchy& carrier, const Insta
         collect_joints(carrier, joints);
     }
     std::vector<Instance_override_item> result;
+    std::size_t clone_index = 0;
     for (const std::shared_ptr<erhe::Hierarchy>& clone : carrier.get_children()) {
-        if (clone) {
-            collect_item(*clone.get(), std::string{}, flags, joints, result);
+        if (clone && clone->get_reference()) {
+            collect_item(*clone.get(), std::string{}, clone_index, flags, joints, result);
+            ++clone_index;
         }
     }
     return result;
@@ -615,6 +637,7 @@ auto collect_instance_overrides(const erhe::Hierarchy& carrier, const Instance_f
         const erhe::Item_base* item = entry.item;
         Instance_override      override_entry{};
         override_entry.relative_path = entry.relative_path;
+        override_entry.clone_index   = entry.clone_index;
 
         const erhe::property::Owner_type owner_type = item->get_property_owner_type();
         item->for_each_local_value(
@@ -664,7 +687,9 @@ auto collect_instance_overrides(const erhe::Hierarchy& carrier, const Instance_f
         std::vector<Instance_override> subset_entries;
         for (const Instance_override_material& material : entry.materials) {
             const std::string material_path = material_reference_path(*material.material.get());
-            if (material_path.empty()) {
+            // A clone of the template's is found by its path again after a reload.
+            const std::shared_ptr<erhe::primitive::Material> own_material = material.material->get_reference() ? std::shared_ptr<erhe::primitive::Material>{} : material.material;
+            if (material_path.empty() && !own_material) {
                 log->warn(
                     "the material '{}' bound inside an instance is outside the scene tree - the binding is not carried",
                     material.material->get_name()
@@ -673,6 +698,7 @@ auto collect_instance_overrides(const erhe::Hierarchy& carrier, const Instance_f
             }
             if ((mesh != nullptr) && (mesh->get_primitives().size() == 1)) {
                 override_entry.material_path = material_path;
+                override_entry.material      = own_material;
                 continue;
             }
             const std::string subset_name = (mesh != nullptr)
@@ -689,7 +715,9 @@ auto collect_instance_overrides(const erhe::Hierarchy& carrier, const Instance_f
             subset_entries.push_back(
                 Instance_override{
                     .relative_path = entry.relative_path.empty() ? subset_name : (entry.relative_path + "/" + subset_name),
-                    .material_path = material_path
+                    .clone_index   = entry.clone_index,
+                    .material_path = material_path,
+                    .material      = own_material
                 }
             );
         }
@@ -704,7 +732,7 @@ auto collect_instance_overrides(const erhe::Hierarchy& carrier, const Instance_f
 void apply_instance_overrides(erhe::Hierarchy& carrier, const std::vector<Instance_override>& overrides)
 {
     for (const Instance_override& entry : overrides) {
-        erhe::Hierarchy* target = find_instance_item(carrier, entry.relative_path);
+        erhe::Hierarchy* target = find_override_item(carrier, entry.clone_index, entry.relative_path);
         if (target == nullptr) {
             // A group of facets is a prim of its own in a file (a USD
             // GeomSubset) and a primitive of the erhe mesh, so a binding of
@@ -721,8 +749,8 @@ void apply_instance_overrides(erhe::Hierarchy& carrier, const std::vector<Instan
             continue;
         }
         apply_property_values(*target, entry.values, carrier.get_name());
-        if (!entry.material_path.empty()) {
-            apply_material_binding(carrier, *target, entry.relative_path, entry.material_path, std::string_view{});
+        if (!entry.material_path.empty() || entry.material) {
+            apply_material_binding(carrier, *target, entry, std::string_view{});
         }
         if (entry.transform_overridden) {
             Xformable* xformable = dynamic_cast<Xformable*>(target);

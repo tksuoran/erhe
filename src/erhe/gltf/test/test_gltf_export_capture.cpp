@@ -109,6 +109,7 @@ TEST(Gltf_export_capture, lod_request_of_an_unwritten_mesh_reaches_the_shared_so
     ASSERT_FALSE(source.meshes.empty());
     ASSERT_FALSE(source.meshes.front()->get_primitives().empty());
     const std::shared_ptr<erhe::primitive::Primitive> written = source.meshes.front()->get_primitives().front().primitive;
+    inside->set_reference(source.meshes.front()); // as the content of an instance has
     const std::shared_ptr<erhe::primitive::Primitive> request = std::make_shared<erhe::primitive::Primitive>(*written);
     inside->add_primitive(request, {});
 
@@ -117,7 +118,7 @@ TEST(Gltf_export_capture, lod_request_of_an_unwritten_mesh_reaches_the_shared_so
         .binary             = true,
         .prepared_mesh_data = erhe::gltf::Prepared_mesh_data::write
     };
-    arguments.external_assets[carrier.get()] = erhe::gltf::Gltf_export_external_asset{.path = "other.glb", .mime_type = "model/gltf-binary", .name = "other"};
+    arguments.external_assets[carrier.get()] = erhe::gltf::Gltf_export_instance{.arcs = {{.path = "other.glb", .mime_type = "model/gltf-binary", .name = "other"}}};
     const std::string plain = erhe::gltf::export_gltf(arguments);
     ASSERT_FALSE(plain.empty());
     EXPECT_EQ(plain.find("\"levels\""), std::string::npos);

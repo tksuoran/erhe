@@ -202,10 +202,11 @@ The same functions write the Scene item of an Export
    ([spec](../gltf_extensions/ERHE_physics_joint.md)); the importer applies
    it to the Joint prim it creates, before the prim enters the scene.
 3. **Prefab external assets** - `collect_prefab_external_assets()`
-   (`prefabs/prefab_library.cpp`) walks the tree for prims carrying a
-   composition arc and maps those nodes to glTF 2.1 `externalAssets` references
-   (URIs relativized against the save directory); the instanced subtree is
-   NOT flattened into the file. See
+   (`prefabs/prefab_library.cpp`) walks the tree for prims carrying
+   composition arcs and maps those nodes to glTF 2.1 `externalAssets` references
+   (URIs relativized against the save directory), one per arc, with the prim,
+   kind and variants of a USD arc in `ERHE_node` `arcs`; the instanced subtree is
+   NOT flattened into the file, and its overrides are in `ERHE_node`. See
    [`plans/gltf_prefabs.md`](../plans/gltf_prefabs.md). The Scene item of
    an Export is the one save that writes the instances' content as the open
    scene holds it (`doc/editor/prepared_assets.md` "Several files").
@@ -271,8 +272,7 @@ The same functions write the Scene item of an Export
      while no variant is selected. A glTF asset holds ONE variant list, so
      the set written is the one the file's own root carries: the scene's root
      prim, or an `import_root` child of it, whose children the writer writes
-     in the root's place. Any other set is named in a warning and not
-     written;
+     in the root's place. Any other set is lost content of the save;
    - asset root: `ERHE_brushes` (brush library; brush geometry rides as
      extra unreferenced glTF meshes), `ERHE_node_graphs` (graph texture and
      graph mesh assets as embedded node-graph JSON, plus
@@ -507,7 +507,7 @@ JSON-only, no buffer decode) and branches on
      primitives.
   5. Resolve glTF 2.1 external assets: each referenced prefab is parsed
      (once, cached by `Prefab_library`) and instantiated under its carrier
-     node.
+     node, arc by arc; the overrides follow when every carrier has its content.
   6. Execute inline (built as operations, executed and dropped - same
      ordering as the import compound): content-library attaches (textures /
      materials / skins / animations), `import_gltf_physics()` -> `import_physics()` (Khronos
@@ -710,6 +710,12 @@ and after the reload, and the import, prefab and container paths.
 over MCP on a box, a sphere (some corners only) and a box with a mirrored
 face, beside a mesh without tangents, compared after the reload in the
 Geometry and in the GPU vertices.
+
+`--only-instances` runs the group of folders and instances alone: folders outside
+the content library, and USD files with several arcs, arcs into the file itself,
+payloads, variants, nested instances and overrides, imported into a glTF scene,
+saved, opened, saved again and imported with undo and redo; a reference cycle and
+an arc to a missing file.
 
 The graph asset round-trips are additionally covered by
 `scripts/geometry_nodes_smoke_test.py` and

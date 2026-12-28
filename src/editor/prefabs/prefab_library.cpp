@@ -980,33 +980,35 @@ auto instantiate_prefab(
 namespace {
 
 void collect_prefab_external_assets_visit(
-    const erhe::scene::Node&                                                 node,
-    const std::filesystem::path&                                             export_directory,
-    std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_external_asset>& result
+    const erhe::Hierarchy&                                                prim,
+    const std::filesystem::path&                                          export_directory,
+    std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_instance>& result
 )
 {
-    // A glTF file writes one external asset per carrier prim, so the first
-    // arc is the one it can state (doc/erhe/item.md "Composition arcs").
-    const erhe::Composition_arc* const arc = get_first_instance_arc(node);
-    if (arc != nullptr) {
-        const std::filesystem::path& source_path = arc->source_path;
-        const std::filesystem::path file_path = make_stored_path(source_path, export_directory);
-        const bool is_binary = source_path.extension() == std::filesystem::path{".glb"};
-        result.emplace(
-            &node,
-            erhe::gltf::Gltf_export_external_asset{
-                .path      = file_path,
-                .mime_type = is_binary ? "model/gltf-binary" : "model/gltf+json",
-                .name      = arc->name
-            }
-        );
-        return; // instance content lives in the referenced file
-    }
-    for (const std::shared_ptr<erhe::Hierarchy>& child : node.get_children()) {
-        const std::shared_ptr<erhe::scene::Node> child_node = std::dynamic_pointer_cast<erhe::scene::Node>(child);
-        if (child_node) {
-            collect_prefab_external_assets_visit(*child_node, export_directory, result);
+    const std::span<const erhe::Composition_arc> arcs = get_instance_arcs(prim);
+    const erhe::scene::Node* const               node = dynamic_cast<const erhe::scene::Node*>(&prim);
+    if (!arcs.empty() && (node != nullptr)) {
+        erhe::gltf::Gltf_export_instance instance{};
+        for (const erhe::Composition_arc& arc : arcs) {
+            const bool is_binary = arc.source_path.extension() == std::filesystem::path{".glb"};
+            instance.arcs.push_back(
+                erhe::gltf::Gltf_export_external_asset{
+                    .path               = make_stored_path(arc.source_path, export_directory),
+                    .mime_type          = is_binary ? "model/gltf-binary" : "model/gltf+json",
+                    .name               = arc.name,
+                    .prim_path          = arc.prim_path,
+                    .kind               = arc.kind,
+                    .variant_selections = arc.variant_selections
+                }
+            );
         }
+        result.emplace(node, std::move(instance));
+    }
+    for (const std::shared_ptr<erhe::Hierarchy>& child : prim.get_children()) {
+        if (!arcs.empty() && child->get_reference()) {
+            continue; // the content of an arc lives in the referenced file
+        }
+        collect_prefab_external_assets_visit(*child, export_directory, result);
     }
 }
 
@@ -1015,12 +1017,81 @@ void collect_prefab_external_assets_visit(
 auto collect_prefab_external_assets(
     const erhe::scene::Node&     root_node,
     const std::filesystem::path& export_directory
-) -> std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_external_asset>
+) -> std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_instance>
 {
-    std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_external_asset> result;
+    std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_instance> result;
     collect_prefab_external_assets_visit(root_node, export_directory, result);
     return result;
 }
+
+namespace {
+
+// One arc of a carrier node. An arc whose file does not load stays in the record of the carrier, without content, so
+// that a save writes it again.
+void resolve_external_asset(
+    Prefab_library&                                prefab_library,
+    const erhe::gltf::Gltf_data&                   gltf_data,
+    const erhe::gltf::Gltf_instance_arc&           instance_arc,
+    const std::shared_ptr<erhe::scene::Node>&      carrier,
+    const erhe::scene::Layer_id                    content_layer_id,
+    std::vector<std::shared_ptr<erhe::Item_base>>* out_mesh_node_items,
+    std::vector<std::filesystem::path>&            out_unresolved
+)
+{
+    if (instance_arc.external_asset_index >= gltf_data.external_assets.size()) {
+        log_parsers->error(
+            "glTF node '{}': externalAsset index {} out of range ({} entries)",
+            carrier->get_name(), instance_arc.external_asset_index, gltf_data.external_assets.size()
+        );
+        return;
+    }
+    const erhe::gltf::Gltf_external_asset& external_asset = gltf_data.external_assets[instance_arc.external_asset_index];
+    if (external_asset.file_index >= gltf_data.files.size()) {
+        log_parsers->error(
+            "glTF external asset '{}': file index {} out of range ({} entries)",
+            external_asset.name, external_asset.file_index, gltf_data.files.size()
+        );
+        return;
+    }
+    const erhe::gltf::Gltf_file_reference& file = gltf_data.files[external_asset.file_index];
+    if (file.embedded || file.resolved_path.empty()) {
+        log_parsers->error(
+            "glTF external asset '{}': embedded or unresolved file references are not supported yet",
+            external_asset.name
+        );
+        out_unresolved.push_back(std::filesystem::path{file.name});
+        return;
+    }
+    const std::shared_ptr<Prefab> prefab = prefab_library.get_or_load(file.resolved_path, instance_arc.prim_path, instance_arc.variant_selections);
+    if (!prefab) {
+        log_parsers->error(
+            "glTF external asset '{}': failed to load {}{} (missing file, no nodes, or reference cycle - see log)",
+            external_asset.name, erhe::file::to_string(file.resolved_path), instance_arc.prim_path
+        );
+        out_unresolved.push_back(file.resolved_path);
+        const std::span<const erhe::Composition_arc> existing_arcs = carrier->get_composition_arcs();
+        std::vector<erhe::Composition_arc> arcs{existing_arcs.begin(), existing_arcs.end()};
+        arcs.push_back(
+            erhe::Composition_arc{
+                .source_path        = make_asset_path_key(file.resolved_path),
+                .prim_path          = instance_arc.prim_path,
+                .name               = external_asset.name,
+                .kind               = instance_arc.kind,
+                .variant_selections = instance_arc.variant_selections
+            }
+        );
+        carrier->set_composition_arcs(std::move(arcs));
+        return;
+    }
+    // The template owns its textures and materials: the instancing scene
+    // lists nothing (doc/erhe/usd_compatibility_design.md U4). register_mesh
+    // adopts a material only when this scene's container record defines
+    // it (Scene_root::is_asset_definition), which a template material is
+    // not, and the instance's meshes are what give it a material slot.
+    attach_prefab_instance(prefab, carrier, content_layer_id, out_mesh_node_items, instance_arc.kind, &instance_arc.variant_selections);
+}
+
+} // namespace
 
 auto resolve_external_assets(
     Prefab_library&                                prefab_library,
@@ -1030,6 +1101,7 @@ auto resolve_external_assets(
     Content_library*                               content_library
 ) -> std::vector<std::filesystem::path>
 {
+    static_cast<void>(content_library); // the templates own their resources
     std::vector<std::filesystem::path> unresolved;
     for (std::size_t node_index = 0, end = gltf_data.node_external_assets.size(); node_index < end; ++node_index) {
         const std::optional<std::size_t>& external_asset_index_opt = gltf_data.node_external_assets[node_index];
@@ -1041,55 +1113,28 @@ auto resolve_external_assets(
         if (!carrier) {
             continue; // node outside the parsed scene
         }
-        const std::size_t external_asset_index = external_asset_index_opt.value();
-        if (external_asset_index >= gltf_data.external_assets.size()) {
-            log_parsers->error(
-                "glTF node '{}': externalAsset index {} out of range ({} entries)",
-                carrier->get_name(), external_asset_index, gltf_data.external_assets.size()
-            );
-            continue;
+        const std::map<std::size_t, std::vector<erhe::gltf::Gltf_instance_arc>>::const_iterator arcs_it = gltf_data.node_instance_arcs.find(node_index);
+        if (arcs_it != gltf_data.node_instance_arcs.end()) {
+            for (const erhe::gltf::Gltf_instance_arc& arc : arcs_it->second) {
+                resolve_external_asset(prefab_library, gltf_data, arc, carrier, content_layer_id, out_mesh_node_items, unresolved);
+            }
+        } else {
+            const erhe::gltf::Gltf_instance_arc arc{.external_asset_index = external_asset_index_opt.value()};
+            resolve_external_asset(prefab_library, gltf_data, arc, carrier, content_layer_id, out_mesh_node_items, unresolved);
         }
-        const erhe::gltf::Gltf_external_asset& external_asset = gltf_data.external_assets[external_asset_index];
-        if (external_asset.file_index >= gltf_data.files.size()) {
-            log_parsers->error(
-                "glTF external asset '{}': file index {} out of range ({} entries)",
-                external_asset.name, external_asset.file_index, gltf_data.files.size()
-            );
-            continue;
+    }
+    // Once every arc of the file has its content: an override can bind a material that another carrier supplies.
+    const erhe::property::Sealed_write_scope load_scope; // an instance of a glTF file is sealed
+    for (const auto& [node_index, overrides] : gltf_data.node_instance_overrides) {
+        if ((node_index < gltf_data.nodes.size()) && gltf_data.nodes[node_index] && gltf_data.nodes[node_index]->has_composition_arcs()) {
+            std::vector<erhe::scene::Instance_override> resolved = overrides;
+            for (erhe::scene::Instance_override& entry : resolved) {
+                if (entry.material_index.has_value() && (entry.material_index.value() < gltf_data.materials.size())) {
+                    entry.material = gltf_data.materials[entry.material_index.value()];
+                }
+            }
+            erhe::scene::apply_instance_overrides(*gltf_data.nodes[node_index], resolved);
         }
-        const erhe::gltf::Gltf_file_reference& file = gltf_data.files[external_asset.file_index];
-        if (file.embedded || file.resolved_path.empty()) {
-            log_parsers->error(
-                "glTF external asset '{}': embedded or unresolved file references are not supported yet",
-                external_asset.name
-            );
-            unresolved.push_back(std::filesystem::path{file.name});
-            continue;
-        }
-        const std::shared_ptr<Prefab> prefab = prefab_library.get_or_load(file.resolved_path);
-        if (!prefab) {
-            log_parsers->error(
-                "glTF external asset '{}': failed to load {} (missing file, no nodes, or reference cycle - see log)",
-                external_asset.name, erhe::file::to_string(file.resolved_path)
-            );
-            unresolved.push_back(file.resolved_path);
-            continue;
-        }
-        // The template owns its textures and materials: the instancing scene
-        // lists nothing (doc/erhe/usd_compatibility_design.md U4). register_mesh
-        // adopts a material only when this scene's container record defines
-        // it (Scene_root::is_asset_definition), which a template material is
-        // not, and the instance's meshes are what give it a material slot.
-        static_cast<void>(content_library);
-        // The sparse overrides the file authored inside this instance
-        // (doc/erhe/usd_compatibility_design.md X2). They are handed to the attach
-        // rather than applied after it, because a glTF instance is sealed:
-        // the attach applies them while the clones are still writable.
-        const std::map<std::size_t, std::vector<erhe::scene::Instance_override>>::const_iterator overrides_it =
-            gltf_data.node_instance_overrides.find(node_index);
-        const std::vector<erhe::scene::Instance_override>* overrides =
-            (overrides_it != gltf_data.node_instance_overrides.end()) ? &overrides_it->second : nullptr;
-        attach_prefab_instance(prefab, carrier, content_layer_id, out_mesh_node_items, erhe::Composition_arc_kind::reference, overrides);
     }
     return unresolved;
 }
@@ -1141,7 +1186,6 @@ void attach_prefab_instance(
     const erhe::scene::Layer_id                             content_layer_id,
     std::vector<std::shared_ptr<erhe::Item_base>>*          out_mesh_node_items,
     const erhe::Composition_arc_kind                        arc_kind,
-    const std::vector<erhe::scene::Instance_override>*      overrides,
     const std::vector<erhe::Composition_variant_selection>* authored_variant_selections
 )
 {
@@ -1232,13 +1276,6 @@ void attach_prefab_instance(
         clone_prims.push_back(clone_prim);
     }
 
-    // The instance's own overrides (doc/erhe/usd_compatibility_design.md X2). They
-    // are applied while the clones are still unsealed, so a sealed glTF
-    // instance receives them too - a seal makes every property read-only, and
-    // an override is a value the file authored, not a user edit made now.
-    if (overrides != nullptr) {
-        erhe::scene::apply_instance_overrides(*node.get(), *overrides);
-    }
     if (is_sealed_prefab_instance(arc)) {
         for (const std::shared_ptr<erhe::Hierarchy>& clone_prim : clone_prims) {
             seal_instance_subtree(clone_prim);
@@ -1316,11 +1353,12 @@ void refresh_instance_subtrees(
                     content_layer_id,
                     &mesh_node_items,
                     arcs[index].kind,
-                    &overrides,
                     &arcs[index].variant_selections
                 );
                 refreshed_keys.insert(keys[index]);
             }
+            const erhe::property::Sealed_write_scope load_scope; // an instance of a glTF file is sealed
+            erhe::scene::apply_instance_overrides(*node, overrides);
         }
         // Instance interiors are sealed; a nested instance is refreshed via
         // its outer template (a nested rebuild always marks every referencing

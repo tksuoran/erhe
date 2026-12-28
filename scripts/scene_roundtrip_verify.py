@@ -53,10 +53,13 @@ verification of doc/editor/gltf_scene_roundtrip.md:
    GPU vertices, for hard edges, split tangents, mirrored handedness, a mesh
    with tangents on some corners and one without any
    (--only-corner-frames runs this group alone).
-10. Round-trips folders outside the content library through glTF scene files:
-   each file is saved, opened, saved again with the same content, and imported
-   into another scene with undo and redo (--only-instances runs this group
-   alone).
+10. Round-trips folders outside the content library, and the instances of USD
+   files, through glTF scene files: several arcs in their order, arcs to a
+   prim of a file and into the file itself, payloads, variants, nested
+   instances and overrides. Each file is saved, opened, saved again with the
+   same content, and imported into another scene with undo and redo. An arc
+   that names no file or closes a cycle stays in the scene without content
+   (--only-instances runs this group alone).
 
 Launches a headless editor (--editor), or drives the one on --port, which
 has to be a fresh session:
@@ -3667,10 +3670,14 @@ def section_usd_corner_frames():
 
 
 # --------------------------------------------------------------------------
-# Section 10: folders in a glTF scene file
+# Section 10: folders and instances in a glTF scene file
 # --------------------------------------------------------------------------
 
 WORK_DIRECTORIES = []  # removed once the editor has exited, which holds the editor assets of the scenes in them
+INSTANCE_SOURCES = ["references_arcs", "references", "references_override", "references_variants", "references_scope_target",
+                    "variant_arcs"]
+# What the save names of a source, by a part of its text.
+INSTANCE_LOSSES = {"references_variants": ["'localVariant'"], "variant_arcs": ["'modelVariant'", "'shadingVariant'"]}
 
 
 def make_work_directory(prefix):
@@ -3850,6 +3857,72 @@ def section_gltf_folders():
     close_tree(S, scene)
 
 
+def section_gltf_instances():
+    S = "gltf-instances"
+    if not usd_support_available():
+        skip(S, "instances of USD files in a glTF scene", "this editor is built without USD")
+        return
+    directory = make_work_directory("gltf_instances_")
+    for path in USD_DATA_DIR.glob("*.usda"):
+        shutil.copy(path, directory)
+    for source in INSTANCE_SOURCES:
+        scene = open_tree(write_scene_file(directory / "source.gltf"))
+        mutate("import_usd", {"scene_name": scene, "path": str(directory / f"{source}.usda")})
+        wait_until(lambda: tree_state(scene))
+        wait_for_async_idle()
+        state = tree_state(scene)
+        check(S, f"{source}: the scene has instances", any(entry.get("arcs") for entry in state.values()))
+        if source == "references_arcs":  # an override in the target of the second arc that the first one has too
+            clone = next(node for node in call("get_scene_nodes", {"scene_name": scene})["nodes"] if (node["name"] == "In") and (node["parent"] == "Same"))
+            mutate("set_item_property", {"scene_name": scene, "item_id": clone["id"], "property": "visible", "value": False})
+            mutate("create_material", {"scene_name": scene, "name": "Paint"})
+            wait_for_async_idle()
+            bar = next(node for node in call("get_scene_nodes", {"scene_name": scene})["nodes"] if node["name"] == "bar")
+            mutate("assign_mesh_material", {"scene_name": scene, "mesh_id": bar["id"], "material_name": "Paint"})
+            wait_for_async_idle()
+            check(S, f"{source}: a mesh of an instance has a material of the scene", any(entry.get("materials") == ["Paint"] for entry in tree_state(scene).values()))
+        opened = check_file_round_trip(S, source, scene, directory, INSTANCE_LOSSES.get(source, []))
+        if source == "references_arcs":
+            state = tree_state(opened)
+            mutate("reload_prefab", {"path": str(directory / "reftarget.usda")})
+            wait_for_async_idle()
+            check_same_tree(S, f"{source}: a reload of one of the files keeps the arcs and overrides", tree_state(opened), state)
+        close_tree(S, opened)
+
+    # A point instancer and its prototypes have no glTF form; its instances do.
+    scene = open_tree(write_scene_file(directory / "source.gltf"))
+    mutate("import_usd", {"scene_name": scene, "path": str(directory / "point_instancer.usda")})
+    wait_until(lambda: "World" in tree_state(scene))
+    wait_for_async_idle()
+    instances = {path: entry for path, entry in tree_state(scene).items() if entry.get("arcs")}
+    lost      = save_tree(scene, directory / "instancer.gltf")
+    check(S, "point_instancer: the save names the instancer and its prototypes", len(lost) == 3 and all(any(f"'{name}'" in entry for entry in lost) for name in ("Scatter", "BoxProto", "BallProto")), str(lost))
+    close_tree(S, scene)
+    opened = open_tree(directory / "instancer.gltf")
+    check_same_tree(S, "point_instancer: its instances come back", {path: entry for path, entry in tree_state(opened).items() if entry.get("arcs")}, instances)
+    close_tree(S, opened)
+
+    # A file that instantiates itself through another one, and one that names a file that is not there.
+    (directory / "cycle.usda").write_text('#usda 1.0\n(\n    defaultPrim = "Ring"\n)\n\ndef Xform "Ring" (\n    references = @cycle.gltf@\n)\n{\n}\n', encoding="utf-8")
+    for label, file_name in (("cycle", "cycle.usda"), ("missing", "not_there.usda")):
+        path = directory / f"{label}.gltf"
+        write_scene_file(path, files=(file_name, "reftarget.usda"), nodes=({"name": "Carrier", "externalAsset": 0, "extensions": {"ERHE_node": {
+            "flags": ["content", "visible", "show_in_ui"],
+            "arcs": [{"external_asset": 0, "prim_path": "/Ring"}, {"external_asset": 1, "prim_path": "/Widget"}]}}},))
+        opened = open_tree(path)
+        state  = tree_state(opened)
+        arcs   = [[file_name, "/Ring", "reference", []], ["reftarget.usda", "/Widget", "reference", []]]
+        check(S, f"{label}: the scene opens with both arcs and the content of the second", (state.get("Carrier", {}).get("arcs") == arcs) and ("Carrier/Widget/plate" in state), str(state)[:400])
+        again = directory / f"{label}_again.gltf"
+        if label == "cycle":
+            answer = wait_for_save(call, mutate("save_scene", {"scene_name": opened, "path": str(path)}))
+            check(S, "cycle: a save onto the file that would contain itself is refused", not answer.get("saved") and ("contain itself" in json.dumps(answer)), str(answer)[:300])
+        else:
+            save_tree(opened, again)
+            check(S, "missing: a save writes the arc again", [arc.get("prim_path") for arc in file_content(again)["nodes"][0]["extensions"]["ERHE_node"].get("arcs", [])] == ["/Ring", "/Widget"])
+        close_tree(S, opened)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_editor_arguments(parser)
@@ -3859,7 +3932,7 @@ def main():
     parser.add_argument("--only-animation", action="store_true", help="run only the animation group (ERHE_animation channels)")
     parser.add_argument("--only-sequence", action="store_true", help="run only the animation sequence group, in both formats")
     parser.add_argument("--only-corner-frames", action="store_true", help="run only the USD corner frame group")
-    parser.add_argument("--only-instances", action="store_true", help="run only the folders of glTF scenes")
+    parser.add_argument("--only-instances", action="store_true", help="run only the folders and instances of glTF scenes")
     parser.add_argument("--keep-files", action="store_true", help="keep the saved .glb test artifacts")
     arguments = parser.parse_args()
 
@@ -3905,9 +3978,10 @@ def run(arguments):
         section_usd_sequence,
         section_usd_corner_frames,
         section_gltf_folders,
+        section_gltf_instances,
     ]
     if arguments.only_instances:
-        sections = [section_gltf_folders]
+        sections = [section_gltf_folders, section_gltf_instances]
     if arguments.only_corner_frames:
         sections = [section_usd_corner_frames]
     if arguments.only_animation:

@@ -263,11 +263,16 @@ it is pasted, and an entry keyed by the item would have to outlive the item's
 scene membership for a redo to find it.
 
 The list is what makes a prim a carrier: `erhe::scene::instance_override`
-resolves an override path through the arc's target clone at every prim that
+resolves an override path through the arcs' target clones at every prim that
 answers `has_composition_arcs()`. `Typed::composition_arcs_property` renders
 it as read-only computed text for the Properties window and MCP, one line per
 arc, shown only while the prim carries one
 (`doc/erhe/property_system.md` section 4.27).
+
+A USD save writes the record as `references` and `payload`, a glTF save as the
+`externalAsset` and `ERHE_node` `arcs` of the node
+(`doc/gltf_extensions/ERHE_node.md`). An arc of a glTF file whose target does
+not load is in the record too, so a save writes it again.
 
 ## Item paths
 

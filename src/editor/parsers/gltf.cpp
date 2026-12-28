@@ -2131,7 +2131,7 @@ auto begin_scene_save_gltf(
         .physics_data          = &impl.physics_data,
         // A Scene item carries the prefab instances' content as the open scene holds it (R10.3, R10.9).
         .external_assets       = (kind == Gltf_scene_save_kind::scene_item)
-            ? std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_external_asset>{}
+            ? std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_instance>{}
             : collect_prefab_external_assets(*root_node, path.parent_path()),
         .folders               = collect_scene_folders(scene_root),
         .image_source_provider = make_gltf_image_source_provider(scene_root.get_content_library()),
@@ -2157,8 +2157,8 @@ auto begin_scene_save_gltf(
         export_arguments.default_lod_settings = get_export_lod_settings(*export_settings);
         if (export_settings->bake_static_to_world_space) {
             std::unordered_set<const erhe::scene::Node*> external_asset_nodes;
-            for (const auto& [node, external_asset] : export_arguments.external_assets) {
-                static_cast<void>(external_asset);
+            for (const auto& [node, instance] : export_arguments.external_assets) {
+                static_cast<void>(instance);
                 external_asset_nodes.insert(node);
             }
             // A Scene item's baked meshes are World-space mesh items, made from geometry-normative primitives too (R4.6).

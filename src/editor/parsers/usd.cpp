@@ -826,7 +826,6 @@ void resolve_usd_references(
                 (reference.kind == erhe::usd::Usd_reference_kind::payload)
                     ? erhe::Composition_arc_kind::payload
                     : erhe::Composition_arc_kind::reference,
-                nullptr,
                 &arc_selections
             );
             if (abstract_arc) {

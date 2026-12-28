@@ -318,9 +318,7 @@ auto instantiate_prefab(
 // building block shared by instantiate_prefab and glTF external-asset
 // import. `arc_kind` is the composition arc the instance was authored as,
 // which a USD save writes back (X1); a glTF prefab is a reference.
-// `overrides`, when non-null, are the sparse overrides the instance holds
-// (doc/erhe/usd_compatibility_design.md X2): they are applied to the fresh clones
-// before a glTF instance is sealed, so a sealed item still receives them.
+// The caller applies the overrides of the instance once all its arcs are attached.
 // `authored_variant_selections`, when non-null, is the `variants` selection
 // the arc carries as the file spells it; the arc record holds that, which is
 // what a USD save writes back, while the template is keyed on the part of it
@@ -331,20 +329,19 @@ void attach_prefab_instance(
     erhe::scene::Layer_id                                   content_layer_id,
     std::vector<std::shared_ptr<erhe::Item_base>>*          out_mesh_node_items,
     erhe::Composition_arc_kind                              arc_kind = erhe::Composition_arc_kind::reference,
-    const std::vector<erhe::scene::Instance_override>*      overrides = nullptr,
     const std::vector<erhe::Composition_variant_selection>* authored_variant_selections = nullptr
 );
 
 // Collect glTF 2.1 external-asset references for export: walks the subtree
-// under root_node and maps each node carrying a composition arc
-// to a files-array entry (URI relativized against export_directory when
-// possible, MIME type by source extension). Does not descend into instance
-// subtrees - their content lives in the referenced file. Pass the result to
+// under root_node and maps each node carrying composition arcs
+// to one files-array entry per arc (URI relativized against export_directory when
+// possible, MIME type by source extension). Leaves out the content of the
+// arcs - it lives in the referenced files. Pass the result to
 // erhe::gltf::export_gltf via Gltf_export_arguments::external_assets.
 [[nodiscard]] auto collect_prefab_external_assets(
     const erhe::scene::Node&     root_node,
     const std::filesystem::path& export_directory
-) -> std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_external_asset>;
+) -> std::map<const erhe::scene::Node*, erhe::gltf::Gltf_export_instance>;
 
 // Resolve glTF 2.1 external assets in freshly parsed gltf_data: for each
 // node that instantiates an external asset, load the referenced prefab

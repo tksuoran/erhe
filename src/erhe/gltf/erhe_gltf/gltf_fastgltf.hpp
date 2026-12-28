@@ -5,6 +5,7 @@
 #include "gltf_item_flags.hpp"
 #include "erhe_primitive/enums.hpp"
 #include "erhe_primitive/lod.hpp"
+#include "erhe_item/composition_arc.hpp"
 #include "erhe_hash/content_hash.hpp"
 #include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/physics_description.hpp"
@@ -102,6 +103,16 @@ public:
     std::string name;
     std::string uid; // glTF 2.1 unique ID; empty when the file does not declare one
     std::size_t file_index{0};
+};
+
+// One composition arc of a carrier node, from the "arcs" of its ERHE_node extension (doc/gltf_extensions/ERHE_node.md).
+class Gltf_instance_arc
+{
+public:
+    std::size_t                                      external_asset_index{0};
+    std::string                                      prim_path;
+    erhe::Composition_arc_kind                       kind{erhe::Composition_arc_kind::reference};
+    std::vector<erhe::Composition_variant_selection> variant_selections;
 };
 
 // Where an image's compressed source stream is, so residency can decode it
@@ -497,6 +508,9 @@ public:
     std::vector<Gltf_file_reference>        files;
     std::vector<Gltf_external_asset>        external_assets;
     std::vector<std::optional<std::size_t>> node_external_assets;
+    // The arcs of a carrier node in their order, by node index. A carrier without an entry has the one arc of
+    // node_external_assets.
+    std::map<std::size_t, std::vector<Gltf_instance_arc>> node_instance_arcs;
     // The sparse overrides a carrier node's ERHE_node extension holds, by
     // node index (doc/erhe/usd_compatibility_design.md X2). The parse records them;
     // the caller applies them when it attaches the external asset's content.
@@ -721,17 +735,28 @@ void close_source_files(Gltf_data& data);
 // Gltf_image_source retention and export-side fallbacks.
 [[nodiscard]] auto sniff_image_mime_type(const std::vector<std::byte>& bytes) -> std::string;
 
-// A glTF 2.1 external-asset reference to write on export: nodes mapped to
-// one of these are written with "externalAsset" (children are not exported -
-// the instantiated content comes from the referenced file), creating deduplicated "files" / "externalAssets" entries.
+// One arc of an instance to write: a glTF 2.1 external-asset reference in the
+// deduplicated "files" / "externalAssets" entries. What the glTF 2.1 entry
+// cannot state is in the ERHE_node "arcs" (doc/gltf_extensions/ERHE_node.md).
 class Gltf_export_external_asset
 {
 public:
-    std::filesystem::path path;      // relative to the exported file, or absolute; written percent-encoded (doc/erhe/gltf.md "File uris")
-    std::string           mime_type; // "model/gltf+json" or "model/gltf-binary"
-    std::string           name;      // externalAssets entry name
+    std::filesystem::path                            path;      // relative to the exported file, or absolute; written percent-encoded (doc/erhe/gltf.md "File uris")
+    std::string                                      mime_type; // "model/gltf+json" or "model/gltf-binary"
+    std::string                                      name;      // externalAssets entry name
+    std::string                                      prim_path{}; // the prim of a USD file, empty for its default prim and for a glTF file
+    erhe::Composition_arc_kind                       kind{erhe::Composition_arc_kind::reference};
+    std::vector<erhe::Composition_variant_selection> variant_selections{};
+};
+
+// A node to write as an instance: its arcs in their order, at least one. The
+// content of the arcs is not written, the referenced files supply it.
+class Gltf_export_instance
+{
+public:
+    std::vector<Gltf_export_external_asset> arcs;
     // Whether ERHE_node "overrides" has the user flags that the instance's items have of their own.
-    erhe::scene::Instance_flag_overrides flag_overrides{erhe::scene::Instance_flag_overrides::ignore};
+    erhe::scene::Instance_flag_overrides    flag_overrides{erhe::scene::Instance_flag_overrides::ignore};
 };
 
 // Which items keep the user flags (doc/gltf_extensions/flags.md "User flags"), such as lock_edit.
@@ -1102,9 +1127,11 @@ public:
     // Nodes to export as glTF 2.1 externalAsset instances. When any entry
     // is emitted, the asset is written with version + minVersion "2.1";
     // otherwise the exporter keeps writing plain glTF 2.0.
-    std::map<const erhe::scene::Node*, Gltf_export_external_asset> external_assets{};
+    std::map<const erhe::scene::Node*, Gltf_export_instance> external_assets{};
     // Prims without Item_flags::content that are content of the scene all the same: the folders outside the content library.
     std::unordered_set<const erhe::Hierarchy*> folders{};
+    // What the caller knows that the file cannot hold: the first entries of Gltf_export_document::lost_content.
+    std::vector<std::string> lost_content{};
     // Materials to export as ERHE_asset_reference proxies (stub + key)
     // instead of full data (see Gltf_export_asset_reference above): library
     // reference entries whose definition lives in another container.

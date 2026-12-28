@@ -15,7 +15,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.
-- A glTF scene keeps the folders you make in the scene, with all that is in them.
+- A glTF scene keeps the folders you make in the scene, with all that is in them, and every instance of a USD file: before, a folder was gone, and an
+  instance of a part of a file or of several files came back as the whole of the first file.
 
 #### hextiles
 
@@ -35,11 +36,15 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   reads after the lock, for example `erhe:Mesh:shadow_cast`; a save with that version then drops them.
 - `erhe::imgui`: the layout file of a `Window_imgui_host` with UI scaling has the font size of its layout, which is scaled when it is read with another one (`doc/erhe/imgui.md` "UI scale").
 - `erhe::gltf`: `Gltf_export_arguments::user_flags` with `User_flag_export`, `items_with_written_flags` and
-  `Gltf_export_external_asset::flag_overrides`: a scene file holds the locks and the other flags of the user of every item, in the
+  `Gltf_export_instance::flag_overrides`: a scene file holds the locks and the other flags of the user of every item, in the
   new `ERHE_item_flags` and in `user_flags` members of the other extensions, and `lost_content` names an item whose flags have no
   place. `get_item_user_flags()` and `apply_item_user_flags()` (`doc/erhe/gltf.md` "Item flags"). Version 0.1.0 opens such a file
   without these flags.
-- `erhe::gltf`: `Gltf_export_arguments::folders` (`doc/erhe/gltf.md` "Public API").
+- `erhe::gltf`: an instance has all its arcs: `Gltf_export_instance`, with the prim path, kind and variants of each in
+  `Gltf_export_external_asset`, and `Gltf_data::node_instance_arcs`, in the new `arcs` of `ERHE_node`. `Gltf_export_arguments::folders`
+  and `lost_content` (`doc/erhe/gltf.md` "Public API"). Version 0.1.0 opens such a file and takes the file of the first arc, as it did before.
+- `erhe::scene`: `Instance_override::clone_index` and `Instance_override_item::clone_index` tell which arc target of the instance the override is in, and
+  `Instance_override::material` holds a bound material that no arc supplies; `ERHE_node` names it by its index in the file.
 - `erhe::imgui`: `Imgui_settings::strong_font` and `Imgui_renderer::strong_font()`, a heavier weight of the primary font for a program that names one.
 - `erhe::window`: `Window_configuration::screen_orientation`, `landscape` as before or `any` (`doc/erhe/window.md` "Orientation of the screen"), and `turn_emulated_screen()` for tests.
 - `erhe::window`: `Context_window::has_native_window()` (`doc/erhe/window.md` "Background").
@@ -110,7 +115,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
-- `erhe::gltf`: `instance_overrides_to_json()` takes an `erhe::scene::Instance_flag_overrides`.
+- `erhe::gltf`: `Gltf_export_arguments::external_assets` maps a node to a `Gltf_export_instance`.
+- `erhe::gltf`: `instance_overrides_to_json()` takes the overrides that `erhe::scene::collect_instance_overrides()` gives.
 - `erhe::scene`: `collect_instance_override_items()` and `collect_instance_overrides()` take an `Instance_flag_overrides` (`doc/erhe/scene.md`).
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.

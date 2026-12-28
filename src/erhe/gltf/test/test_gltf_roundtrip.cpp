@@ -806,7 +806,7 @@ TEST(Gltf_roundtrip, referenced_file_names_survive_the_uri)
 
     // The host instances the external asset; the uri keeps '/' and encodes the rest.
     erhe::gltf::Gltf_export_arguments external_arguments{.root_node = *source_scene.get_root_node(), .binary = true};
-    external_arguments.external_assets.emplace(panel.get(), erhe::gltf::Gltf_export_external_asset{.path = external_rel, .mime_type = "model/gltf+json", .name = "ext"});
+    external_arguments.external_assets.emplace(panel.get(), erhe::gltf::Gltf_export_instance{.arcs = {{.path = external_rel, .mime_type = "model/gltf+json", .name = "ext"}}});
     const std::string external_glb = erhe::gltf::export_gltf(external_arguments);
     ASSERT_FALSE(external_glb.empty());
     EXPECT_NE(external_glb.find("\"uri\":\"refs/ext" + uri_reserved + ".gltf\""), std::string::npos);
