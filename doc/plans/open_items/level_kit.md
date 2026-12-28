@@ -15,9 +15,10 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
-- Two slow test cases with MSVC Debug: `Kit_derive.derived_values_are_accepted_and_walkable_at_other_level_lengths`
-  (790 s on a busy machine, more than the 600 s limit of its shard) and
-  `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own` (399 s).
+- A slow test case with MSVC Debug:
+  `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
+  (399 s on a busy machine, 160 s alone). Nine tenths of it build the meshes,
+  check them (`check_kit_mesh()`) and compare them with the C++ shapes.
 - A NaN that a geometry graph computes, such as the radius `(-1) ^ 0.5`, ends the
   editor at an `output` (`ERHE_VERIFY` in `Build_context::build_vertex_position()`)
   and at a `lattice` (cause not looked at). The node that makes the mesh should refuse the number.
@@ -72,10 +73,10 @@ one support carrying 1,000 items.
   kit shapes are stated in modules or wall heights while their walkability
   checks use the agent's fixed size, so at other level lengths derived
   values fail the check (`editor_level_tests`
-  `Kit_derive.derived_values_are_accepted_and_walkable_at_other_level_lengths`
+  `Kit_derive_at_other_level_lengths.derived_values_are_accepted_and_walkable`
   leaves them out by name and records the counts; of 300 seeds): at module
   0.5 m and wall height 2.5 m the wedge 97, stairs 97, floor slab 141, arch
-  150, land mass 21, shore 21; at module 1 m, wall height 2.4 m the arch 79;
+  150, land mass 23, shore 21; at module 1 m, wall height 2.4 m the arch 79;
   at module 2 m, wall height 2.4 m the arch 54; at module 0.25 m nearly all.
   The torii and the tower state their agent-bound sizes in meters
   (`doc/editor/level_kit_shapes.md` "Derive ranges").

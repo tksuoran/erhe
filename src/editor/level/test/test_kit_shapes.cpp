@@ -1528,45 +1528,60 @@ TEST_P(Kit_shape_random_values, pass_the_checks)
 
 INSTANTIATE_TEST_SUITE_P(Kit_shape_library, Kit_shape_random_values, testing::ValuesIn(get_shape_ids()), get_shape_test_name);
 
+class Kit_derive_at_other_level_lengths : public testing::TestWithParam<std::string>
+{
+};
+
 // D1.8 and R2.10 at other level lengths: every derivable parameter of every shape derived from 300 seeds gives values
 // the shape accepts, and a walkable shape stays walkable. Six built shapes whose derive ranges scale with the lengths are
 // left out of the walkability part (doc/plans/open_items/level_kit.md "Derived walkability at other level lengths").
-TEST(Kit_derive, derived_values_are_accepted_and_walkable_at_other_level_lengths)
+TEST_P(Kit_derive_at_other_level_lengths, derived_values_are_accepted_and_walkable)
 {
-    const std::vector<std::string> open_ids = get_union(&Kit_shape_rows::walkability_open);
-    const std::set<std::string>    walkability_open{open_ids.begin(), open_ids.end()};
-    const Kit_agent agent{};
-    for (const std::pair<float, float>& lengths : {std::pair{0.5f, 2.5f}, std::pair{1.0f, 2.4f}, std::pair{2.0f, 4.0f}, std::pair{0.5f, 4.0f}, std::pair{2.0f, 2.4f}, std::pair{0.25f, 2.0f}}) {
-        for (const Kit_shape_definition& shape : get_library().get_shapes()) {
-            int refused   = 0;
-            int unwalkable = 0;
-            for (int seed = 0; seed < 300; ++seed) {
-                Kit_parameter_values values = editor::make_default_values(shape, lengths.first, lengths.second);
-                EXPECT_TRUE(values.set_int("seed", seed));
-                for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
-                    if (shape.parameters[i].derive == editor::Kit_derive::derivable) {
-                        values.set_value_source(i, editor::Kit_value_source::seed);
-                    }
-                }
-                values.resolve_derived(lengths.first, lengths.second);
-                if (!values.validate().empty()) {
-                    ++refused;
-                    continue;
-                }
-                if (shape.check_walkability && !shape.check_walkability(values, agent).empty()) {
-                    ++unwalkable;
+    class Level_lengths
+    {
+    public:
+        float module;
+        float wall_height;
+        int   refused   {0};
+        int   unwalkable{0};
+    };
+    std::array<Level_lengths, 6> all_lengths{{{0.5f, 2.5f}, {1.0f, 2.4f}, {2.0f, 4.0f}, {0.5f, 4.0f}, {2.0f, 2.4f}, {0.25f, 2.0f}}};
+    const std::vector<std::string> walkability_open = get_union(&Kit_shape_rows::walkability_open);
+    const Kit_shape_definition&    shape            = get_shape(GetParam().c_str());
+    const Kit_agent                agent{};
+    for (int seed = 0; seed < 300; ++seed) {
+        // The lengths inside: the shape keeps its last results, and many of a seed's values are the same at several lengths.
+        for (Level_lengths& lengths : all_lengths) {
+            Kit_parameter_values values = editor::make_default_values(shape, lengths.module, lengths.wall_height);
+            EXPECT_TRUE(values.set_int("seed", seed));
+            for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
+                if (shape.parameters[i].derive == editor::Kit_derive::derivable) {
+                    values.set_value_source(i, editor::Kit_value_source::seed);
                 }
             }
-            SCOPED_TRACE(fmt::format("{} at module {} m, wall height {} m", shape.id, lengths.first, lengths.second));
-            EXPECT_EQ(refused, 0);
-            if (!walkability_open.contains(shape.id)) {
-                EXPECT_EQ(unwalkable, 0);
-            } else {
-                testing::Test::RecordProperty(fmt::format("{}_unwalkable_at_{}_{}", shape.id, lengths.first, lengths.second), unwalkable);
+            values.resolve_derived(lengths.module, lengths.wall_height);
+            if (!values.validate().empty()) {
+                ++lengths.refused;
+                continue;
+            }
+            if (shape.check_walkability && !shape.check_walkability(values, agent).empty()) {
+                ++lengths.unwalkable;
             }
         }
     }
+    const bool is_walkability_open = std::ranges::find(walkability_open, shape.id) != walkability_open.end();
+    for (const Level_lengths& lengths : all_lengths) {
+        SCOPED_TRACE(fmt::format("{} at module {} m, wall height {} m", shape.id, lengths.module, lengths.wall_height));
+        EXPECT_EQ(lengths.refused, 0);
+        if (!is_walkability_open) {
+            EXPECT_EQ(lengths.unwalkable, 0);
+        } else {
+            testing::Test::RecordProperty(fmt::format("{}_unwalkable_at_{}_{}", shape.id, lengths.module, lengths.wall_height), lengths.unwalkable);
+        }
+    }
 }
+
+INSTANTIATE_TEST_SUITE_P(Kit_shape_library, Kit_derive_at_other_level_lengths, testing::ValuesIn(get_shape_ids()), get_shape_test_name);
 
 namespace {
 
