@@ -35,6 +35,9 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   (`:2155`). A fix in the fork gathers per item and appends in item order.
   Upstream (2026-12-22) made only the random shuffle and CVT remeshing
   deterministic (issue 282, closed); its main still has these three places.
+- `make_atlas()` keeps facets without area from Geogram: https://github.com/BrunoLevy/geogram/issues/423 asks whether the caller
+  or Geogram handles them. When Geogram does, remove `Atlas_input` (`make_atlas.cpp`). Not covered: a polygon with area whose
+  first corners are on a line, if Geogram splits its chart into single triangles.
 - Material Maker import of geometry-only inline graphs as geometry groups:
   step S7 of `doc/plans/geometry_graph/groups.md`, deferred for its small use (12 library files).
 - Mesh editing: no weld after an in-place edit; per-facet texcoords with

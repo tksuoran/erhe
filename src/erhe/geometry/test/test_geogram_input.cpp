@@ -16,6 +16,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <string>
@@ -216,13 +218,85 @@ TEST(Geogram_input, facet_with_a_vertex_twice_in_a_row)
                 continue;
             }
 #if !defined(NDEBUG)
-            if ((name != "repair") && (name != "decimate")) {
+            if ((name != "repair") && (name != "decimate") && (name != "atlas")) {
                 continue; // a debug build of Geogram asserts, a release build drops the facet
             }
 #endif
             EXPECT_EQ(get_refusal(operation, source), "") << name;
         }
     }
+}
+
+// Geogram's ParamValidator divides by the size of a chart: a facet without area does not reach it.
+TEST(Geogram_input, atlas_of_facets_without_area)
+{
+    const std::vector<std::vector<GEO::vec3f>> extra_facets{
+        {{3.0f, 0.0f, 0.0f}, {4.0f, 0.0f, 0.0f}, {5.0f, 0.0f, 0.0f}}, // on a line
+        {{3.0f, 1.0f, 2.0f}, {3.0f, 1.0f, 2.0f}, {3.0f, 1.0f, 2.0f}}, // at one position
+        {{3.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}, {4.0f, 0.0f, 0.0f}}, // two of three at one position
+    };
+    for (const Atlas_parameterizer parameterizer : {Atlas_parameterizer::projection, Atlas_parameterizer::lscm, Atlas_parameterizer::spectral_lscm, Atlas_parameterizer::abf}) {
+        for (const double texel_density : {0.0, 16.0}) {
+            for (const bool with_box : {true, false}) {
+                Geometry source{"source"};
+                if (with_box) {
+                    make_box(source);
+                }
+                GEO::Mesh&         mesh            = source.get_mesh();
+                const GEO::index_t box_facet_count = mesh.facets.nb();
+                for (const std::vector<GEO::vec3f>& points : extra_facets) {
+                    const GEO::index_t first = mesh.vertices.create_vertices(3);
+                    for (GEO::index_t i = 0; i < 3; ++i) {
+                        erhe::geometry::set_pointf(mesh.vertices, first + i, points[i]);
+                    }
+                    mesh.facets.create_triangle(first, first + 1, first + 2);
+                }
+                const GEO::index_t repeated = mesh.facets.create_polygon(3); // one vertex three times: the operation leaves it out
+                for (GEO::index_t i = 0; i < 3; ++i) {
+                    mesh.facets.set_vertex(repeated, i, 2);
+                }
+
+                Geometry destination{"destination"};
+                erhe::geometry::operation::make_atlas(source, destination, 0, 45.0, parameterizer, Atlas_packer::xatlas, texel_density);
+
+                const GEO::Mesh& result = destination.get_mesh();
+                ASSERT_EQ(result.facets.nb(), box_facet_count + 3);
+                for (const GEO::index_t facet : result.facets) {
+                    const GEO::vec2f first_uv = destination.get_attributes().corner_texcoord_0.get(result.facets.corner(facet, 0));
+                    float            extent   = 0.0f;
+                    for (const GEO::index_t corner : result.facets.corners(facet)) {
+                        ASSERT_TRUE(destination.get_attributes().corner_texcoord_0.has(corner));
+                        const GEO::vec2f uv = destination.get_attributes().corner_texcoord_0.get(corner);
+                        EXPECT_TRUE(std::isfinite(uv.x) && std::isfinite(uv.y));
+                        extent = std::max(extent, GEO::length(uv - first_uv));
+                    }
+                    EXPECT_EQ(extent > 0.0f, facet < box_facet_count) << "facet " << facet;
+                }
+            }
+        }
+    }
+}
+
+// A corner that repeats the vertex before it gets the same texture coordinate.
+TEST(Geogram_input, atlas_of_a_facet_with_repeated_corners)
+{
+    Geometry geometry{"geometry"};
+    make_box_with_facet(geometry, {0, 0, 1, 2, 2, 0});
+    GEO::Mesh&         mesh  = geometry.get_mesh();
+    const GEO::index_t facet = mesh.facets.nb() - 1;
+    geometry.get_attributes().unbind();
+    erhe::geometry::operation::generate_mesh_atlas_texture_coordinates(mesh, geometry.get_attributes(), 0, 45.0, Atlas_parameterizer::lscm, Atlas_packer::xatlas);
+    ASSERT_EQ(mesh.facets.nb(), facet + 1);
+    ASSERT_EQ(mesh.facets.nb_corners(facet), 6);
+    const auto get_uv = [&geometry, &mesh, facet](const GEO::index_t local_corner) -> GEO::vec2f {
+        return geometry.get_attributes().corner_texcoord_0.get(mesh.facets.corner(facet, local_corner));
+    };
+    EXPECT_EQ(GEO::length(get_uv(0) - get_uv(1)), 0.0f);
+    EXPECT_EQ(GEO::length(get_uv(0) - get_uv(5)), 0.0f);
+    EXPECT_EQ(GEO::length(get_uv(3) - get_uv(4)), 0.0f);
+    EXPECT_GT(GEO::length(get_uv(0) - get_uv(2)), 0.0f);
+    EXPECT_GT(GEO::length(get_uv(2) - get_uv(3)), 0.0f);
+    EXPECT_GT(GEO::length(get_uv(0) - get_uv(3)), 0.0f);
 }
 
 TEST(Geogram_input, atlas_leaves_the_attributes_bound)

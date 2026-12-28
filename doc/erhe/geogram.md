@@ -133,7 +133,16 @@ the mesh once and throws `Geogram_input_error`, whose text is for the user:
   without area, open and non-manifold meshes. `mesh_repair()` and the
   intersection code drop or join these, which is the work of `repair()`. For a
   facet with a repeated vertex, a debug build of Geogram asserts in the
-  booleans, remesh and the atlas, where a release build gives the result.
+  booleans and remesh, where a release build gives the result.
+- **Kept from Geogram by the atlas** (`Atlas_input` in `make_atlas.cpp`): a
+  facet without area, and a corner that repeats the vertex before it.
+  Geogram's `ParamValidator` divides by the size of a chart, which is zero for
+  such a facet alone (https://github.com/BrunoLevy/geogram/issues/423).
+  `generate_mesh_atlas_texture_coordinates()` keeps all facets and corners of
+  the mesh: a repeated corner has the texture coordinate of the corner it
+  repeats, and a facet without area has one texture coordinate at all its
+  corners, so it covers nothing in the atlas. `make_atlas()` then leaves out
+  the facets with a repeated vertex, as every operation does (`sanitize()`).
 
 | Entry | On a refusal |
 |---|---|

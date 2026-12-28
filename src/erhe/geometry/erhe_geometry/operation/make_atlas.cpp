@@ -498,6 +498,111 @@ void pack_charts_with_texel_gutter(
     }
 }
 
+// The mesh that Geogram gets when some facets have no area or a vertex twice in a row (doc/erhe/geogram.md "Input check").
+class Atlas_input
+{
+public:
+    GEO::Mesh                 mesh;
+    std::vector<GEO::index_t> corners; // of the source corner; NO_INDEX: its facet has no area
+};
+
+[[nodiscard]] auto is_repeated_corner(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t local_corner) -> bool
+{
+    const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+    const GEO::index_t previous     = (local_corner + corner_count - 1) % corner_count;
+    return (corner_count > 1) && (mesh.facets.vertex(facet, local_corner) == mesh.facets.vertex(facet, previous));
+}
+
+[[nodiscard]] auto has_area(const GEO::Mesh& mesh, const GEO::index_t facet) -> bool
+{
+    const GEO::vec3 p0 = mesh.vertices.point(mesh.facets.vertex(facet, 0));
+    for (GEO::index_t k = 2; k < mesh.facets.nb_corners(facet); ++k) {
+        const GEO::vec3 p1 = mesh.vertices.point(mesh.facets.vertex(facet, k - 1));
+        const GEO::vec3 p2 = mesh.vertices.point(mesh.facets.vertex(facet, k));
+        if (GEO::length2(GEO::cross(p1 - p0, p2 - p0)) > 0.0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] auto is_atlas_input(const GEO::Mesh& mesh) -> bool
+{
+    for (const GEO::index_t facet : mesh.facets) {
+        if (!has_area(mesh, facet)) {
+            return false;
+        }
+        for (GEO::index_t k = 0; k < mesh.facets.nb_corners(facet); ++k) {
+            if (is_repeated_corner(mesh, facet, k)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void make_atlas_input(const GEO::Mesh& source, Atlas_input& input)
+{
+    input.mesh.vertices.set_dimension(3);
+    input.mesh.vertices.create_vertices(source.vertices.nb());
+    for (const GEO::index_t vertex : source.vertices) {
+        input.mesh.vertices.point(vertex) = source.vertices.point(vertex);
+    }
+    input.corners.assign(source.facet_corners.nb(), GEO::NO_INDEX);
+    std::vector<GEO::index_t> kept_corners;
+    for (const GEO::index_t facet : source.facets) {
+        if (!has_area(source, facet)) {
+            continue;
+        }
+        kept_corners.clear();
+        const GEO::index_t corner_count = source.facets.nb_corners(facet);
+        for (GEO::index_t k = 0; k < corner_count; ++k) {
+            if (!is_repeated_corner(source, facet, k)) {
+                kept_corners.push_back(k);
+            }
+        }
+        const GEO::index_t kept_count = static_cast<GEO::index_t>(kept_corners.size());
+        const GEO::index_t polygon    = input.mesh.facets.create_polygon(kept_count);
+        for (GEO::index_t i = 0; i < kept_count; ++i) {
+            input.mesh.facets.set_vertex(polygon, i, source.facets.vertex(facet, kept_corners[i]));
+            // The repeated corners after a kept one share its texture coordinate.
+            const GEO::index_t end = (i + 1 < kept_count) ? kept_corners[i + 1] : (kept_corners[0] + corner_count);
+            for (GEO::index_t k = kept_corners[i]; k < end; ++k) {
+                input.corners[source.facets.corner(facet, k % corner_count)] = input.mesh.facets.corner(polygon, i);
+            }
+        }
+    }
+    connect_facets(input.mesh);
+}
+
+// A facet without area gets one texture coordinate at all its corners, so that it covers nothing in the atlas.
+void copy_atlas_texture_coordinates(const Atlas_input& input, GEO::Mesh& mesh)
+{
+    GEO::Attribute<double> tex_coord;
+    tex_coord.bind_if_is_defined(mesh.facet_corners.attributes(), "tex_coord");
+    if (!tex_coord.is_bound()) {
+        tex_coord.create_vector_attribute(mesh.facet_corners.attributes(), "tex_coord", 2);
+    }
+    GEO::Attribute<double> input_tex_coord;
+    input_tex_coord.bind_if_is_defined(input.mesh.facet_corners.attributes(), "tex_coord");
+
+    std::vector<GEO::vec2> vertex_uv(mesh.vertices.nb(), GEO::vec2{0.0, 0.0});
+    if (input_tex_coord.is_bound()) {
+        for (const GEO::index_t corner : input.mesh.facet_corners) {
+            vertex_uv[input.mesh.facet_corners.vertex(corner)] = GEO::vec2{input_tex_coord[2 * corner + 0], input_tex_coord[2 * corner + 1]};
+        }
+    }
+    for (const GEO::index_t facet : mesh.facets) {
+        const GEO::vec2 facet_uv = vertex_uv[mesh.facets.vertex(facet, 0)];
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t input_corner = input.corners[corner];
+            const bool         is_kept      = (input_corner != GEO::NO_INDEX);
+            tex_coord[2 * corner + 0] = is_kept ? input_tex_coord[2 * input_corner + 0] : facet_uv.x;
+            tex_coord[2 * corner + 1] = is_kept ? input_tex_coord[2 * input_corner + 1] : facet_uv.y;
+        }
+    }
+}
+
 } // anonymous namespace
 
 // UV atlas generation via Geogram's mesh_make_atlas(). The mesh topology is
@@ -637,29 +742,40 @@ void generate_mesh_atlas_texture_coordinates(
         // progress.cpp end_task() assertion and intermittent heap corruption
         // inside the packer).
         const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
-        GEO::mesh_make_atlas(
-            mesh,
-            hard_angles_threshold,
-            to_geo(parameterizer),
-            own_packing ? GEO::PACK_NONE : to_geo(packer),
-            false // verbose
-        );
+        const bool  is_clean = is_atlas_input(mesh);
+        Atlas_input input;
+        if (!is_clean) {
+            make_atlas_input(mesh, input);
+        }
+        GEO::Mesh& atlas_mesh = is_clean ? mesh : input.mesh;
+        if (atlas_mesh.facets.nb() > 0) {
+            GEO::mesh_make_atlas(
+                atlas_mesh,
+                hard_angles_threshold,
+                to_geo(parameterizer),
+                own_packing ? GEO::PACK_NONE : to_geo(packer),
+                false // verbose
+            );
+        }
         log_operation->warn(
             "make_atlas: hard_angles = {}, own_packing = {}, target_texels = {}",
             hard_angles_threshold, own_packing, target_texels
         );
-        if (own_packing) {
+        if (own_packing && (atlas_mesh.facets.nb() > 0)) {
             // Consistent chart scale (UV area proportional to 3D area);
             // charts stay unpacked and may overlap until repacked below.
-            GEO::pack_atlas_only_normalize_charts(mesh);
+            GEO::pack_atlas_only_normalize_charts(atlas_mesh);
             // Chart ids here are Geogram chart ids, not facet ids - the
             // per-facet order keys do not apply.
-            pack_charts_with_texel_gutter(mesh, target_texels, chart_gutter_texels, chart_min_side_texels, nullptr);
+            pack_charts_with_texel_gutter(atlas_mesh, target_texels, chart_gutter_texels, chart_min_side_texels, nullptr);
         }
         // Repair AFTER packing: outlier detection needs all charts at a
         // single consistent scale ([0,1] atlas space); pre-normalize the
         // per-chart scales differ and mask the outliers.
-        repair_outlier_corner_uvs(mesh);
+        repair_outlier_corner_uvs(atlas_mesh);
+        if (!is_clean) {
+            copy_atlas_texture_coordinates(input, mesh);
+        }
     }
 
     mesh.vertices.set_single_precision();
