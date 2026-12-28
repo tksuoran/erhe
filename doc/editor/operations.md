@@ -570,7 +570,7 @@ scene that stays keeps whether it was changed.
   | prepared assets, lightmap tiles, PVS | no part of Save Scene |
 
   `scripts/save_close_verify.py` checks Close and Exit with a refused and a
-  failed terrain store.
+  failed terrain store and with a kit shape file that cannot be written.
 - An end that nobody could answer does not ask: a signal, MCP `request_exit`,
   the window of an automated or a headset run. Cmd+Q on macOS asks, and so
   does a signal there, since SDL reports both alike (`doc/erhe/window.md`

@@ -11,6 +11,9 @@ save: `doc/editor/scene_serialization.md`.
 
 ## An agent can close
 
+- A question before the close of a USD scene whose file cannot hold everything (`Usd_save_result::warning`, curve points
+  for one): Close and Exit with Save go on with a warning in the status line, since no later save could write it
+  (`doc/editor/operations.md` "Unsaved changes").
 - Export cancel (`doc/editor/scene_serialization.md` "Cancelling"): not yet run
   are a cancel during the PVS bake stage, during a navigation build and during
   Bake World-Space Meshes, and a click on the status line's Cancel button;

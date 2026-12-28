@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Close and Exit with Save hold when the save leaves edits of the user out (doc/editor/operations.md "Unsaved changes").
 
-The save's part that fails is the terrain container beside the scene file. Checks, each for a container of another scene
-(the store is refused) and for a read-only one (the store fails):
+In the groups close and exit the save's part that fails is the terrain container beside the scene file, each checked
+with a container of another scene (the store is refused) and with a read-only one (the store fails):
 
   close  Close, then Save: the scene stays with its stroke and its unsaved mark, and the status bar has the reason; an
          undo to the state before the edit does not take the mark away; Don't Save closes; once the cause is gone,
          Close asks again, Save closes the scene, and the file opens with the stroke
   exit   the same with File > Exit and a second changed scene: Save All keeps the editor and both scenes; once the
          cause is gone, Exit asks again, Save ends the editor with exit code 0, and both files open with their edits
+  shape  the part that fails is the file of a kit shape whose graph has unsaved edits, read-only here: Close, then Exit,
+         keep the scene and the edits with the reason in the status bar; once the file can be written, each asks again,
+         Save writes the graph and goes on, and the scene opens with the piece as it was edited
 
-    py -3 scripts/save_close_verify.py [--editor <path>] [--only-close | --only-exit]
+    py -3 scripts/save_close_verify.py [--editor <path>] [--only-close] [--only-exit] [--only-shape]
 
 Launches headless editors of its own. One PASS/FAIL line per check; exit code 1 when any check fails.
 """
@@ -24,6 +27,8 @@ import tempfile
 import time
 
 import editor_build
+import kit_shape_files_verify as shape_files
+import kit_shape_graph_verify as shapes
 import prepared_asset_verify as pav
 import terrain_verify as terrain
 from prepared_asset_verify import Editor, check
@@ -34,9 +39,9 @@ EXIT_TITLE  = "Save changes before exiting?"
 TERRAIN     = dict(terrain.TERRAIN_ARGS, sample_spacing=2.0, region_size=128, region_count=[1, 1], position=[0.0, 0.0, 0.0])
 
 
-def launch(args):
-    editor = Editor(args.editor)
-    Window_layout(editor).set(["Scene Hierarchy"])
+def launch(args, workdir=None, windows=()):
+    editor = Editor(args.editor, workdir)
+    Window_layout(editor).set(["Scene Hierarchy", *windows])
     for scene in editor.scene_names():  # a scene without a file would be saved into res/ by Save All
         editor.close(scene)
     return editor
@@ -87,6 +92,17 @@ def answer(editor, title, label):
     editor.call("imgui_click", {"window": title, "label": label})
     wait_saves(editor)
     editor.wait_idle()
+
+
+def save_and_exit(editor):
+    """Exit, then Save, where nothing holds it; (the question came, the exit code)."""
+    asked = ask_exit(editor)
+    label = next(item["label"] for item in editor.call("get_imgui_items")["items"]
+                 if (item.get("window") == EXIT_TITLE) and item.get("label") in ("Save", "Save All"))
+    editor.call("imgui_click", {"window": EXIT_TITLE, "label": label})
+    code = editor.process.wait(120.0)
+    editor.is_over = True
+    return asked, code
 
 
 def is_shown(editor, text):
@@ -225,13 +241,8 @@ def run_exit(args, directory):
               asked and kept and entry["unsaved_changes"] and shown, f"asked {asked}, alive {alive}, kept {kept}, {entry}, reason shown {shown}")
         cause.end()
         if alive:
-            asked = ask_exit(editor)
-            label = next(item["label"] for item in editor.call("get_imgui_items")["items"]
-                         if (item.get("window") == EXIT_TITLE) and item.get("label") in ("Save", "Save All"))
-            editor.call("imgui_click", {"window": EXIT_TITLE, "label": label})
-            code = editor.process.wait(120.0)
-            editor.is_over = True
-            check(f"exit: once the cause of the {cause.name} store is gone, Exit asks again and {label} ends the editor with exit code 0",
+            asked, code = save_and_exit(editor)
+            check(f"exit: once the cause of the {cause.name} store is gone, Exit asks again and Save ends the editor with exit code 0",
                   asked and (code == 0), f"asked {asked}, exit code {code}")
         editor = launch(args)
         hashes = [reopened_hash(editor, path) for path in paths]
@@ -239,20 +250,79 @@ def run_exit(args, directory):
         editor.stop()
 
 
+def read_text(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def edit_shape(editor, factor):
+    """The graph of the piece's shape makes it `factor` times as wide; the file does not have that yet."""
+    editor.call("level_edit_kit_shape", {"shape": shapes.SHAPE})
+    editor.wait_idle()
+    session = shapes.Shape_session(editor)
+    session.set_width_factor(factor)
+    editor.wait_idle()
+    return session
+
+
+def piece_width(editor, scene):
+    return round(shapes.width_of(shape_files.pieces_of(editor, scene)["block"]), 3)
+
+
+def run_shape(args, directory):
+    workdir, kit_shapes = shapes.make_workdir(directory, "shape")
+    file_path = os.path.join(kit_shapes, f"{shapes.SHAPE}.json")
+    path      = os.path.join(directory, "shape.glb")
+    editor    = launch(args, workdir, ["Geometry Graph"])
+    scene     = shapes.make_scene(editor, [{"shape": shapes.SHAPE, "name": "block", "position": [0.0, 0.0, 0.0]}])
+    width     = piece_width(editor, scene)
+    save_in(editor, scene, path)
+    for name, title, ask in (("Close", CLOSE_TITLE, lambda: ask_close(editor, scene)), ("Exit", EXIT_TITLE, lambda: ask_exit(editor))):
+        factor  = 2.0 if name == "Close" else 3.0
+        session = edit_shape(editor, factor)
+        before  = read_text(file_path)
+        os.chmod(file_path, stat.S_IREAD)
+        asked = ask()
+        answer(editor, title, "Save")
+        entry = list_scene(editor, scene)
+        shown = is_shown(editor, "stays open") and is_shown(editor, shapes.SHAPE)
+        level = session.graph().get("level") or []
+        check(f"shape: {name} with Save keeps the scene, its unsaved mark and the graph's edits when the shape's file cannot be written, and says why",
+              asked and (entry is not None) and entry["unsaved_changes"] and shown and bool(level) and level[0]["unsaved_edits"]
+              and (read_text(file_path) == before) and (piece_width(editor, scene) == round(factor * width, 3)),
+              f"asked {asked}, {entry}, reason shown {shown}, level {level}")
+        os.chmod(file_path, stat.S_IREAD | stat.S_IWRITE)
+        if name == "Close":
+            asked = ask()
+            answer(editor, title, "Save")
+            ended = list_scene(editor, scene) is None
+        else:
+            asked, code = save_and_exit(editor)
+            ended  = code == 0
+            editor = launch(args, workdir, ["Geometry Graph"])
+        scene = editor.load(path)
+        check(f"shape: once the file can be written, {name} asks again, Save writes the graph and goes on, and the scene opens with the edited piece",
+              asked and ended and (read_text(file_path) != before) and (piece_width(editor, scene) == round(factor * width, 3)),
+              f"asked {asked}, ended {ended}, width {piece_width(editor, scene)}, unedited {width}")
+    editor.stop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=editor_build.default_editor(), help="headless editor to launch")
     parser.add_argument("--only-close", action="store_true")
     parser.add_argument("--only-exit", action="store_true")
+    parser.add_argument("--only-shape", action="store_true")
     args = parser.parse_args()
+    groups = {"close": run_close, "exit": run_exit, "shape": run_shape}
+    chosen = [name for name in groups if getattr(args, f"only_{name}")] or list(groups)
     directory = os.path.realpath(tempfile.mkdtemp(prefix="save_close_verify_"))
     try:
-        if not args.only_exit:
-            run_close(args, directory)
-        if not args.only_close:
-            run_exit(args, directory)
-    except Exception as error:  # noqa: BLE001 - a failed step is a failed check
-        check("run completed without an error", False, f"{type(error).__name__}: {error}")
+        for name in chosen:
+            try:
+                groups[name](args, directory)
+            except Exception as error:  # noqa: BLE001 - a failed step is a failed check
+                check(f"the group {name} completed without an error", False, f"{type(error).__name__}: {error}")
     finally:
         for launched in pav.LAUNCHED:
             launched.stop()

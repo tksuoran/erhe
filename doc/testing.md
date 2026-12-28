@@ -239,7 +239,7 @@ which the pointer did not move while the save ran fails; `--nodes` makes the
 saves longer, `--rounds` repeats them.
 
 `scripts/save_close_verify.py` checks that Close and Exit with Save hold while
-the save leaves terrain edits out, and go on once it does not
+the save leaves edits of a terrain or of a kit shape's graph out, and go on once it does not
 (`doc/editor/operations.md` "Unsaved changes").
 
 `scripts/normal_edit_verify.py` checks normal and tangent frame editing
