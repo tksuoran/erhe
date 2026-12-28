@@ -18,7 +18,7 @@ from common import Creation, hsv_to_rgb, standard_args  # noqa: E402
 
 # Each pedestal sculpture: (label, source primitive, [(node_type, params), ...])
 SCULPTURES = [
-    ("Gyro",      "sphere", [("conway_gyro", {"gyro_ratio": 0.6})]),
+    ("Gyro",      "sphere", [("conway_gyro", {"gyro_ratio": 0.4})]),
     ("Kis",       "box",    [("conway_kis", {"kis_height": 0.6}), ("subdivide", {"mode": 1, "iterations": 1})]),
     ("Chamfer",   "box",    [("conway_chamfer", {"chamfer_ratio": 0.4}), ("conway_dual", {})]),
     ("Truncate",  "box",    [("conway_truncate", {"truncate_ratio": 0.35})]),
@@ -94,7 +94,7 @@ def main():
                                  metallic=1.0, reflectance=0.8)
     g = c.geometry_graph("Centerpiece")
     sphere = g.add("mesh_sphere")
-    gyro = g.add("conway_gyro", {"gyro_ratio": 0.7})
+    gyro = g.add("conway_gyro", {"gyro_ratio": 0.3})
     kis = g.add("conway_kis", {"kis_height": 0.1})
     norm = g.add("normalize")
     out = g.add("output", {"material": center_mat})
