@@ -40,6 +40,8 @@
 #include "erhe_scene_renderer/gpu_cull_classifier.hpp"
 #include "erhe_scene_renderer/light_cluster_gpu_binner.hpp"
 #include "rendergraph/shadow_render_node.hpp"
+#include "terrain/terrain_store.hpp"
+#include "terrain/terrain_system.hpp"
 #include "windows/frame_pacing_window.hpp"
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 #include "xr/headset_view.hpp"
@@ -1464,6 +1466,12 @@ auto Mcp_server::query_list_scenes(const json& args) -> std::string
             light_count += static_cast<int>(ll->lights.size());
         }
 
+        // The terrain container the open did not read, or not all of (doc/editor/terrain.md "Storage").
+        const std::optional<Terrain_open_problem>& open_problem = sr->get_terrain_system().get_open_problem();
+        const json terrain_open_problem = open_problem.has_value()
+            ? json{{"container", get_terrain_container_name(open_problem->container)}, {"reason", open_problem->reason}}
+            : json();
+
         scenes.push_back({
             {"name",                sr->get_name()},
             {"id",                  scene.get_id()}, // Scene item id (selectable, issue #240)
@@ -1476,7 +1484,8 @@ auto Mcp_server::query_list_scenes(const json& args) -> std::string
             // writes it in (doc/erhe/usd_compatibility_design.md E1).
             {"source_format",       c_str(sr->get_source_format())},
             {"source_path",         sr->get_source_path().string()},
-            {"unsaved_changes",     m_context.operation_stack->has_unsaved_changes(*sr)}
+            {"unsaved_changes",     m_context.operation_stack->has_unsaved_changes(*sr)},
+            {"terrain_open_problem", terrain_open_problem}
         });
     }
 

@@ -162,7 +162,8 @@ namespace {
             {"written_color_count", report.terrain_store.written_color_count},
             {"written_texcoord_count", report.terrain_store.written_texcoord_count},
             {"removed_item_count",   report.terrain_store.removed_item_count},
-            {"incomplete_terrains",  report.terrain_store.incomplete_terrains}
+            {"incomplete_terrains",  report.terrain_store.incomplete_terrains},
+            {"not_read_at_open",     report.terrain_store.not_read_at_open}
         }}
     };
     return result;

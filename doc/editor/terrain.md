@@ -1566,13 +1566,20 @@ replaces; a save writes the whole container beside the user's scene.
   refused or failed store leaves the scene file saved (`saved: true`) and
   logs one error line, "Terrain store of scene '<scene>' <outcome>:
   <reason>; the terrains are not stored", in `logs/log.txt` and the Log
-  window (an open the asset store refuses adds its own line). A
+  window (an open the asset store refuses adds its own line); the status bar
+  shows it too (`Terrain_store_result::get_notice()`). A
   terrain edit marks its dirty set; whether the scene has unsaved changes
   follows from its undo entry (`doc/editor/operations.md` "Unsaved changes").
 - Save Scene to another path (Save As) writes a complete container there
   carrying the scene's id: a save does not change the scene id, so both
   scene files and both containers carry the same one, and each container
-  is found by its own file's name.
+  is found by its own file's name. When the open did not read the container
+  of the scene's file, or not all of it (`Terrain_system::get_open_problem()`),
+  the copy lacks that data: the save goes on, and one warning, the status bar
+  and `not_read_at_open` of the save job name the container and the reason.
+  They cannot name the terrains: the scene file holds nothing of them, and a
+  container that does not open gives neither names nor a count. A save after
+  that, when the scene lives in the copy, says nothing more.
 - Opening a scene file (`finish_open_scene_gltf()`, on the main thread with
   the frame's command buffer, after the file's nodes are in the scene)
   calls `load_terrain_store()`. A hot `-journal` beside the container is left
@@ -2025,7 +2032,11 @@ region that a save to another path reports; two open scenes of one file
 and a container restored from a backup under an open scene are written
 whole by the next save and reopen with that scene's hash; a hot journal
 is rolled back at the open with one warning and the terrain loads with its
-committed hash, and an empty or zeroed journal gives no warning; a container of the asset tables alone opens as no terrains
+committed hash, and an empty or zeroed journal gives no warning; on Windows a
+journal that another program holds open makes the open refuse the container,
+two saves leave both files as they are, and the next open rolls it back; a
+save of each unreadable container's scene to another path names the container
+in its reply and one warning; a container of the asset tables alone opens as no terrains
 and stores a terrain made then; a first save onto another scene's
 container, also in WAL mode, is refused with one error line and leaves the
 file's bytes; a Save As onto an older container of the scene that holds a

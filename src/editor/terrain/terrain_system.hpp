@@ -32,6 +32,14 @@ class Scene_root;
 class Terrain;
 class Terrain_chunk;
 
+// A terrain container that load_terrain_store() did not read, or not all of: the scene lacks what it holds.
+class Terrain_open_problem
+{
+public:
+    std::filesystem::path container;
+    std::string           reason;
+};
+
 // The per-scene list of terrains and the chunk build (doc/plans/terrain_design.md D6, D7).
 class Terrain_system
 {
@@ -50,6 +58,9 @@ public:
     void set_unreadable_container(const std::filesystem::path& container, std::string_view reason);
     // The reason, or null when the container is not marked unreadable.
     [[nodiscard]] auto find_unreadable_reason(const std::filesystem::path& container) const -> const std::string*;
+    // Set by the open alone; a save that finds a container it must not write marks it unreadable only.
+    void set_open_problem(const std::filesystem::path& container, std::string_view reason);
+    [[nodiscard]] auto get_open_problem() const -> const std::optional<Terrain_open_problem>&;
     // The storage ids of the terrains this scene loaded from or stored to the container: the items a save may remove.
     void add_known_storage_id(const std::filesystem::path& container, std::uint64_t storage_id);
     [[nodiscard]] auto get_known_storage_ids(const std::filesystem::path& container) const -> std::set<std::uint64_t>;
@@ -123,6 +134,7 @@ private:
     std::vector<Terrain*>                    m_terrains;
     std::vector<Terrain*>                    m_written_surfaces; // of m_terrains
     std::map<std::filesystem::path, std::string>             m_unreadable_containers;
+    std::optional<Terrain_open_problem>                      m_open_problem;
     std::map<std::filesystem::path, std::set<std::uint64_t>> m_known_storage_ids;
     std::map<std::filesystem::path, std::string>             m_container_tokens;
     // Scratch of update_chunks(), cleared and reused.

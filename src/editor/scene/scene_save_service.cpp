@@ -882,6 +882,10 @@ void Scene_save_service::finish_running()
     if (!ok && !result.cancelled && !m_running_request.automatic) {
         m_context.operation_stack->note_failure(result.error);
     }
+    const std::string terrain_notice = ok ? result.report.terrain_store.get_notice() : std::string{};
+    if (!terrain_notice.empty() && !m_running_request.automatic) {
+        m_context.operation_stack->set_notice(terrain_notice); // the terrain store has logged it
+    }
 
     // A job that writes the stores changes what every scene's status reads (R8.12).
     const bool wrote_stores = m_running_export && (

@@ -663,7 +663,8 @@ before a save or a live edit:
   controller button or an XR boolean action (`Input_event::is_press()`; `Editor`
   clears it when the input events hold a press, before the commands run) or the
   end of the last play (`Scene_play_message`). `refuse_during_play()`, a refused `queue()` and `execute_now()`, a
-  declined undo or redo, and a save the user asked for that was refused or failed (`note_failure()`, logged as an error) set it; a disabled control sets none, it has its tooltip.
+  declined undo or redo, and a save the user asked for that was refused or failed (`note_failure()`, logged as an error), and an open or save that
+  leaves terrain data out (`doc/editor/terrain.md` "Storage") set it; a disabled control sets none, it has its tooltip.
 - `get_play_refusal(context, scene_root, use)` (`scene/scene_play.hpp`) also
   names a running PVS bake and a running lightmap bake, the interactive one and
   Batch Process All Tiles: both read the scene's meshes and transforms, and the

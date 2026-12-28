@@ -2487,6 +2487,9 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
     if (impl.terrain_store) {
         impl.terrain_store_result = finish_terrain_store(scene_root, *impl.terrain_store);
     }
+    if (!impl.terrain_store_result.not_read_at_open.empty()) {
+        log_parsers->warn("Save of scene '{}': {}", scene_root.get_name(), impl.terrain_store_result.not_read_at_open);
+    }
     if (report != nullptr) {
         report->terrain_store = impl.terrain_store_result;
     }

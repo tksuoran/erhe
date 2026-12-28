@@ -210,6 +210,16 @@ auto Terrain_system::find_unreadable_reason(const std::filesystem::path& contain
     return (i != m_unreadable_containers.end()) ? &i->second : nullptr;
 }
 
+void Terrain_system::set_open_problem(const std::filesystem::path& container, const std::string_view reason)
+{
+    m_open_problem = Terrain_open_problem{.container = container, .reason = std::string{reason}};
+}
+
+auto Terrain_system::get_open_problem() const -> const std::optional<Terrain_open_problem>&
+{
+    return m_open_problem;
+}
+
 void Terrain_system::add_known_storage_id(const std::filesystem::path& container, const std::uint64_t storage_id)
 {
     m_known_storage_ids[container].insert(storage_id);

@@ -3153,6 +3153,16 @@ def run_save(editor):
         check(f"save: {label}: the open loads {loaded or 'no terrain'} and names the problem at error",
               (loaded == loads) and (len(errors) >= 1) and ((not loaded) or bool(unreadable)) and ((unread_expected is None) or (unread_regions == unread_expected)),
               f"errors {errors[:2]}, unread regions {unread_regions}")
+        problem = open_problem(editor, unread) or {}
+        check(f"save: {label}: list_scenes names the container and the reason",
+              (problem.get("container") == os.path.basename(container_of(path_d))) and bool(problem.get("reason")), json.dumps(problem)[:200])
+        path_copy = os.path.join(OUTPUT_DIR, f"unread_{index}_copy.glb")
+        log_start = len(pav.read_log())
+        copy_reply = store_reply(save_scene(editor, unread, path_copy))
+        warnings = [line for line in log_problems(log_start) if "is saved without the terrain data of" in line]
+        check(f"save: {label}: a save to another path is done, and its reply and one warning name the container that did not read",
+              (os.path.basename(container_of(path_d)) in copy_reply.get("not_read_at_open", "")) and (len(warnings) == 1)
+              and (copy_reply.get("outcome") == ("stored" if loads else "nothing_to_store")), f"{json.dumps(copy_reply)[:300]}; {warnings[:2]}")
         if not loads:
             # A terrain made in the scene: the store is refused, not skipped for having nothing to store.
             create_terrain(editor, unread, dict(TERRAIN_ARGS, name="Fresh Terrain", region_count=[1, 1], region_size=64))
@@ -3323,6 +3333,10 @@ def flip_region_byte(source, destination, storage_id, region):
         connection.close()
 
 
+def open_problem(editor, scene):
+    return next(entry for entry in editor.call("list_scenes")["scenes"] if entry["name"] == scene).get("terrain_open_problem")
+
+
 def leave_hot_journal(source, destination):
     """destination and destination-journal as a writer killed inside its transaction leaves them: copied while an
     uncommitted transaction has spilled pages into the file (a small page cache makes it spill)."""
@@ -3452,6 +3466,29 @@ def run_save_integrity(editor, path_c, path_other):
     hot_reply = store_reply(save_scene(editor, hot, path_hot))
     check("save: the rolled-back container stores", hot_reply.get("outcome") == "stored", json.dumps(hot_reply)[:200])
     editor.close(hot)
+
+    # Windows deletes no file that a program holds open: the rollback fails, and no save touches the container and its journal.
+    if os.name == "nt":
+        path_held = os.path.join(OUTPUT_DIR, "held.glb")
+        shutil.copyfile(path_restore, path_held)
+        leave_hot_journal(container_of(path_restore), container_of(path_held))
+        with open(container_of(path_held) + "-journal", "rb"):
+            held = editor.load(path_held)
+        # The failed rollback has written the committed pages into the container: the bytes to keep are those after the open.
+        kept = (file_bytes(container_of(path_held)), file_bytes(container_of(path_held) + "-journal"))
+        problem = open_problem(editor, held) or {}
+        check("save: a hot journal that cannot be deleted: the scene opens without its terrains, and the reason has the SQLite code and says to keep the journal",
+              ("SQLite code 2570" in problem.get("reason", "")) and ("held.glb.erhe_terrain-journal" in problem.get("reason", "")), json.dumps(problem)[:300])
+        empty_reply = store_reply(save_scene(editor, held, path_held))
+        create_terrain(editor, held, dict(TERRAIN_ARGS, name="Fresh Terrain", region_count=[1, 1], region_size=64))
+        fresh_reply = store_reply(save_scene(editor, held, path_held))
+        check("save: Save Scene without a terrain and with a new one leaves that container and its journal byte for byte",
+              (kept == (file_bytes(container_of(path_held)), file_bytes(container_of(path_held) + "-journal")))
+              and (empty_reply.get("outcome") == "nothing_to_store") and (fresh_reply.get("outcome") == "refused"),
+              f"{json.dumps(empty_reply)[:150]}; {json.dumps(fresh_reply)[:200]}")
+        editor.close(held)
+        check("save: the next open rolls the container back and loads the terrain with its committed hash",
+              (reopened_hash(editor, path_held) == restore_hash) and not os.path.exists(container_of(path_held) + "-journal"))
 
     # A finished journal (empty, or a zeroed header as a persisting journal mode leaves it) is not hot: no warning.
     for label, journal_bytes in (("empty", b""), ("zeroed", bytes(512))):

@@ -41,11 +41,19 @@ public:
     std::size_t              removed_item_count  {0};
     // "<terrain>: (i, j) ...": terrains stored without the regions that did not read when the scene opened.
     std::vector<std::string> incomplete_terrains;
+    // A save to another path: what the copy lacks since the open did not read it; empty otherwise.
+    std::string              not_read_at_open;
 
     // The terrain data is not stored: the save reports it as a terrain store problem.
     [[nodiscard]] auto is_problem() const -> bool
     {
         return (outcome == Terrain_store_outcome::refused) || (outcome == Terrain_store_outcome::failed);
+    }
+
+    // What the user of a finished save has to know of its terrains; empty when they are stored whole.
+    [[nodiscard]] auto get_notice() const -> std::string
+    {
+        return is_problem() ? ("The terrains are not saved: " + reason) : not_read_at_open;
     }
 };
 

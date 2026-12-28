@@ -9,6 +9,7 @@
 #include "editor_log.hpp"
 #include "scene/scene_root.hpp"
 #include "content_library/content_library.hpp"
+#include "operations/operation_stack.hpp"
 
 #include "erhe_graphics/texture.hpp"
 #include "erhe_primitive/material.hpp"
@@ -1030,6 +1031,17 @@ auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& sc
     Terrain_system&             system    = scene_root.get_terrain_system();
     out_result = Terrain_store_result{};
     out_result.container_name = get_terrain_container_name(container);
+    const std::optional<Terrain_open_problem>& open_problem = system.get_open_problem();
+    if (
+        open_problem.has_value() &&
+        (open_problem->container != container) &&
+        (open_problem->container == get_terrain_container_path(scene_root.get_source_path())) // the scene still lives in the file it was opened from
+    ) {
+        out_result.not_read_at_open = fmt::format(
+            "'{}' is saved without the terrain data of '{}' that did not read when the scene opened ({})",
+            erhe::file::to_string(scene_path.filename()), get_terrain_container_name(open_problem->container), open_problem->reason
+        );
+    }
     const std::set<std::uint64_t> known = system.get_known_storage_ids(container);
     if (system.get_terrains().empty() && known.empty()) {
         return {}; // nothing to store; an existing container is left alone
@@ -1411,12 +1423,21 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
         return; // no container, or an empty file: no terrains
     }
     Terrain_system& system = scene_root.get_terrain_system();
-    const auto refuse = [&system, &container, &container_text, &scene_root](const std::string& reason) {
+    const auto note_open_problem = [&context, &system, &container, &container_text, &scene_root](const std::string& reason) {
+        system.set_unreadable_container(container, reason);
+        system.set_open_problem(container, reason);
+        if (context.operation_stack != nullptr) {
+            context.operation_stack->set_notice(
+                fmt::format("Scene '{}' opened without terrain data of '{}': {}", scene_root.get_name(), container_text, reason)
+            );
+        }
+    };
+    const auto refuse = [&note_open_problem, &container_text, &scene_root](const std::string& reason) {
         log_terrain->error(
             "Terrain container '{}' of scene '{}': {}; the scene opens without its terrains, and Save Scene leaves the file as it is",
             container_text, scene_root.get_name(), reason
         );
-        system.set_unreadable_container(container, reason);
+        note_open_problem(reason);
     };
     if (!rollback_problem.empty()) {
         refuse(rollback_problem);
@@ -1634,7 +1655,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
         }
     }
     if (problem_count > 0) {
-        system.set_unreadable_container(container, fmt::format("had {} items that did not read when the scene opened", problem_count));
+        note_open_problem(fmt::format("had {} items that did not read when the scene opened", problem_count));
         log_terrain->error(
             "Terrain container '{}': {} items did not read; Save Scene leaves the file as it is (save the scene to another path to store the terrains that loaded)",
             container_text, problem_count
