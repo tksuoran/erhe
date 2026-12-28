@@ -1608,7 +1608,7 @@ def section_asset_references():
 
 STATIC_COMPOUND_GLTF = pathlib.Path("res/editor/scenes/phase6_static_compound.gltf")
 STATIC_COMPOUND_RESAVE_GLTF = pathlib.Path("res/editor/scenes/phase6_static_compound_resave.gltf")
-STATIC_COMPOUND_BUFFERS = [path.with_suffix(suffix) for path in (STATIC_COMPOUND_GLTF, STATIC_COMPOUND_RESAVE_GLTF) for suffix in (".bin", ".erhe_editor")]
+STATIC_COMPOUND_BUFFERS = [path.with_suffix(".bin") for path in (STATIC_COMPOUND_GLTF, STATIC_COMPOUND_RESAVE_GLTF)]
 
 
 def section_static_compound_fold():
@@ -3678,9 +3678,21 @@ def main():
     with editor_client(arguments) as CLIENT:
         result = run(arguments)
     if (result == 0) and not arguments.keep_files:
-        # The editor holds its editor asset of the saved scene open until it exits.
-        SEQUENCE_GLB.with_suffix(".erhe_editor").unlink(missing_ok=True)
+        remove_artifacts(is_editor_running=(arguments.port != 0))
     return result
+
+
+def remove_artifacts(is_editor_running):
+    """Removes the files the sections saved. An editor holds the editor asset of a scene that it saved open until it
+    exits, and Windows removes no open file."""
+    scenes = [E2E_GLB, E2E_RESAVE_GLB, FOREIGN_GLB, PREFAB_RESAVE_GLB, R6_GLTF, R6_RESAVE_GLTF, GLTF_VARIANTS_SAVE,
+              AMBIENT_LOCAL_GLB, AMBIENT_STYLE_GLB, STATIC_COMPOUND_GLTF, STATIC_COMPOUND_RESAVE_GLTF, ANIMATION_SOURCE,
+              ANIMATION_GLB, ANIMATION_RESAVE_GLB, SEQUENCE_GLB, SEQUENCE_RESAVE_GLB]
+    for artifact in scenes + R6_BUFFERS + STATIC_COMPOUND_BUFFERS + USD_ARTIFACTS:
+        artifact.unlink(missing_ok=True)
+    if not is_editor_running:
+        for scene in scenes:
+            scene.with_suffix(".erhe_editor").unlink(missing_ok=True)
 
 
 def run(arguments):
@@ -3722,13 +3734,7 @@ def run(arguments):
     for section, name, _, detail in failed:
         print(f"  FAIL {section}: {name} -- {detail}")
 
-    if not failed and not arguments.keep_files:
-        for artifact in [E2E_GLB, E2E_RESAVE_GLB, FOREIGN_GLB, PREFAB_RESAVE_GLB, R6_GLTF, R6_RESAVE_GLTF,
-                         GLTF_VARIANTS_SAVE, AMBIENT_LOCAL_GLB, AMBIENT_STYLE_GLB, STATIC_COMPOUND_GLTF,
-                         STATIC_COMPOUND_RESAVE_GLTF, ANIMATION_SOURCE, ANIMATION_GLB, ANIMATION_RESAVE_GLB,
-                         SEQUENCE_GLB, SEQUENCE_RESAVE_GLB] + R6_BUFFERS + STATIC_COMPOUND_BUFFERS + USD_ARTIFACTS:
-            artifact.unlink(missing_ok=True)
-    elif arguments.keep_files:
+    if arguments.keep_files:
         print(f"(kept {E2E_GLB}, {E2E_RESAVE_GLB}, {FOREIGN_GLB}, {PREFAB_RESAVE_GLB}, {R6_GLTF} and {R6_RESAVE_GLTF})")
     return 1 if failed else 0
 
