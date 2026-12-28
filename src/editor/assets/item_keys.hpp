@@ -39,7 +39,7 @@ inline constexpr std::uint32_t    c_world_mesh_code_version   = 1;
 inline constexpr std::uint32_t    c_pvs_code_version          = 1;
 // Editor asset record: the key of the scene's PVS item, the last bake (R4.10).
 inline constexpr std::string_view c_pvs_key_record            = "pvs.key";
-inline constexpr std::uint32_t    c_navigation_mesh_code_version = 1;
+inline constexpr std::uint32_t    c_navigation_mesh_code_version = 2;
 // Editor asset record: the key of the scene's navigation mesh item (doc/editor/navigation.md "Saving").
 inline constexpr std::string_view c_navigation_key_record     = "navigation.key";
 

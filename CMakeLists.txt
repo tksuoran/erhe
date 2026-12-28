@@ -1091,10 +1091,10 @@ CPMAddPackage(
 if (ERHE_USE_DETOUR OR ERHE_USE_RECAST)
     CPMAddPackage(
         NAME              recastnavigation
-        # main 2026-06; last release v1.6.0 (2023) predates CMake 3.5+ minimum requirement.
+        # main 2026-12-28; last release v1.6.0 (2023) predates CMake 3.5+ minimum requirement.
         # The archive of the commit: a shallow clone has it only while it is the newest of its branch.
-        URL               https://github.com/recastnavigation/recastnavigation/archive/9f4ce64458dfae86e1239c525ddc219c4e9e06f1.tar.gz
-        URL_HASH          SHA256=7dfd8cffc2e2a725b40cfc0ebf89686502ddbfd24619a5481acdf52255618ec2
+        URL               https://github.com/recastnavigation/recastnavigation/archive/b4acaf060c35b1358733a6476f511097c87743f8.tar.gz
+        URL_HASH          SHA256=a748a22849a1d9769b0bd677be33447f40c69459bac355d34cd102058b2645c9
         OPTIONS
                 "RECASTNAVIGATION_DEMO OFF"
                "RECASTNAVIGATION_TESTS OFF"
