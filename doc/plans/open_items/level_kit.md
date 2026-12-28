@@ -15,10 +15,6 @@ one support carrying 1,000 items.
 
 ## An agent can close
 
-- A slow test case with MSVC Debug:
-  `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
-  (399 s on a busy machine, 160 s alone). Nine tenths of it build the meshes,
-  check them (`check_kit_mesh()`) and compare them with the C++ shapes.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per

@@ -359,7 +359,7 @@ mass 128 m wide and 5 cm high, a log 8 m long and 0.1 m thick.
 `float_rows()` does so too and takes the sines of a float (`single_sin()`): a palm and a bamboo stand far enough from the origin
 of their leaves that a last bit of an angle shows in a normal.
 So does the rolled leaf of the plants: MikkTSpace joins the two triangles of a flat cell where their normals have the same bits.
-`Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
+`Kit_shape_seeds.every_seed_gives_a_shape_of_its_own`
 checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
 another mesh, the mesh passes `check_kit_shape()` within the triangle ceiling, and all
 equals the C++ shape. The bodies are made in the editor alone, so the switch check covers them at its few seeds.

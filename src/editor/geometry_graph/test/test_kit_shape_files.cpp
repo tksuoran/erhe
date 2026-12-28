@@ -638,6 +638,29 @@ TEST(Kit_shape_files, a_link_follows_the_name_of_its_pin)
     EXPECT_NE(failure.find("a link names the input pin \"low w\" of the node " + link["sink_node"].dump()), std::string::npos) << failure;
 }
 
+[[nodiscard]] auto get_converted_shape_ids() -> std::vector<std::string>
+{
+    const Kit_shape_library  code_shapes;
+    std::vector<std::string> ids;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{ERHE_KIT_SHAPE_DIR}) {
+        const std::string id = entry.path().stem().string();
+        if ((entry.path().extension() == ".json") && (code_shapes.find(id) != nullptr)) {
+            ids.push_back(id);
+        }
+    }
+    std::ranges::sort(ids);
+    return ids;
+}
+
+// By the code shapes, which are there without a load of every file.
+[[nodiscard]] auto get_seeded_shape_ids() -> std::vector<std::string>
+{
+    const Kit_shape_library  code_shapes;
+    std::vector<std::string> ids = get_converted_shape_ids();
+    std::erase_if(ids, [&code_shapes](const std::string& id) { return code_shapes.find(id)->randomness != Kit_randomness::seeded; });
+    return ids;
+}
+
 TEST(Kit_shape_files, every_file_registers)
 {
     Kit_shape_library library;
@@ -645,55 +668,20 @@ TEST(Kit_shape_files, every_file_registers)
     for (const Kit_failed_shape& failed : library.get_failed_shapes()) {
         ADD_FAILURE() << failed.file << ": " << failed.failure;
     }
+    std::vector<std::string> seeded_ids;
     for (const Kit_shape_definition& shape : library.get_shapes()) {
         if (!shape.file.empty()) {
+            if (shape.randomness == Kit_randomness::seeded) {
+                seeded_ids.push_back(shape.id);
+            }
             const Kit_parameter_values values = make_default_values(shape, 1.0f, 3.0f);
             const Kit_mesh_report      report = check_kit_shape(values);
             EXPECT_TRUE(report.is_valid()) << shape.id << ": " << (report.problems.empty() ? std::string{} : report.problems.front());
             EXPECT_LE(shape.triangle_budget, library.get_triangle_ceiling(values)) << shape.id;
         }
     }
-}
-
-// With every derivable value from the seed too, so that counts and forms change with it.
-TEST(Kit_shape_files, every_seed_of_a_seeded_file_gives_a_shape_of_its_own)
-{
-    Kit_shape_library library;
-    load(ERHE_KIT_SHAPE_DIR, library);
-    for (const Kit_shape_definition& shape : library.get_shapes()) {
-        if (shape.file.empty() || (shape.randomness != Kit_randomness::seeded)) {
-            continue;
-        }
-        const Kit_shape_definition* const reference = library.get_reference_shape(shape.id);
-        std::unique_ptr<GEO::Mesh>        before;
-        for (int seed = 0; seed < 100; ++seed) {
-            SCOPED_TRACE(shape.id + " " + std::to_string(seed));
-            Kit_parameter_values values = make_default_values(shape, 1.0f, 3.0f);
-            for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
-                values.set_value_source(i, Kit_value_source::explicit_value);
-            }
-            ASSERT_TRUE(values.set_int("seed", seed));
-            std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
-            shape.generator(values, *mesh);
-            EXPECT_TRUE(!before || !kit_meshes_equal(*before, *mesh)); // by the draws alone
-            before = std::move(mesh);
-
-            for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
-                if (shape.parameters[i].derive == Kit_derive::derivable) {
-                    values.set_value_source(i, Kit_value_source::seed);
-                }
-            }
-            values.resolve_derived(1.0f, 3.0f);
-            const Kit_mesh_report report = check_kit_shape(values);
-            EXPECT_TRUE(report.is_valid()) << (report.problems.empty() ? std::string{} : report.problems.front());
-            EXPECT_LE(report.triangle_count, library.get_triangle_ceiling(values));
-            if (reference != nullptr) {
-                Kit_parameter_values reference_values;
-                ASSERT_EQ(parse_canonical_text(*reference, values.to_canonical_text(), reference_values), "");
-                EXPECT_EQ(kit_test::compare_kit_shapes(*reference, shape, reference_values), "");
-            }
-        }
-    }
+    std::ranges::sort(seeded_ids);
+    EXPECT_EQ(seeded_ids, get_seeded_shape_ids()); // the cases of Kit_shape_seeds
 }
 
 // In another graph, by the shape_output alone: the mesh of a piece with the same values.
@@ -744,19 +732,59 @@ class Kit_shape_match : public ::testing::TestWithParam<std::string>
 {
 };
 
-[[nodiscard]] auto get_converted_shape_ids() -> std::vector<std::string>
+[[nodiscard]] auto get_shape_test_name(const ::testing::TestParamInfo<std::string>& info) -> std::string
 {
-    const Kit_shape_library  code_shapes;
-    std::vector<std::string> ids;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{ERHE_KIT_SHAPE_DIR}) {
-        const std::string id = entry.path().stem().string();
-        if ((entry.path().extension() == ".json") && (code_shapes.find(id) != nullptr)) {
-            ids.push_back(id);
-        }
-    }
-    std::ranges::sort(ids);
-    return ids;
+    std::string name = info.param;
+    std::ranges::replace(name, '.', '_');
+    return name;
 }
+
+// One case for each seeded shape file.
+class Kit_shape_seeds : public ::testing::TestWithParam<std::string>
+{
+};
+
+// With every derivable value from the seed too, so that counts and forms change with it.
+TEST_P(Kit_shape_seeds, every_seed_gives_a_shape_of_its_own)
+{
+    const std::string     name = GetParam() + ".json";
+    const Shape_directory directory;
+    std::filesystem::copy_file(std::filesystem::path{ERHE_KIT_SHAPE_DIR} / name, std::filesystem::path{directory.get_path()} / name);
+    Kit_shape_library library;
+    load(directory.get_path(), library);
+    ASSERT_TRUE(library.get_failed_shapes().empty()) << library.get_failed_shapes().front().failure;
+    const Kit_shape_definition* const reference = library.get_reference_shape(GetParam());
+    const Kit_shape_definition* const shape     = library.find(GetParam());
+    ASSERT_TRUE((reference != nullptr) && (shape != nullptr) && !shape->file.empty());
+    std::unique_ptr<GEO::Mesh> before;
+    for (int seed = 0; seed < 100; ++seed) {
+        SCOPED_TRACE(seed);
+        Kit_parameter_values values = make_default_values(*shape, 1.0f, 3.0f);
+        for (std::size_t i = 0, end = shape->parameters.size(); i < end; ++i) {
+            values.set_value_source(i, Kit_value_source::explicit_value);
+        }
+        ASSERT_TRUE(values.set_int("seed", seed));
+        std::unique_ptr<GEO::Mesh> mesh = std::make_unique<GEO::Mesh>(3, true);
+        shape->generator(values, *mesh);
+        EXPECT_TRUE(!before || !kit_meshes_equal(*before, *mesh)); // by the draws alone
+        before = std::move(mesh);
+
+        for (std::size_t i = 0, end = shape->parameters.size(); i < end; ++i) {
+            if (shape->parameters[i].derive == Kit_derive::derivable) {
+                values.set_value_source(i, Kit_value_source::seed);
+            }
+        }
+        values.resolve_derived(1.0f, 3.0f);
+        const Kit_mesh_report report = check_kit_shape(values);
+        EXPECT_TRUE(report.is_valid()) << (report.problems.empty() ? std::string{} : report.problems.front());
+        EXPECT_LE(report.triangle_count, library.get_triangle_ceiling(values));
+        Kit_parameter_values reference_values;
+        ASSERT_EQ(parse_canonical_text(*reference, values.to_canonical_text(), reference_values), "");
+        EXPECT_EQ(kit_test::compare_kit_shapes(*reference, *shape, reference_values), "");
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(files, Kit_shape_seeds, ::testing::ValuesIn(get_seeded_shape_ids()), get_shape_test_name);
 
 // What "matches" means: doc/plans/level_kit_graph_shapes.md D8.
 TEST_P(Kit_shape_match, the_file_matches_the_code_shape)
@@ -792,11 +820,7 @@ TEST(Kit_shape_files, a_thin_tall_column_matches_the_code_shape)
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(files, Kit_shape_match, ::testing::ValuesIn(get_converted_shape_ids()), [](const ::testing::TestParamInfo<std::string>& info) {
-    std::string name = info.param;
-    std::ranges::replace(name, '.', '_');
-    return name;
-});
+INSTANTIATE_TEST_SUITE_P(files, Kit_shape_match, ::testing::ValuesIn(get_converted_shape_ids()), get_shape_test_name);
 
 // The gear runs a nested group for each tooth and each spoke, the lighthouse one for each post.
 TEST(Kit_shape_instances, several_threads_run_the_nested_groups_of_the_files)
