@@ -19,9 +19,6 @@ one support carrying 1,000 items.
   `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
   (399 s on a busy machine, 160 s alone). Nine tenths of it build the meshes,
   check them (`check_kit_mesh()`) and compare them with the C++ shapes.
-- A NaN that a geometry graph computes, such as the radius `(-1) ^ 0.5`, ends the
-  editor at an `output` (`ERHE_VERIFY` in `Build_context::build_vertex_position()`)
-  and at a `lattice` (cause not looked at). The node that makes the mesh should refuse the number.
 - `Level_kits::build_auto_connections()` (`level_kits.cpp`) reads the
   connectors of every kit piece of the scene when a changed piece has typed
   connectors (a wall; a piece without them reads nothing), about 7 us per
