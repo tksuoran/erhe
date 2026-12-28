@@ -50,7 +50,7 @@
 #include <glm/gtc/constants.hpp>
 #include <imgui/imgui.h>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <fmt/format.h>
 
 #include <algorithm>

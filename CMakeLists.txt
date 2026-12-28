@@ -283,8 +283,8 @@ if (ERHE_FETCH_ONETBB)
     set(BUILD_SHARED_LIBS ON)
     CPMAddPackage(
         NAME              oneTBB
-        VERSION           2022.3.0
-        GIT_TAG           v2022.3.0
+        VERSION           2023.3.0
+        GIT_TAG           v2023.3.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY uxlfoundation/oneTBB
         OPTIONS
@@ -292,6 +292,7 @@ if (ERHE_FETCH_ONETBB)
             "TBB_EXAMPLES OFF"
             "TBB_STRICT OFF"
             "TBBMALLOC_BUILD OFF"
+            "TCM_BUILD OFF" # it would link an installed HWLOC
             "TBB_INSTALL ON" # OpenVDB's export set needs tbb in an export set
     )
     set(BUILD_SHARED_LIBS ${ERHE_SAVED_BUILD_SHARED_LIBS})
@@ -330,7 +331,7 @@ if (${ERHE_VOXEL_LIBRARY} STREQUAL "openvdb")
 if (NOT TARGET TBB::tbb)
     message(FATAL_ERROR "tbb-config.cmake redirect: the TBB::tbb target is not defined")
 endif ()
-set(TBB_VERSION 2022.3.0)
+set(TBB_VERSION 2023.3.0)
 set(TBB_FOUND TRUE)
 foreach (erhe_tbb_component IN LISTS TBB_FIND_COMPONENTS)
     set(TBB_${erhe_tbb_component}_FOUND TRUE)
@@ -338,7 +339,7 @@ endforeach ()
 ]=])
     file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/tbb-config-version.cmake"
 [=[
-set(PACKAGE_VERSION 2022.3.0)
+set(PACKAGE_VERSION 2023.3.0)
 set(PACKAGE_VERSION_COMPATIBLE TRUE)
 if (PACKAGE_FIND_VERSION STREQUAL PACKAGE_VERSION)
     set(PACKAGE_VERSION_EXACT TRUE)
@@ -543,8 +544,8 @@ add_definitions(-DERHE_GEOGRAM_GIT_COMMIT="${ERHE_GEOGRAM_GIT_COMMIT}")
 include(FetchContent)
 FetchContent_Declare(
     zstd
-    URL                        https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
-    URL_HASH                   SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+    URL                        https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz
+    URL_HASH                   SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
     SOURCE_SUBDIR              build/cmake
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
@@ -558,27 +559,27 @@ CPMAddPackage(
 
 CPMAddPackage(
     NAME              fmt
-    GIT_TAG           12.1.0
-    VERSION           12.1.0
+    GIT_TAG           12.2.1
+    VERSION           12.2.1
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY fmtlib/fmt
 )
 
 CPMAddPackage(
     NAME              spdlog
-    VERSION           1.17.0
-    GIT_SHALLOW       TRUE
+    # Branch v1.x at the commit that takes fmt 12.2.1: release 1.17.0 uses what
+    # fmt 12.2 deprecates. Return to a release after 1.17.0.
+    GIT_TAG           4cdad319689ffcb86f904b0ce5182ef8577d4678
     GITHUB_REPOSITORY gabime/spdlog
     OPTIONS "SPDLOG_FMT_EXTERNAL ON"
 )
 
-# concurrentqueue has not tagged a release since v1.0.4 (2023); the pin is
-# the GitHub archive of the master commit of 2026-07-11, fetched by URL like
-# flip below.
+# The pin is the GitHub archive of the master commit of 2026-12-26, ahead of
+# v1.0.5, fetched by URL like flip below.
 CPMAddPackage(
     NAME              concurrentqueue
-    URL               https://github.com/cameron314/concurrentqueue/archive/683b9e31ea15eb69f1b81cc1defc7850d5f20b71.tar.gz
-    URL_HASH          SHA256=6314cd90eee2f945a00aee76546203d92ad69f1c68a2df231493aa712584a610
+    URL               https://github.com/cameron314/concurrentqueue/archive/7b1c1bb6789455e210e56a28891d3925de8cfafc.tar.gz
+    URL_HASH          SHA256=577cce2792d7df9c299e4df0cd851ea9386e655ed0173f2f0370aacbb04c16dc
 )
 
 CPMAddPackage(
@@ -590,8 +591,8 @@ CPMAddPackage(
 
 CPMAddPackage(
     NAME              etl
-    VERSION           20.47.1
-    GIT_TAG           20.47.1
+    VERSION           20.50.1
+    GIT_TAG           20.50.1
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY ETLCPP/etl
 )
@@ -856,14 +857,14 @@ include(vcpkg)
 
 CPMAddPackage(
     NAME              httplib
-    VERSION           0.43.1
+    VERSION           0.73.0
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY yhirose/cpp-httplib
     OPTIONS
         # The MCP server is a local HTTP/JSON server and uses no content
         # compression. httplib's *_IF_AVAILABLE knobs (default ON) opportunistically
         # enable an optional dependency whenever a matching target already exists in
-        # the build tree. cpptrace vendors zstd 1.5.7 (which creates the
+        # the build tree. cpptrace vendors zstd (which creates the
         # zstd::libzstd target), so httplib enabled zstd support and propagated
         # CPPHTTPLIB_ZSTD_SUPPORT to the editor target -- but cpptrace's zstd headers
         # are not on the editor's include path on the Android/Quest NDK build, so
@@ -1010,9 +1011,9 @@ endif ()
 # download page publishes.
 CPMAddPackage(
     NAME              sqlite3
-    VERSION           3.54.1
-    URL               https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip
-    URL_HASH          SHA3_256=92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30
+    VERSION           3.55.0
+    URL               https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
+    URL_HASH          SHA3_256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
     DOWNLOAD_ONLY     YES
 )
 
@@ -1021,8 +1022,8 @@ CPMAddPackage(
 # xxhash.c is compiled into erhe::asset_store directly.
 CPMAddPackage(
     NAME              xxhash
-    VERSION           0.8.3
-    GIT_TAG           v0.8.3
+    VERSION           0.8.4
+    GIT_TAG           v0.8.4
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY Cyan4973/xxHash
     DOWNLOAD_ONLY     YES
@@ -1146,9 +1147,8 @@ endif ()
 
 CPMAddPackage(
     NAME              simdjson
-    # Same version fastgltf downloads when no simdjson::simdjson target exists;
-    # fastgltf links this target, so the process has one simdjson.
-    VERSION           5.2.0
+    # fastgltf links this target in place of its own download, so the process has one simdjson.
+    VERSION           5.6.0
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY simdjson/simdjson
     OPTIONS
@@ -1365,11 +1365,11 @@ else ()
 endif ()
 
 if (${ERHE_GLTF_LIBRARY} STREQUAL "fastgltf")
-    # The version fastgltf downloads; without this target it links an installed simdutf.
+    # fastgltf links this target; without it, it links an installed simdutf.
     CPMAddPackage(
         NAME              simdutf
-        VERSION           9.3.3
-        GIT_TAG           v9.3.3
+        VERSION           9.6.0
+        GIT_TAG           v9.6.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY simdutf/simdutf
         SYSTEM            TRUE

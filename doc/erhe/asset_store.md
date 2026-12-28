@@ -228,7 +228,7 @@ timeout for its turn.
 the callback reads, and writes go after the walk (in rollback-journal mode
 a commit waits for that read to end).
 
-SQLite 3.54.1 (amalgamation) and xxHash 0.8.3 are fetched download-only by
+SQLite 3.55.0 (amalgamation) and xxHash 0.8.4 are fetched download-only by
 CPM in the root `CMakeLists.txt` and compiled into this library; their
 headers stay private to it. xxHash is built with `XXH_NAMESPACE`, so other
 copies of xxHash in the link do not collide.

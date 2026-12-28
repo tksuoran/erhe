@@ -2130,5 +2130,5 @@ adb shell dumpsys package org.libsdl.app.quest | grep INTERNET
 
 ## Dependencies
 
-- [cpp-httplib](https://github.com/yhirose/cpp-httplib) v0.18.7 - Single-header HTTP server (fetched via CPM)
+- [cpp-httplib](https://github.com/yhirose/cpp-httplib) - Single-header HTTP server (fetched via CPM)
 - [nlohmann/json](https://github.com/nlohmann/json) - JSON serialization (already in project)

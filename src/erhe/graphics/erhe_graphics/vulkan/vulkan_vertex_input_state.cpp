@@ -1,4 +1,4 @@
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <fmt/ostream.h>
 
 #include "erhe_graphics/vulkan/vulkan_vertex_input_state.hpp"
