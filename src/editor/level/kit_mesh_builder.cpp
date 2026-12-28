@@ -1398,8 +1398,13 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
             builder_shaded[v] = true;
         }
     }
+    const auto local_corner_of = [this](const uint32_t facet, const uint32_t vertex) -> std::size_t {
+        const std::vector<uint32_t>& corners = m_facets[facet];
+        return static_cast<std::size_t>(std::find(corners.begin(), corners.end(), vertex) - corners.begin());
+    };
     std::unordered_map<uint64_t, uint32_t> facet_of_directed_edge;
     std::vector<glm::vec3>                 facet_normals(m_facets.size());
+    bool                                   is_walk_reversible = true; // each directed edge is of one facet, so a walk from any facet of a group finds the group
     for (std::size_t f = 0, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         glm::vec3 newell{0.0f};
@@ -1407,15 +1412,12 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
             const glm::vec3& p = m_positions[corners[c]];
             const glm::vec3& q = m_positions[corners[(c + 1) % count]];
             newell += glm::vec3{(p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y)};
-            facet_of_directed_edge[make_directed_key(corners[c], corners[(c + 1) % count])] = static_cast<uint32_t>(f);
+            const bool is_new = facet_of_directed_edge.insert_or_assign(make_directed_key(corners[c], corners[(c + 1) % count]), static_cast<uint32_t>(f)).second;
+            is_walk_reversible = is_walk_reversible && is_new && (local_corner_of(static_cast<uint32_t>(f), corners[c]) == c);
         }
         const float length = glm::length(newell);
         facet_normals[f] = (length > 0.0f) ? (newell / length) : glm::vec3{0.0f};
     }
-    const auto local_corner_of = [this](const uint32_t facet, const uint32_t vertex) -> std::size_t {
-        const std::vector<uint32_t>& corners = m_facets[facet];
-        return static_cast<std::size_t>(std::find(corners.begin(), corners.end(), vertex) - corners.begin());
-    };
     const auto weighted_normal = [this, &facet_normals](const uint32_t facet, const std::size_t c) -> glm::vec3 {
         const std::vector<uint32_t>& corners = m_facets[facet];
         const std::size_t            count   = corners.size();
@@ -1430,6 +1432,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
     };
     enum class Walk : unsigned int { forward = 0, backward };
     std::vector<std::pair<uint32_t, std::size_t>> group; // facet and its corner at the vertex
+    std::vector<bool>                             has_group_normal(m_corner_params.size(), false); // from the walk of another corner
     for (std::size_t f = 0, end = m_facets.size(); f < end; ++f) {
         const std::vector<uint32_t>& corners = m_facets[f];
         for (std::size_t c = 0, count = corners.size(); c < count; ++c) {
@@ -1440,7 +1443,7 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
                 corner_normal.set(mesh.facets.corner(first_facet + static_cast<GEO::index_t>(f), static_cast<GEO::index_t>(c)), GEO::vec3f{n.x, n.y, n.z});
                 continue;
             }
-            if (!builder_shaded[vertex]) {
+            if (!builder_shaded[vertex] || has_group_normal[given]) {
                 continue;
             }
             group.clear();
@@ -1481,7 +1484,16 @@ void Kit_mesh_builder::write(GEO::Mesh& mesh) const
             }
             const float     length = glm::length(sum);
             const glm::vec3 normal = (length > 0.0f) ? (sum / length) : facet_normals[f];
-            corner_normal.set(mesh.facets.corner(first_facet + static_cast<GEO::index_t>(f), static_cast<GEO::index_t>(c)), GEO::vec3f{normal.x, normal.y, normal.z});
+            if (!is_walk_reversible || (length <= 0.0f)) {
+                group.assign(1, {static_cast<uint32_t>(f), c}); // the normal is of this corner alone
+            }
+            for (const auto& [facet, local] : group) {
+                const std::size_t member = m_facet_corner_offsets[facet] + local;
+                if ((member >= m_corner_normals.size()) || !m_corner_normals[member].has_value()) {
+                    corner_normal.set(mesh.facets.corner(first_facet + static_cast<GEO::index_t>(facet), static_cast<GEO::index_t>(local)), GEO::vec3f{normal.x, normal.y, normal.z});
+                    has_group_normal[member] = true;
+                }
+            }
         }
     }
 }
