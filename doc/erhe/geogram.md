@@ -144,8 +144,9 @@ the mesh once and throws `Geogram_input_error`, whose text is for the user:
 | `Json_library` polyhedron load | false and an error in the log |
 
 `mesh_from_triangle_soup()` calls `colocate()` on points; the glTF and USD
-importers leave out positions that are not finite. `weld()` and `smooth()` hold
-the lock but run code of erhe alone.
+importers leave out positions that are not finite. `smooth()` holds
+the lock but runs code of erhe alone. `weld()` does too, and has the check for
+its octree, which divides a box of infinite size without end.
 
 The editor turns the exception into a refusal where the operation runs:
 a graph node shows it as its evaluation problem and gives no output

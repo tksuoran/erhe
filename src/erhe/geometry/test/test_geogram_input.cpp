@@ -9,6 +9,7 @@
 #include "erhe_geometry/operation/repair.hpp"
 #include "erhe_geometry/shapes/box.hpp"
 #include "erhe_geometry/shapes/convex_hull.hpp"
+#include "erhe_geometry/shapes/sphere.hpp"
 
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
@@ -244,5 +245,18 @@ TEST(Geogram_input, convex_hull_of_points_that_are_not_finite_is_none)
             EXPECT_FALSE(erhe::geometry::shapes::make_convex_hull(hull, points)) << value << ", point " << bad_point;
             EXPECT_EQ(hull.facets.nb(), 0u);
         }
+    }
+}
+
+// The octree of weld() divides a box of infinite size without end when more than 32 points are in it.
+TEST(Geogram_input, weld_refuses_points_that_are_not_finite)
+{
+    for (const float value : c_not_finite) {
+        Geometry source{"source"};
+        erhe::geometry::shapes::make_sphere(source.get_mesh(), 1.0f, 48, 24);
+        source.process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});
+        source.get_mesh().vertices.single_precision_point_ptr(c_bad_vertex)[0] = value;
+        Geometry destination{"destination"};
+        EXPECT_THROW(erhe::geometry::operation::weld(source, destination), Geogram_input_error) << value;
     }
 }

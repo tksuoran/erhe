@@ -335,6 +335,8 @@ void Weld::build_()
 
 void Weld::build()
 {
+    check_geogram_input(source_mesh); // the octree divides an infinite box without end
+
     // Geogram algorithms (MeshSurfaceIntersection in build_()) - see geogram_lock().
     const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
 

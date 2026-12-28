@@ -181,8 +181,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   program. `make_convex_hull()` returns false for such positions. The checks are `check_geogram_input()`,
   `check_no_repeated_vertices()` and `find_non_finite_vertex()` (`doc/erhe/geogram.md` "Input check").
 - erhe editor: a node graph that gives a mesh with a point that is not a number to Repair or Mesh Boolean, such as a sphere whose
-  radius is the square root of a negative number, shows the reason on the node. Version 0.1.0 ends there, and what was not saved
+  radius is (-1) to the power of 0.5, shows the reason on the node. Version 0.1.0 ends there, and what was not saved
   is lost.
+- `erhe::geometry`: `weld()` throws `Geogram_input_error` for a mesh with a position that is not finite. An infinite one ended
+  the program before, and a NaN became 0.
 
 ## [0.1.0] - 2026-12-26
 
