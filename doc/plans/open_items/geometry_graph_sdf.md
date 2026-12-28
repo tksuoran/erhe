@@ -15,6 +15,7 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   to a sphere, two layers in one place (1664 of 4096 triangles face inward); the
   sphere's gyro ratio of 0.5 gives edges of zero length.
   The red gyro sphere, whose fans have no slivers, has 8 dark pixels left of 705.
+  The green sphere of the same picture has dotted lines along the triangles of its polygons; its cause is not looked at.
 - A lightmap set on disk is taken for a mesh whose chart layout has changed since: the unwrap starts at corner 0 of a facet
   (`make_atlas.cpp`), and the manifest (`lightmap_tile_io.hpp`) checks the region table only. From reading the code; seen when
   the corner order of gyro meshes changed. Until then such a scene needs a new bake.
