@@ -9,6 +9,7 @@
 #include <array>
 #include <charconv>
 #include <condition_variable>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <system_error>
@@ -30,6 +31,8 @@ constexpr std::size_t c_copy_chunk_size = 1024 * 1024;
 
 // SQLite's largest page: payload overflow chains are 16 times shorter than at the default 4 KiB.
 constexpr int c_page_size = 65536;
+
+constexpr std::chrono::milliseconds c_default_busy_timeout{10000};
 
 // 16 pages of 64 KiB per read connection; the default 2 MiB times read_connection_count is 16 MiB.
 constexpr const char* c_read_cache_size_sql = "PRAGMA cache_size = -1024";
@@ -162,9 +165,14 @@ public:
         return m_db;
     }
 
-    [[nodiscard]] auto error_message() const -> const char*
+    [[nodiscard]] auto error_message() const -> std::string
     {
-        return (m_db != nullptr) ? sqlite3_errmsg(m_db) : "out of memory";
+        return (m_db != nullptr) ? fmt::format("{}, SQLite code {}", sqlite3_errmsg(m_db), sqlite3_extended_errcode(m_db)) : std::string{"out of memory"};
+    }
+
+    [[nodiscard]] auto is_not_a_database() const -> bool
+    {
+        return (m_db != nullptr) && (sqlite3_errcode(m_db) == SQLITE_NOTADB);
     }
 
     void apply_busy_timeout(const std::chrono::milliseconds timeout)
@@ -375,15 +383,22 @@ public:
 auto check_format_version(Connection& connection) -> Version_result
 {
     const std::string reads = fmt::format("this build reads format version {}", Asset_store::format_version);
+    const auto make_unread = [&connection, &reads]() -> Version_result {
+        return Version_result{
+            .reason = connection.is_not_a_database()
+                ? fmt::format("it is not an SQLite file ({}); {}", connection.error_message(), reads)
+                : fmt::format("it cannot be read ({})", connection.error_message())
+        };
+    };
     sqlite3_stmt* statement = nullptr;
     if (sqlite3_prepare_v2(connection.get_db(), "SELECT count(*) FROM sqlite_schema", -1, &statement, nullptr) != SQLITE_OK) {
-        return Version_result{.reason = fmt::format("it is not an SQLite file ({}); {}", connection.error_message(), reads)};
+        return make_unread();
     }
     int result = sqlite3_step(statement);
     const std::int64_t table_count = (result == SQLITE_ROW) ? sqlite3_column_int64(statement, 0) : -1;
     sqlite3_finalize(statement);
     if (table_count < 0) {
-        return Version_result{.reason = fmt::format("it is not an SQLite file ({}); {}", connection.error_message(), reads)};
+        return make_unread();
     }
     if (table_count == 0) {
         return Version_result{.check = Version_check::empty, .reason = {}};
@@ -404,6 +419,17 @@ auto check_format_version(Connection& connection) -> Version_result
     return Version_result{
         .reason = has_value ? fmt::format("it has format version {}; {}", value, reads) : fmt::format("it has no format version; {}", reads)
     };
+}
+
+// As SQLite decides it: the first byte of a hot journal is not zero. The file is closed at the return: Windows does not
+// delete a file that this stream has open, and the rollback deletes the journal.
+[[nodiscard]] auto has_hot_journal(const std::filesystem::path& container) -> bool
+{
+    std::filesystem::path journal = container;
+    journal += "-journal";
+    std::ifstream file{journal, std::ios::binary};
+    const std::ifstream::int_type first = file.get();
+    return (first != std::ifstream::traits_type::eof()) && (first != 0);
 }
 
 void remove_container_files(const std::filesystem::path& path)
@@ -523,7 +549,7 @@ private:
     std::mutex                m_pool_mutex;
     std::condition_variable   m_pool_condition;
     std::vector<Connection*>  m_free_readers;
-    std::chrono::milliseconds m_busy_timeout{10000};
+    std::chrono::milliseconds m_busy_timeout{c_default_busy_timeout};
     Payload_handles           m_payload_handles{Payload_handles::close_after_read};
 };
 
@@ -779,6 +805,27 @@ auto Asset_store::open(const std::filesystem::path& path, const Open_mode mode, 
     }
     log_asset_store->debug("Opened asset '{}' ({})", erhe::file::to_string(path), c_str(mode));
     return std::unique_ptr<Asset_store>{new Asset_store{std::move(impl)}};
+}
+
+auto Asset_store::roll_back_hot_journal(const std::filesystem::path& path, std::string& out_error) -> Journal_rollback
+{
+    out_error.clear();
+    std::error_code error_code;
+    if (!std::filesystem::is_regular_file(path, error_code) || !has_hot_journal(path)) {
+        return Journal_rollback::none;
+    }
+    Connection connection;
+    int result = connection.open(path, SQLITE_OPEN_READWRITE);
+    if (result == SQLITE_OK) {
+        connection.apply_busy_timeout(c_default_busy_timeout);
+        result = connection.exec("SELECT count(*) FROM sqlite_schema"); // the first read rolls the journal back
+    }
+    if (result != SQLITE_OK) {
+        out_error = connection.error_message();
+        log_asset_store->error("Asset '{}': its hot journal is not rolled back: {}", erhe::file::to_string(path), out_error);
+        return Journal_rollback::failed;
+    }
+    return Journal_rollback::rolled_back;
 }
 
 auto Asset_store::get_path() const -> const std::filesystem::path&

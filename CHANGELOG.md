@@ -154,6 +154,17 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::window`: `show_start_failure(configuration, reason, advice)` takes a `Start_failure_advice`, whether the box says what
   the build needs of the graphics driver.
 
+### Fixed
+
+- `erhe::asset_store`: `Asset_store::roll_back_hot_journal()` (`Journal_rollback`) brings a container back to its last commit after a
+  writer that died inside its transaction, and the reasons of a failed open carry SQLite's extended result code
+  (`doc/erhe/asset_store.md`).
+- erhe editor, Windows: a scene whose save was cut off while it wrote the terrains (a crash, a power cut) opens with the terrains
+  of its last finished save. Version 0.1.0 opens it without its terrains at every start. They are not lost: keep
+  `<scene>.erhe_terrain` and `<scene>.erhe_terrain-journal` together and open the scene with a newer version, or repair them for
+  0.1.0: end the editor, copy both files, and open the container once for writing with an SQLite tool and read from it, such as
+  `sqlite3 <scene>.erhe_terrain "SELECT count(*) FROM item;"`. The journal file is gone afterwards.
+
 ## [0.1.0] - 2026-12-26
 
 ### Programs

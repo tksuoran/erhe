@@ -29,6 +29,13 @@ enum class Open_mode : unsigned int
 
 [[nodiscard]] auto c_str(Open_mode mode) -> const char*;
 
+enum class Journal_rollback : unsigned int
+{
+    none = 0,    // no hot journal beside the container
+    rolled_back, // the container is at its last commit, the journal is gone
+    failed       // container and journal are still needed together
+};
+
 // What put() stores; the views must stay valid for the call.
 class Item_data
 {
@@ -82,6 +89,9 @@ public:
     [[nodiscard]] static auto open(const std::filesystem::path& path, Open_mode mode) -> std::unique_ptr<Asset_store>;
     // As above; out_error gets the reason of a failed open, for the caller's message.
     [[nodiscard]] static auto open(const std::filesystem::path& path, Open_mode mode, std::string& out_error) -> std::unique_ptr<Asset_store>;
+
+    // Rolls back what a writer that died inside its transaction left; a read-only open cannot (doc/erhe/asset_store.md).
+    [[nodiscard]] static auto roll_back_hot_journal(const std::filesystem::path& path, std::string& out_error) -> Journal_rollback;
 
     ~Asset_store() noexcept;
     Asset_store(const Asset_store&) = delete;

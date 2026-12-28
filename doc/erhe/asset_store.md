@@ -54,7 +54,9 @@ container; scenes, glTF and the item formats belong to its callers.
 - `Asset_store::open(path, Open_mode)` returns the store, or null with the
   reason logged; `open(path, mode, out_error)` also hands the reason to the
   caller ("it has format version 1; this build reads format version 2",
-  "it is not an SQLite file (...)", "it is not a readable file"):
+  "it is not an SQLite file (...)", "it cannot be read (...)", "it is not a
+  readable file"). A reason from SQLite carries its message and its extended
+  result code ("disk I/O error, SQLite code 2570"):
   - `editor_read_write` -- WAL journal, `synchronous = NORMAL`. Creates the
     file when absent; recreates it empty (logged as a warning, "Asset
     '<path>': it has format version 1; this build reads format version 2 -
@@ -99,6 +101,20 @@ container; scenes, glTF and the item formats belong to its callers.
     died inside a transaction is rolled back to the last commit by the
     first read of this open; `prepared_read_only` cannot roll it back and
     fails on such a file.
+- `Asset_store::roll_back_hot_journal(path, out_error)` does that alone, for
+  a caller that then reads with `prepared_read_only`. A journal is hot when
+  its first byte is not zero, as SQLite decides it. It returns
+  `Journal_rollback::none` (no container, no journal, or a finished one: an
+  empty or zeroed journal is left alone), `rolled_back` (the container is at
+  its last commit, the journal is gone) or `failed` with the reason. After
+  `failed` the container and its `-journal` still belong together: the
+  container alone can hold half of a transaction and SQLite does not notice.
+  The rollback ends with the deletion of the journal, and Windows deletes no
+  file that a program has open without delete sharing, such as an
+  `std::ifstream`: while one is open the rollback fails with
+  `SQLITE_IOERR_DELETE` (2570) after SQLite's retries (1.4 s), and so does the
+  commit of a writer. No code holds a stream on a `-journal` across an SQLite
+  call.
 - Reads, all thread-safe: `contains(key)`, `get_info(key)`,
   `read_meta(key)`, `read_payload(key, offset, out)` (reads exactly
   `out.size()` bytes at `offset`; false when the item is absent or the
@@ -299,8 +315,8 @@ resident set (VmHWM), so it is not used.
 - `test_asset_store.cpp` -- put / get / range reads, parallel range reads
   from eight threads, rollback of an uncommitted transaction, a child
   process killed with `SIGKILL` inside an uncommitted 32 MB write leaves no
-  findable item and the store recovers (POSIX only; the in-process rollback
-  test runs everywhere), two writers through separate stores and a writer
+  findable item and the store recovers (POSIX only; the test of a killed
+  `authoring_read_write` writer below runs everywhere), two writers through separate stores and a writer
   refused after its busy timeout, format version handling (unread version,
   non-SQLite file, missing file), records, `copy_item_to` into a prepared
   asset that is one file at rest, and remove plus `vacuum()` shrinking both
@@ -321,8 +337,11 @@ resident set (VmHWM), so it is not used.
   which leaves no side file and refuses a file with a writer;
   a copy of a container and its hot journal (taken inside a transaction
   whose pages spilled into the file) that `prepared_read_only` refuses and
-  `authoring_read_write` rolls back to the last commit, removing the
-  journal.
+  `authoring_read_write` and `roll_back_hot_journal()` roll back to the last
+  commit, removing the journal; a missing, empty or zeroed journal left alone;
+  on Windows a journal that a stream holds open, which fails with 2570 and
+  rolls back once the stream is closed; a process killed inside its
+  `authoring_read_write` transaction, whose container rolls back.
 - `test_read_throughput.cpp` -- the disabled benchmarks of "Reading
   payloads" and "Container".
 

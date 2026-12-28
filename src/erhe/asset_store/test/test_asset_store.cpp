@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -14,7 +15,15 @@
 #include <thread>
 #include <vector>
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#   ifndef WIN32_LEAN_AND_MEAN
+#       define WIN32_LEAN_AND_MEAN
+#   endif
+#   ifndef NOMINMAX
+#       define NOMINMAX
+#   endif
+#   include <windows.h>
+#else
 #   include <signal.h>
 #   include <sys/types.h>
 #   include <sys/wait.h>
@@ -28,6 +37,7 @@ using erhe::asset_store::Content_hasher;
 using erhe::asset_store::Item_data;
 using erhe::asset_store::Item_info;
 using erhe::asset_store::Item_kind;
+using erhe::asset_store::Journal_rollback;
 using erhe::asset_store::Key;
 using erhe::asset_store::Key_builder;
 using erhe::asset_store::Open_mode;
@@ -95,6 +105,34 @@ auto read_all(const Asset_store& store, const Key& key) -> std::optional<std::ve
         return {};
     }
     return bytes;
+}
+
+auto get_journal_path(const std::filesystem::path& container) -> std::filesystem::path
+{
+    std::filesystem::path journal = container;
+    journal += "-journal";
+    return journal;
+}
+
+// The process ends as a killed one does: no destructor, no rollback.
+[[noreturn]] void end_as_killed()
+{
+#if defined(_WIN32)
+    TerminateProcess(GetCurrentProcess(), 9);
+#else
+    kill(getpid(), SIGKILL);
+#endif
+    std::abort(); // not reached
+}
+
+// The status that EXPECT_EXIT hands over: the exit code on Windows, a wait status elsewhere.
+auto is_killed(const int status) -> bool
+{
+#if defined(_WIN32)
+    return status == 9;
+#else
+    return WIFSIGNALED(status) && (WTERMSIG(status) == SIGKILL);
+#endif
 }
 
 class Asset_store_test : public ::testing::Test
@@ -900,44 +938,122 @@ TEST_F(Asset_store_test, immutable_read_only_makes_no_file_beside_a_wal_mode_fil
 }
 
 
-// A writer that died inside its transaction: a copy of the file and its journal taken after uncommitted pages spilled
-// into the file, which syncs the journal and makes it hot.
-TEST_F(Asset_store_test, authoring_read_write_rolls_back_a_hot_journal)
+// `dead_path` and its journal as a writer that died inside its transaction leaves them: copies taken after uncommitted
+// pages spilled into the file, which syncs the journal and makes it hot. The last commit holds item 1 alone.
+void make_dead_container(const std::filesystem::path& live_path, const std::filesystem::path& dead_path)
 {
-    const std::filesystem::path live_path = path("live.erhe_terrain");
-    const std::filesystem::path dead_path = path("dead.erhe_terrain");
-    std::filesystem::path live_journal = live_path;
-    live_journal += "-journal";
-    std::filesystem::path dead_journal = dead_path;
-    dead_journal += "-journal";
     std::unique_ptr<Asset_store> store = Asset_store::open(live_path, Open_mode::authoring_read_write);
     ASSERT_TRUE(store);
     ASSERT_TRUE(store->put(make_item(make_key(1), make_payload(200000, 1))));
     const std::uintmax_t committed_size = std::filesystem::file_size(live_path);
-    {
-        Write_transaction transaction{*store};
-        ASSERT_TRUE(transaction.is_active());
-        ASSERT_TRUE(transaction.remove(make_key(1)));
-        ASSERT_TRUE(transaction.put(make_item(make_key(2), make_payload(64 * 1024 * 1024, 2))));
-        ASSERT_TRUE(std::filesystem::exists(live_journal));
-        ASSERT_GT(std::filesystem::file_size(live_path), committed_size); // the spill reached the file
-        std::filesystem::copy_file(live_path, dead_path);
-        std::filesystem::copy_file(live_journal, dead_journal);
-        transaction.rollback();
-    }
-    store.reset();
+    Write_transaction transaction{*store};
+    ASSERT_TRUE(transaction.is_active());
+    ASSERT_TRUE(transaction.remove(make_key(1)));
+    ASSERT_TRUE(transaction.put(make_item(make_key(2), make_payload(64 * 1024 * 1024, 2))));
+    ASSERT_TRUE(std::filesystem::exists(get_journal_path(live_path)));
+    ASSERT_GT(std::filesystem::file_size(live_path), committed_size); // the spill reached the file
+    std::filesystem::copy_file(live_path, dead_path);
+    std::filesystem::copy_file(get_journal_path(live_path), get_journal_path(dead_path));
+}
+
+void expect_last_commit(const std::filesystem::path& container)
+{
+    EXPECT_FALSE(std::filesystem::exists(get_journal_path(container)));
+    std::string error;
+    const std::unique_ptr<Asset_store> reader = Asset_store::open(container, Open_mode::prepared_read_only, error);
+    ASSERT_TRUE(reader) << error;
+    EXPECT_EQ(read_all(*reader, make_key(1)), std::optional<std::vector<std::byte>>{make_payload(200000, 1)});
+    EXPECT_FALSE(reader->contains(make_key(2)));
+}
+
+TEST_F(Asset_store_test, authoring_read_write_rolls_back_a_hot_journal)
+{
+    const std::filesystem::path dead_path = path("dead.erhe_terrain");
+    ASSERT_NO_FATAL_FAILURE(make_dead_container(path("live.erhe_terrain"), dead_path));
     std::string error;
     EXPECT_FALSE(Asset_store::open(dead_path, Open_mode::prepared_read_only, error));
     {
         std::unique_ptr<Asset_store> recovering = Asset_store::open(dead_path, Open_mode::authoring_read_write, error);
         ASSERT_TRUE(recovering) << error;
     }
-    EXPECT_FALSE(std::filesystem::exists(dead_journal));
-    EXPECT_EQ(std::filesystem::file_size(dead_path), committed_size);
-    std::unique_ptr<Asset_store> reader = Asset_store::open(dead_path, Open_mode::prepared_read_only, error);
-    ASSERT_TRUE(reader) << error;
-    EXPECT_EQ(read_all(*reader, make_key(1)), std::optional<std::vector<std::byte>>{make_payload(200000, 1)});
-    EXPECT_FALSE(reader->contains(make_key(2)));
+    expect_last_commit(dead_path);
+}
+
+TEST_F(Asset_store_test, roll_back_hot_journal_brings_the_last_commit_back)
+{
+    const std::filesystem::path dead_path = path("dead.erhe_terrain");
+    ASSERT_NO_FATAL_FAILURE(make_dead_container(path("live.erhe_terrain"), dead_path));
+    std::string error;
+    EXPECT_EQ(Asset_store::roll_back_hot_journal(dead_path, error), Journal_rollback::rolled_back) << error;
+    EXPECT_TRUE(error.empty()) << error;
+    expect_last_commit(dead_path);
+    EXPECT_EQ(Asset_store::roll_back_hot_journal(dead_path, error), Journal_rollback::none);
+}
+
+TEST_F(Asset_store_test, roll_back_hot_journal_leaves_a_finished_journal)
+{
+    const std::filesystem::path store_path = path("a.erhe_terrain");
+    std::string error;
+    EXPECT_EQ(Asset_store::roll_back_hot_journal(store_path, error), Journal_rollback::none); // no container
+    {
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::authoring_read_write);
+        ASSERT_TRUE(store);
+    }
+    EXPECT_EQ(Asset_store::roll_back_hot_journal(store_path, error), Journal_rollback::none); // no journal
+    for (const std::size_t zero_count : {std::size_t{0}, std::size_t{512}}) {
+        {
+            std::ofstream file{get_journal_path(store_path), std::ios::binary | std::ios::trunc};
+            file << std::string(zero_count, '\0');
+        }
+        EXPECT_EQ(Asset_store::roll_back_hot_journal(store_path, error), Journal_rollback::none) << zero_count;
+        EXPECT_TRUE(std::filesystem::exists(get_journal_path(store_path)));
+    }
+}
+
+#if defined(_WIN32)
+// Another program that holds the journal open keeps Windows from deleting it.
+TEST_F(Asset_store_test, roll_back_hot_journal_fails_while_the_journal_is_held)
+{
+    const std::filesystem::path dead_path = path("dead.erhe_terrain");
+    ASSERT_NO_FATAL_FAILURE(make_dead_container(path("live.erhe_terrain"), dead_path));
+    std::string error;
+    {
+        const std::ifstream holder{get_journal_path(dead_path), std::ios::binary};
+        ASSERT_TRUE(holder.is_open());
+        EXPECT_EQ(Asset_store::roll_back_hot_journal(dead_path, error), Journal_rollback::failed);
+    }
+    EXPECT_NE(error.find("SQLite code 2570"), std::string::npos) << error; // SQLITE_IOERR_DELETE
+    EXPECT_TRUE(std::filesystem::exists(get_journal_path(dead_path)));
+    EXPECT_EQ(Asset_store::roll_back_hot_journal(dead_path, error), Journal_rollback::rolled_back) << error;
+    expect_last_commit(dead_path);
+}
+#endif
+
+// On Windows the child process runs this test from its start, in the same directory.
+TEST_F(Asset_store_test, writer_killed_inside_its_transaction_is_rolled_back)
+{
+    const std::filesystem::path store_path = path("a.erhe_terrain");
+    {
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::authoring_read_write);
+        ASSERT_TRUE(store);
+        ASSERT_TRUE(store->put(make_item(make_key(1), make_payload(200000, 1))));
+    }
+    const auto die_inside_a_write = [&store_path]() {
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::authoring_read_write);
+        if (!store) {
+            std::_Exit(2);
+        }
+        Write_transaction transaction{*store};
+        if (!transaction.remove(make_key(1)) || !transaction.put(make_item(make_key(2), make_payload(32 * 1024 * 1024, 2)))) {
+            std::_Exit(3);
+        }
+        end_as_killed();
+    };
+    EXPECT_EXIT(die_inside_a_write(), is_killed, "");
+    ASSERT_TRUE(std::filesystem::exists(get_journal_path(store_path)));
+    std::string error;
+    EXPECT_EQ(Asset_store::roll_back_hot_journal(store_path, error), Journal_rollback::rolled_back) << error;
+    expect_last_commit(store_path);
 }
 
 }

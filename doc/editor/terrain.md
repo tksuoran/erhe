@@ -1508,7 +1508,8 @@ replaces; a save writes the whole container beside the user's scene.
   - `write_terrain_store()`, in the write phase after the scene file is
     written (the save worker of `Scene_save_service`, or the main thread for
     a synchronous save). A `-journal` beside the container is first rolled
-    back as at the open (below). An existing, non-empty container is checked
+    back as at the open (below); when that fails the store fails with the
+    reason and writes nothing. An existing, non-empty container is checked
     on a `prepared_read_only` open before it is opened for writing, so a
     refused store leaves the file as it is (`Open_mode::authoring_read_write`
     switches a WAL-mode file to the rollback journal at its open,
@@ -1574,15 +1575,14 @@ replaces; a save writes the whole container beside the user's scene.
   is found by its own file's name.
 - Opening a scene file (`finish_open_scene_gltf()`, on the main thread with
   the frame's command buffer, after the file's nodes are in the scene)
-  calls `load_terrain_store()`. A `-journal` file beside the container
-  that is non-empty and whose 8-byte header is not zeroed is the hot
-  journal of a save that died inside its transaction (the editor or the
-  machine stopped), which a read-only open cannot roll back: the open logs
-  a warning naming the container file, opens it once with
-  `authoring_read_write` (SQLite rolls it back to the last commit and
-  removes the journal) and closes it. An empty or zeroed journal (a
-  finished transaction of a truncating or persisting journal mode) is left
-  alone without a warning. An absent or 0-byte container means
+  calls `load_terrain_store()`. A hot `-journal` beside the container is left
+  by a save that died inside its transaction (the editor or the machine
+  stopped). The open has it rolled back first
+  (`Asset_store::roll_back_hot_journal()`, `doc/erhe/asset_store.md`) and
+  logs a warning naming the container file: the terrains are those of the
+  last finished save. When the rollback fails the container is refused, and
+  the reason says to keep the `-journal` file beside it. An empty or zeroed
+  journal is left alone without a warning. An absent or 0-byte container means
   no terrains, and so does a container with the asset tables and no scene
   id and no terrain item (what a first save leaves when it dies before
   its commit, since `authoring_read_write` makes the tables before the

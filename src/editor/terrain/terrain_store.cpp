@@ -30,7 +30,6 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
-#include <fstream>
 #include <limits>
 #include <mutex>
 #include <optional>
@@ -48,6 +47,7 @@ using erhe::asset_store::Asset_store;
 using erhe::asset_store::Item_data;
 using erhe::asset_store::Item_info;
 using erhe::asset_store::Item_kind;
+using erhe::asset_store::Journal_rollback;
 using erhe::asset_store::Key;
 using erhe::asset_store::Key_builder;
 using erhe::asset_store::Open_mode;
@@ -821,30 +821,23 @@ enum class Container_check : unsigned int
     return Container_check::accepted;
 }
 
-// A hot journal (SQLite: a non-empty `-journal` whose header is not zeroed) is left by a save that died inside its
-// commit; only an open for writing rolls it back. An empty or zeroed journal is a finished one and is left alone.
-void roll_back_hot_journal(const std::filesystem::path& container)
+// Empty, or why the journal of a save that died inside its commit could not be rolled back (doc/editor/terrain.md "Storage").
+[[nodiscard]] auto roll_back_hot_journal(const std::filesystem::path& container) -> std::string
 {
-    std::filesystem::path journal = container;
-    journal += "-journal";
-    std::error_code error_code;
-    if (!std::filesystem::is_regular_file(container, error_code) || !std::filesystem::is_regular_file(journal, error_code)) {
-        return;
+    std::string error;
+    const Journal_rollback rollback = Asset_store::roll_back_hot_journal(container, error);
+    if (rollback == Journal_rollback::rolled_back) {
+        log_terrain->warn(
+            "Terrain container '{}' had the journal of a save that did not finish; it is rolled back to its last commit",
+            erhe::file::to_string(container)
+        );
     }
-    std::array<char, 8> header{};
-    std::ifstream journal_file{journal, std::ios::binary};
-    if (!journal_file.read(header.data(), static_cast<std::streamsize>(header.size()))) {
-        return;
-    }
-    if (std::all_of(header.begin(), header.end(), [](const char c) { return c == 0; })) {
-        return;
-    }
-    log_terrain->warn(
-        "Terrain container '{}' has the journal of a save that did not finish; it is opened for writing once, which rolls it back to its last commit",
-        erhe::file::to_string(container)
-    );
-    // A failed open is logged by the asset store, and the open that follows reports the container.
-    const std::unique_ptr<Asset_store> store = Asset_store::open(container, Open_mode::authoring_read_write);
+    return (rollback == Journal_rollback::failed)
+        ? fmt::format(
+            "the journal of a save that did not finish could not be rolled back ({}); keep the file '{}-journal' beside it, the terrains are not complete without it",
+            error, get_terrain_container_name(container)
+        )
+        : std::string{};
 }
 
 // Reads a region's surface item into `region` when the container holds one; empty, else why it does not read.
@@ -1126,7 +1119,11 @@ void write_terrain_store(Terrain_store_snapshot& snapshot)
         }
         return false;
     };
-    roll_back_hot_journal(snapshot.container);
+    const std::string rollback_problem = roll_back_hot_journal(snapshot.container);
+    if (!rollback_problem.empty()) {
+        fail(Terrain_store_outcome::failed, fmt::format("'{}': {}", name, rollback_problem));
+        return;
+    }
     std::error_code error_code;
     const bool exists     = std::filesystem::exists(snapshot.container, error_code);
     const bool empty_file = exists && std::filesystem::is_regular_file(snapshot.container, error_code) && (std::filesystem::file_size(snapshot.container, error_code) == 0);
@@ -1407,9 +1404,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
     std::filesystem::path file = find_asset_file(scene_path);
     file += c_container_extension;
     const Open_mode read_mode = is_shipped_asset_file(scene_path) ? Open_mode::immutable_read_only : Open_mode::prepared_read_only;
-    if (read_mode == Open_mode::prepared_read_only) {
-        roll_back_hot_journal(file);
-    }
+    const std::string rollback_problem = (read_mode == Open_mode::prepared_read_only) ? roll_back_hot_journal(file) : std::string{};
     std::error_code error_code;
     const bool exists = std::filesystem::exists(file, error_code);
     if (!error_code && (!exists || (std::filesystem::is_regular_file(file, error_code) && (std::filesystem::file_size(file, error_code) == 0)))) {
@@ -1423,6 +1418,10 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
         );
         system.set_unreadable_container(container, reason);
     };
+    if (!rollback_problem.empty()) {
+        refuse(rollback_problem);
+        return;
+    }
     std::size_t problem_count = 0;
     std::size_t terrain_count = 0;
     std::size_t region_count  = 0;
