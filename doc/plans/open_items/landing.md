@@ -10,9 +10,6 @@ Read first: `doc/agents/landing.md`. Only the session with the landing role work
 
 - Branches in work by the contributors: the two glTF items of `assets_io.md` (folders of `create_scope` outside the library; instances with
   several arcs or a reference to their own file).
-- The CI run (`build`) of the push that brought this file to `main`: look at its result, and mend what it finds.
-- The wiki pages of the three manuals (`Hextiles-Manual`, `Hextiles-Android-Manual`, `Editor-Manual`) after a change of their text or
-  pictures: the desktop page is older than its text, the Android page does not exist yet.
 - The groups of `terrain_verify.py` as one run on a GPU with free memory: a 12 GB one with a desktop on it runs out at the wetness group,
   which passes alone.
 
