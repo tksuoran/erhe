@@ -1060,7 +1060,7 @@ CPMAddPackage(
 # encoder CLI per ISA, which erhe does not need.
 CPMAddPackage(
     NAME              astcenc
-    GIT_TAG           5.3.0
+    GIT_TAG           5.7.1
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY ARM-software/astc-encoder
     DOWNLOAD_ONLY     YES
@@ -1474,8 +1474,8 @@ endif ()
 if (${ERHE_FONT_RASTERIZATION_LIBRARY} STREQUAL "freetype")
     CPMAddPackage(
         NAME              freetype
-        VERSION           2.14.3
-        GIT_TAG           VER-2-14-3
+        VERSION           2.15.0
+        GIT_TAG           VER-2-15-0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY freetype/freetype
         OPTIONS
@@ -1497,7 +1497,7 @@ endif ()
 if (${ERHE_TEXT_LAYOUT_LIBRARY} STREQUAL "harfbuzz")
     CPMAddPackage(
         NAME              harfbuzz
-        GIT_TAG           14.2.0
+        GIT_TAG           15.2.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY harfbuzz/harfbuzz
         OPTIONS

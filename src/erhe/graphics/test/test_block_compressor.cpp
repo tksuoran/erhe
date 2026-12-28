@@ -164,7 +164,7 @@ enum class Psnr_channels : unsigned int { rgb, rg, r };
     astcenc_config config{};
     EXPECT_EQ(astcenc_config_init(ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &config), ASTCENC_SUCCESS);
     astcenc_context* context = nullptr;
-    EXPECT_EQ(astcenc_context_alloc(&config, 1, &context), ASTCENC_SUCCESS);
+    EXPECT_EQ(astcenc_context_alloc(&config, 1, &context, nullptr), ASTCENC_SUCCESS);
     if (context == nullptr) {
         return decoded;
     }

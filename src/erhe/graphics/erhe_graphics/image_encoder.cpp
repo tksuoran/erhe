@@ -679,7 +679,7 @@ public:
             config.tune_2plane_early_out_limit_correlation = 0.99f;
         }
         if (error == ASTCENC_SUCCESS) {
-            error = astcenc_context_alloc(&config, 1, &m_context);
+            error = astcenc_context_alloc(&config, 1, &m_context, nullptr);
         }
         if (error != ASTCENC_SUCCESS) {
             log_texture->warn("astcenc encoder setup failed: {}", astcenc_get_error_string(error));

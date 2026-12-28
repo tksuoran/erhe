@@ -226,7 +226,7 @@ TEST(Image_encoder, astc_level_zero_decodes_close_to_the_source)
     astcenc_config config{};
     ASSERT_EQ(astcenc_config_init(ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &config), ASTCENC_SUCCESS);
     astcenc_context* context = nullptr;
-    ASSERT_EQ(astcenc_context_alloc(&config, 1, &context), ASTCENC_SUCCESS);
+    ASSERT_EQ(astcenc_context_alloc(&config, 1, &context, nullptr), ASTCENC_SUCCESS);
     std::vector<std::uint8_t> decoded(static_cast<std::size_t>(width) * height * 4);
     void* slices[1] = { decoded.data() };
     astcenc_image image{.dim_x = width, .dim_y = height, .dim_z = 1, .data_type = ASTCENC_TYPE_U8, .data = slices};
@@ -947,7 +947,7 @@ public:
     {
         astcenc_config config{};
         EXPECT_EQ(astcenc_config_init(ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &config), ASTCENC_SUCCESS);
-        EXPECT_EQ(astcenc_context_alloc(&config, 1, &m_context), ASTCENC_SUCCESS);
+        EXPECT_EQ(astcenc_context_alloc(&config, 1, &m_context, nullptr), ASTCENC_SUCCESS);
     }
     ~Astc_decoder() noexcept { astcenc_context_free(m_context); }
     Astc_decoder(const Astc_decoder&) = delete;
