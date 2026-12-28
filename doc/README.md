@@ -428,6 +428,7 @@ flowchart TD
 - [agents/creations.md](agents/creations.md) (mostly stable): MCP-built showcase scenes and the editor features each exercises
 - [agents/debugging.md](agents/debugging.md) (stable): Crash, hang and GPU debugging: Visual Studio MCP, lldb, RenderDoc, missing tools
 - [agents/editor_runs.md](agents/editor_runs.md) (stable): Launching and driving the editor as an agent: MCP server, screenshots, user hand-off
+- [agents/landing.md](agents/landing.md) (mostly stable): How one session brings the branches of the others onto main
 - [agents/linux.md](agents/linux.md) (stable): Linux sessions: build trees, memory growth diagnostics
 - [agents/lsai_usage_playbook.md](agents/lsai_usage_playbook.md) (mostly stable): LSAI usage playbook (erhe, C++)
 - [agents/macos.md](agents/macos.md) (stable): macOS sessions: Xcode build trees, Xcode MCP, lldb
@@ -591,6 +592,7 @@ flowchart TD
 - [plans/open_items/geometry_graph_sdf.md](plans/open_items/geometry_graph_sdf.md) (in progress): Open items: Geometry graph, SDF, mesh editing
 - [plans/open_items/graphics_backends.md](plans/open_items/graphics_backends.md) (in progress): Open items: Graphics backends, frame pacing, libraries
 - [plans/open_items/hextiles.md](plans/open_items/hextiles.md) (in progress): Open items: Hextiles
+- [plans/open_items/landing.md](plans/open_items/landing.md) (in progress): Open items: Landing on main
 - [plans/open_items/level_kit.md](plans/open_items/level_kit.md) (in progress): Open items: Level kit, layouts, curves, foliage
 - [plans/open_items/performance.md](plans/open_items/performance.md) (in progress): Open items: Performance and memory
 - [plans/open_items/quest.md](plans/open_items/quest.md) (in progress): Open items: Quest

@@ -24,6 +24,7 @@ ones that match your session before starting work.
 | Vulkan / graphics backend code, shaders, UBO/SSBO layout | `doc/erhe/gpu_coding_rules.md` |
 | Quest / Android device work | `doc/agents/quest.md` |
 | Writing or moving documentation under `doc/` | `doc/README.md` |
+| Landing the branches of other sessions on `main` | `doc/agents/landing.md` |
 | Writing a plan with steps, or delegating to sub-agents | `doc/agents/orchestration_harness.md` |
 
 Project skills live in `.claude/skills/<name>/SKILL.md`; Claude Code discovers
