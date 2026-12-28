@@ -130,6 +130,7 @@ include(GoogleTest)
 # test here but Mcp_request_test (fixtures included) carries the "editor" label: they need a
 # running editor, which needs a GPU device, so a device-less machine (CI)
 # runs `ctest -LE editor`.
+erhe_test_discovery_lock(LOCK)
 gtest_discover_tests(${_target}
     TEST_FILTER "Mcp_request_test*"
 )
@@ -150,4 +151,5 @@ gtest_discover_tests(${_target}
         ENVIRONMENT       "ERHE_MCP_TEST_AUTH_PORT=3774"
         LABELS            "editor"
 )
+erhe_test_discovery_lock(RELEASE)
 add_dependencies(erhe_tests ${_target})

@@ -138,7 +138,9 @@ function(erhe_add_test target)
   cmake_parse_arguments(PARSE_ARGV 1 _arg "" "SHARDS" "")
   if (ERHE_TESTS_PER_CASE STREQUAL "ON")
     include(GoogleTest)
+    erhe_test_discovery_lock(LOCK)
     gtest_discover_tests(${target})
+    erhe_test_discovery_lock(RELEASE)
     return()
   endif ()
   if (NOT _arg_SHARDS)
@@ -224,11 +226,13 @@ function(erhe_add_gpu_test target)
       list(JOIN _arg_ENVIRONMENT "\\;" _environment) # one value for the generated script
       set(_variant_environment ENVIRONMENT "${_environment}")
     endif ()
+    erhe_test_discovery_lock(LOCK)
     gtest_discover_tests(${target}
       ${_variant_names}
       DISCOVERY_MODE PRE_TEST
       PROPERTIES LABELS "gpu" RESOURCE_LOCK "gpu_device" ${_variant_environment}
     )
+    erhe_test_discovery_lock(RELEASE)
   else ()
     erhe_add_whole_gtest(${_name} ${target})
     # erhe_graphics_gpu_tests takes about 7 s on Metal and 20 s on MoltenVK
@@ -237,4 +241,23 @@ function(erhe_add_gpu_test target)
       LABELS "gpu" RESOURCE_LOCK "gpu_device" TIMEOUT 900 DEPENDS "${_editor_stops}" ENVIRONMENT "${_arg_ENVIRONMENT}"
     )
   endif ()
+endfunction()
+
+#[==[
+Two ctest runs that start together must not write the discovered test list of
+a directory at the same time (doc/testing.md "Discovery"). Call
+with LOCK before the first gtest_discover_tests() of a directory and with
+RELEASE after the last one.
+]==]
+function(erhe_test_discovery_lock step)
+  set(_script "${CMAKE_CURRENT_BINARY_DIR}/erhe_test_discovery_${step}.cmake")
+  if (step STREQUAL "LOCK")
+    set(_arguments "TIMEOUT 300")
+  elseif (step STREQUAL "RELEASE")
+    set(_arguments "RELEASE")
+  else ()
+    message(FATAL_ERROR "erhe_test_discovery_lock: step is LOCK or RELEASE, not '${step}'")
+  endif ()
+  file(WRITE "${_script}" "file(LOCK \"${CMAKE_CURRENT_BINARY_DIR}/erhe_test_discovery.lock\" ${_arguments})\n")
+  set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${_script}")
 endfunction()

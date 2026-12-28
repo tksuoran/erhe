@@ -641,6 +641,12 @@ anything at startup breaks the Visual Studio build. Precedent: Tracy's
 `SymInitialize FAILED with code 0xc0000004` warning failed the Windows CI test
 builds while discovery ran post-build.
 
+`erhe_test_discovery_lock(LOCK)` before and `erhe_test_discovery_lock(RELEASE)`
+after the `gtest_discover_tests()` calls of a directory let several `ctest`
+runs start together: the first one writes the list of cases, and the others
+wait for it. Without the lock they write into one file, and cases are in the
+list twice, some of them without their fixture and labels.
+
 ## GPU test isolation
 
 The GPU tests derive their fixtures from `erhe::graphics::test::Gpu_test`
