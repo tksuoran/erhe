@@ -39,8 +39,7 @@ save: `doc/editor/scene_serialization.md`.
 - Build and test the Metal and Windows trees (the Linux OpenGL editor and
   the Quest APK build, 2026-12-04); D8 step 15 dropped
   `<filesystem>` includes from `buffer_info.hpp` and `mesh_optimizer.hpp`,
-  which other trees may have relied on transitively. `erhe::asset_store` is
-  unbuilt on MSVC.
+  which other trees may have relied on transitively.
 
 ## Needs the user
 
