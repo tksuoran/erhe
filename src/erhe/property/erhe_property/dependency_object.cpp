@@ -741,9 +741,30 @@ void Dependency_object::store_animated_coerced(const Dependency_property& proper
     }
 }
 
+namespace {
+
+thread_local int s_sealed_write_scope_depth{0};
+
+} // anonymous namespace
+
+Sealed_write_scope::Sealed_write_scope()
+{
+    ++s_sealed_write_scope_depth;
+}
+
+Sealed_write_scope::~Sealed_write_scope() noexcept
+{
+    --s_sealed_write_scope_depth;
+}
+
+auto Sealed_write_scope::is_open() -> bool
+{
+    return s_sealed_write_scope_depth > 0;
+}
+
 auto Dependency_object::is_write_sealed(const Dependency_property& property) const -> bool
 {
-    return m_sealed && ((get_metadata(property).flags & Property_flags::writable_when_sealed) == 0u);
+    return m_sealed && !Sealed_write_scope::is_open() && ((get_metadata(property).flags & Property_flags::writable_when_sealed) == 0u);
 }
 
 auto Dependency_object::reject_if_sealed(const Dependency_property& property) const -> bool
@@ -1590,7 +1611,7 @@ void Dependency_object::flush_batch()
 
 auto Dependency_object::set_style(std::shared_ptr<const Dependency_object> style) -> bool
 {
-    if (m_sealed) {
+    if (m_sealed && !Sealed_write_scope::is_open()) {
         log->error("set_style: object is sealed");
         return false;
     }
@@ -1660,7 +1681,7 @@ auto Dependency_object::set_style(std::shared_ptr<const Dependency_object> style
 
 auto Dependency_object::set_reference(std::shared_ptr<const Dependency_object> reference) -> bool
 {
-    if (m_sealed) {
+    if (m_sealed && !Sealed_write_scope::is_open()) {
         log->error("set_reference: object is sealed");
         return false;
     }

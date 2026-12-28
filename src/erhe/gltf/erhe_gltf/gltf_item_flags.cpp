@@ -151,7 +151,7 @@ void append_json_string(std::string& out, const std::string_view text)
 
 auto instance_overrides_to_json(const erhe::Hierarchy& carrier) -> std::string
 {
-    const std::vector<erhe::scene::Instance_override> overrides = erhe::scene::collect_instance_overrides(carrier);
+    const std::vector<erhe::scene::Instance_override> overrides = erhe::scene::collect_instance_overrides(carrier, erhe::scene::Instance_flag_overrides::ignore);
     if (overrides.empty()) {
         return std::string{};
     }

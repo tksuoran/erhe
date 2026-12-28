@@ -319,7 +319,8 @@ checks both.
 object. The other `Ik.*` and the `Rig.*` values travel as `erhe:Ik:*` and
 `erhe:Rig:*` attributes of a node that is a prim. A joint of a skeleton is no
 prim in USD but an entry of the skeleton's arrays, so its values are lost. The
-bone mark is lost on a bone that no skin lists; a skin marks its joints again.
+bone mark of a bone that no skin lists is `erhe:Xformable:bone`; a skin marks its
+joints again.
 The save names each such node in its lost content (`doc/erhe/usd.md` "Lost
 content").
 A USD form for rig data is Phase 4 work, with the persistent constraint

@@ -405,7 +405,7 @@ def posing_checks(figure: Figure):
 
 
 def usd_warning_check(e: Editor, opened, log_path):
-    """A USD file holds the Rig.* values of a bone that no skin lists, but not its bone mark, and the save says so."""
+    """A USD file holds the Rig.* values and the bone mark of a bone that no skin lists."""
     usd_fixture = os.path.join(editor_build.REPO_ROOT, USD_PATH)
     if not usd_supported(e, usd_fixture):
         skip("C.10 USD save of rig values", "the editor is built without USD")
@@ -430,8 +430,9 @@ def usd_warning_check(e: Editor, opened, log_path):
     e.wait_idle()
     lost = [entry for entry in job.get("lost_content", []) if "usd_rest_bone" in entry]
     with open(usd_path, encoding="utf-8") as handle:
-        written = "erhe:Rig:" in handle.read()
-    check_true("C.10 saving as USD writes the created bone's Rig.* values and names the bone, whose mark is lost", written and (len(lost) == 1),
+        text = handle.read()
+    written = ("erhe:Rig:" in text) and ("erhe:Xformable:bone = 1" in text)
+    check_true("C.10 saving as USD writes the created bone's Rig.* values and its mark and loses nothing of it", written and not lost,
                f"written={written} lost={lost}")
 
 

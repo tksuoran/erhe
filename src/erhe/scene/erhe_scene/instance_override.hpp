@@ -100,6 +100,13 @@ public:
     // The primitives of the item's mesh whose material differs from the
     // counterpart's.
     std::vector<Instance_override_material> materials;
+    // The flags of the user that differ from the counterpart's.
+    std::vector<const erhe::property::Dependency_property*> flags;
+};
+
+enum class Instance_flag_overrides : unsigned int {
+    ignore  = 0, // the flags of a sealed instance are the seal
+    collect = 1
 };
 
 // What an override of an instance item is (doc/erhe/usd_compatibility_design.md X2,
@@ -111,7 +118,10 @@ public:
 //   bridged, so it always has a local value and only a difference is an
 //   override;
 // - a material bound to a primitive of the item's mesh that differs from the
-//   material the counterpart's primitive at the same index binds.
+//   material the counterpart's primitive at the same index binds;
+// - with Instance_flag_overrides::collect, a flag of the user (Property_flags::
+//   is_user_flag) that differs from the counterpart's. `bone` on a joint of a
+//   skin of the instance is the skin's.
 //
 // The item name is structure rather than value and is never an override.
 //
@@ -120,11 +130,11 @@ public:
 // (Dependency_object::get_reference) is instance content. An item that names
 // none was parented under the carrier by hand and is not instance content, so
 // neither it nor its subtree is reported.
-[[nodiscard]] auto collect_instance_override_items(const erhe::Hierarchy& carrier) -> std::vector<Instance_override_item>;
+[[nodiscard]] auto collect_instance_override_items(const erhe::Hierarchy& carrier, Instance_flag_overrides flags) -> std::vector<Instance_override_item>;
 
 // The same walk, with every override read out into the format-neutral value
 // form above, so it survives the items it was read from.
-[[nodiscard]] auto collect_instance_overrides(const erhe::Hierarchy& carrier) -> std::vector<Instance_override>;
+[[nodiscard]] auto collect_instance_overrides(const erhe::Hierarchy& carrier, Instance_flag_overrides flags) -> std::vector<Instance_override>;
 
 // Set the named values of `values` on `item`: each entry names a property the
 // way a file spells it (qualified `Owner.name`, or the bare name of a property

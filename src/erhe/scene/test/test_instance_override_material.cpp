@@ -10,6 +10,7 @@
 #include "erhe_scene/instance_override.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
+#include "erhe_scene/skin.hpp"
 #include "erhe_scene/xform.hpp"
 
 #include <gtest/gtest.h>
@@ -89,7 +90,7 @@ public:
 TEST(Instance_override_material, a_mesh_that_binds_the_same_material_holds_no_override)
 {
     const Instance_scene scene{1};
-    EXPECT_TRUE(erhe::scene::collect_instance_overrides(*scene.carrier.get()).empty());
+    EXPECT_TRUE(erhe::scene::collect_instance_overrides(*scene.carrier.get(), erhe::scene::Instance_flag_overrides::ignore).empty());
 }
 
 TEST(Instance_override_material, a_rebound_mesh_is_collected_by_the_path_of_its_material)
@@ -98,7 +99,7 @@ TEST(Instance_override_material, a_rebound_mesh_is_collected_by_the_path_of_its_
     scene.clone_plate->set_primitive_material(0, scene.grey);
 
     const std::vector<erhe::scene::Instance_override> overrides =
-        erhe::scene::collect_instance_overrides(*scene.carrier.get());
+        erhe::scene::collect_instance_overrides(*scene.carrier.get(), erhe::scene::Instance_flag_overrides::ignore);
     const erhe::scene::Instance_override* plate = find_override(overrides, "plate");
     ASSERT_NE(plate, nullptr);
     EXPECT_EQ(plate->material_path, "Materials/grey");
@@ -110,7 +111,7 @@ TEST(Instance_override_material, a_rebound_group_of_facets_is_collected_below_it
     scene.clone_plate->set_primitive_material(1, scene.red);
 
     const std::vector<erhe::scene::Instance_override> overrides =
-        erhe::scene::collect_instance_overrides(*scene.carrier.get());
+        erhe::scene::collect_instance_overrides(*scene.carrier.get(), erhe::scene::Instance_flag_overrides::ignore);
     const erhe::scene::Instance_override* back = find_override(overrides, "plate/back");
     ASSERT_NE(back, nullptr);
     EXPECT_EQ(back->material_path, "Materials/red");
@@ -164,4 +165,45 @@ TEST(Instance_override_material, a_binding_that_names_no_material_leaves_the_mes
     };
     erhe::scene::apply_instance_overrides(*scene.carrier.get(), overrides);
     EXPECT_EQ(scene.clone_plate->get_primitives()[0].material, scene.base);
+}
+
+TEST(Instance_override_flags, a_flag_that_differs_from_the_template_is_collected_and_put_back)
+{
+    using erhe::scene::Instance_flag_overrides;
+    const Instance_scene scene{1};
+    scene.template_widget->set_value(erhe::scene::Xformable::lock_scale_x_property, true);
+    scene.template_plate->set_value(erhe::Item_base::ik_lock_property, true);
+    scene.clone_plate->set_value(erhe::Item_base::ik_lock_property, true);
+    scene.clone_plate->set_value(erhe::Item_base::show_in_ui_property, true);
+    scene.clone_plate->set_value(erhe::Item_base::lock_edit_property, true);
+
+    EXPECT_TRUE(erhe::scene::collect_instance_overrides(*scene.carrier, Instance_flag_overrides::ignore).empty());
+    const std::vector<erhe::scene::Instance_override> overrides =
+        erhe::scene::collect_instance_overrides(*scene.carrier, Instance_flag_overrides::collect);
+    const erhe::scene::Instance_override* const plate = find_override(overrides, "plate");
+    ASSERT_NE(plate, nullptr);
+    ASSERT_EQ(plate->values.size(), 1u);
+    EXPECT_EQ(plate->values.front().text, "true");
+    const erhe::scene::Instance_override* const widget = find_override(overrides, "");
+    ASSERT_NE(widget, nullptr);
+    ASSERT_EQ(widget->values.size(), 1u);
+    EXPECT_EQ(widget->values.front().text, "false");
+
+    const Instance_scene fresh{1};
+    fresh.clone_widget->set_value(erhe::scene::Xformable::lock_scale_x_property, true);
+    erhe::scene::apply_instance_overrides(*fresh.carrier, overrides);
+    EXPECT_TRUE (fresh.clone_plate->is_lock_edit());
+    EXPECT_TRUE (fresh.clone_plate->is_sealed());
+    EXPECT_FALSE(fresh.clone_widget->get_value(erhe::scene::Xformable::lock_scale_x_property));
+}
+
+TEST(Instance_override_flags, the_bone_mark_of_a_skin_is_no_override)
+{
+    using erhe::scene::Instance_flag_overrides;
+    const Instance_scene scene{1};
+    scene.clone_widget->set_value(erhe::scene::Xformable::bone_property, true);
+    EXPECT_EQ(erhe::scene::collect_instance_override_items(*scene.carrier, Instance_flag_overrides::collect).size(), 1u);
+    scene.clone_plate->skin = std::make_shared<erhe::scene::Skin>("skin");
+    scene.clone_plate->skin->skin_data.joints.push_back(scene.clone_widget);
+    EXPECT_TRUE(erhe::scene::collect_instance_override_items(*scene.carrier, Instance_flag_overrides::collect).empty());
 }

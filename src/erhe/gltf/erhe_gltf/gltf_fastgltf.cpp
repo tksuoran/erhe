@@ -9094,6 +9094,7 @@ auto parse_gltf_file(const Gltf_parse_arguments& arguments) -> Gltf_data
             return true;
         };
 
+        const erhe::property::Sealed_write_scope load_scope; // ERHE_node has the lock_edit of a camera or light, whose values come after it
         for (std::size_t i = 0; i < result.node_extensions.size(); ++i) {
             // The flags and the property map belong to the prim whatever its
             // class; the mesh and light halves belong to the node a

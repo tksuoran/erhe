@@ -1692,17 +1692,44 @@ One entry names an item with all of its settings that the file cannot hold:
   `erhe:` attribute; the writer leaves the attribute out. A reference that the
   file stores in another way (a relationship, a binding, a connection) is in
   the table of `native_usd_property_name()`, the one list that decides both.
-- An item flag (`Property_flags::item_flag`: the locks, `ik_lock`, `bone`,
-  `foliage_animation`), when it is set. Flags with
-  `Property_flags::set_by_program` (`show_in_ui`, `exclude_from_prefab`,
-  `show_debug_visualizations`, ...) are left out: the program sets them on the
-  items it makes. On the content of an instance only a flag that the template
-  has not is reported, and nothing in an instance that the editor seals.
+- An item flag that is set (see "Item flags") on an item whose prim cannot carry
+  it: one that is no prim (the root node, an import root, a joint, an instance of
+  a point instancer), the clone of an arc's target, which is one prim with its
+  carrier, and an item made from a record of its own (a node graph, a texture, a
+  physics joint). `report_unwritten_flags()` walks the tree after the prims are
+  written, so an item of a new kind is reported too.
 - Every value of a joint but its name and rest transform, which the arrays of
   its skeleton hold.
 
 Two items of one prim that author the same value lose nothing, and neither do
 keys with another interpolation than linear when there is one key.
+
+### Item flags
+
+A flag of the user (`Property_flags::is_user_flag()`: the locks, `ik_lock`,
+`bone`, `foliage_animation`) is a bool attribute like any other erhe property,
+`erhe:Item_base:lock_edit`, on a prim of every class. Every such flag goes one
+way, so a new one needs no code here.
+
+- Only a set flag is written; an unset one is the default. A flag with
+  `Property_flags::set_by_program` (`show_in_ui`, `exclude_from_prefab`,
+  `show_debug_visualizations`, ...) is neither written nor reported: the program
+  sets it on the items it makes.
+- `bone` is left out where a skin marks the item.
+- In an instance, a flag that differs from the template's is on the `over` of
+  its item, with the value 0 when the template has it
+  (`Instance_flag_overrides::collect`). An instance that the editor seals
+  writes none.
+- A flag that names no property, or has a value of another type, gives a
+  warning and the file opens.
+- `lock_edit` seals the item when it is read, and values of the item still come:
+  `load_usd()` and the editor's functions that finish the items hold an
+  `erhe::property::Sealed_write_scope` (`doc/erhe/item.md` "Locks of a loaded
+  tree").
+- The reader takes the attributes of a prim by name, not in the order of the
+  file, so the place of `lock_edit` among them says nothing. Version 0.1.0 has no
+  such scope: it reads `lock_edit` and refuses each `erhe:` value of the item
+  whose name comes after it.
 
 ### Layer content
 

@@ -15,6 +15,19 @@
 
 namespace erhe::property {
 
+// While one lives, writes of its thread reach sealed objects: the load of a file, which a seal is not against
+// (doc/erhe/property_system.md D24). The seal itself stays on.
+class Sealed_write_scope final
+{
+public:
+    Sealed_write_scope ();
+    ~Sealed_write_scope() noexcept;
+    Sealed_write_scope (const Sealed_write_scope&) = delete;
+    auto operator=     (const Sealed_write_scope&) -> Sealed_write_scope& = delete;
+
+    [[nodiscard]] static auto is_open() -> bool;
+};
+
 class Dependency_object;
 
 // The object and property an expression reference reads (D22).
@@ -202,7 +215,7 @@ public:
     void               unseal   ()       { m_sealed = false; }
     [[nodiscard]] auto is_sealed() const -> bool { return m_sealed; }
     // True when a write of `property` is refused because the object is
-    // sealed: the seal is on and the property is not flagged
+    // sealed: the seal is on, no Sealed_write_scope lives on this thread and the property is not flagged
     // Property_flags::writable_when_sealed. Read-only rows and disabled
     // editors ask this rather than is_sealed() alone.
     [[nodiscard]] auto is_write_sealed(const Dependency_property& property) const -> bool;

@@ -855,7 +855,9 @@ table, see D2a), and references to other objects (D28).
     the copy paths re-sync, so every existing writer of the flag (the
     Locks row, `lock_items`, `set_item_flags`, `seal_instance_subtree`,
     the scene builder's floor, glTF import) seals through the one path and
-    `is_lock_edit()` and `is_sealed()` agree. `set_name`, the flag word
+    `is_lock_edit()` and `is_sealed()` agree; the load of a file writes a
+    sealed item through a `Sealed_write_scope` (`doc/erhe/item.md` "Locks of
+    a loaded tree"). `set_name`, the flag word
     and the tags are not properties and keep their own checks.
   - Editor. The generic rows draw disabled for a sealed first item, queue
     nothing, and disable Reset to default, Edit as expression, Remove
@@ -1297,7 +1299,7 @@ table, see D2a), and references to other objects (D28).
   `doc/erhe/property_inventory.md` owns the list of registrations that carry
   it. `Property_flags::item_flag` marks the bits of the item flags and
   `set_by_program` those the program sets on the items it makes, from which a
-  USD save tells what it loses (`doc/erhe/usd.md` "Lost content").
+  USD save tells what it writes (`doc/erhe/usd.md` "Item flags").
 - D33 Reference layer (a USD reference arc, `doc/erhe/usd_compatibility_design.md`
   X2).
   - Context. An instance of a template is the template's structure with

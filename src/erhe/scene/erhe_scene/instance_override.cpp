@@ -2,6 +2,7 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene_log.hpp"
+#include "erhe_scene/skin.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_item/hierarchy.hpp"
@@ -17,6 +18,7 @@
 
 #include <cmath>
 #include <optional>
+#include <set>
 #include <string_view>
 
 namespace erhe::scene {
@@ -110,10 +112,46 @@ void collect_material_overrides(
     }
 }
 
+void collect_joints(const erhe::Hierarchy& item, std::set<const erhe::Item_base*>& out_joints)
+{
+    const Mesh* const mesh = dynamic_cast<const Mesh*>(&item);
+    if ((mesh != nullptr) && mesh->skin) {
+        for (const std::shared_ptr<Node>& joint : mesh->skin->skin_data.joints) {
+            out_joints.insert(joint.get());
+        }
+    }
+    for (const std::shared_ptr<erhe::Hierarchy>& child : item.get_children()) {
+        collect_joints(*child, out_joints);
+    }
+}
+
+void collect_flag_overrides(
+    const erhe::Hierarchy&                                   item,
+    const erhe::property::Dependency_object&                 counterpart,
+    const std::set<const erhe::Item_base*>&                  joints,
+    std::vector<const erhe::property::Dependency_property*>& out_flags
+)
+{
+    const erhe::property::Owner_type owner_type = item.get_property_owner_type();
+    item.for_each_local_value(
+        [&item, &counterpart, &joints, &out_flags, owner_type](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+            if (!erhe::property::Property_flags::is_user_flag(property.get_metadata(owner_type).flags)) {
+                return;
+            }
+            const bool is_mark_of_skin = (&property == Xformable::bone_property.get_ptr()) && joints.contains(&item);
+            if (!is_mark_of_skin && (counterpart.get_value(property) != value)) {
+                out_flags.push_back(&property);
+            }
+        }
+    );
+}
+
 void collect_item(
-    const erhe::Hierarchy&              item,
-    const std::string&                  relative_path,
-    std::vector<Instance_override_item>& out_items
+    const erhe::Hierarchy&                  item,
+    const std::string&                      relative_path,
+    const Instance_flag_overrides           flag_overrides,
+    const std::set<const erhe::Item_base*>& joints,
+    std::vector<Instance_override_item>&    out_items
 )
 {
     const std::shared_ptr<const erhe::property::Dependency_object>& counterpart = item.get_reference();
@@ -149,13 +187,18 @@ void collect_item(
     const bool transform_overridden = is_transform_overridden(item, *counterpart.get());
     std::vector<Instance_override_material> materials;
     collect_material_overrides(item, *counterpart.get(), materials);
-    if (has_value || transform_overridden || !materials.empty()) {
+    std::vector<const erhe::property::Dependency_property*> flags;
+    if (flag_overrides == Instance_flag_overrides::collect) {
+        collect_flag_overrides(item, *counterpart.get(), joints, flags);
+    }
+    if (has_value || transform_overridden || !materials.empty() || !flags.empty()) {
         out_items.push_back(
             Instance_override_item{
                 .relative_path        = relative_path,
                 .item                 = &item,
                 .transform_overridden = transform_overridden,
-                .materials            = std::move(materials)
+                .materials            = std::move(materials),
+                .flags                = std::move(flags)
             }
         );
     }
@@ -167,7 +210,7 @@ void collect_item(
         const std::string child_path = relative_path.empty()
             ? child->get_name()
             : (relative_path + "/" + child->get_name());
-        collect_item(*child.get(), child_path, out_items);
+        collect_item(*child.get(), child_path, flag_overrides, joints, out_items);
     }
 }
 
@@ -549,21 +592,25 @@ void apply_property_values(
     }
 }
 
-auto collect_instance_override_items(const erhe::Hierarchy& carrier) -> std::vector<Instance_override_item>
+auto collect_instance_override_items(const erhe::Hierarchy& carrier, const Instance_flag_overrides flags) -> std::vector<Instance_override_item>
 {
+    std::set<const erhe::Item_base*>    joints;
+    if (flags == Instance_flag_overrides::collect) {
+        collect_joints(carrier, joints);
+    }
     std::vector<Instance_override_item> result;
     for (const std::shared_ptr<erhe::Hierarchy>& clone : carrier.get_children()) {
         if (clone) {
-            collect_item(*clone.get(), std::string{}, result);
+            collect_item(*clone.get(), std::string{}, flags, joints, result);
         }
     }
     return result;
 }
 
-auto collect_instance_overrides(const erhe::Hierarchy& carrier) -> std::vector<Instance_override>
+auto collect_instance_overrides(const erhe::Hierarchy& carrier, const Instance_flag_overrides flags) -> std::vector<Instance_override>
 {
     std::vector<Instance_override>            result;
-    const std::vector<Instance_override_item> items = collect_instance_override_items(carrier);
+    const std::vector<Instance_override_item> items = collect_instance_override_items(carrier, flags);
     for (const Instance_override_item& entry : items) {
         const erhe::Item_base* item = entry.item;
         Instance_override      override_entry{};
@@ -593,6 +640,15 @@ auto collect_instance_overrides(const erhe::Hierarchy& carrier) -> std::vector<I
                 );
             }
         );
+
+        for (const erhe::property::Dependency_property* const flag : entry.flags) {
+            override_entry.values.push_back(
+                Instance_override_value{
+                    .name = erhe::property::Property_registry::get().qualified_name(*item, *flag),
+                    .text = erhe::property::to_string(*flag, item->get_value(*flag))
+                }
+            );
+        }
 
         override_entry.transform_overridden = entry.transform_overridden;
         const Xformable* xformable = dynamic_cast<const Xformable*>(item);

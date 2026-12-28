@@ -277,8 +277,8 @@ TEST_F(Lens_cone_samples, a_channel_usd_cannot_carry_is_named_in_the_save_warnin
     EXPECT_NE(save_result.lost_content.front().find("shadow_range"), std::string::npos) << save_result.lost_content.front();
 }
 
-// Flags the user sets are lost, in one entry for the item; flags the program sets are not reported.
-TEST_F(Lens_cone_samples, the_locks_of_an_item_are_one_entry_of_the_lost_content)
+// Flags the user sets come back; flags the program sets are neither written nor reported.
+TEST_F(Lens_cone_samples, the_locks_of_an_item_come_back)
 {
     ASSERT_FALSE(loaded.data.cameras.empty());
     erhe::scene::Camera& camera = *loaded.data.cameras.front();
@@ -295,12 +295,18 @@ TEST_F(Lens_cone_samples, the_locks_of_an_item_are_one_entry_of_the_lost_content
 
     camera.set_value(erhe::scene::Xformable::lock_rotation_y_property, true);
     camera.set_value(erhe::Item_base::lock_edit_property, true);
-    const erhe::usd::Usd_save_result save_result = erhe::usd::save_usda(save_arguments);
-    ASSERT_EQ(save_result.lost_content.size(), 1u);
-    const std::string& entry = save_result.lost_content.front();
-    EXPECT_NE(entry.find(camera.get_name()), std::string::npos) << entry;
-    EXPECT_NE(entry.find("lock_edit"), std::string::npos) << entry;
-    EXPECT_NE(entry.find("lock_rotation_y"), std::string::npos) << entry;
+    EXPECT_TRUE(erhe::usd::save_usda(save_arguments).lost_content.empty());
+
+    const std::shared_ptr<erhe::scene::Node> locked_root = std::make_shared<erhe::scene::Xform>("locked_root");
+    const erhe::usd::Usd_load_result         locked      = erhe::usd::load_usd(
+        erhe::usd::Usd_load_arguments{.path = save_arguments.path, .root_node = locked_root, .mesh_layer_id = 0}
+    );
+    ASSERT_FALSE(locked.data.cameras.empty());
+    const erhe::scene::Camera& locked_camera = *locked.data.cameras.front();
+    EXPECT_TRUE (locked_camera.is_lock_edit());
+    EXPECT_TRUE (locked_camera.get_value(erhe::scene::Xformable::lock_rotation_y_property));
+    EXPECT_FALSE(locked_camera.get_value(erhe::scene::Xformable::lock_scale_x_property));
+    EXPECT_FALSE(locked_camera.get_value(erhe::Item_base::exclude_from_prefab_property));
 }
 
 } // namespace

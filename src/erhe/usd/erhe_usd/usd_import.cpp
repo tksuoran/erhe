@@ -1080,6 +1080,7 @@ public:
         }
         read_custom_layer_data(stage);
 
+        const erhe::property::Sealed_write_scope load_scope; // lock_edit is no reason to refuse the values after it
         read_layer_composition();
         index_skeletons();
         append_unconverted_materials(env, converter, scene);
@@ -2399,7 +2400,7 @@ private:
         }
         lightusd::Attribute attribute;
         std::string         error;
-        if (!lightusd::tydra::GetAttribute(prim, name, &attribute, &error)) {
+        if (!get_custom_attribute(prim, name, attribute, error)) {
             log_usd->warn("USD prim '{}': '{}' has no value: {}", path, name, error);
             return false;
         }
@@ -2894,22 +2895,73 @@ private:
     // set of prim types and answers "TODO: Prim type <name>" for the UsdGeom
     // primitive schemas (S1), so this is what lets a `Cube` prim's
     // `visibility`, `purpose` and `erhe:` attributes be read at all.
-    template <typename T>
-    [[nodiscard]] static auto read_typed_gprim_property_names(const lightusd::Prim& prim, std::set<std::string>& names) -> bool
+    [[nodiscard]] static auto read_gprim_property_names(const lightusd::Prim& prim, std::set<std::string>& names) -> bool
     {
-        const T* typed = prim.as<T>();
-        if (typed == nullptr) {
-            return false;
-        }
-        if (typed->visibility.authored())  { names.insert("visibility");  }
-        if (typed->purpose.authored())     { names.insert("purpose");     }
-        if (typed->doubleSided.authored()) { names.insert("doubleSided"); }
-        if (typed->orientation.authored()) { names.insert("orientation"); }
-        if (typed->extent.authored())      { names.insert("extent");      }
-        for (const std::pair<const std::string, lightusd::Property>& property : typed->props) {
-            names.insert(property.first);
-        }
-        return true;
+        return visit_gprim(
+            prim,
+            [&names](const auto& typed) {
+                if (typed.visibility.authored())  { names.insert("visibility");  }
+                if (typed.purpose.authored())     { names.insert("purpose");     }
+                if (typed.doubleSided.authored()) { names.insert("doubleSided"); }
+                if (typed.orientation.authored()) { names.insert("orientation"); }
+                if (typed.extent.authored())      { names.insert("extent");      }
+                for (const std::pair<const std::string, lightusd::Property>& property : typed.props) {
+                    names.insert(property.first);
+                }
+            }
+        );
+    }
+
+    // Calls `visitor` with the prim as its class, when that is one of the GPrim classes Tydra's property access lacks.
+    template <typename Visitor>
+    [[nodiscard]] static auto visit_gprim(const lightusd::Prim& prim, const Visitor& visitor) -> bool
+    {
+        const auto visit = [&prim, &visitor]<typename T>() -> bool {
+            const T* const typed = prim.as<T>();
+            if (typed == nullptr) {
+                return false;
+            }
+            visitor(*typed);
+            return true;
+        };
+        return
+            visit.template operator()<lightusd::GeomCube          >() ||
+            visit.template operator()<lightusd::GeomSphere        >() ||
+            visit.template operator()<lightusd::GeomCone          >() ||
+            visit.template operator()<lightusd::GeomCylinder      >() ||
+            visit.template operator()<lightusd::GeomCylinder_1    >() ||
+            visit.template operator()<lightusd::GeomCapsule       >() ||
+            visit.template operator()<lightusd::GeomCapsule_1     >() ||
+            visit.template operator()<lightusd::GeomPlane         >() ||
+            visit.template operator()<lightusd::GeomPoints        >() ||
+            visit.template operator()<lightusd::GeomBasisCurves   >() ||
+            visit.template operator()<lightusd::GeomNurbsCurves   >() ||
+            visit.template operator()<lightusd::GeomHermiteCurves >() ||
+            visit.template operator()<lightusd::GeomNurbsPatch    >() ||
+            visit.template operator()<lightusd::GeomTetMesh       >() ||
+            visit.template operator()<lightusd::Volume            >() ||
+            visit.template operator()<lightusd::GeomPointInstancer>();
+    }
+
+    [[nodiscard]] static auto get_custom_attribute(
+        const lightusd::Prim& prim,
+        const std::string&    name,
+        lightusd::Attribute&  attribute,
+        std::string&          error
+    ) -> bool
+    {
+        bool       is_found = false;
+        const bool is_gprim = visit_gprim(
+            prim,
+            [&name, &attribute, &is_found](const auto& typed) {
+                const std::map<std::string, lightusd::Property>::const_iterator i = typed.props.find(name);
+                if ((i != typed.props.end()) && i->second.is_attribute()) {
+                    attribute = i->second.get_attribute();
+                    is_found  = true;
+                }
+            }
+        );
+        return is_gprim ? is_found : lightusd::tydra::GetAttribute(prim, name, &attribute, &error);
     }
 
     // Tydra's warning text, minus the lines that report something erhe reads
@@ -2943,19 +2995,6 @@ private:
             filtered.pop_back();
         }
         return filtered;
-    }
-
-    [[nodiscard]] static auto read_gprim_property_names(const lightusd::Prim& prim, std::set<std::string>& names) -> bool
-    {
-        return
-            read_typed_gprim_property_names<lightusd::GeomCube      >(prim, names) ||
-            read_typed_gprim_property_names<lightusd::GeomSphere    >(prim, names) ||
-            read_typed_gprim_property_names<lightusd::GeomCone      >(prim, names) ||
-            read_typed_gprim_property_names<lightusd::GeomCylinder  >(prim, names) ||
-            read_typed_gprim_property_names<lightusd::GeomCylinder_1>(prim, names) ||
-            read_typed_gprim_property_names<lightusd::GeomCapsule   >(prim, names) ||
-            read_typed_gprim_property_names<lightusd::GeomCapsule_1 >(prim, names) ||
-            read_typed_gprim_property_names<lightusd::GeomPointInstancer>(prim, names);
     }
 
     // The authored input names of an OpenPBR surface Shader prim. Tydra's
@@ -3324,7 +3363,7 @@ private:
             }
             lightusd::Attribute attribute;
             std::string         error;
-            if (!lightusd::tydra::GetAttribute(*prim, name, &attribute, &error)) {
+            if (!get_custom_attribute(*prim, name, attribute, error)) {
                 log_usd->warn("USD prim '{}': custom attribute '{}' has no value: {}", absolute_path, name, error);
                 continue;
             }

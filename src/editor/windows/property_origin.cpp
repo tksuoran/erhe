@@ -115,7 +115,8 @@ constexpr std::size_t c_max_walk = 32;
     if (metadata.is_computed()) {
         return "computed";
     }
-    if (metadata.bridge.is_bound()) {
+    const bool is_usd_flag = (format == Scene_source_format::usd) && erhe::property::Property_flags::is_user_flag(metadata.flags); // an erhe: attribute
+    if (metadata.bridge.is_bound() && !is_usd_flag) {
         // A bridged property is the item's own engineered representation and
         // travels in the form the format owns, not as a property value.
         if ((owner == "Xformable") && ((name == "translation") || (name == "rotation") || (name == "scale"))) {

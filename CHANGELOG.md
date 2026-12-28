@@ -14,6 +14,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
+- A USD file keeps the locks of your items and which plants move in the wind.
 
 #### All programs
 
@@ -21,6 +22,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::property`: `Sealed_write_scope`, for a reader that finishes items which the file locks (`doc/erhe/item.md` "Locks of a loaded tree").
+- `erhe::usd`: a save writes the locks and the other flags of the user, and `load_usd()` reads them (`doc/erhe/usd.md` "Item flags").
+  Version 0.1.0 opens such a file and takes the flags too, but an item with `lock_edit` misses the `erhe:` values that it
+  reads after the lock, for example `erhe:Mesh:shadow_cast`; a save with that version then drops them.
 - `erhe::imgui`: `Imgui_settings::strong_font` and `Imgui_renderer::strong_font()`, a heavier weight of the primary font for a program that names one.
 - `erhe::window`: `Window_configuration::screen_orientation`, `landscape` as before or `any` (`doc/erhe/window.md` "Orientation of the screen"), and `turn_emulated_screen()` for tests.
 - `erhe::window`: `Context_window::has_native_window()` (`doc/erhe/window.md` "Background").
@@ -90,6 +95,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::scene`: `collect_instance_override_items()` and `collect_instance_overrides()` take an `Instance_flag_overrides` (`doc/erhe/scene.md`).
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
 - `erhe::scene_renderer`: `Forward_renderer::prewarm_material_variants()` (`Material_prewarm_parameters`, `Shader_bool_force_masks`) requests the library keys of materials under several environments and force mask pairs, each distinct key once; `prewarm_standard_variants()` takes its `extra_materials` through it.

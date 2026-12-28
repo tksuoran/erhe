@@ -48,7 +48,8 @@ flag cleared on one tree (set_item_property foliage_animation false):
     both (no lightmap, shown again, sway) with one relayout (log lines);
     the last source's flag reverts the partition;
   - replacing a rock by a tree gives the flag and wind; undo restores it;
-  - a save and reload keeps a cleared flag cleared, and a file whose records
+  - a save and reload keeps a cleared flag cleared, as .gltf and as .usda
+    (there the other tree still moves), and a file whose records
     are older than Kit_piece.version 1 (the flag and the version stripped)
     loads with the flag set on both trees.
 
@@ -174,12 +175,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
 
 import prepared_asset_verify as pav  # noqa: E402
+from erhe_mcp import print_skips, skip  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 
 DEFAULT_EDITOR = editor_build.default_editor()
 REPO_ROOT  = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR = os.path.join(REPO_ROOT, "logs", "foliage_wind")
+USD_PROBE  = os.path.join(REPO_ROOT, "src", "erhe", "usd", "test", "data", "cube.usda")
 
 # One piece of each vegetation shape and its x position, small to large. The grass tuft stands at the origin
 # (identity transform: a swaying mesh keeps node-space vertices there).
@@ -432,7 +435,7 @@ def identical(a, b):
     return a == b
 
 
-def build_scene(editor, pieces, center, center_z=0.0):
+def create_empty_scene(editor):
     before = set(editor.scene_names())
     editor.call("create_scene")
     deadline = time.monotonic() + 60.0
@@ -443,6 +446,13 @@ def build_scene(editor, pieces, center, center_z=0.0):
     if scene is None:
         raise RuntimeError("create_scene made no scene")
     editor.wait_idle()
+    return scene
+
+
+def build_scene(editor, pieces, center, center_z=0.0, scene=None):
+    """The pieces on a ground in the sun, in `scene` or in a new scene."""
+    if scene is None:
+        scene = create_empty_scene(editor)
     editor.call("create_material", {"scene_name": scene, "name": "Ground Material", "base_color": [0.6, 0.6, 0.55],
                                     "roughness": 0.9, "metallic": 0.0})
     editor.wait_idle()
@@ -876,6 +886,33 @@ def strip_flag_records(source, target):
     return stripped
 
 
+def run_flag_usd(s, columns):
+    """A plant of a .usda scene still moves after a reload, and a cleared one stands still."""
+    path = os.path.join(OUTPUT_DIR, "flag_scene.usda")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write('#usda 1.0\n\ndef Xform "Level"\n{\n}\n')
+    s.e.close(s.scene)
+    s.scene, pieces = build_scene(s.e, FLAG_PIECES, SPECTRUM_CENTER, scene=s.e.load(path))
+    set_flag(s, pieces[0]["id"], False)
+    wait_states(s, [(False, False), (True, True)])
+    s.e.call("lock_items", {"scene_name": s.scene, "ids": [pieces[1]["id"]]})
+    job  = s.e.client.save("save_scene", {"scene_name": s.scene, "path": path})
+    if job.get("state") != "done":
+        raise RuntimeError(f"save_scene {path} failed: {json.dumps(job)[:400]}")
+    lost = job.get("lost_content") or []
+    s.e.close(s.scene)
+    s.scene = s.e.load(path)
+    wait_follow(s)
+    unsaved = next(entry for entry in s.e.call("list_scenes")["scenes"] if entry["name"] == s.scene)["unsaved_changes"]
+    # A prim name has no blank and no dot, so the pieces are told by their places.
+    states = [(piece["foliage_animation"], piece["wind"]) for piece in sorted(pieces_by_name(s).values(), key=lambda piece: piece["position"][0])]
+    s.set_wind(True)
+    moved, _ = moved_counts(s, "flag_usd", columns)
+    check("save and reload as .usda: nothing is lost, the tree with the flag moves, also as it is locked, and the cleared one does not",
+          not lost and not unsaved and (states == [(False, False), (True, True)]) and (moved[0] == 0) and (moved[1] >= MIN_CHANGED_PIXELS),
+          f"lost {lost}, unsaved {unsaved}, states {json.dumps(states)}, changed pixels {moved}")
+
+
 def run_flag(s, pieces):
     ids = [piece["id"] for piece in pieces]
     check("placed trees carry the foliage animation flag and a wind response", piece_states(s) == [(True, True), (True, True)],
@@ -953,6 +990,10 @@ def run_flag(s, pieces):
     wait_follow(s)
     check("a file of records before Kit_piece.version 1 loads with the flag set on both trees",
           (stripped > 0) and (piece_states(s) == [(True, True), (True, True)]), f"stripped {stripped}, states {json.dumps(piece_states(s))}")
+    if "USD support not built" in (s.e.refusal("describe_usd_file", {"path": USD_PROBE}) or ""):
+        skip("flag: save and reload of a .usda scene", "this editor is built without USD (ERHE_USD_LIBRARY=none)")
+    else:
+        run_flag_usd(s, columns)
     s.set_wind(False)
     print(f"  flag cleared: {png}")
 
@@ -1731,6 +1772,7 @@ def main():
     print(f"\n{len(pav.RESULTS) - len(failed)}/{len(pav.RESULTS)} checks passed")
     for label in failed:
         print(f"  FAILED: {label}")
+    print_skips()
     return 1 if failed else 0
 
 

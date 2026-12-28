@@ -813,6 +813,7 @@ public:
 // top-level ones parented to Usd_load_arguments::root_node); meshes,
 // cameras and lights are attached to the nodes that carry them and are
 // listed here as well, the way the glTF importer lists them.
+// An item the file locks (`lock_edit`) is sealed; a caller that finishes the items holds an erhe::property::Sealed_write_scope.
 class Usd_data final
 {
 public:

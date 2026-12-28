@@ -96,6 +96,12 @@ public:
     static constexpr uint32_t item_flag                    = (1u << 7);
     // The program sets the value on the items it makes, so a set value is not known to be the user's.
     static constexpr uint32_t set_by_program               = (1u << 8);
+
+    // The value is an item flag that only the user sets.
+    [[nodiscard]] static constexpr auto is_user_flag(const uint32_t flags) -> bool
+    {
+        return (flags & (item_flag | set_by_program)) == item_flag;
+    }
 };
 
 // What a row shows of one object's value where objects of one type differ

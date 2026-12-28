@@ -290,4 +290,74 @@ TEST_F(Prim_round_trip, second_save_is_byte_identical)
     EXPECT_EQ(read_file(second_path), read_file(written_path));
 }
 
+// An unset flag writes nothing. A set one comes back on a prim of every class, together with the other values of a
+// locked item, which is sealed.
+TEST_F(Prim_round_trip, flags_come_back_on_every_class)
+{
+    EXPECT_EQ(read_file(written_path).find("erhe:Item_base:"), std::string::npos);
+
+    const std::vector<std::string> names{"World", "Empty", "Group", "cube", "Cloud", "Untyped", "Child"};
+    for (const std::string& name : names) {
+        const std::shared_ptr<erhe::Hierarchy> prim = find_prim(source_root, name);
+        ASSERT_TRUE(prim.operator bool()) << name;
+        if (erhe::is<erhe::scene::Node>(prim.get())) {
+            prim->set_value(erhe::scene::Xformable::bone_property, true);
+            prim->set_value(erhe::scene::Xformable::lock_scale_z_property, true);
+        }
+        if (name == "cube") {
+            prim->set_value(erhe::scene::Mesh::shadow_cast_property, true);
+        }
+        prim->set_value(erhe::Item_base::lock_edit_property, true);
+    }
+    const std::filesystem::path flags_path = temporary_path("prims_flags.usda");
+    const erhe::usd::Usd_save_result save = erhe::usd::save_usda(
+        erhe::usd::Usd_save_arguments{.path = flags_path, .root_node = source_root, .materials = source.data.materials}
+    );
+    ASSERT_TRUE(save.error.empty()) << save.error;
+    EXPECT_TRUE(save.lost_content.empty()) << save.lost_content.front();
+
+    const std::shared_ptr<erhe::scene::Node> flags_root = std::make_shared<erhe::scene::Xform>("flags_root");
+    const erhe::usd::Usd_load_result         flags      = load(flags_path, flags_root);
+    ASSERT_TRUE(flags.error.empty()) << flags.error;
+    for (const std::string& name : names) {
+        const std::shared_ptr<erhe::Hierarchy> prim = find_prim(flags_root, name);
+        ASSERT_TRUE(prim.operator bool()) << name;
+        EXPECT_TRUE (prim->is_lock_edit()) << name;
+        EXPECT_TRUE (prim->is_sealed())    << name;
+        prim->set_value(erhe::Item_base::visible_property, false);
+        EXPECT_TRUE (prim->is_visible())   << name;
+        if (erhe::is<erhe::scene::Node>(prim.get())) {
+            EXPECT_TRUE (prim->get_value(erhe::scene::Xformable::bone_property))         << name;
+            EXPECT_TRUE (prim->get_value(erhe::scene::Xformable::lock_scale_z_property)) << name;
+            EXPECT_FALSE(prim->get_value(erhe::scene::Xformable::lock_scale_x_property)) << name;
+        }
+    }
+    EXPECT_TRUE(find_prim(flags_root, "cube")->get_value(erhe::scene::Mesh::shadow_cast_property));
+}
+
+TEST(Prim_flags, a_flag_that_cannot_be_read_costs_only_itself)
+{
+    const std::filesystem::path path = temporary_path("prims_bad_flags.usda");
+    {
+        std::ofstream stream{path, std::ios::binary};
+        stream <<
+            "#usda 1.0\n"
+            "def Xform \"A\"\n"
+            "{\n"
+            "    custom string erhe:Item_base:lock_edit = \"maybe\"\n"
+            "    custom float3 erhe:Xformable:lock_scale_x = (1, 2, 3)\n"
+            "    custom bool erhe:Item_base:no_such_flag = 1\n"
+            "    custom bool erhe:Xformable:lock_scale_y = 1\n"
+            "}\n";
+    }
+    const std::shared_ptr<erhe::scene::Node> root   = std::make_shared<erhe::scene::Xform>("import_root");
+    const erhe::usd::Usd_load_result         result = load(path, root);
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const std::shared_ptr<erhe::Hierarchy> prim = find_prim(root, "A");
+    ASSERT_TRUE(prim.operator bool());
+    EXPECT_FALSE(prim->is_lock_edit());
+    EXPECT_FALSE(prim->get_value(erhe::scene::Xformable::lock_scale_x_property));
+    EXPECT_TRUE (prim->get_value(erhe::scene::Xformable::lock_scale_y_property));
+}
+
 } // anonymous namespace

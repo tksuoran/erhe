@@ -11,7 +11,6 @@
 
 #include "scene/generated/gltf_source_reference.hpp"
 
-#include "erhe_defer/defer.hpp"
 #include "erhe_gltf/gltf_item_flags.hpp"
 #include "erhe_property/dependency_property.hpp"
 #include "erhe_property/property_string.hpp"
@@ -541,9 +540,7 @@ void import_physics(
     ) {
         node_physics_system.set_collision_shape(*node, create_info.collision_shape, source_scale);
         // The reader has applied the node's lock_edit, which is against edits, not against the rest of its load.
-        const bool sealed = node->is_sealed();
-        node->unseal();
-        ERHE_DEFER( if (sealed) { node->seal(); } );
+        const erhe::property::Sealed_write_scope load_scope;
         write_node_physics_create_info(*node, create_info);
         if (collision_mesh) {
             node->set_value(Node_physics::collision_mesh_property, erhe::property::Weak_object_reference{collision_mesh});

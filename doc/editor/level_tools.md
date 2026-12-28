@@ -4700,7 +4700,8 @@ turn a piece shows its loaded mesh, the same geometry. The pending pieces count
 as work in flight (`App_context::get_async_in_flight_count()`): `get_async_status`
 is not idle, a save waits, and viewport hover and picking are gated. A piece
 that follows its kit by then (an edit gave it its brush) is left as it is, and
-closing the scene drops its queue.
+closing the scene drops its queue. A piece with `lock_edit` is refreshed too: the
+lock is against edits.
 Once the last piece of a scene is refreshed the navigation item's input check
 runs. For each node carrying `Kit_piece` the refresh reads the record (`read_piece_values()`: known shape,
 readable text, values in range) and gives the node the cached brush of those

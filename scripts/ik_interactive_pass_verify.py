@@ -1797,8 +1797,8 @@ def section_7(rig: Rig):
             with open(usd_path, encoding="utf-8") as handle:
                 written = "erhe:Ik:limit_x" in handle.read()
             lost = [entry for entry in job.get("lost_content", []) if "'bone_1'" in entry]
-            check_true("7.3 saving as USD writes the IK limit of a bone without a USD skeleton and names its bone mark as lost",
-                       written and (len(lost) == 1) and ("Ik." not in lost[0]), f"written={written} lost={lost}")
+            check_true("7.3 saving as USD writes the IK limit of a bone without a USD skeleton and loses nothing of it",
+                       written and not lost, f"written={written} lost={lost}")
 
         offset = log_size()
         closed = list(reversed(opened))

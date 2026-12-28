@@ -15,7 +15,8 @@ with a container of another scene (the store is refused) and with a read-only on
   usd    a USD scene with curves, which its file cannot hold: a plain save warns and asks nothing; Close and Exit ask
          after their save, Exit once for all scenes; Keep Open keeps the scenes, the other answer goes on; the question
          comes too for a scene that is saved and unchanged, and after Don't Save; a long list is shortened; a USD scene
-         that loses nothing, or that is only opened, closes and exits without the question
+         that loses nothing, or that is only opened, closes and exits without the question; locks and other flags of
+         the user come back, on an item of the scene and in an instance
 
     py -3 scripts/save_close_verify.py [--editor <path>] [--only-close] [--only-exit] [--only-shape] [--only-usd]
 
@@ -360,8 +361,99 @@ def is_changed(editor, scene):
     return (entry is not None) and entry["unsaved_changes"]
 
 
+def is_set(editor, scene, item, name):
+    listed = editor.call("get_item_properties", {"scene_name": scene, "item_name": item})["properties"]
+    return next(entry["value"] for entry in listed if entry["name"].split(".")[-1] == name) in (True, "true")
+
+
+INSTANCE_TARGET = """#usda 1.0
+(
+    defaultPrim = "Widget"
+)
+
+def Xform "Widget"
+{
+    def Xform "arm"
+    {
+        def Mesh "plate"
+        {
+            uniform token subdivisionScheme = "none"
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 2, 3]
+            point3f[] points = [(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1)]
+            custom bool erhe:Item_base:lock_edit = 1
+        }
+    }
+
+    def Xform "leg"
+    {
+        custom bool erhe:Item_base:lock_edit = 1
+    }
+}
+"""
+
+INSTANCE_SCENE = """#usda 1.0
+(
+    defaultPrim = "Carrier"
+)
+
+def Xform "Carrier" (
+    references = @./instance_target.usda@
+)
+{
+    over "arm"
+    {
+        over "plate"
+        {
+            custom bool erhe:Mesh:shadow_cast = 0
+        }
+    }
+}
+"""
+
+
+def run_usd_instance_flags(editor, directory):
+    """The flags of the content of an instance: the template's, and those of the instance on an `over`."""
+    with open(os.path.join(directory, "instance_target.usda"), "w", encoding="utf-8") as handle:
+        handle.write(INSTANCE_TARGET)
+    path = os.path.join(directory, "instance.usda")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(INSTANCE_SCENE)
+    scene = editor.load(path)
+    editor.wait_idle()
+
+    def set_value(item, name, value):
+        editor.call("set_item_property", {"scene_name": scene, "item_name": item, "property": name, "value": value})
+        editor.wait_idle()
+
+    def is_refused(item):
+        return editor.refusal("set_item_property", {"scene_name": scene, "item_name": item, "property": "lock_scale_y", "value": True}) is not None
+
+    check("usd: an item that the template locks is locked in the instance and has the value of the instance's file",
+          is_set(editor, scene, "plate", "lock_edit") and is_refused("plate") and not is_set(editor, scene, "plate", "shadow_cast"))
+    set_value("leg", "lock_edit", False)
+    set_value("arm", "lock_rotation_x", True)
+    editor.call("set_node_transform", {"scene_name": scene, "node_name": "arm", "space": "local", "translation": [1.0, 2.0, 3.0]})
+    set_value("arm", "lock_edit", True)
+    lost = save_in(editor, scene, path).get("lost_content") or []
+    editor.close(scene)
+    scene = editor.load(path)
+    editor.wait_idle()
+    node  = next(node for node in editor.call("get_scene_nodes", {"scene_name": scene})["nodes"] if node["name"] == "arm")
+    moved = node.get("position") or node.get("translation") or node
+    check("usd: a lock set and a lock taken back in an instance come back, with the transform of the locked item",
+          not lost and is_set(editor, scene, "arm", "lock_edit") and is_refused("arm") and is_set(editor, scene, "arm", "lock_rotation_x")
+          and not is_set(editor, scene, "leg", "lock_edit") and is_set(editor, scene, "plate", "lock_edit")
+          and (moved == [1.0, 2.0, 3.0]), f"lost {lost}, arm at {moved}")
+    set_value("Widget", "lock_rotation_x", True)
+    lost = save_in(editor, scene, path).get("lost_content") or []
+    check("usd: a lock of the instance's own target, which is one prim with the carrier, is lost",
+          (len(lost) == 1) and ("'Widget'" in lost[0]) and ("lock_rotation_x" in lost[0]), str(lost))
+    editor.close(scene)
+
+
 def run_usd_settings(editor, directory):
-    """Settings that a USD file cannot hold: locks, and properties that name another object."""
+    """Settings that a USD file holds (locks and other flags of the user) or not (properties that name another object)."""
     grid = "res/editor/assets/textures/grid.png"
     path = os.path.join(directory, "textured.usda")
     text = read_text(os.path.join(os.path.dirname(CUBE), "textured.usda"))
@@ -388,16 +480,26 @@ def run_usd_settings(editor, directory):
     set_value(mesh, "lock_rotation_x", True)
     set_value(mesh, "lock_edit", True)
     lost = save()
-    check("usd: the locks of an item are one entry that names it",
-          (len(lost) == 1) and (f"'{mesh}'" in lost[0]) and ("lock_rotation_x" in lost[0]) and ("lock_edit" in lost[0]), str(lost))
+    editor.close(scene)
+    scene = editor.load(path)
+    editor.wait_idle()
+    entry = list_scene(editor, scene)
+    undo  = editor.call("get_undo_redo_stack").get("undo")
+    check("usd: the locks of an item come back, and the opened scene has no change and no undo step",
+          not lost and is_set(editor, scene, mesh, "lock_rotation_x") and is_set(editor, scene, mesh, "lock_edit")
+          and not is_set(editor, scene, mesh, "lock_scale_x") and not entry["unsaved_changes"] and not undo, f"lost {lost}, {entry}, undo {undo}")
+    refusal = editor.refusal("set_item_property", {"scene_name": scene, "item_name": mesh, "property": "lock_scale_x", "value": True})
+    check("usd: the item that the file locks refuses an edit", (refusal is not None) and ("lock_edit" in refusal), str(refusal))
     set_value(mesh, "lock_edit", False)
     set_value(mesh, "lock_rotation_x", False)
     editor.call("create_bone", {"scene_name": scene, "name": "pole"})
     editor.wait_idle()
     set_value("pole", "Ik.pole_target", mesh)
     lost = save()
-    check("usd: the mark and the pole target of a bone are one entry",
-          (len(lost) == 1) and ("'pole'" in lost[0]) and ("Ik.pole_target" in lost[0]) and ("bone" in lost[0].split(":", 1)[1]), str(lost))
+    text = read_text(path)
+    check("usd: the pole target of a bone is lost, its mark is not, and a lock taken back is out of the file",
+          (len(lost) == 1) and ("'pole'" in lost[0]) and ("written: Ik.pole_target (" in lost[0]) and ("erhe:Xformable:bone = 1" in text)
+          and (":lock_" not in text), str(lost))
     texture  = editor.call("get_item_properties", {"scene_name": scene, "item_name": material})["properties"]
     texture  = next(entry["value"] for entry in texture if entry["name"] == "base_color_texture")
     set_value(material, "detail_blend_texture", texture)
@@ -481,6 +583,7 @@ def run_usd(args, directory):
           (list_scene(editor, scene) is None) and not is_asked(editor, CLOSE_LOST))
 
     run_usd_settings(editor, directory)
+    run_usd_instance_flags(editor, directory)
 
     scenes = [open_cube(editor, directory, name) for name in ("exit_curve", "exit_whole", "exit_other")]
     add_curve(editor, scenes[0], "First")

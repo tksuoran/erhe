@@ -1816,6 +1816,7 @@ void Level_kits::refresh_scene(const std::shared_ptr<Scene_root>& scene_root, st
                 mesh->enable_flag_bits(Editor_item_flags::foliage_animation);
                 ++refresh.report.migrated_count;
             }
+            const erhe::property::Sealed_write_scope load_scope;
             mesh->set_value(Kit_piece::version_property, c_kit_piece_version);
         }
         refresh.pieces.push_back(mesh);
@@ -1837,6 +1838,8 @@ auto Level_kits::refresh_piece(Scene_refresh& refresh, const std::shared_ptr<erh
     if (!record.has_value() || (mesh->get_item_host() != &scene_root)) {
         return false; // no longer a piece of the scene
     }
+    // lock_edit is against edits, and the kit gives the piece what its record says.
+    const erhe::property::Sealed_write_scope load_scope;
     {
         // A loaded mesh sways as its shape does, also one this refresh keeps.
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root.item_host_mutex};

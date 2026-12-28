@@ -3136,6 +3136,7 @@ auto make_import_usd_operation(
 ) -> Usd_import_result
 {
     ERHE_PROFILE_FUNCTION();
+    const erhe::property::Sealed_write_scope load_scope; // finishes the items that the file locks
 
     Usd_import_result import_result{};
     if (!scene_root) {
@@ -3314,6 +3315,7 @@ auto load_usd_prefab_template(
 ) -> Usd_prefab_template
 {
     ERHE_PROFILE_FUNCTION();
+    const erhe::property::Sealed_write_scope load_scope; // finishes the items that the file locks
 
     Usd_prefab_template usd_template{};
     if (context.graphics_device == nullptr) {
@@ -3486,6 +3488,7 @@ auto load_usd_prefab_template(
 auto open_scene_usd(App_context& context, const std::filesystem::path& path) -> std::shared_ptr<Scene_root>
 {
     ERHE_PROFILE_FUNCTION();
+    const erhe::property::Sealed_write_scope load_scope; // finishes the items that the file locks
 
     if (context.graphics_device == nullptr) {
         log_parsers->error("open_scene_usd '{}': no graphics device", path.generic_string());

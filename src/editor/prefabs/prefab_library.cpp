@@ -1144,6 +1144,9 @@ void attach_prefab_instance(
     const std::vector<erhe::Composition_variant_selection>* authored_variant_selections
 )
 {
+    // The copy of an item that the template locks is sealed.
+    const erhe::property::Sealed_write_scope load_scope;
+
     // The selection the arc records is the arc's, as the file spells it:
     // that is what a USD save writes back on the carrier. The template's own
     // selection is the part of it the template consumes - the rest selects
@@ -1223,8 +1226,6 @@ void attach_prefab_instance(
             // through it to its children.
             clone_prim->Hierarchy::set_parent(node);
         }
-        // The counterpart link comes BEFORE any seal: set_reference and
-        // clear_value are both refused on a sealed object (D24).
         link_instance_to_template(clone_prim, child);
         link_carrier_values_to_target(node, child);
         clone_prims.push_back(clone_prim);
@@ -1298,7 +1299,10 @@ void refresh_instance_subtrees(
             // back on the fresh ones, so a template reload keeps the
             // user's edits inside the instance.
             const std::vector<erhe::scene::Instance_override> overrides =
-                erhe::scene::collect_instance_overrides(*node.get());
+                erhe::scene::collect_instance_overrides(
+                    *node.get(),
+                    is_sealed_instance_carrier(*node) ? erhe::scene::Instance_flag_overrides::ignore : erhe::scene::Instance_flag_overrides::collect
+                );
             node->set_composition_arcs(std::vector<erhe::Composition_arc>{});
             while (!node->get_children().empty()) {
                 const std::shared_ptr<erhe::Hierarchy> child = node->get_children().back();

@@ -483,7 +483,9 @@ qualified name / D16 text pairs, the transform as a matrix plus the authored
 xformOp stack, and a material binding as the path of the material item, so it
 survives the items it came from - that form is what `erhe::gltf` writes, what
 a file reader produces, and what `apply_instance_overrides` puts back on a
-freshly attached instance.
+freshly attached instance. Both take an `Instance_flag_overrides`: `collect`
+adds the flags of the user that differ from the counterpart's, `ignore` is for
+an instance that the editor seals, whose flags are the seal.
 
 An override path is the path the file's own composition gives the item, so it
 skips the extra level erhe keeps at every carrier it crosses, not only at the

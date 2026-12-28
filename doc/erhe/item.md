@@ -140,6 +140,16 @@ The editor's draw-list filters still test the individual flag bits: each of
 them separates one KIND of editor-only content (the tool pass, the brush
 pass, the rendertarget overlay pass), which `purpose` cannot express.
 
+## Locks of a loaded tree
+
+A file can hold `lock_edit`, which is against edits and not against the rest of
+the load. The item is sealed as soon as the flag is set, and code that finishes
+it holds an `erhe::property::Sealed_write_scope`: while one lives, the writes of
+its thread reach sealed objects. No code takes a seal off for a while, so none
+can be left off. A copy of a locked item is sealed, so the making of an instance
+from a template holds a scope too. `scripts/lock_edit_verify.py` locks an item of
+every kind, saves, opens and imports it in both formats and tries an edit.
+
 ## Prim classes
 
 Every scene is one tree of prims and the erhe class of a prim sits in a

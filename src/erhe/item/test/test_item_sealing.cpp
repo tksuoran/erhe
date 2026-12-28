@@ -96,3 +96,21 @@ TEST(Item_sealing, lock_edit_property_lifts_the_seal)
     EXPECT_TRUE(item->set_value(erhe::Item_base::name_property.get(), erhe::property::Property_value{std::string{"renamed"}}));
     EXPECT_EQ(item->get_name(), "renamed");
 }
+
+// The load of a file finishes an item that the file has locked; the seal is on all the time.
+TEST(Item_sealing, a_write_scope_reaches_a_sealed_item_and_leaves_it_sealed)
+{
+    auto item = std::make_shared<Locked_item>("i");
+    {
+        const erhe::property::Sealed_write_scope outer;
+        item->set_lock_edit(true);
+        {
+            const erhe::property::Sealed_write_scope inner;
+        }
+        EXPECT_TRUE(item->is_sealed());
+        EXPECT_TRUE(item->set_value(erhe::Item_base::name_property.get(), erhe::property::Property_value{std::string{"loaded"}}));
+    }
+    EXPECT_TRUE(item->is_sealed());
+    EXPECT_FALSE(item->set_value(erhe::Item_base::name_property.get(), erhe::property::Property_value{std::string{"renamed"}}));
+    EXPECT_EQ(item->get_name(), "loaded");
+}

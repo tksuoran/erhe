@@ -243,6 +243,11 @@ the save leaves edits of a terrain or of a kit shape's graph out, and go on once
 and that they ask when a USD file cannot hold content of the scene
 (`doc/editor/operations.md` "Unsaved changes").
 
+`scripts/lock_edit_verify.py` locks every item of scenes with each kind of item,
+saves them as glTF and as USD, opens and imports the files, and checks that each
+item with the lock is sealed and refuses an edit
+(`doc/erhe/item.md` "Locks of a loaded tree").
+
 `scripts/normal_edit_verify.py` checks normal and tangent frame editing
 (`doc/editor/operations.md` "Corner frame edits"); `--only numeric` covers the
 MCP tools: Geometry values, GPU vertex bytes, undo and redo, addressing, the
