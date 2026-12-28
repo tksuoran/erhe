@@ -15,6 +15,8 @@ save: `doc/editor/scene_serialization.md`.
   save does not report it as lost content (`doc/erhe/usd.md` "Lost content"); only `Ik.pole_target` is reported. A general
   report has to leave out the references that the file stores in another way. The same holds for item flags without a USD
   attribute (`lock_edit`, the channel locks, `ik_lock`, `exclude_from_prefab`, ...); only `bone` is reported.
+- Physics joint settings get other names when `src/erhe/usd/test/data/physics.usda` is opened in the editor, saved as USD and
+  opened again: "Physics Joints" becomes "Physics_Joints", and "Swing" a second "Hinge_settings". Seen, cause not known.
 - Export cancel (`doc/editor/scene_serialization.md` "Cancelling"): not yet run
   are a cancel during the PVS bake stage, during a navigation build and during
   Bake World-Space Meshes, and a click on the status line's Cancel button;
