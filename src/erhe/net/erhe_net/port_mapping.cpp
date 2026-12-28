@@ -281,10 +281,9 @@ void Port_mapping::set_status(const Port_mapping_status& status)
     }
 }
 
-auto Port_mapping::wait_for_stop(const std::chrono::milliseconds time) -> bool
+auto Port_mapping::wait_for_stop(const std::chrono::steady_clock::time_point deadline) -> bool
 {
-    std::unique_lock<std::mutex>                lock{m_mutex};
-    const std::chrono::steady_clock::time_point deadline = m_clock.now() + time;
+    std::unique_lock<std::mutex> lock{m_mutex};
     while (!m_is_asked_to_stop && (m_clock.now() < deadline)) {
         m_clock.wait_until(m_changed, lock, deadline);
     }
@@ -330,12 +329,15 @@ void Port_mapping::keep_open(const Port_mapping_settings& settings)
         return;
     }
     do {
+        // Before the status, so that who has seen it can move the clock past it
+        const std::chrono::steady_clock::time_point deadline =
+            m_clock.now() + ((failure == Port_mapping_failure::none) ? router_port.get_time_to_renewal() : router_port.get_time_to_retry());
         set_status(
             (failure == Port_mapping_failure::none)
                 ? router_port.get_status()
                 : Port_mapping_status{.state = Port_mapping_state::lost, .failure = failure}
         );
-        if (wait_for_stop((failure == Port_mapping_failure::none) ? router_port.get_time_to_renewal() : router_port.get_time_to_retry())) {
+        if (wait_for_stop(deadline)) {
             break;
         }
         failure = (failure == Port_mapping_failure::none) ? router_port.renew() : failure;

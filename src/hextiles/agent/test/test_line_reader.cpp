@@ -136,15 +136,14 @@ TEST(Line_reader, more_lines_than_the_queue_holds_all_arrive)
 
 TEST(Line_reader, a_reader_that_goes_while_the_thread_is_blocked_in_read_is_harmless)
 {
-    Pipe pipe; // nothing is written, and the write end stays open
+    Pipe pipe; // one line is written, and the write end stays open
     const int descriptor = pipe.get_read();
     pipe.leave_read_open();
     {
         Line_reader reader{descriptor};
         reader.start();
-        std::vector<Input_line> lines;
-        reader.take_lines(lines, std::chrono::milliseconds{20});
-        EXPECT_TRUE(lines.empty());
+        pipe.write_text("first\n");
+        EXPECT_EQ(take(reader, 1).size(), 1u); // the thread goes on to read what does not come
         EXPECT_FALSE(reader.is_at_end());
     }
     pipe.write_text("late\n"); // the thread wakes up, finds the state of the gone reader and ends by itself

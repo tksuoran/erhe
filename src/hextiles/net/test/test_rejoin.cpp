@@ -426,16 +426,48 @@ TEST_F(Rejoin, players_with_other_definitions_play_with_those_of_the_host)
 TEST_F(Rejoin, a_player_who_is_silent_is_away)
 {
     // Nothing closes the connection, as when the cable is pulled
-    alive_timing = Alive_timing{.interval = std::chrono::milliseconds{0}}; // a sign in each poll
+    alive_timing = Alive_timing{};
     open(Host_settings{});
     ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(1), 0, Raw_player::last));
-    advance_clock(alive_timing.silence_limit - std::chrono::seconds{1});
+    const auto got_sign = [this]() -> bool { return std::find(raw->received.begin(), raw->received.end(), encode(Alive_message{})) != raw->received.end(); };
+    EXPECT_FALSE(got_sign());
+    advance_clock(alive_timing.interval);
+    ASSERT_TRUE(poll_until(got_sign));
+    advance_clock(alive_timing.silence_limit - alive_timing.interval);
     host.poll(0);
     EXPECT_FALSE(host.is_away(1));
-    advance_clock(std::chrono::seconds{2});
+    advance_clock(std::chrono::milliseconds{1});
     ASSERT_TRUE(poll_until([this]() -> bool { return host.is_away(1); }));
-    const bool got_signs = std::find(raw->received.begin(), raw->received.end(), encode(Alive_message{})) != raw->received.end();
-    EXPECT_TRUE(got_signs);
+}
+
+// The signs come at times of the system, so in a script they do not end the silence that advance_time makes
+TEST_F(Rejoin, signs_of_life_end_a_silence_unless_the_clock_is_that_of_one_process)
+{
+    host.close();
+    for (const Clock_scope scope : {Clock_scope::all_ends, Clock_scope::process}) {
+        Program_clock     own_clock{Clock_mode::deterministic, scope};
+        erhe::net::Server server;
+        server.set_clock(clock.get_limit_clock());
+        std::optional<erhe::net::Connection_id> player; // that has joined
+        server.set_receive_handler([&player](const erhe::net::Connection_id connection, const std::span<const std::byte>) -> void { player = connection; });
+        ASSERT_TRUE(server.listen("127.0.0.1", port));
+        Client_session client{get_shared_tiles(), own_clock};
+        ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
+        const auto poll_both_until = [this, &server, &client](const std::function<bool()>& condition) -> bool {
+            return poll_until([&server, &client, &condition]() -> bool { server.poll(0); client.poll(0); return condition(); });
+        };
+        ASSERT_TRUE(poll_both_until([&player]() -> bool { return player.has_value(); }));
+        own_clock.advance(std::chrono::seconds{20});
+        own_clock.begin_frame();
+        own_clock.begin_frame(); // what arrives from here on was sent after it
+        ASSERT_FALSE(client.has_host_answered());
+        server.send(player.value(), encode(Alive_message{}));
+        ASSERT_TRUE(poll_both_until([&client]() -> bool { return client.has_host_answered(); }));
+        own_clock.advance(std::chrono::seconds{20});
+        own_clock.begin_frame();
+        client.poll(0);
+        EXPECT_EQ(client.get_session_state() == Session_state::closed, scope == Clock_scope::process);
+    }
 }
 
 TEST_F(Rejoin, time_in_which_the_program_stood_still_is_no_silence)
@@ -456,6 +488,7 @@ TEST_F(Rejoin, a_host_that_is_silent_is_lost)
 {
     host.close();
     erhe::net::Server server;
+    server.set_clock(clock.get_limit_clock());
     int               sign_count = 0;
     server.set_connected_handler(
         [&server](const erhe::net::Connection_id connection, const std::string&) -> void {
@@ -470,26 +503,25 @@ TEST_F(Rejoin, a_host_that_is_silent_is_lost)
     );
     ASSERT_TRUE(server.listen("127.0.0.1", port));
     Client_session client{get_shared_tiles(), clock};
-    client.set_alive_timing(Alive_timing{.interval = std::chrono::milliseconds{0}});
     std::vector<Session_end> ends;
     client.set_end_handler([&ends](const Session_end end) -> void { ends.push_back(end); });
     ASSERT_TRUE(client.connect("127.0.0.1", port, "Bob"));
-    ASSERT_TRUE(
-        poll_until(
-            [&server, &client, &sign_count]() -> bool {
-                server.poll(0);
-                client.poll(0);
-                return (client.get_session_state() == Session_state::lobby) && (sign_count > 0);
-            }
-        )
-    );
-    client.set_alive_timing(Alive_timing{}); // no more than the server reads
-    advance_clock(Alive_timing{}.silence_limit + std::chrono::seconds{1});
+    const auto poll_both_until = [this, &server, &client](const std::function<bool()>& condition) -> bool {
+        return poll_until([&server, &client, &condition]() -> bool { server.poll(0); client.poll(0); return condition(); });
+    };
+    ASSERT_TRUE(poll_both_until([&client]() -> bool { return client.get_session_state() == Session_state::lobby; }));
+    EXPECT_EQ(sign_count, 0);
+    advance_clock(Alive_timing{}.interval);
+    ASSERT_TRUE(poll_both_until([&sign_count]() -> bool { return sign_count > 0; }));
+    EXPECT_EQ(sign_count, 1);
+    advance_clock(Alive_timing{}.silence_limit - Alive_timing{}.interval);
+    client.poll(0);
+    EXPECT_EQ(client.get_session_state(), Session_state::lobby);
+    advance_clock(std::chrono::milliseconds{1});
     client.poll(0);
     ASSERT_EQ(client.get_session_state(), Session_state::closed);
     EXPECT_EQ(client.get_end(), Session_end::connection_lost);
     EXPECT_EQ(ends, std::vector<Session_end>{Session_end::connection_lost});
-    EXPECT_GT(sign_count, 0);
 }
 
 TEST_F(Rejoin, a_host_that_leaves_tells_all_that_the_game_is_over)
@@ -512,6 +544,7 @@ TEST_F(Rejoin, the_place_in_the_game_is_known_before_the_first_view)
 {
     host.close();
     erhe::net::Server                        server;
+    server.set_clock(clock.get_limit_clock());
     std::optional<erhe::net::Connection_id> player;
     server.set_connected_handler(
         [&server, &player](const erhe::net::Connection_id connection, const std::string&) -> void {

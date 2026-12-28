@@ -4,6 +4,9 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 namespace hextiles::test {
 
@@ -62,6 +65,34 @@ TEST(Program_clock, an_advance_moves_both_in_the_next_frame_and_what_arrives_the
     clock.begin_frame();
     EXPECT_EQ(clock.get_limit_time(),   limit + seconds{34});
     EXPECT_EQ(clock.get_arrival_time(), limit + seconds{34});
+}
+
+TEST(Program_clock, the_clock_of_the_limits_wakes_who_waits_for_it_and_goes_on_with_the_system_after_the_frames)
+{
+    for (const bool ends : {false, true}) { // the frames end, else the time is advanced
+        Program_clock                   clock{Clock_mode::deterministic};
+        const erhe::time::Clock&        limits   = clock.get_limit_clock();
+        const Program_clock::Time_point deadline = limits.now() + std::chrono::milliseconds{1};
+        std::mutex                      mutex;
+        std::condition_variable         condition;
+        std::thread waiting{
+            [&limits, &mutex, &condition, deadline]() -> void {
+                std::unique_lock<std::mutex> lock{mutex};
+                while (limits.now() < deadline) {
+                    limits.wait_until(condition, lock, deadline);
+                }
+            }
+        };
+        EXPECT_LT(limits.now(), deadline);
+        if (ends) {
+            clock.end_frames();
+        } else {
+            clock.advance(std::chrono::milliseconds{1});
+            clock.begin_frame();
+        }
+        waiting.join();
+        EXPECT_GE(limits.now(), deadline);
+    }
 }
 
 } // namespace hextiles::test

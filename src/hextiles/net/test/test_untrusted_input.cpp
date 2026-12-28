@@ -329,6 +329,7 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
         host.close();
         ASSERT_TRUE(poll_until([this]() -> bool { return clients[0]->get_session_state() == Session_state::closed; }));
         erhe::net::Server server;
+        server.set_clock(clock.get_limit_clock());
         server.set_connected_handler(
             [&server, &messages](const erhe::net::Connection_id connection, const std::string&) -> void {
                 for (const std::string& message : messages) {
@@ -366,6 +367,7 @@ TEST_F(Untrusted_input, a_client_tells_why_it_can_not_use_the_definitions_of_a_h
     host.close();
     for (const std::pair<Definitions_message, std::string>& broken_case : cases) {
         erhe::net::Server server;
+        server.set_clock(clock.get_limit_clock());
         server.set_connected_handler(
             [&server, &broken_case](const erhe::net::Connection_id connection, const std::string&) -> void { server.send(connection, encode(broken_case.first)); }
         );
@@ -418,6 +420,7 @@ protected:
                 }
             }
         );
+        server.set_clock(clock.get_limit_clock());
         int port = 0;
         for (int candidate = 47000; (candidate < 47200) && (port == 0); ++candidate) {
             port = server.listen("127.0.0.1", candidate) ? candidate : 0;
@@ -464,7 +467,7 @@ protected:
         .coastal_city_count = 1, .land_city_count = 1, .minimum_city_distance = 1, .starting_city_count = 1, .technology_factor = 10, .production_factor = 10
     };
 
-    Program_clock            clock{Clock_mode::deterministic};
+    Program_clock            clock{Clock_mode::deterministic, Clock_scope::all_ends};
     erhe::net::Server        server;
     erhe::net::Connection_id connection{};
     Client_session           client{get_shared_tiles(), clock};

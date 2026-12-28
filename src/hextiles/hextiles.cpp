@@ -479,6 +479,11 @@ public:
         m_frame_demand.on_drawn(next_s);
     }
 
+    ~Hextiles() noexcept override
+    {
+        m_clock.end_frames(); // the thread that closes the port in the router has a time limit
+    }
+
     [[nodiscard]] auto run() -> int
     {
         if (!m_options.script_path.empty()) {

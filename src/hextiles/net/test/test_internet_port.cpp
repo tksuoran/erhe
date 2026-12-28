@@ -38,7 +38,7 @@ class Internet_port_test : public Session_fixture
 {
 protected:
     // No router is asked: it fails at once where it would ask one
-    Internet_port internet_port{Router_settings{}};
+    Internet_port internet_port{Router_settings{}, clock};
 
     [[nodiscard]] auto has_asked() -> bool
     {

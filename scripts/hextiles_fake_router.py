@@ -23,7 +23,7 @@ class Fake_router:
         self.changed = threading.Condition()
         self.address = address
         self.lease_s = lease_s  # of the requests of hextiles; None is its own
-        self.has_nat_pmp = True
+        self.has_nat_pmp = True  # else it knows only the protocol that came after it, and says so
         self.has_upnp = True
         self.refuses = False
         self.entries = {}  # external port: (client, port, lease)
@@ -84,7 +84,7 @@ class Fake_router:
     def _answer_nat_pmp(self, request):
         self.requests.append("nat-pmp")
         if not self.has_nat_pmp:
-            return None
+            return struct.pack(">BBHI", 2, 128, 1, 1)  # no answer would take the time limits of hextiles, which stand in a test
         if len(request) == 2:
             return struct.pack(">BBHI", 0, 128, 0, 1) + socket.inet_aton(self.address)
         port, external_port, lease_s = struct.unpack(">HHI", request[4:12])

@@ -75,8 +75,7 @@ TEST_F(Turn_limit, a_silent_agent_is_cut_off_three_times_and_then_resigned)
     ASSERT_NO_FATAL_FAILURE(start_two(2));
     ASSERT_NE(recording, nullptr);
     ASSERT_TRUE(poll_until([this]() -> bool { return clients[0]->get_turn_seconds_left().has_value(); }));
-    EXPECT_GE(clients[0]->get_turn_seconds_left().value(), 59);
-    EXPECT_LE(clients[0]->get_turn_seconds_left().value(), 60);
+    EXPECT_EQ(clients[0]->get_turn_seconds_left().value(), 60);
     EXPECT_FALSE(clients[1]->get_turn_seconds_left().has_value()) << "not its turn";
 
     // Four turns of two silent seats; the fifth cut-off finds player 0 silent for the third time
@@ -259,7 +258,7 @@ TEST_F(Turn_limit, a_human_host_has_no_limit)
     ASSERT_TRUE(poll_until([&results]() -> bool { return !results.empty(); }));
     EXPECT_EQ(results[0], Command_result::ok);
     ASSERT_TRUE(poll_until([this]() -> bool { return clients[0]->get_turn_seconds_left().has_value(); }));
-    EXPECT_GE(clients[0]->get_turn_seconds_left().value(), 59);
+    EXPECT_EQ(clients[0]->get_turn_seconds_left().value(), 60);
     advance_clock(over_the_limit);
     ASSERT_TRUE(poll_until([this]() -> bool { return host.get_view()->current_player == 0; }));
 }

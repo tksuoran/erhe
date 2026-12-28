@@ -7270,6 +7270,10 @@ FORWARDED_ADDRESS = "203.0.113.9"  # what a host types who has forwarded the por
 NEIGHBOR = ("192.0.2.20", 80, 1000)  # what another computer has opened in the router
 
 
+LEASE_S = 2
+RENEWAL_TIME_S = LEASE_S / 2  # hextiles renews the port, or asks again for a lost one, when this time is over
+
+
 def copy_last_invitation(host, name):
     """The one for players elsewhere comes after those of the local addresses."""
     labels = [label for window, label in host.view["items"] if window == "Host Game"]
@@ -7359,7 +7363,7 @@ def play_internet_games(host, client, players):
     host.screenshot("00_no_test_router")
     check(host.quit() == 0, "it quits")
 
-    router = hextiles_fake_router.Fake_router(address=PUBLIC_ADDRESS, lease_s=2)
+    router = hextiles_fake_router.Fake_router(address=PUBLIC_ADDRESS, lease_s=LEASE_S)
     try:
         directories = (host.working_directory, client.working_directory)
 
@@ -7394,19 +7398,20 @@ def play_internet_games(host, client, players):
 
         # The address is shared by the provider for a while, then it is another one
         router.change(address="100.64.0.9")
-        view = host.play({"wait": {"internet": "lost"}})
+        view = host.play({"advance_time": RENEWAL_TIME_S}, {"wait": {"internet": "lost"}})
         check(view["internet"]["failure"] == "no public address" and view["state"] == "lobby", "a router that loses its public address is told")
         check(router.entries == {port: NEIGHBOR}, "and the port is closed")
         host.screenshot("03_lost")
         router.change(address=OTHER_PUBLIC_ADDRESS)
-        host.play({"wait": {"internet": "open", "item": {"item": "Copy Invitation"}}})
+        host.play({"advance_time": RENEWAL_TIME_S}, {"wait": {"internet": "open", "item": {"item": "Copy Invitation"}}})
         host.screenshot("04_other_address")
         check(copy_last_invitation(host, "other").split()[1] == f"{OTHER_PUBLIC_ADDRESS}:{port + 1}", "the router is asked again, and the invitation has the new address")
 
         host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True, "internet": "open"}})
         host.screenshot("05_game")
         renewal_count = router.requests.count("AddPortMapping")
-        check(router.wait_until(lambda r: r.requests.count("AddPortMapping") >= renewal_count + 2) and port + 1 in router.entries, "the port is renewed while the game runs")
+        host.play({"advance_time": RENEWAL_TIME_S})
+        check(router.wait_until(lambda r: r.requests.count("AddPortMapping") > renewal_count) and port + 1 in router.entries, "the port is renewed while the game runs")
         host.play(click("Leave Game", "Game"), click("Leave"), {"wait": {"internet": "closed", "item": {"item": "Host Game", "window": "Menu"}}})
         check(router.entries == {port: NEIGHBOR}, "Leave Game closes the port")
         client.play({"wait": {"state": "closed"}}, click("Back to Menu"), {"wait": {"item": {"item": "Host Game"}}})

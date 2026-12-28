@@ -1831,17 +1831,19 @@ which `hextiles` runs on in tests: how fast the computer is changes nothing. Its
 | Time | Is for | Goes on |
 | --- | --- | --- |
 | `get_time()` | What this program does by itself: ImGui, the gestures, the animation, the sounds, the pause before the next try to rejoin, the questions of the search for lobbies, the lines about the memory | 1/60 s with each update, as in the editor (`Program_clock::frame_duration`), and with `advance_time` |
-| `get_limit_time()` | How long another program or a player may take: the silence of a connection, the time to join, the turn limit and the seconds that a client shows of it, a lobby that no longer answers, the 60 s after a return from the background, the timeout of a `wait` of an agent, `--give-up-after`; and how long the system had stopped this program | only with `advance_time` |
+| `get_limit_time()` | How long another program or a player may take: the silence of a connection, the time to join, the turn limit and the seconds that a client shows of it, a lobby that no longer answers, the time limits of `erhe::net` (to connect, for the handshake, to close, and those of the requests to the router and the lease of its port), the 60 s after a return from the background, the timeout of a `wait` of an agent, `--give-up-after`; and how long the system had stopped this program | only with `advance_time` |
 | `get_arrival_time()` | The limit time of what has arrived in this update | as the limit time, but one update after `advance_time` |
-| `get_time_of_others()` | The signs of life | the clock of the system |
+| `get_time_of_others()` | When the next sign of life is due | the clock of the system |
 
 - A program without a window makes updates much faster than 60 in a second, and thousands when it draws on demand and nothing changes. A limit in updates would end the connection to a slower program after a moment, so frames do not count for limits.
 - The step `advance_time` ("Script") moves both times in one update: the program was frozen, or the others were silent. A message that arrives in that update was sent before, so it is no sign of life from after it, and the limit is over whatever is on its way.
 - A sign of life tells another process that this one is there, and that process can count by the clock of the system, as an agent does. In updates a fast program would send more of them than a slow host takes in one update (`max_messages_in_poll`).
+- A sign of life that arrives does not end a silence on the deterministic clock: it comes at a time of the system, so whether two `advance_time` of 20 s end a connection would depend on how fast the computer is. They do, unless another message came between them. A script waits for what such a message brings.
 - `hextiles_agent` is always on the clock of the system. Its caller speaks to it in real time.
-- `erhe::net` has the clock of the system: the time to make a connection, and the lease of a port in the router ("Open to the Internet"), which is a matter of the router. So has the thread that looks for changed images of a terrain set, which nothing waits for by time.
+- `erhe::net` reads the limit time through `get_limit_clock()`, an `erhe::time::Clock` (`doc/erhe/time.md`), also in the thread that asks the router. When the program ends, `end_frames()` lets this clock go on with the system: no update can advance it any more, and closing the port in a router that does not answer has to end after its 2 s.
+- The thread that looks for changed images of a terrain set has the clock of the system; nothing waits for it by time.
 
-The unit tests of the sessions and of the agent have a deterministic clock too, which goes on with each poll and by `advance_clock()`, so none of them waits.
+The unit tests of the sessions and of the agent have one deterministic clock for all ends (`Clock_scope::all_ends`), which goes on with each poll and by `advance_clock()`, so none of them waits. There the signs of life go by the limit time too, and count.
 
 ## The turn recap
 

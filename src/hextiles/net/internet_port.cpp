@@ -1,6 +1,7 @@
 #include "internet_port.hpp"
 
 #include "host_session.hpp"
+#include "program_clock.hpp"
 #include "session_log.hpp"
 
 #include <array>
@@ -86,8 +87,9 @@ auto get_failure_text(const erhe::net::Port_mapping_failure failure) -> const ch
     return "";
 }
 
-Internet_port::Internet_port(const Router_settings& settings)
+Internet_port::Internet_port(const Router_settings& settings, const Program_clock& clock)
     : m_settings{settings}
+    , m_mapping {clock.get_limit_clock()}
 {
 }
 

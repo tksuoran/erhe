@@ -97,6 +97,7 @@ public:
     [[nodiscard]] auto get_turn_seconds_left() const -> std::optional<int> override;
 
     // Gives the place in the game to anyone who has it; empty before the host let the player in
+    [[nodiscard]] auto has_host_answered() const -> bool; // with any message, since the last connect() or rejoin()
     [[nodiscard]] auto get_token  () const -> const std::string&;
 
 private:

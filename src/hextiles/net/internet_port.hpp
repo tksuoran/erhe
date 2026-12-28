@@ -8,6 +8,7 @@
 namespace hextiles {
 
 class Host_session;
+class Program_clock;
 
 enum class Run_kind : unsigned int {
     by_a_person = 0,
@@ -41,7 +42,7 @@ public:
 class Internet_port
 {
 public:
-    explicit Internet_port(const Router_settings& settings);
+    Internet_port(const Router_settings& settings, const Program_clock& clock);
 
     // Asks the router to open the port at which the host listens. Does nothing and returns false unless the host has an
     // open lobby or game and a key, and the port is one: a game without a key is never opened.

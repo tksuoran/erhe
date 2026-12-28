@@ -82,7 +82,7 @@ Game::Game(
     , m_program_tiles   {tiles}
     , m_listen_address  {make_listen_address()}
     , m_search_port     {make_search_port()}
-    , m_internet_port   {router_settings}
+    , m_internet_port   {router_settings, clock}
     , m_touch_ui        {touch_ui}
     , m_view_settings_store{c_view_path, settings_repair}
     , m_host_key_store  {c_host_key_directory}

@@ -27,7 +27,7 @@ constexpr std::chrono::minutes guard_time{10}; // ends a test whose condition ne
 class Raw_client
 {
 public:
-    explicit Raw_client(int port);
+    Raw_client(int port, const Program_clock& clock);
 
     void send(std::string_view message);
     void poll();
@@ -69,14 +69,14 @@ protected:
     // Polls every end, each time in a new frame of the clock, until the condition holds; false after the guard_time
     [[nodiscard]] auto poll_until(const std::function<bool()>& condition) -> bool;
 
-    // For every timeout of all ends, without waiting; what has arrived meanwhile was sent before
+    // For every timeout of all ends, also those of erhe::net, without waiting; what has arrived meanwhile was sent before
     void advance_clock(Program_clock::Duration duration);
 
     [[nodiscard]] auto make_client() const -> std::unique_ptr<Client_session>;
 
     // For open() and make_client(): no signs of life, which would disturb tests that count messages
     Alive_timing                                 alive_timing{.interval = std::chrono::hours{1}, .silence_limit = std::chrono::hours{1}};
-    Program_clock                                clock{Clock_mode::deterministic};
+    Program_clock                                clock{Clock_mode::deterministic, Clock_scope::all_ends};
     Host_session                                 host{get_shared_tiles(), clock};
     int                                          port{0};
     std::vector<std::unique_ptr<Client_session>> clients;

@@ -76,6 +76,7 @@ Host_session::Host_session(std::shared_ptr<const Tiles> tiles, const Program_clo
     : Session{std::move(tiles)}
     , m_clock{clock}
 {
+    m_server.set_clock(clock.get_limit_clock());
 }
 
 Host_session::~Host_session() noexcept = default;
@@ -549,7 +550,6 @@ void Host_session::on_message(const erhe::net::Connection_id connection, const s
     if ((peer == nullptr) || peer->is_refused || (m_session_state == Session_state::closed)) {
         return;
     }
-    peer->last_heard = std::max(peer->last_heard, m_clock.get_arrival_time());
     ++peer->message_count;
     if (peer->message_count > max_messages_in_poll) {
         refuse(*peer, Refusal_reason::too_many_messages);
@@ -561,6 +561,9 @@ void Host_session::on_message(const erhe::net::Connection_id connection, const s
     if (!client_message.has_value()) {
         refuse(*peer, Refusal_reason::bad_message);
         return;
+    }
+    if (m_clock.counts_signs_of_life() || !std::holds_alternative<Alive_message>(client_message.value())) {
+        peer->last_heard = std::max(peer->last_heard, m_clock.get_arrival_time());
     }
     std::visit([this, peer](const auto& concrete_message) -> void { handle(*peer, concrete_message); }, client_message.value());
 }

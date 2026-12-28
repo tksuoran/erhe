@@ -99,7 +99,7 @@ private:
     void keep_open     (const Port_mapping_settings& settings); // until stop()
     void set_status    (const Port_mapping_status& status);     // of the thread; not when it is to stop
     void change_status (Port_mapping_status status);            // with the mutex
-    [[nodiscard]] auto wait_for_stop(std::chrono::milliseconds time) -> bool;
+    [[nodiscard]] auto wait_for_stop(std::chrono::steady_clock::time_point deadline) -> bool;
 
     const erhe::time::Clock&             m_clock;               // of the lease and of the waits for the router
     mutable std::mutex                   m_mutex;

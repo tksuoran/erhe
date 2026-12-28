@@ -33,6 +33,7 @@ Client_session::Client_session(std::shared_ptr<const Tiles> tiles, const Program
     : Session{std::move(tiles)}
     , m_clock{clock}
 {
+    m_client.set_clock(clock.get_limit_clock());
 }
 
 Client_session::~Client_session() noexcept = default;
@@ -219,6 +220,11 @@ auto Client_session::get_end_text() const -> const char*
     return (m_end == Session_end::refused) ? c_str(m_refusal) : c_str(m_end);
 }
 
+auto Client_session::has_host_answered() const -> bool
+{
+    return m_has_host_answered;
+}
+
 auto Client_session::get_token() const -> const std::string&
 {
     return m_token;
@@ -253,10 +259,13 @@ void Client_session::on_connected()
 
 void Client_session::on_message(const std::span<const std::byte> message)
 {
-    m_last_heard        = std::max(m_last_heard, std::optional<Program_clock::Time_point>{m_clock.get_arrival_time()});
     m_has_host_answered = true;
     const std::optional<Host_message> host_message = decode_host_message(erhe::net::to_string_view(message));
-    if (host_message.has_value() && !std::holds_alternative<Alive_message>(host_message.value())) {
+    const bool is_sign_of_life = host_message.has_value() && std::holds_alternative<Alive_message>(host_message.value());
+    if (!is_sign_of_life || m_clock.counts_signs_of_life()) {
+        m_last_heard = std::max(m_last_heard, std::optional<Program_clock::Time_point>{m_clock.get_arrival_time()});
+    }
+    if (host_message.has_value() && !is_sign_of_life) {
         report_change();
     }
     const bool is_ok = host_message.has_value() && std::visit(

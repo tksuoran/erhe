@@ -29,8 +29,9 @@ constexpr const char* c_address = "127.0.0.1";
 
 }
 
-Raw_client::Raw_client(const int port)
+Raw_client::Raw_client(const int port, const Program_clock& clock)
 {
+    m_client.set_clock(clock.get_limit_clock());
     m_client.set_receive_handler(
         [this](const std::span<const std::byte> message) -> void { received.emplace_back(erhe::net::to_string_view(message)); }
     );
@@ -135,7 +136,7 @@ auto Session_fixture::add_rejoin(const std::string& token) -> Client_session&
 
 auto Session_fixture::add_raw() -> Raw_client&
 {
-    raw_clients.push_back(std::make_unique<Raw_client>(port));
+    raw_clients.push_back(std::make_unique<Raw_client>(port, clock));
     Raw_client& raw_client = *raw_clients.back();
     EXPECT_TRUE(poll_until([&raw_client]() -> bool { return raw_client.is_connected(); }));
     return raw_client;
