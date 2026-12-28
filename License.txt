@@ -581,7 +581,7 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Comes in:  copied to src/miniaudio
         Used for:  sound
         License:   Unlicense OR MIT-0
-        Copyright: Copyright 2020 David Reid
+        Copyright: Copyright 2026 David Reid
         File:      src/miniaudio/miniaudio.h
 
  * miniupnpc

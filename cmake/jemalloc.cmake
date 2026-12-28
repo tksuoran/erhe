@@ -22,13 +22,13 @@
 # nm output) is not generated: JEMALLOC_NO_PRIVATE_NAMESPACE is defined, as
 # jemalloc's own msvc static-library projects do.
 
-set(ERHE_JEMALLOC_VERSION "5.3.1")
+set(ERHE_JEMALLOC_VERSION "5.4.0")
 
 CPMAddPackage(
     NAME          jemalloc
     VERSION       ${ERHE_JEMALLOC_VERSION}
     URL           https://github.com/jemalloc/jemalloc/releases/download/${ERHE_JEMALLOC_VERSION}/jemalloc-${ERHE_JEMALLOC_VERSION}.tar.bz2
-    URL_HASH      SHA256=3826bc80232f22ed5c4662f3034f799ca316e819103bdc7bb99018a421706f92
+    URL_HASH      SHA256=200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d
     DOWNLOAD_ONLY YES
 )
 
@@ -89,7 +89,10 @@ if ((NOT _erhe_jemalloc_stamp_previous STREQUAL _erhe_jemalloc_stamp_content) OR
     message(STATUS "Running jemalloc configure (once per build tree; takes about a minute on Windows)")
     file(REMOVE_RECURSE "${ERHE_JEMALLOC_CONFIGURE_DIR}")
     file(MAKE_DIRECTORY "${ERHE_JEMALLOC_CONFIGURE_DIR}")
+    set(_erhe_jemalloc_configure "${jemalloc_SOURCE_DIR}/configure")
     if (WIN32)
+        # configure splits lists of directories at ":"; the sh of Git takes /c/ for c:/.
+        string(REGEX REPLACE "^([A-Za-z]):/" "/\\1/" _erhe_jemalloc_configure "${_erhe_jemalloc_configure}")
         set(_erhe_jemalloc_path "${_erhe_jemalloc_cc_dir};$ENV{PATH}")
     else ()
         set(_erhe_jemalloc_path "${_erhe_jemalloc_cc_dir}:$ENV{PATH}")
@@ -98,7 +101,7 @@ if ((NOT _erhe_jemalloc_stamp_previous STREQUAL _erhe_jemalloc_stamp_content) OR
         COMMAND ${CMAKE_COMMAND} -E env
             "PATH=${_erhe_jemalloc_path}"
             "CC=${_erhe_jemalloc_cc_name}"
-            ${ERHE_JEMALLOC_SH} "${jemalloc_SOURCE_DIR}/configure" ${_erhe_jemalloc_configure_args}
+            ${ERHE_JEMALLOC_SH} "${_erhe_jemalloc_configure}" ${_erhe_jemalloc_configure_args}
         WORKING_DIRECTORY "${ERHE_JEMALLOC_CONFIGURE_DIR}"
         RESULT_VARIABLE   _erhe_jemalloc_result
         OUTPUT_FILE       "${ERHE_JEMALLOC_CONFIGURE_DIR}/erhe_configure_output.txt"
@@ -115,6 +118,7 @@ endif ()
 # C_SRCS of jemalloc's Makefile.in
 set(_erhe_jemalloc_sources
     arena.c
+    arenas_management.c
     background_thread.c
     base.c
     bin.c
@@ -139,7 +143,6 @@ set(_erhe_jemalloc_sources
     extent_dss.c
     extent_mmap.c
     fxp.c
-    hook.c
     hpa.c
     hpa_central.c
     hpa_hooks.c
@@ -147,8 +150,11 @@ set(_erhe_jemalloc_sources
     hpdata.c
     inspect.c
     jemalloc.c
+    jemalloc_fork.c
+    jemalloc_init.c
     large.c
     log.c
+    malloc_dispatch.c
     malloc_io.c
     mutex.c
     nstime.c
@@ -161,7 +167,6 @@ set(_erhe_jemalloc_sources
     prof_data.c
     prof_log.c
     prof_recent.c
-    prof_stack_range.c
     prof_stats.c
     prof_sys.c
     psset.c
