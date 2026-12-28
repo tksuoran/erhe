@@ -126,7 +126,7 @@ built with the Gradle wrapper of `android-project/`.
 `scripts/hextiles_android.py` builds it and drives a device over adb:
 
 ```sh
-python3 scripts/hextiles_android.py build            # --release, --jobs <n>, --verbose
+python3 scripts/hextiles_android.py build            # --release, --manual <file>, --jobs <n>, --verbose
 python3 scripts/hextiles_android.py install          # --release
 python3 scripts/hextiles_android.py run --wait refused --screenshot frame.png --pull-log log.txt
 python3 scripts/hextiles_android.py run -- --frames 10 --screenshot logs/frame.png
@@ -139,6 +139,9 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
   else the usual places.
 - With more than one device, the commands that use one need `--device <serial>`
   or `ANDROID_SERIAL`.
+- The arguments of hextiles after `--` go through the extra `args` of the intent.
+  Only a debug build takes them, since any application can start the activity
+  (`HextilesActivity.getArguments()`); `run` refuses them for a release build.
 - `run` starts hextiles again (`am start -S`) and succeeds when a line that this
   start logs under the tag `erhe` matches `--wait`. Without `--wait` that is
   "The graphics device is ready", which `erhe::graphics::Device` logs when
@@ -198,6 +201,19 @@ gives SDL only the bars in sight and the cutout of a camera (from API level 30 o
 no insets below it). They are subclasses in the project of hextiles, since `android-project/`
 is a mirror of the SDL fork.
 
+#### The manual
+
+```
+python3 scripts/hextiles_android_manual.py --hextiles <desktop program>
+python3 scripts/hextiles_android.py build --release --manual build/hextiles_android_manual/manual.html
+```
+
+`ManualActivity` shows `doc/manual.html` in a `WebView`, over the game: a
+browser cannot open a file of another application. It has a process of its own,
+`:manual`, so that the memory of the web view goes when it is closed. Links to
+the web go to the browser. The Menu has the button Manual only when the package
+has the file (`hextiles.md` "The manual").
+
 #### Program files
 
 Hextiles reads plain files, so its files are copied out of the APK.
@@ -209,8 +225,8 @@ Hextiles reads plain files, so its files are copied out of the APK.
    build, puts those of the files that git tracks into the assets below
    `program/`, with the content of the working tree, the licence texts and
    `erhe_package.txt`. The asset `program_files.txt` lists them with their
-   SHA-256, after a line with the version. The manual is left out: a browser
-   cannot open a file of another application.
+   SHA-256, after a line with the version. `doc/manual.html` is there when the
+   build has one ("The manual").
 3. `erhe::file::enter_program_directories()` finds that asset and makes
    `program/` of the internal storage hold the files. `program_files.txt` in
    that directory is the stamp. When it equals the asset, nothing is copied.

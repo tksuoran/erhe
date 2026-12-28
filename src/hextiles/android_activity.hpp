@@ -10,6 +10,9 @@ namespace hextiles {
 // Opens the list of programs that the text can be sent with; false where the system has none (all but Android). The text is not logged.
 [[nodiscard]] auto share_text(const std::string& text) -> bool;
 
+// Shows the manual, the HTML file at an absolute path, over the game; false elsewhere than on Android
+[[nodiscard]] auto show_manual(const std::string& path) -> bool;
+
 // A short vibration, 1 .. 100, when the device has a motor; nothing elsewhere
 void vibrate_for_press(int strength_percent);
 

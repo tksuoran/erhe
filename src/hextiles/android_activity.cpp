@@ -39,18 +39,28 @@ namespace {
     return !has_failed;
 }
 
-}
-
-auto share_text(const std::string& text) -> bool
+[[nodiscard]] auto call_with_text(const char* const name, const std::string& text) -> bool
 {
     return call_activity(
-        "shareText", "(Ljava/lang/String;)V",
+        name, "(Ljava/lang/String;)V",
         [&text](JNIEnv& env, const jobject activity, const jmethodID method) -> void {
             const jstring java_text = env.NewStringUTF(text.c_str());
             env.CallVoidMethod(activity, method, java_text);
             env.DeleteLocalRef(java_text);
         }
     );
+}
+
+}
+
+auto share_text(const std::string& text) -> bool
+{
+    return call_with_text("shareText", text);
+}
+
+auto show_manual(const std::string& path) -> bool
+{
+    return call_with_text("showManual", path);
 }
 
 void vibrate_for_press(const int strength_percent)
@@ -106,6 +116,11 @@ void set_background_hosting(const Background_hosting hosting)
 }
 #else
 auto share_text(const std::string&) -> bool
+{
+    return false;
+}
+
+auto show_manual(const std::string&) -> bool
 {
     return false;
 }

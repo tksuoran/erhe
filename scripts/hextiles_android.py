@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Builds, installs, starts and reads the Android package of hextiles (doc/android.md "Hextiles package").
 
-    python3 scripts/hextiles_android.py build [--release]
+    python3 scripts/hextiles_android.py build [--release] [--manual <file>]
     python3 scripts/hextiles_android.py install [--release]
     python3 scripts/hextiles_android.py run [--wait <regex>] [--timeout <s>] [--screenshot <file>] [--pull-log <file>]
-        [-- <arguments of hextiles>]
+        [-- <arguments of hextiles, which only a debug build takes>]
     python3 scripts/hextiles_android.py stop | log [<file>] | uninstall --yes
 
 The commands that use a device take --device <serial> (or ANDROID_SERIAL), which is needed when there is more than one.
@@ -253,6 +253,10 @@ def build(arguments):
                "assembleRelease" if arguments.release else "assembleDebug"]
     if arguments.jobs is not None:
         command.append(f"-PnativeCompileJobs={arguments.jobs}")
+    if arguments.manual is not None:
+        if not arguments.manual.is_file():
+            raise Tool_error(f"there is no manual {arguments.manual}")
+        command.append(f"-PhextilesManual={arguments.manual.resolve()}")
     if not arguments.verbose:
         command.append("-q")
     if subprocess.run(command, cwd=ROOT, env=environment).returncode != 0:
@@ -334,6 +338,10 @@ def screen_note(device):
     return None
 
 
+def is_debuggable(device):
+    return re.search(r"^\s*(?:pkgFlags|flags)=\[[^\]]*\bDEBUGGABLE\b", device.output("shell", "dumpsys", "package", PACKAGE).decode("utf-8", "replace"), re.MULTILINE) is not None
+
+
 def run(arguments):
     check_program_arguments(arguments.program_arguments)
     try:
@@ -341,6 +349,8 @@ def run(arguments):
     except re.error as error:
         raise Tool_error(f"--wait is no regular expression: {error}")
     device = Device(arguments.device)
+    if arguments.program_arguments and not is_debuggable(device):
+        raise Tool_error("the installed package is a release build, which ignores the arguments: install a debug build")
     note   = screen_note(device)
     if note:
         print(f"note: {note}")
@@ -410,6 +420,7 @@ def parse_arguments(argv):
     commands = parser.add_subparsers(dest="command", required=True)
     command  = commands.add_parser("build", parents=[build_type])
     command.add_argument("--jobs", type=int, help="at most this many native compilers")
+    command.add_argument("--manual", type=Path, metavar="FILE", help="the manual that the package has, made by hextiles_android_manual.py; without it the package has none")
     command.add_argument("--verbose", action="store_true", help="show all output of Gradle")
     command.set_defaults(function=build)
     commands.add_parser("install", parents=[device_options, build_type]).set_defaults(function=install)

@@ -3,6 +3,7 @@ package org.erhe.hextiles;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
 import android.media.AudioAttributes;
@@ -39,6 +40,13 @@ public class HextilesActivity extends ErheActivity {
         return new HextilesSurface(context);
     }
 
+    // Any application can start this activity, so only a debug build takes the arguments of an intent
+    @Override
+    protected String[] getArguments() {
+        boolean isDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        return isDebuggable ? super.getArguments() : new String[0];
+    }
+
     // Called by android_activity.cpp from the thread of the game, as the next ones
     public void shareText(final String text) {
         runOnUiThread(() -> {
@@ -47,6 +55,10 @@ public class HextilesActivity extends ErheActivity {
             send.putExtra(Intent.EXTRA_TEXT, text);
             startActivity(Intent.createChooser(send, null));
         });
+    }
+
+    public void showManual(final String path) {
+        runOnUiThread(() -> startActivity(new Intent(this, ManualActivity.class).putExtra(ManualActivity.EXTRA_PATH, path)));
     }
 
     // As the vibration of a game and not as touch feedback: the switch in Settings decides, also where the system has touch feedback turned off

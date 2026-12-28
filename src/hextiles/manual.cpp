@@ -1,7 +1,9 @@
 #include "manual.hpp"
 
+#include "android_activity.hpp"
 #include "hextiles_log.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
 #include "erhe_window/browser.hpp"
 
@@ -28,7 +30,9 @@ void Manual::open()
         log_startup->info("An automated run does not open {}", m_url);
         return;
     }
-    static_cast<void>(erhe::window::open_file_in_browser(m_path)); // logs a failure
+    if (!show_manual(erhe::file::to_string(m_path))) {
+        static_cast<void>(erhe::window::open_file_in_browser(m_path)); // logs a failure
+    }
 }
 
 auto Manual::is_there() const -> bool

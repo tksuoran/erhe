@@ -48,6 +48,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="org.erhe.hextiles.ManualActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:label="@string/manual_title"
+            android:process=":manual"
+            android:theme="@style/ManualTheme" />
+
         <service
             android:name="org.erhe.hextiles.HostService"
             android:exported="false"

@@ -100,6 +100,10 @@ android.buildTypes.configureEach { buildType ->
             '--output',       assetDirectory(type),
             '--version-name', hextilesVersionName,
             '--version-code', hextilesVersionCode
+        // -PhextilesManual=<file>: the package has this manual
+        if (project.hasProperty('hextilesManual')) {
+            args '--manual', project.property('hextilesManual')
+        }
     }
     // Every task that reads the assets
     tasks.matching {

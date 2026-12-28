@@ -2,6 +2,7 @@
 """Makes the assets of an Android package from the files that its program reads (doc/android.md "Program files").
 
     python3 scripts/android_program_files.py --list <file> --output <directory> --version-name <x.y.z> --version-code <n>
+        [--manual <file>]
 
 The list comes from erhe_install_program() of cmake/package.cmake. Only files that git tracks are taken, with the content
 they have in the working tree. Gradle runs this for android-hextiles/.
@@ -48,7 +49,7 @@ def find_files(included, excluded):
     return [path for path in tracked if not any(is_at_or_below(path, directory) for directory in excluded)]
 
 
-def make_contents(entries, version):
+def make_contents(entries, version, manual=None):
     """The content of each file by its path in the package, which has the layout of the desktop packages."""
     program  = entries["program"][0]
     commit   = git("describe", "--tags", "--always", "--dirty").strip()
@@ -56,6 +57,8 @@ def make_contents(entries, version):
     contents["LICENSE.txt"]             = (ROOT / "src" / "erhe" / "LICENSE").read_bytes()
     contents["THIRD_PARTY_NOTICES.txt"] = Path(entries["notices"][0]).read_text(encoding="utf-8").replace(COMMIT_KEY, commit).encode("utf-8")
     contents["erhe_package.txt"]        = f"{program} {version} ({commit})\n".encode("utf-8")
+    if manual:
+        contents["doc/manual.html"] = manual.read_bytes()
     return contents
 
 
@@ -65,10 +68,11 @@ def main():
     parser.add_argument("--output",       type=Path, required=True)
     parser.add_argument("--version-name", required=True)
     parser.add_argument("--version-code", required=True, type=int)
+    parser.add_argument("--manual",       type=Path, help="the file of scripts/hextiles_android_manual.py")
     arguments = parser.parse_args()
     try:
         entries  = read_list(arguments.list)
-        contents = make_contents(entries, arguments.version_name)
+        contents = make_contents(entries, arguments.version_name, arguments.manual)
     except (List_error, OSError, subprocess.CalledProcessError) as error:
         print(f"android_program_files.py: {error}", file=sys.stderr)
         return 1

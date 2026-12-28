@@ -4,4 +4,5 @@
     <string name="hosting_channel">Hosting a game</string>
     <string name="hosting_title">You are hosting a game</string>
     <string name="hosting_text">It goes on for the other players. Tap to come back.</string>
+    <string name="manual_title">Hextiles Manual</string>
 </resources>
