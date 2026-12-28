@@ -1479,6 +1479,9 @@ Font Size of 25 (`WINDOW_SIZE`, `UI_SETTINGS`). That is what an editor with a si
 125 %: a window multiplies its interface by the scale of the display, and a headless editor has none. The side windows are
 wider than in the default layout where a picture has them (`WIDE_LAYOUT`).
 
+The page of the wiki (`--wiki`) has the pictures of the HTML file, in one form. GitHub shrinks those that are wider than its column of 896 pixels, which
+the wiki pages of hextiles avoid with pictures of their own (`doc/hextiles.md` "The manual").
+
 The pictures show the graphics driver of the machine; those of a release come from lavapipe. No check compares pixels.
 The release workflow makes the manual for all packages (`doc/building.md` "Releases"), and the nightly workflow makes it
 once on Linux (`doc/testing.md` "What runs when").

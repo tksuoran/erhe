@@ -436,7 +436,7 @@ defenders, and each number is the chance that the attacker destroys the defender
 attacker. Click a number to see how it comes about. Click the name of a unit type to see what beats it, which is worth
 knowing before you choose your next product. **Ranged Attacks** shows the same for shots.
 
-<!-- picture: oracle: The **Battle Oracle**. The right side shows what happens when an H. Panzer attacks Infantry. -->
+<!-- picture: oracle: The **Battle Oracle**. The details show what happens when an H. Panzer attacks Infantry. -->
 
 You can also open the **Battle Oracle** during a game. **Close** takes you back.
 

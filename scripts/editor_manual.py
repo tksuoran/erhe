@@ -1043,7 +1043,7 @@ def build(arguments, work):
     seen    = take_pictures(executable, work)
     keys    = {command: names for command, names in seen.keys.items() if names}
     write_manual(text, SOURCE, arguments.output, version, seen.pictures, {}, seen.names, keys, work, MODIFIERS, set(keys) - LISTED_COMMANDS, MAX_PAGE_SIZE,
-                 wiki=arguments.wiki and ("Editor-Manual", arguments.wiki))
+                 wiki=arguments.wiki and ("Editor-Manual", arguments.wiki, None))
 
 
 def main():

@@ -16,6 +16,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 ROOT       = Path(__file__).resolve().parent.parent
 MAX_COLORS = 256   # of a picture
+WIKI_WIDTH = 896   # pixels of the column of a page of the GitHub wiki, which shrinks a wider picture
 
 # When a picture counts as one with bands (has_bands())
 BAND_BLOCK     = 8     # pixels of an area
@@ -320,9 +321,10 @@ def get_github_ids(text):
     return set(ids)
 
 
-def write_wiki(text, page_name, version_line, pictures, tables, directory):
+def write_wiki(text, page_name, version_line, pictures, tables, directory, is_paired):
     """Writes the manual into a clone of the GitHub wiki: <page_name>.md and its pictures in images/<page_name in lower case>/.
-    Pictures there that the manual no longer has are removed. Commit and push are for who runs the script."""
+    is_paired: each picture has a form for a devicePixelRatio of 1 and one for 2. Pictures there that the manual no longer
+    has are removed. Commit and push are for who runs the script."""
     if not (directory / ".git").exists():
         raise Manual_error(f"{directory} is no clone of the wiki")
     text, captions = resolve_markers(text, version_line)
@@ -333,11 +335,21 @@ def write_wiki(text, page_name, version_line, pictures, tables, directory):
     files = {}
 
     def make_wiki_figure(match):
-        _, data, (width, _) = get_forms(pictures[match[1]])[0]
-        shown, plain = make_caption(captions[match[1]])
-        file = f"{match[1]}.{'webp' if get_media_type(data) == 'image/webp' else 'png'}"
-        files[file] = data
-        return f'<p align="center"><img src="{place}/{file}" width="{width}" alt="{plain}"><br><sub>{shown}</sub></p>'
+        name          = match[1]
+        forms         = get_forms(pictures[name])
+        shown, plain  = make_caption(captions[name])
+        width         = forms[0][2][0]
+        sources       = []
+        if is_paired and (width > WIKI_WIDTH or [(ratio, size[0]) for ratio, _, size in forms] != [(1, width), (2, 2 * width)]):
+            raise Manual_error(f"the picture {name} is no pair for the wiki, at most {WIKI_WIDTH} pixels wide and twice that: {', '.join(str(size[0]) for _, _, size in forms)} pixels")
+        for ratio, data, _ in forms if is_paired else forms[:1]:
+            file = f"{name}{f'-{ratio}x' if ratio > 1 else ''}.{'webp' if get_media_type(data) == 'image/webp' else 'png'}"
+            files[file] = data
+            sources.append(f"{place}/{file}")
+        image = f'<img src="{sources[0]}" width="{width}" alt="{plain}">'
+        if is_paired: # GitHub removes "2x" from a srcset and keeps the media query
+            image = f'<picture><source media="(min-resolution: 1.5dppx)" srcset="{sources[1]}">{image}</picture>'
+        return f'<p align="center">{image}<br><sub>{shown}</sub></p>'
 
     def make_icon(match):
         file = f"icon-{re.sub(r'[^a-z0-9]+', '-', html.unescape(match[2]).lower()).strip('-')}.svg"
@@ -369,7 +381,7 @@ def check_pandoc():
 
 def write_manual(text, source, output, version_line, pictures, tables, names, keys, work, modifiers=frozenset(), unlisted=frozenset(), max_size=None, wiki=None):
     """Checks the text of the file source against what the program has shown and writes the HTML file, of at most max_size bytes.
-    wiki is (name of the page, directory of the clone) of write_wiki()."""
+    wiki is (name of the page, directory of the clone, pictures of the wiki or None for those of the file) of write_wiki()."""
     errors = []
     check_markers(text, pictures, tables, errors)
     check_names(text, names, errors)
@@ -385,4 +397,4 @@ def write_manual(text, source, output, version_line, pictures, tables, names, ke
     output.write_bytes(data)
     print(f"{output}  {output.stat().st_size / (1024 * 1024):.1f} MiB, {len(pictures)} pictures")
     if wiki:
-        write_wiki(text, wiki[0], version_line, pictures, tables, wiki[1].resolve())
+        write_wiki(text, wiki[0], version_line, wiki[2] or pictures, tables, wiki[1].resolve(), is_paired=wiki[2] is not None)

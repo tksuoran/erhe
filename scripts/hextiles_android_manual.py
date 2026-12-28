@@ -15,7 +15,7 @@ from PIL import Image
 import hextiles_manual
 from hextiles_manual import BATTLE, FIRST_GAME, FREE_CITY, ROOT, SCOUTED_HEX, SEA_AND_AIR, Program
 from hextiles_verify import DIRECTIONS, SEARCH_PORT_VARIABLE, cities, distance, find_free_port, find_free_search_port, map_view, own_unit, tap, tap_hex, tap_panel, tap_product, units_of_type
-from manual_common import Manual_error, encode_picture
+from manual_common import Manual_error
 
 SOURCE         = ROOT / "doc" / "hextiles_android_manual.md"
 DEFAULT_OUTPUT = ROOT / "build" / "hextiles_android_manual" / "manual.html"
@@ -48,10 +48,11 @@ class Touch_program(Program):
         self.play(SETTLE, {"screenshot": path})
         with Image.open(path) as image:
             image = image.convert("RGB")
+            place = (0, 0, *image.size)
             if region:
                 x, y, width, height = (round(value * self.scale) for value in self.view["touch"]["regions"]["panel"])
-                image = image.crop((x, y, x + width, y + height) if region == "panel" else (0, 0, image.width, y))
-            self.add_picture(name, encode_picture(image))
+                place = (x, y, x + width, y + height) if region == "panel" else (0, 0, image.width, y)
+            self.add_picture(name, image, place)
 
     # Pages
 

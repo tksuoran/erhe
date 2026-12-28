@@ -1928,6 +1928,17 @@ The long game of two bots is played once, in a small window, and each scale show
 `images/editor-manual/`. Files that the manual no longer has are removed from that directory. The script commits and pushes
 nothing: a page of the wiki is public as soon as it is pushed.
 
+GitHub shows the text of a wiki page in a column of 896 pixels (`WIKI_WIDTH`), shrinks a wider picture to it, and runs no script. So the wiki has
+pictures of its own, from more runs of the same steps (`take_pictures()` with `WIKI_DENSITIES` and `WIKI_WINDOW_SIZES`), at scales of 1 and 2:
+
+- The text of all of them has the same size, and each is shown pixel by pixel on a screen with a `devicePixelRatio` of 1 or 2. Other ratios resample them.
+- The page has `<picture>` with `media="(min-resolution: 1.5dppx)"` for the form of scale 2. GitHub removes a `2x` from a `srcset` and keeps the media query.
+- No picture is wider than the column, and the second form has exactly twice the width of the first; the script fails otherwise. The heights can differ:
+  the page gives the width alone, and a list has icons of at least 24 pixels at any scale, so its rows are higher at a scale of 1.
+- Pictures of everything are taken in a window 896 dp wide. The saved place of the Menu is left out there, since the committed layout is for 1920 pixels.
+- A single window that is wider is shown in parts at its full scale (`wiki_parts` of `Program.picture()`): of the Help window the keys
+  that move a unit and the hexes, and of the Battle Oracle the table with the details below it. A caption has to fit both the page and the wiki.
+
 What the source of the manual may hold, and what the script checks:
 
 | In the text | Means | The build fails when |

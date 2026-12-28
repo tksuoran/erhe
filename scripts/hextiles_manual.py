@@ -26,7 +26,7 @@ from PIL import Image
 
 import hextiles_verify
 from hextiles_verify import SEARCH_PORT_VARIABLE, cities, click, click_hex, distance, find_free_port, find_free_search_port, own_unit, units_of_type
-from manual_common import Manual_error, check_pandoc, encode_picture, write_manual
+from manual_common import WIKI_WIDTH, Manual_error, check_pandoc, encode_picture, write_manual
 
 ROOT           = Path(__file__).resolve().parent.parent
 SOURCE         = ROOT / "doc" / "hextiles_manual.md"
@@ -41,9 +41,12 @@ CORNER      = {"point_window": {"x": 1300, "y": 6}} # the empty part of the menu
 # Every picture is taken once for each kind of screen: (devicePixelRatio from which the page shows it, scale of the interface).
 # The window has the same size in dp each time, so that both show the same. The whole window fits 1:1 into a browser on a
 # screen of 1920 pixels, and on a Retina display of a laptop.
-WINDOW_SIZE      = "1472x832"
 TALL_WINDOW_SIZE = "1472x1080" # for pictures of single windows, which have room for all that they hold
+WINDOW_SIZES     = {"whole": "1472x832"} # for pictures of everything
 DENSITIES        = ((1, 1.25), (2, 2))
+# The pictures of the wiki are runs of their own (doc/hextiles.md "The manual")
+WIKI_WINDOW_SIZES = {"whole": f"{WIKI_WIDTH}x832"}
+WIKI_DENSITIES    = ((1, 1), (2, 2))
 
 
 # ------------------------------------------------------------------------------------------------------------------------
@@ -53,10 +56,33 @@ DENSITIES        = ((1, 1.25), (2, 2))
 class Seen:
     """What the running programs have shown: the names that the text may use."""
 
-    def __init__(self):
-        self.names    = set() # titles of windows, labels of items
-        self.keys     = {}    # by command
-        self.pictures = {}    # name: PNG file as bytes
+    def __init__(self, max_width=None):
+        self.max_width = max_width # of a picture, in dp
+        self.names     = set()     # titles of windows, labels of items
+        self.keys      = {}        # by command
+        self.pictures  = {}        # name: Shot
+
+
+class Shot:
+    """A part of a screenshot: its place as (x0, y0, x1, y1), and the image with what is around it."""
+    MARGIN = 8 # pixels
+
+    def __init__(self, image, place):
+        x0, y0, x1, y1 = place
+        left, top  = max(0, x0 - self.MARGIN), max(0, y0 - self.MARGIN)
+        self.image = image.crop((left, top, min(image.width, x1 + self.MARGIN), min(image.height, y1 + self.MARGIN)))
+        self.place = (x0 - left, y0 - top, x1 - left, y1 - top)
+        self.size  = (x1 - x0, y1 - y0)
+
+    def encode(self, width=None):
+        """The picture; with a width in pixels it gets or loses a little on both sides."""
+        x0, y0, x1, y1 = self.place
+        if width:
+            x0 = max(0, min(x0 - (width - (x1 - x0)) // 2, self.image.width - width))
+            x1 = x0 + width
+        if x1 > self.image.width:
+            raise Manual_error(f"a picture that is {self.size[0]} pixels wide has no room for {width}")
+        return encode_picture(self.image.crop((x0, y0, x1, y1)))
 
 
 class Program(hextiles_verify.Player):
@@ -66,6 +92,8 @@ class Program(hextiles_verify.Player):
         hextiles_verify.make_working_directory(str(directory))
         (Path(directory) / "doc").mkdir(exist_ok=True)
         (Path(directory) / "doc" / "manual.html").touch() # so that the item of the menu is as in a package
+        if seen.max_width:
+            forget_menu_place(Path(directory))
         super().__init__(name, str(executable), str(directory), "manual", arguments=("--tablet", f"{size}@{scale:g}", *arguments), environment={"TZ": "UTC", "ERHE_DETERMINISTIC_CLOCK": "1", **(environment or {})})
         self.seen  = seen
         self.scale = scale
@@ -91,28 +119,33 @@ class Program(hextiles_verify.Player):
 
     # Pictures
 
-    def picture(self, name, *windows, map_area=None):
-        """Takes a picture: of these windows, or of the middle of the map in this size in dp; else of everything."""
+    def picture(self, name, *windows, map_area=None, wiki_parts=None):
+        """Takes a picture: of these windows, or of the middle of the map in this size in dp; else of everything.
+        wiki_parts(self, place of the window) gives the places that the wiki shows of a window that is too wide for it."""
         path = self._path(name + ".png")
         self.play(*[CORNER] * SETTLE_MOVES, {"screenshot": path})
         with Image.open(path) as image:
             image = image.convert("RGB")
+            place = (0, 0, *image.size)
             if windows:
                 places = [self.get_window_place(window) for window in windows]
-                image  = image.crop((min(p[0] for p in places), min(p[1] for p in places), max(p[2] for p in places), max(p[3] for p in places)))
+                place  = (min(p[0] for p in places), min(p[1] for p in places), max(p[2] for p in places), max(p[3] for p in places))
                 if len(windows) == 1:
-                    image = cut_empty_end(image, self.scale)
+                    place = (*place[:3], place[1] + get_filled_height(image.crop(place), self.scale))
+                if wiki_parts and self.seen.max_width:
+                    image = stack_parts(image, wiki_parts(self, place), round(self.seen.max_width * self.scale), self.scale)
+                    place = (0, 0, *image.size)
             elif map_area:
                 x0, y0, x1, y1 = self.get_window_place("Map")
                 x, y  = (x0 + x1) // 2, (y0 + round(20 * self.scale) + y1) // 2 # below the title
-                half_width, half_height = (round(size * self.scale / 2) for size in map_area)
-                image = image.crop((x - half_width, y - half_height, x + half_width, y + half_height))
-            self.add_picture(name, encode_picture(image))
+                half_width, half_height = (round(size * self.scale / 2) for size in (min(map_area[0], self.seen.max_width or map_area[0]), map_area[1]))
+                place = (x - half_width, y - half_height, x + half_width, y + half_height)
+            self.add_picture(name, image, place)
 
-    def add_picture(self, name, picture):
+    def add_picture(self, name, image, place):
         if name in self.seen.pictures:
             raise Manual_error(f"two pictures are named {name}")
-        self.seen.pictures[name] = picture
+        self.seen.pictures[name] = Shot(image, place)
 
     def get_window_place(self, window):
         if window not in self.view["windows"]:
@@ -170,8 +203,42 @@ class Program(hextiles_verify.Player):
         self.show(self.view["map_window"]["center_tile"], zoom)
 
 
-def cut_empty_end(image, scale):
-    """Without the empty rows at the bottom of a window."""
+def get_key_blocks(program, place):
+    """Of the Help window: the keys that move a unit, and the hexes around it."""
+    _, y0, x1, _ = place
+    top, end = (y0 + round(height * program.scale) for height in KEYBOARD_ROWS)
+    return [(x1 - round(program.seen.max_width * program.scale), top, x1, end)]
+
+
+def get_table_and_details(program, place):
+    """Of the Battle Oracle: its settings without the buttons at their end, the table, and the details beside it."""
+    x0, y0, x1, y1 = place
+    def find(label):
+        return next(map(round, item["position"]) for item in program.view["item_rects"] if item["window"] == "Battle Oracle" and item["label"].startswith(label))
+    (button, _), (details, top) = find("Exchange Sides"), find("Battle Oracle/details")
+    return [(x0, y0, button - round(4 * program.scale), top), (x0, top, details, y1), (details, top, x1, y1)]
+
+
+def stack_parts(image, places, width, scale):
+    """Parts of a window, one below the other, on the color of its empty end."""
+    parts = [image.crop(place) for place in places]
+    parts = [part.crop((0, 0, part.width, get_filled_height(part, scale))) for part in parts]
+    stack = Image.new("RGB", (width, sum(part.height for part in parts)), parts[-1].getpixel((parts[-1].width // 2, parts[-1].height - 1)))
+    y = 0
+    for part in parts:
+        stack.paste(part, (0, y))
+        y += part.height
+    return stack
+
+
+def forget_menu_place(directory):
+    """The committed layout is for a window of 1920 pixels: in a narrow one the Menu would be cut off."""
+    path = directory / "config" / "hextiles" / "window_imgui_host_imgui.ini"
+    path.write_text(re.sub(r"^\[Window\]\[Menu\]\n(?:.+\n)*", "", path.read_text(encoding="utf-8"), flags=re.MULTILINE), encoding="utf-8")
+
+
+def get_filled_height(image, scale):
+    """The height of the image of a window without the empty rows at its bottom."""
     width, height = image.size
     inner = image.crop((round(8 * scale), 0, width - round(24 * scale), height)) # without the border and the corner to drag
     end   = height - round(24 * scale)
@@ -179,17 +246,18 @@ def cut_empty_end(image, scale):
     row   = end
     while row > 0 and inner.crop((0, row - 1, inner.width, row)).tobytes() == empty:
         row -= 1
-    return image if end - row < 60 * scale else image.crop((0, 0, width, min(height, row + round(10 * scale))))
+    return height if end - row < 60 * scale else min(height, row + round(10 * scale))
 
 
 # ------------------------------------------------------------------------------------------------------------------------
 # The pictures, in groups that run side by side. The numbers of the first game are those that the text tells the reader.
 # ------------------------------------------------------------------------------------------------------------------------
 
-FIRST_GAME   = {"player_limit": 4, "map": "one_land_mass", "map_size": "64x36", "parameters": {"seed": 63}}
-SCOUTED_HEX  = (58, 8)
-FREE_CITY    = (59, 10)
-MAP_PICTURE  = (900, 560)
+FIRST_GAME    = {"player_limit": 4, "map": "one_land_mass", "map_size": "64x36", "parameters": {"seed": 63}}
+SCOUTED_HEX   = (58, 8)
+FREE_CITY     = (59, 10)
+MAP_PICTURE   = (900, 560)
+KEYBOARD_ROWS = (44, 392) # of the Help window, in dp
 
 # Two cities five hexes from each other, no protection, all technology
 BATTLE       = {"player_limit": 2, "parameters": dict(hextiles_verify.SHORT_GAME_PARAMETERS, enemy_health=1)}
@@ -218,7 +286,7 @@ def pictures_of_first_game(new_program):
     p.picture("lobby", "Host Game")
     p.start()
     p.play({"key": "f1"}, {"wait": {"item": "Manual"}}, CORNER)
-    p.picture("help", "Help")
+    p.picture("help", "Help", wiki_parts=get_key_blocks)
     p.play({"key": "f1"}, CORNER)
     p.play(click("Cities", "Game"), CORNER)
     p.picture("first-cities", "Cities")
@@ -260,7 +328,7 @@ def pictures_of_first_game(new_program):
 
 
 def picture_of_first_turn(new_program):
-    p = new_program("first_turn", size=WINDOW_SIZE)
+    p = new_program("first_turn", size="whole")
     p.host(**FIRST_GAME)
     p.add_bot()
     p.start()
@@ -324,12 +392,12 @@ def pictures_of_battle(new_program):
         steps = [n["location"] for n in ann.view["neighbors"] if n["use"] == "move" and distance(ann.view, n["location"], place) < here]
         ann.go(attacker, steps[0])
         next_turn()
-    ann.play({"point_hex": {"x": place[0], "y": place[1]}})
     ann.show(place, 6)
+    ann.play({"point_hex": {"x": place[0], "y": place[1]}}) # after the map has moved below the pointer
     ann.picture("attack", map_area=(760, 440))
     ann.picture("odds", "Selection")
-    if not ann.view["attack_odds"]:
-        raise Manual_error("there are no odds of the attack")
+    if (ann.view["attack_odds"] or {}).get("target") != list(place):
+        raise Manual_error(f"the odds are not those of the attack on {place}: {ann.view['attack_odds']}")
     ann.select(gun)
     ann.show(home["location"], 3, x=80)
     ann.picture("fire-range", map_area=(760, 620))
@@ -464,7 +532,7 @@ OBSERVED_GAME = Observed_game()
 
 
 def pictures_of_observing(new_program):
-    p = new_program("observing", size=WINDOW_SIZE)
+    p = new_program("observing", size="whole")
     OBSERVED_GAME.give_recording(new_program, p)
     p.play(click("Replays", "Menu"), {"wait": {"item": "Open"}}, CORNER)
     p.picture("replays", "Replays")
@@ -492,7 +560,7 @@ def pictures_of_the_rest(new_program):
     p.play(click("Close Lobby", "Host Game"), {"wait": {"item": "Open Lobby"}}, click("Back to Menu", "Host Game"), {"wait": {"item": "Battle Oracle"}})
 
     p.play(click("Battle Oracle", "Menu"), {"wait": {"item": "H. Panzer attacks Infantry"}}, click("H. Panzer attacks Infantry", "Battle Oracle"), CORNER)
-    p.picture("oracle", "Battle Oracle")
+    p.picture("oracle", "Battle Oracle", wiki_parts=get_table_and_details)
     p.play(click("Close", "Battle Oracle"), {"wait": {"item": "Map Editor"}})
     for button, item in (("Terrain Editor", "Save"), ("Unit Editor", "Save")):
         p.play(click(button, "Menu"), {"wait": {"item": item}}, CORNER)
@@ -500,7 +568,7 @@ def pictures_of_the_rest(new_program):
 
 
 def picture_of_map_editor(new_program):
-    p = new_program("map_editor", size=WINDOW_SIZE)
+    p = new_program("map_editor", size="whole")
     p.play({"wait": {"item": "Map Editor"}}, click("Map Editor", "Menu"), {"wait": {"item": "Generator"}}, CORNER)
     p.zoom_map(3)
     p.picture("map-editor")
@@ -514,14 +582,17 @@ def press_end_turn(program):
 GROUPS = [pictures_of_observing, pictures_of_battle, pictures_of_first_game, pictures_of_sea_and_air, pictures_of_the_rest, picture_of_first_turn, picture_of_map_editor] # the longest first
 
 
-def take_pictures(executable, work, groups=None, densities=DENSITIES, program_class=Program):
-    """Everything that the programs show, from all groups. Each picture has a form for each density."""
-    seen_by_ratio = {ratio: Seen() for ratio, _ in densities}
+def take_pictures(executable, work, groups=None, densities=DENSITIES, program_class=Program, sizes=WINDOW_SIZES, max_width=None):
+    """Everything that the programs show, from all groups. Each picture has a form for each density.
+    max_width is for the wiki: no picture is wider, in dp, and all forms of a picture have the same width in dp."""
+    seen_by_ratio = {ratio: Seen(max_width) for ratio, _ in densities}
 
     def run(group, ratio, scale):
         programs = []
 
         def new_program(name, directory=None, **options):
+            if "size" in options:
+                options["size"] = sizes.get(options["size"], options["size"])
             program = program_class(seen_by_ratio[ratio], executable, work / f"{directory or name}_{ratio}", name, scale, **options)
             programs.append(program)
             return program
@@ -542,27 +613,39 @@ def take_pictures(executable, work, groups=None, densities=DENSITIES, program_cl
         except Manual_error:
             executor.shutdown(wait=False, cancel_futures=True) # those that have not begun
             raise
-    return join_forms(seen_by_ratio, dict(densities))
+    return join_forms(seen_by_ratio, dict(densities), max_width)
 
 
 MAX_SIZE_DIFFERENCE = 0.08 # of the forms of a picture, in dp: lengths and the zoom of the map are whole numbers of pixels
+MAX_WIKI_DIFFERENCE = 8    # of the widths for the wiki, in dp, before they are made the same
+MAX_WIKI_HEIGHT     = 1.35 # of the higher form for the wiki: a list has icons of at least 24 pixels at any scale
 
 
-def join_forms(seen_by_ratio, scales):
+def join_forms(seen_by_ratio, scales, max_width=None):
     """One Seen, whose pictures are lists of forms (manual_common.get_forms())."""
-    seen = Seen()
-    for ratio, other in seen_by_ratio.items():
+    seen, errors = Seen(), []
+    for other in seen_by_ratio.values():
         seen.names |= other.names
         seen.keys.update(other.keys)
-        for name, (data, size) in other.pictures.items():
-            seen.pictures.setdefault(name, []).append((ratio, data, size))
-    errors = []
-    for name, forms in sorted(seen.pictures.items()):
-        sizes = [[length / scales[ratio] for length in size] for ratio, _, size in forms]
-        if len(forms) != len(scales) or any(max(lengths) > (1 + MAX_SIZE_DIFFERENCE) * min(lengths) for lengths in zip(*sizes)):
-            errors.append(f"{name}: " + ", ".join(f"{width:.0f} x {height:.0f} dp" for width, height in sizes))
+    for name in sorted({name for other in seen_by_ratio.values() for name in other.pictures}):
+        shots = {ratio: other.pictures[name] for ratio, other in seen_by_ratio.items() if name in other.pictures}
+        sizes = [[length / scales[ratio] for length in shot.size] for ratio, shot in shots.items()]
+        told  = f"{name}: " + ", ".join(f"{width:g} x {height:g} dp" for width, height in sizes)
+        if len(shots) != len(scales):
+            errors.append(f"{told}, and no other form")
+        elif max_width:
+            widths, heights = zip(*sizes)
+            width = math.ceil(max(widths))
+            if width > max_width or width - min(widths) > MAX_WIKI_DIFFERENCE or max(heights) > MAX_WIKI_HEIGHT * min(heights):
+                errors.append(f"{told}; the width may be {max_width} dp")
+            else:
+                seen.pictures[name] = [(ratio, *shot.encode(width * scales[ratio])) for ratio, shot in shots.items()]
+        elif any(max(lengths) > (1 + MAX_SIZE_DIFFERENCE) * min(lengths) for lengths in zip(*sizes)):
+            errors.append(told)
+        else:
+            seen.pictures[name] = [(ratio, *shot.encode()) for ratio, shot in shots.items()]
     if errors:
-        raise Manual_error("the forms of these pictures do not show the same:\n  " + "\n  ".join(errors))
+        raise Manual_error("the forms of these pictures do not fit:\n  " + "\n  ".join(errors))
     return seen
 
 
@@ -705,6 +788,7 @@ def get_key_name(key):
 
 
 def build(arguments, work, source=SOURCE, wiki_page="Hextiles-Manual", groups=None, densities=DENSITIES, program_class=Program, tables=None, has_keys=True):
+    """Runs at the densities for the HTML file, and those of WIKI_DENSITIES when there is a wiki."""
     executable = (ROOT / arguments.hextiles).resolve()
     if not executable.is_file():
         raise Manual_error(f"there is no {executable}: build hextiles, or name it with --hextiles")
@@ -712,9 +796,14 @@ def build(arguments, work, source=SOURCE, wiki_page="Hextiles-Manual", groups=No
     version_line = subprocess.run([str(executable), "--version"], capture_output=True, text=True, check=True).stdout.strip()
     text         = source.read_text(encoding="utf-8")
     seen         = take_pictures(executable, work, groups, densities, program_class)
+    wiki         = None
+    if arguments.wiki:
+        (work / "wiki").mkdir()
+        wiki_seen = take_pictures(executable, work / "wiki", groups, WIKI_DENSITIES, program_class, WIKI_WINDOW_SIZES, WIKI_WIDTH)
+        wiki      = (wiki_page, arguments.wiki, wiki_seen.pictures)
     keys         = {command: [get_key_name(key) for key in command_keys] for command, command_keys in seen.keys.items()} if has_keys else {}
     write_manual(text, source, arguments.output, version_line, seen.pictures, tables or TABLES, seen.names, keys, work, MODIFIERS, UNLISTED_COMMANDS,
-                 wiki=arguments.wiki and (wiki_page, arguments.wiki))
+                 wiki=wiki)
 
 
 def main(description=__doc__, default_output=DEFAULT_OUTPUT, **options):
