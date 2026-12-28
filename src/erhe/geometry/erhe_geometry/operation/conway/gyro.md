@@ -17,7 +17,7 @@ pentagonal icositetrahedron).
 
 1. Copy all source vertices to destination.
 2. Create a centroid vertex for each source face.
-3. Create two new vertices per edge at t=1/3 and t=2/3.
+3. Create two new vertices per edge at t=|ratio| and t=1-|ratio|.
 4. For each corner (vertex b) of each source face, create a pentagon from
    five vertices: [prev_edge_mid_1, b, next_edge_mid_0, face_centroid,
    prev_edge_mid_0].
@@ -25,6 +25,7 @@ pentagonal icositetrahedron).
 
 ## Parameters
 
-None currently. A `ratio` parameter (default 1/3) controlling the edge split
-positions (t=ratio and t=1-ratio) would vary the chirality/twist of the
-result.
+`ratio` (default 1/3), clamped to -0.5 .. 0.5: the edge split positions are
+|ratio| and 1 - |ratio|, and the sign is the direction of the twist
+(`doc/erhe/geometry.md` "Gyro ratio"). The steps above are those of a positive
+ratio.
