@@ -1356,18 +1356,16 @@ if (${ERHE_GLTF_LIBRARY} STREQUAL "fastgltf")
     )
     CPMAddPackage(
         NAME              fastgltf
-        # erhe fork of upstream fastgltf 1.0 carrying (a) KHR_physics_rigid_bodies
+        # erhe fork of upstream fastgltf main of 2026-12-27 carrying (a) KHR_physics_rigid_bodies
         # field defaults and infinite-maxForce omission, (b) a subset of the glTF 2.1
         # proposal (KhronosGroup/glTF#2585): unified "files" array, "externalAssets" +
         # Node::externalAssetIndex, minVersion handling, (c) generic extension
         # passthrough callbacks (ExtensionsParseCallback / ExtensionsWriteCallback,
-        # the enabler for erhe's ERHE_* vendor extensions), (d) glTF 2.1 unique
-        # IDs (uid property on top-level objects; KhronosGroup/glTF#2597) and
-        # (e) a linear prettyPrintJson (spnda/fastgltf#184; the text save of a
-        # scene took seconds in the quadratic one).
-        # Branch erhe-rebase of the fork.
+        # the enabler for erhe's ERHE_* vendor extensions) and (d) glTF 2.1 unique
+        # IDs (uid property on top-level objects; KhronosGroup/glTF#2597).
+        # Not based on v1.0.3: that release branch has an older parser.
         VERSION           1.0.1
-        GIT_TAG           erhe-2026-12-12
+        GIT_TAG           erhe-2026-12-28
         GITHUB_REPOSITORY tksuoran/fastgltf
         OPTIONS
             "FASTGLTF_ENABLE_INSTALL OFF"
