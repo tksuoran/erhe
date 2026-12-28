@@ -370,7 +370,8 @@ if (ERHE_BASIS_ENCODER)
         erhe_graphics/basis_encoder.cpp
     )
     # The scalar paths: no SSE 4.1 baseline is assumed, no OpenCL, no astcenc inside basisu.
-    set(_basisu_encoder_definitions "BASISU_SUPPORT_SSE=0;BASISU_SUPPORT_OPENCL=0;BASISU_SUPPORT_ASTCENC=0")
+    # Its own image decoders: its Wuffs would be a second one beside erhe's.
+    set(_basisu_encoder_definitions "BASISU_SUPPORT_SSE=0;BASISU_SUPPORT_OPENCL=0;BASISU_SUPPORT_ASTCENC=0;BASISU_USE_WUFFS_LDR_LOADER=0")
     set_source_files_properties(
         ${_basisu_encoder_sources} erhe_graphics/basis_encoder.cpp
         PROPERTIES COMPILE_DEFINITIONS "${_basisu_encoder_definitions}"

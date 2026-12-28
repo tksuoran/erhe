@@ -349,7 +349,7 @@ endif ()
 
     # Static OpenVDB core in its minimal configuration: TBB is the only
     # dependency (delayed loading OFF drops Boost; ZLib/Zstd only compress
-    # .vdb files). The fork tag is upstream master f28614d90 (releases
+    # .vdb files). The fork tag is upstream master d59cb0cbb (releases
     # v13.1.0..v14.0.0 break as a subproject; the first release with upstream
     # PR #2416 fixes that) plus one commit that sizes the PNanoVDB.h grid type
     # tables by PNANOVDB_GRID_TYPE_END + 1, which GLSL needs. A release with
@@ -357,7 +357,7 @@ endif ()
     CPMAddPackage(
         NAME              openvdb
         VERSION           14.0.0
-        GIT_TAG           erhe-2026-12-04
+        GIT_TAG           erhe-2026-12-28
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY tksuoran/openvdb
         OPTIONS
@@ -764,7 +764,8 @@ endif ()
 CPMAddPackage(
     NAME              mango
     GITHUB_REPOSITORY tksuoran/mango
-    GIT_TAG           14878026b8a801bb0ad0f1a260a3b45f8e5dfe89 # branch storage-buffer-range: upstream 6fd95d49 + FMT_UNICODE guard + vulkan_api NOMINMAX + block kernels header + ASTC High kernel header + maxStorageBufferRange
+    # Held at upstream 6fd95d49: later versions rewrite the BC7 kernel and the submit API, which erhe's block encoders use.
+    GIT_TAG           erhe-2026-12-28 # upstream 6fd95d49 + FMT_UNICODE guard + vulkan_api NOMINMAX + block kernels header + ASTC High kernel header + maxStorageBufferRange
     OPTIONS
         "LIBRARY_ZLIB OFF"
         "LIBRARY_ZSTD OFF"
@@ -1043,11 +1044,12 @@ endif ()
 # builds its tools, which erhe does not need.
 CPMAddPackage(
     NAME              basis_universal
-    # Fork tksuoran/basis_universal branch erhe_msvc_popcount: v2_50 plus
+    # Fork: v2_50_final_snapshot plus
     # #include <bit> in encoder/basisu_astc_ldr_fencode.h (MSVC C2039 on
     # std::popcount). The first upstream release with that include obsoletes it.
     # v1_60 fails to compile on the NDK (ambiguous safe_shift_left overloads).
-    GIT_TAG           3cab8c5fe204805fae32cfdefdf1b35c5e2745e5
+    GIT_TAG           erhe-2026-12-28
+    GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY tksuoran/basis_universal
     DOWNLOAD_ONLY     YES
 )
@@ -1645,8 +1647,7 @@ else ()
 endif ()
 
 if (${ERHE_XR_LIBRARY} STREQUAL "openxr")
-    # erhe fork of OpenXR-SDK-Source release-1.1.59 (branch
-    # erhe-validation-aliased-extensions) patches the core_validation API
+    # erhe fork of OpenXR-SDK-Source release-1.1.67 patches the core_validation API
     # layer's codegen so that aliased XrStructureType values (e.g.
     # XR_TYPE_GRAPHICS_BINDING_VULKAN2_KHR = XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR)
     # accept any one of the alias-introducing extensions, not just the
@@ -1665,8 +1666,8 @@ if (${ERHE_XR_LIBRARY} STREQUAL "openxr")
     # --depth 1 --branch <ref>, which git only accepts for a named ref.
     CPMAddPackage(
         NAME              OpenXR-SDK
-        VERSION           1.1.59
-        GIT_TAG           erhe-2026-08-17
+        VERSION           1.1.67
+        GIT_TAG           erhe-2026-12-28
         GITHUB_REPOSITORY tksuoran/OpenXR-SDK-Source
         GIT_SHALLOW       TRUE
         OPTIONS
