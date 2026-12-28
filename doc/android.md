@@ -17,7 +17,7 @@ the mobile flavor or the shared core changes here, check whether
 ## Updating SDL
 
 SDL is pinned (CPM `GIT_TAG` via `ERHE_SDL_GIT_TAG` in `CMakeLists.txt`) to a
-commit on the **`erhe` branch of the tksuoran/SDL fork**. That branch carries
+tag of the **tksuoran/SDL fork**. The branch below that tag carries
 all of erhe's `android-project/` changes as topic commits on top of upstream
 SDL: the erhe `app/build.gradle`, the manifests, `ErheActivity.java`, the
 quest flavor manifest, the hwasan wrap script, and the removal of the
@@ -29,8 +29,8 @@ configure time (mismatch is a `FATAL_ERROR`).
 Rules:
 
 - **Never edit `android-project/` directly in the erhe repo** (the stamp file
-  is the one exception). Make the change in the fork's `erhe` branch and sync
-  it over; `scripts/update_sdl.py` deletes anything the fork does not have.
+  is the one exception). Make the change in the fork, on top of the pinned
+  tag, give it a new tag and sync it over; `scripts/update_sdl.py` deletes anything the fork does not have.
 - **Never edit `ERHE_SDL_GIT_TAG` by hand**; the script rewrites it together
   with the stamp so the pin and the mirror cannot drift. Drift would let the
   Java shim and the SDL3 C library diverge, which surfaces as an "SDL C/Java
@@ -38,23 +38,21 @@ Rules:
 - The SDL Java shim files (`org/libsdl/app/*.java`) stay byte-identical to
   upstream; erhe's only shim customization is the `ErheActivity` subclass.
 
-To update SDL (assuming the fork is checked out as a sibling `../sdl` with
-remotes `origin` = tksuoran/SDL and `upstream` = libsdl-org/SDL):
+To update SDL, make the branch and the tag of the fork by the fork rule of
+[cmake_conventions.md](cmake_conventions.md) "Dependencies", based on a tag of
+upstream SDL, and push both. Then, with `<sdl>` the worktree of that branch:
 
 ```bash
-git -C ../sdl fetch upstream
-git -C ../sdl rebase --onto upstream/main <old-base> erhe   # or: checkout erhe && rebase upstream/main
-git -C ../sdl tag erhe-snapshot-<date>
-git -C ../sdl push -f origin erhe
-git -C ../sdl push origin erhe-snapshot-<date>
-py -3 scripts/update_sdl.py
+py -3 scripts/update_sdl.py --sdl-repo <sdl> --ref <tag> --tag <tag>
 ```
 
-The snapshot tag is mandatory: rebasing rewrites the branch, and a
-force-push would otherwise leave previously pinned commits unreachable on
-GitHub (they get garbage-collected, breaking CPM fetches for older erhe
-revisions). The script refuses to pin a commit that is not reachable from
-`origin/erhe` or a tag.
+To test before the push, add `--no-fetch` and configure with
+`-DCPM_sdl_SOURCE=<sdl>`.
+
+The script stops when `android-project/` has changes that the pinned commit of
+the fork does not have, since the sync would remove them: add them to the
+branch as a commit first, then run it with `--local-changes-in-fork`. It also
+refuses a commit that is not reachable from a branch or tag on GitHub.
 
 After the sync: re-run the configure script (the drift guard re-checks the
 pin), rebuild the quest APK, and launch on device - the SDL version check
@@ -397,8 +395,8 @@ Both flavors (`mobile` and `quest`) build with the same toolchain:
 | JDK | Android Studio's bundled JetBrains Runtime (`jbr`, JDK 25) | runs Gradle 8.14.5 + AGP 8.13.2 |
 | SDK package `ndk;28.2.13676358` | NDK r28c | `ndkVersion` in `android-project/app/build.gradle` |
 | SDK package `cmake;3.22.1` | 3.22.1 | AGP 8.13 default (no `cmake.version` in `build.gradle`) |
-| SDK package `platforms;android-35` | API 35 | `compileSdkVersion` |
-| SDK package `platforms;android-37.0` | API 37 | `compileSdkVersion` of `android-hextiles/`, which needs no `android-35` |
+| SDK package `platforms;android-36` | API 36 | `compileSdkVersion` |
+| SDK package `platforms;android-37.0` | API 37 | `compileSdkVersion` of `android-hextiles/`, which needs no `android-36` |
 | SDK package `build-tools;35.0.0` | 35.0.0 | AGP 8.13 default |
 | SDK package `platform-tools` | any | `adb` for install / launch |
 | Python 3 | any | build-time codegen (`Python3_EXECUTABLE`, below) |
@@ -435,7 +433,7 @@ export JAVA_HOME=<android-studio>/jbr
 export ANDROID_HOME=<sdk-root>
 SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
 yes | $SDKM --licenses
-$SDKM --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+$SDKM --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-36" "build-tools;35.0.0" "platform-tools"
 ```
 
 With the SDK license accepted, AGP downloads a missing platform or
@@ -459,15 +457,15 @@ mkdir -p "$ANDROID_HOME/cmdline-tools"
 mv cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
 SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 yes | "$SDKM" --licenses
-"$SDKM" --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+"$SDKM" --install "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-36" "build-tools;35.0.0" "platform-tools"
 "$SDKM" --list_installed
 ```
 
 Instead of the zip, Android Studio installs the same packages: Settings >
 Languages & Frameworks > Android SDK > SDK Tools, tick "Show Package
 Details", then "NDK (Side by side)" 28.2.13676358, "CMake" 3.22.1 and
-"Android SDK Command-line Tools"; SDK Platforms tab, "Android 15.0" (API
-35). `sdkmanager` prints `test: : integer expression expected` from its
+"Android SDK Command-line Tools"; SDK Platforms tab, "Android 16.0" (API
+36). `sdkmanager` prints `test: : integer expression expected` from its
 launcher script on macOS; the message is harmless. The Python 3 that comes
 with Xcode (`/usr/bin/python3`) is enough for the build-time codegen and
 for the Quest helper scripts.

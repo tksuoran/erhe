@@ -882,16 +882,11 @@ include(vscode)
 vscode_support()
 
 if (${ERHE_WINDOW_LIBRARY} STREQUAL "sdl")
-    # SDL is pinned to a snapshot tag (or commit) on the "erhe" branch of
-    # the tksuoran/SDL fork. That branch carries erhe's android-project/
-    # changes as commits on top of upstream SDL; erhe's android-project/
-    # directory is a mirror of the branch's android-project/ at exactly the
-    # pinned ref, kept in sync by scripts/update_sdl.py (which is also the
-    # only supported way to change this pin). To update SDL: rebase the erhe
-    # branch in the fork onto the desired upstream ref, push the branch plus
-    # a snapshot tag, then run "py -3 scripts/update_sdl.py --tag <tag>".
-    # See doc/android.md, section "Updating SDL".
-    set(ERHE_SDL_GIT_TAG "erhe-snapshot-2026-08-14-2")
+    # Fork: upstream SDL preview-3.5.2 plus erhe's android-project/ changes. erhe's
+    # android-project/ is a mirror of that directory at the pinned tag;
+    # scripts/update_sdl.py syncs it and is the only supported way to change
+    # this pin. See doc/android.md, section "Updating SDL".
+    set(ERHE_SDL_GIT_TAG "erhe-2026-12-28")
     CPMAddPackage(
         NAME              sdl
         GIT_TAG           ${ERHE_SDL_GIT_TAG}
