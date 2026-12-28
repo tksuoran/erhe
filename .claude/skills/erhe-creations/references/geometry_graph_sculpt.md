@@ -3,8 +3,8 @@
 Building a smooth organic solid (a fish body) as a live geometry graph via
 MCP. Creation 18 (fish) is the reference implementation.
 
-- **Pipeline**: `c.geometry_graph(name)` then `box -> lattice -> subdivide ->
-  output` (`g.add` + `g.chain`). Box cage sized to the body's bounding
+- **Pipeline**: `c.geometry_graph(name)` then `mesh_box -> lattice -> subdivide
+  -> output` (`g.add` + `g.chain`). Box cage sized to the body's bounding
   proportions; lattice sculpts the cage; `subdivide`
   (mode 0 = catmull_clark) delivers the fair surface. Bind
   with `c.bind_node_mesh(node_name, graph_name)`, then `move_node` - the

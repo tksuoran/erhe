@@ -31,10 +31,10 @@ CLUSTERS = [
 def build_cluster(c, index, count, material_name):
     name = f"Crystal Cluster {index}"
     g = c.geometry_graph(name)
-    dome = g.add("sphere")
+    dome = g.add("mesh_sphere")
     flatten = g.add("transform", {"scale": [1.2, 0.45, 1.2]})
     dist = g.add("distribute", {"count": count, "seed": 7 * index + 1})
-    spike = g.add("cone", {"height": 1.8, "radius": 0.16, "slices": 6})
+    spike = g.add("mesh_cone", {"height": 1.8, "radius": 0.16, "slices": 6})
     inst = g.add("instance", {"scale": 0.7, "align": True})
     real = g.add("realize")
     out = g.add("output", {"material": material_name})

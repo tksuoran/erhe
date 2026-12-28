@@ -338,6 +338,12 @@ class Creation:
     def clear_selection(self):
         self.select([])
 
+    def set_item_property(self, ids, name, value):
+        """Set one property ("shadow_cast", "visible") on each item; None resets it.
+        Descendants without a value of their own inherit both."""
+        for item_id in ids:
+            self.mutate("set_item_property", {"scene_name": self.scene, "item_id": int(item_id), "property": name, "value": value})
+
     # --------------------------------------------------------------- camera
 
     def place_camera(self, eye, target, up=(0.0, 1.0, 0.0)):

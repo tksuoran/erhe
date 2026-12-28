@@ -161,8 +161,8 @@ def part_chain(g, size, subdivisions, lattice_divisions, offsets, iterations=1):
     """box -> subdivide -> lattice; returns the lattice node id. Explicit
     cage at the box bounds: subdivision shrinks the mesh inside it,
     auto-fit would rescale the sculpt."""
-    box = g.add("box", {"size": size, "subdivisions": subdivisions,
-                        "power": 1.0})
+    box = g.add("mesh_box", {"size": size, "subdivisions": subdivisions,
+                             "power": 1.0})
     subdivide = g.add("subdivide", {"mode": 0, "iterations": iterations})
     lattice = g.add("lattice", {
         "auto_fit": False,
@@ -206,8 +206,8 @@ def segment_part(g, tools, make_pose, name, thickness, keep, anchor_a,
 
 def joint_ball(g, tools, make_pose, name, center, size):
     """CC'd cube sphere welding two limb segments at a joint."""
-    ball_box = g.add("box", {"size": [size, size, size],
-                             "subdivisions": [0, 0, 0], "power": 1.0})
+    ball_box = g.add("mesh_box", {"size": [size, size, size],
+                                  "subdivisions": [0, 0, 0], "power": 1.0})
     ball_cc = g.add("subdivide", {"mode": 0, "iterations": 2})
     ball_pose = make_pose(name, list(center), None)
     g.chain([ball_box, ball_cc, ball_pose])
@@ -287,8 +287,8 @@ def build_frog(c, skin):
     # scene nodes placed later - they keep their own materials).
     for side in (1.0, -1.0):
         s = "L" if side > 0.0 else "R"
-        eye_box = g.add("box", {"size": [0.21, 0.19, 0.19],
-                                "subdivisions": [0, 0, 0], "power": 1.0})
+        eye_box = g.add("mesh_box", {"size": [0.21, 0.19, 0.19],
+                                     "subdivisions": [0, 0, 0], "power": 1.0})
         eye_cc = g.add("subdivide", {"mode": 0, "iterations": 2})
         eye_pose = make_pose(f"Rig eye {s}", [0.24, 0.24, 0.16 * side])
         g.chain([eye_box, eye_cc, eye_pose])
@@ -383,7 +383,7 @@ def build_frog(c, skin):
     join = g.add("join")
     for tool in tools:
         g.link(tool, join)
-    boolean = g.add("boolean", {"operation": 0})  # union
+    boolean = g.add("mesh_boolean", {"operation": 0})  # union
     g.link(body, boolean, dst_slot=0)             # A: body
     g.link(join, boolean, dst_slot=1)             # B: merged parts
     final = g.add("subdivide", {"mode": 0, "iterations": 1})
@@ -584,10 +584,7 @@ def main():
         pond = c.shape("box", "Pond", [0.0, -0.04, 0.0],
                        size=[20.0, 0.08, 20.0],
                        material_name=water, motion_mode="none")
-        c.mutate("set_item_flags", {
-            "scene_name": c.scene, "ids": [int(pond["node_id"])],
-            "flags": ["shadow_cast"], "enabled": False,
-        })
+        c.set_item_property([pond["node_id"]], "shadow_cast", False)
 
         # Lily pads: squashed spheres with the signature radial slit cut
         # by a thin CSG box (the scaled pooled instance goes private -

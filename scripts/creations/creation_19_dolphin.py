@@ -167,8 +167,8 @@ def part_chain(g, size, subdivisions, lattice_divisions, offsets, iterations=1):
     SINGLE Catmull-Clark iteration per part. Higher box subdivisions pin
     the subdivision limit surface to the box shape (increasingly square
     look); the coarse cage + CC is what reads round."""
-    box = g.add("box", {"size": size, "subdivisions": subdivisions,
-                        "power": 1.0})
+    box = g.add("mesh_box", {"size": size, "subdivisions": subdivisions,
+                             "power": 1.0})
     subdivide = g.add("subdivide", {"mode": 0, "iterations": iterations})
     lattice = g.add("lattice", {
         "auto_fit": False,
@@ -279,7 +279,7 @@ def build_dolphin(c, skin):
     join = g.add("join")
     for tool in tools:
         g.link(tool, join)
-    boolean = g.add("boolean", {"operation": 0})  # union
+    boolean = g.add("mesh_boolean", {"operation": 0})  # union
     g.link(trunk, boolean, dst_slot=0)            # A: trunk
     g.link(join, boolean, dst_slot=1)             # B: merged appendages
     final = g.add("subdivide", {"mode": 0, "iterations": 1})
@@ -342,10 +342,7 @@ def main():
                       material_name=water, motion_mode="none")
         # The translucent sea surface must not cast a shadow (it darkened
         # everything under it, including the dolphin's own shadow).
-        c.mutate("set_item_flags", {
-            "scene_name": c.scene, "ids": [int(sea["node_id"])],
-            "flags": ["shadow_cast"], "enabled": False,
-        })
+        c.set_item_property([sea["node_id"]], "shadow_cast", False)
 
         build_dolphin(c, skin)
 

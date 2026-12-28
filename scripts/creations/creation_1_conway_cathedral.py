@@ -35,11 +35,11 @@ PEDESTAL_H = 1.2
 def build_sculpture_graph(c, name, source, chain_ops, material_name):
     g = c.geometry_graph(name)
     if source == "sphere":
-        src = g.add("sphere")
+        src = g.add("mesh_sphere")
     elif source == "torus":
-        src = g.add("torus")
+        src = g.add("mesh_torus")
     else:
-        src = g.add("box", {"size": [1.4, 1.4, 1.4]})
+        src = g.add("mesh_box", {"size": [1.4, 1.4, 1.4]})
     ids = [src]
     for op_type, params in chain_ops:
         ids.append(g.add(op_type, params or None))
@@ -93,7 +93,7 @@ def main():
     center_mat = c.make_material(base_color=[0.9, 0.75, 0.3], roughness=0.2,
                                  metallic=1.0, reflectance=0.8)
     g = c.geometry_graph("Centerpiece")
-    sphere = g.add("sphere")
+    sphere = g.add("mesh_sphere")
     gyro = g.add("conway_gyro", {"gyro_ratio": 0.7})
     kis = g.add("conway_kis", {"kis_height": 0.1})
     norm = g.add("normalize")

@@ -87,9 +87,9 @@ lattice-sculpted parts) is in its git history (26ac7567).
 - Open-ocean water (vs the shallow-lagoon recipe in SKILL.md
   materials): near-opaque alpha_blend (opacity ~0.85) dark blue
   [0.02,0.15,0.28] over a DEEP dark seabed - a bright shallow seabed
-  reads olive at fleet scale. Disable shadow_cast (set_item_flags) on
-  sails/flags: their water shadows alias into harsh spikes; keep hull +
-  mast shadows.
+  reads olive at fleet scale. Disable `shadow_cast`
+  (`c.set_item_property(ids, "shadow_cast", False)`) on sails/flags:
+  their water shadows alias into harsh spikes; keep hull + mast shadows.
 - Straight trim boxes (wales/strakes) must stay within the parallel
   midbody (~0.5 L) or they poke out of the tapering hull; rigging rods
   are base-origin cones - place the base AT the start point (masthead),

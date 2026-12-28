@@ -318,21 +318,7 @@ SHOTS = BASE_SHOTS + _mandarin_shots()
 def isolated_mandarin_shots(c):
     """Per-version close-ups with every OTHER creature subtree hidden - a
     lineup of versions photobombs any single-version shot otherwise."""
-    nodes = c.nodes()
-    children = {}
-    by_name = {}
-    for n in nodes:
-        children.setdefault(n.get("parent_id"), []).append(n["id"])
-        by_name[n.get("name")] = n["id"]
-
-    def subtree(root_id):
-        out, stack = [], [root_id]
-        while stack:
-            nid = stack.pop()
-            out.append(nid)
-            stack.extend(children.get(nid, []))
-        return out
-
+    by_name = {n.get("name"): n["id"] for n in c.nodes()}
     creatures = ["Fish"] + [f"Mandarin{cfg['suffix']}"
                             for cfg in MANDARIN_VERSIONS]
     c.mutate("select_items", {"scene_name": c.scene, "ids": []})  # no gizmo
@@ -340,14 +326,10 @@ def isolated_mandarin_shots(c):
         name = f"Mandarin{cfg['suffix']}"
         if name not in by_name:
             continue
-        hide = [nid for other in creatures
-                if other != name and other in by_name
-                for nid in subtree(by_name[other])]
-        c.mutate("set_item_flags", {"scene_name": c.scene, "ids": hide,
-                                    "flags": ["visible"], "enabled": False})
+        hide = [by_name[other] for other in creatures if other != name and other in by_name]
+        c.set_item_property(hide, "visible", False)
         c.screenshot_views(BASE, [(tag, eye, target)])
-        c.mutate("set_item_flags", {"scene_name": c.scene, "ids": hide,
-                                    "flags": ["visible"], "enabled": True})
+        c.set_item_property(hide, "visible", None)
 
 
 def build_scene_setup(c):
@@ -375,8 +357,7 @@ def build_scene_setup(c):
     # the shadow-fit edge.
     seabed_id = seabed.get("node_id") if isinstance(seabed, dict) else None
     if seabed_id is not None:
-        c.mutate("set_item_flags", {"scene_name": c.scene, "ids": [seabed_id],
-                                    "flags": ["shadow_cast"], "enabled": False})
+        c.set_item_property([seabed_id], "shadow_cast", False)
 
 
 def grad(stops, interpolation=1):
@@ -465,7 +446,7 @@ def build_fish(c):
 
     # ------------------------------------------------------------- body graph
     g = c.geometry_graph("Fish Body Graph")
-    box = g.add("box", {"size": BODY_SIZE, "subdivisions": BODY_SUBDIVISIONS, "power": 1.0})
+    box = g.add("mesh_box", {"size": BODY_SIZE, "subdivisions": BODY_SUBDIVISIONS, "power": 1.0})
     subdivide_pre = g.add("subdivide", {"mode": 0, "iterations": 1})
     lattice = g.add("lattice", {
         # Explicit cage at the box bounds: the offsets are authored in this
@@ -1041,8 +1022,8 @@ def _mandarin_body_part(c, cfg, part):
                        for entry in graph_listing.get("graph_meshes", [])}
     if graph_name not in existing_graphs:
         g = c.geometry_graph(graph_name)
-        box = g.add("box", {"size": size, "subdivisions": M_SUBDIVISIONS,
-                            "power": 1.0})
+        box = g.add("mesh_box", {"size": size, "subdivisions": M_SUBDIVISIONS,
+                                 "power": 1.0})
         subdivide_pre = g.add("subdivide", {"mode": 0, "iterations": 1})
         lattice = g.add("lattice", {
             "auto_fit": False,

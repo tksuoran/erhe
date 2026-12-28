@@ -38,8 +38,6 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 - `Mcp_test.get_async_status_reports_background_work` failed once: after its 60 s `scene_payload_release` had 2 queued, with 90
   shader variants queued. It failed so before with a cold SPIR-V cache (`doc/plans/detail_blend_weight_implementation.md`).
   Supposed: the compiles hold the release back; not traced.
-- `scripts/creations/creation_2_crystal_garden.py` stops at the geometry node type "sphere", which is "mesh_sphere" since
-  43407b3ce; its "cone" is "mesh_cone". `creation_1_conway_cathedral.py` uses "sphere" and "torus" too (read, not run).
 
 ## Needs another platform or hardware
 

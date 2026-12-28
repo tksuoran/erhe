@@ -1096,11 +1096,7 @@ class ShipYard:
         # subtree turns as one object.
         q = quat_mul(yaw_quat(self.heading), roll_quat(self.heel))
         self.c.set_node_transform(self.root, rotation_xyzw=q)
-        self.c.mutate("set_item_flags", {
-            "scene_name": self.c.scene,
-            "ids": [i for i in self.no_shadow_ids if i],
-            "flags": ["shadow_cast"], "enabled": False,
-        })
+        self.c.set_item_property([i for i in self.no_shadow_ids if i], "shadow_cast", False)
         # One settle for every wait=False csg/lattice op issued above.
         self.c.settle()
 
