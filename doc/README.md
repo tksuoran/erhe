@@ -411,6 +411,8 @@ flowchart TD
 
 - [hextiles.md](hextiles.md) (experimental): The network strategy game: sources, how to play, running a game of AI agents, the script that drives it
 - [hextiles_manual.md](hextiles_manual.md) (experimental): The manual of hextiles for players, and the source of `manual.html` in its packages
+- [hextiles_android_manual.md](hextiles_android_manual.md) (experimental): The manual of hextiles for players with a touch screen, and the source of `manual.html` in the Android package
+- [hextiles_changes_from_powerbattle.md](hextiles_changes_from_powerbattle.md) (experimental): What hextiles does differently from PowerBattle, the original of 1995: rules, values, additions, what is left out, graphics, sound and controls
 
 ### Building, testing and platforms
 
