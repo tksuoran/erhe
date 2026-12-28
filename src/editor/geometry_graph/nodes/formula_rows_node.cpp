@@ -314,7 +314,7 @@ auto Formula_rows_node::run_row(const std::size_t row_index, const std::size_t i
     m_row_values.clear();
     for (const std::unique_ptr<Formula>& formula : row.formulas) {
         m_row_values.push_back(formula->evaluate(m_values));
-        if (const std::string problem = formula->get_problem(); !problem.empty()) {
+        if (std::isnan(m_row_values.back()) && !formula->get_problem().empty()) { // a formula with a problem gives a NaN
             return fmt::format("the row {} is {}", row_index + 1, describe_formula_result(*formula, m_row_values.back()));
         }
     }

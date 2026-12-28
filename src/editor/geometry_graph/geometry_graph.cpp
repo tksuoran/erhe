@@ -266,7 +266,8 @@ void Geometry_graph::evaluate()
     sort();
     plan_evaluation();
     // The phases are recorded only when the trace line that lists them is written.
-    Run_phase_collector phase_collector{log_graph_editor->should_log(spdlog::level::trace) ? Phase_collection::on : Phase_collection::off};
+    const bool          is_traced = log_graph_editor->should_log(spdlog::level::trace);
+    Run_phase_collector phase_collector{is_traced ? Phase_collection::on : Phase_collection::off};
 
     // Phase 1: every node except the scene outputs, in topological order.
     // The scene outputs are deferred to phase 2 because the display / ghost
@@ -284,10 +285,12 @@ void Geometry_graph::evaluate()
         const bool evaluates = geometry_graph_node->is_dirty() || geometry_graph_node->is_restoring();
         Node_timer timer;
         if (evaluates) {
-            log_graph_editor->trace(
-                "Geometry_graph: {} node '{}' {}",
-                geometry_graph_node->is_dirty() ? "evaluating" : "restoring", geometry_graph_node->get_name(), geometry_graph_node->get_log_id()
-            );
+            if (is_traced) {
+                log_graph_editor->trace(
+                    "Geometry_graph: {} node '{}' {}",
+                    geometry_graph_node->is_dirty() ? "evaluating" : "restoring", geometry_graph_node->get_name(), geometry_graph_node->get_log_id()
+                );
+            }
             if ((m_debug_failing_node_id != 0) && (geometry_graph_node->get_log_id() == m_debug_failing_node_id)) {
                 throw std::runtime_error{"debug_fail_geometry_graph_node"};
             }
@@ -312,7 +315,7 @@ void Geometry_graph::evaluate()
             geometry_graph_node->build_preview_primitive(*m_preview_mesh_memory, *m_render_geometries, m_sdf_raymarch_renderer);
             geometry_graph_node->set_preview_ms(Node_timer::milliseconds_since(preview_begin));
         }
-        if (evaluates) {
+        if (evaluates && is_traced) {
             const std::optional<double>& preview_ms = geometry_graph_node->get_preview_ms();
             log_graph_editor->trace(
                 "Geometry_graph: timed node '{}' {}: evaluate={:.3f} ms preview={} ms phases (ms):{}",

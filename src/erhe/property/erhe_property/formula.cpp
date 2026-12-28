@@ -314,7 +314,7 @@ Formula::~Formula() noexcept
 auto Formula::evaluate(const std::span<const double> values) -> double
 {
     ERHE_VERIFY(values.size() == m_values.size());
-    std::ranges::copy(values, m_values.begin());
+    std::copy_n(values.data(), values.size(), m_values.data()); // pointers: one block copy, also in a debug build
     m_refused_draw.is_set = false;
     const double result = te_eval(m_tree);
     return m_refused_draw.is_set ? std::numeric_limits<double>::quiet_NaN() : result; // a comparison would hide the NaN
