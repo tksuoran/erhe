@@ -356,11 +356,11 @@ Context_window::Context_window(Context_window* share)
 
     const bool ok = open(
         {
-            .fullscreen        = false,
-            .size              = glm::ivec2{64, 64},
             .msaa_sample_count = 0,
-            .title             = "erhe share context",
-            .share             = share
+            .fullscreen        = false,
+            .share             = share,
+            .size              = glm::ivec2{64, 64},
+            .title             = "erhe share context"
         }
     );
 
@@ -1218,7 +1218,7 @@ void Context_window::clear_current() const
     glfwMakeContextCurrent(nullptr);
 }
 
-auto Context_window::delay_before_swap(float /*seconds*/) const -> bool
+auto Context_window::delay_before_swap([[maybe_unused]] float seconds) const -> bool
 {
 #if defined(_WIN32)
     if (m_NV_delay_before_swap != nullptr) {
