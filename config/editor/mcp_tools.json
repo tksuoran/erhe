@@ -13375,6 +13375,23 @@
     "name": "geometry_graph_remove_node"
   },
   {
+    "description": "Verification hook: the next geometry graph run that takes an edit of this node throws when it reaches the node, once, as an unexpected error in a node does (the log line 'Geometry graph evaluation failed'). Call it before the edit. The nodes that the run evaluated before it keep their results; the others stay as they were.",
+    "inputSchema": {
+      "properties": {
+        "node_id": {
+          "description": "Id of a node at the top level of the Graph Mesh",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "node_id"
+      ],
+      "type": "object"
+    },
+    "name": "debug_fail_geometry_graph_node"
+  },
+  {
     "description": "Set parameters of a geometry graph node. Takes the same JSON object shape as the graph file's per-node 'parameters' (see get_geometry_graph); partial updates are allowed - omitted keys keep their current values. Undoable; the graph re-evaluates in the background (get_geometry_graph waits for completion, get_async_status reports progress).",
     "inputSchema": {
       "properties": {

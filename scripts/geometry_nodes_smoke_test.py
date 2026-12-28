@@ -6414,9 +6414,6 @@ def group_edit_in_flight(S):
 def group_failed_run(S):
     """An inner change taken by a run that failed before it reached the group is evaluated when the group next runs,
     also when runs without the group come in between."""
-    if call_expect_error("geometry_graph_add_node", {"type": "sdf_grid_sphere"}) is not None:
-        skip("group_failed_run", "this build has no grid SDF node to fail a run with")
-        return
     scene = scene_name_of_test()
     count = {"name": "count", "type": "int", "default": 8}
     outputs = [("group_output", {"name": "driven"}), ("group_output", {"name": "still", "order": 1})]
@@ -6428,12 +6425,7 @@ def group_failed_run(S):
         asset = group_asset("Driven", [("mesh_box", {}), ("transform_from_node", {"transform_node": driver}), ("group_input", count), ("mesh_sphere", {})] + outputs,
                             [(0, 0, 1, 0), (1, 0, 4, 0), (2, 0, 3, 1), (3, 0, 5, 0)])
         fresh_graph()
-        # Before the group, as a run evaluates unlinked nodes in this order: (-1) ^ 0.5 is a NaN radius, at whose points Geogram throws.
-        radius = add_node("math")["id"]
-        set_param(radius, {"operation": 4, "a": 1.0, "b": 0.5})
-        ball = add_node("mesh_sphere")["id"]
-        connect(radius, 0, ball, 0)
-        connect(ball, 0, add_node("repair")["id"], 0)
+        failing = add_node("math")["id"]  # before the group: a run evaluates unlinked nodes in this order
         number = add_node("float")["id"]
         sphere = add_node("mesh_sphere")["id"]
         slow = add_node("subdivide")["id"]
@@ -6450,7 +6442,8 @@ def group_failed_run(S):
             # The slow run is in flight while both changes land, so one run takes both.
             set_param(slow, {"mode": 0, "iterations": 3})
             mutate("set_node_transform", {"node_name": driver, "scene_name": scene, "translation": translation})
-            set_param(radius, {"a": -1.0})
+            call("debug_fail_geometry_graph_node", {"node_id": failing})
+            set_param(failing, {"a": -1.0})
             get_graph()
 
         mark = log_size()
@@ -6459,7 +6452,7 @@ def group_failed_run(S):
         check(S, f"failed run, {level}: the run with the inner change fails before the group",
               tail.count("Geometry graph evaluation failed") == 1 and "Transform From Node" not in evaluated_names(mark), f"{evaluated_names(mark)}, {tail[-400:]}")
         set_param(slow, {"iterations": 0})
-        set_param(radius, {"a": 1.0})
+        set_param(failing, {"a": 1.0})
         get_graph()
         set_param(number, {"value": 3.0})
         get_graph()
@@ -6472,7 +6465,7 @@ def group_failed_run(S):
         # The same change pending while the graph is released: a read makes it current for the nodes after the group too.
         fail_a_run([2.0, 0, 0])
         set_param(slow, {"iterations": 0})
-        set_param(radius, {"a": 1.0})
+        set_param(failing, {"a": 1.0})
         get_graph()
         wait_release()
         released = graph_memory()

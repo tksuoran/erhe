@@ -1238,6 +1238,20 @@ auto Mcp_server::action_geometry_graph_remove_node(const json& args) -> std::str
     return graph_tool_remove_node<Geometry_graph_tools>(m_context, args);
 }
 
+auto Mcp_server::action_debug_fail_geometry_graph_node(const json& args) -> std::string
+{
+    Geometry_graph_window* const window = m_context.geometry_graph_window;
+    if ((window == nullptr) || !window->get_current_graph_mesh()) {
+        return make_error_content("No target Graph Mesh - create one (create_graph_mesh) or set the target (set_geometry_graph_target) first");
+    }
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
+    if (find_geometry_graph_node(window->get_current_graph_mesh()->nodes(), node_id) == nullptr) {
+        return make_error_content("The Graph Mesh has no such node at its top level");
+    }
+    window->debug_fail_node(node_id);
+    return make_json_content({{"node_id", node_id}}).dump();
+}
+
 auto Mcp_server::action_geometry_graph_set_parameter(const json& args) -> std::string
 {
     return graph_tool_set_parameter<Geometry_graph_tools>(m_context, args);

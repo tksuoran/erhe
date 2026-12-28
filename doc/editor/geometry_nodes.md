@@ -1598,7 +1598,9 @@ and the editing tools work on the level the window shows, which the reply gives
 as `level`: the entered groups, outermost first, each with `unsaved_edits`. `geometry_graph_add_group` adds an instance of a group asset given as
 JSON, `geometry_graph_add_node` with an entry name a further one, and
 `geometry_graph_clipboard` copies and pastes nodes; `get_graph_meshes` lists
-the entry names as `embedded_groups`.
+the entry names as `embedded_groups`. `debug_fail_geometry_graph_node`
+{node_id} makes the next run that takes an edit of the node throw there, for a
+check of what a failed run leaves.
 
 ## Verification
 

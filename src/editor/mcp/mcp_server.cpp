@@ -1688,6 +1688,7 @@ auto Mcp_server::get_dispatch_table() -> std::span<const Mcp_server::Tool_dispat
         { "geometry_graph_ungroup",         &Mcp_server::action_geometry_graph_ungroup        },
         { "geometry_graph_save_group_file", &Mcp_server::action_geometry_graph_save_group_file},
         { "geometry_graph_remove_node",     &Mcp_server::action_geometry_graph_remove_node    },
+        { "debug_fail_geometry_graph_node", &Mcp_server::action_debug_fail_geometry_graph_node },
         { "geometry_graph_set_parameter",   &Mcp_server::action_geometry_graph_set_parameter  },
         { "geometry_graph_set_display_flags", &Mcp_server::action_geometry_graph_set_display_flags },
         { "geometry_graph_set_node_previews", &Mcp_server::action_geometry_graph_set_node_previews },

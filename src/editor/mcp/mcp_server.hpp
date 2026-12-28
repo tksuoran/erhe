@@ -803,6 +803,7 @@ private:
     auto action_geometry_graph_ungroup        (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_save_group_file(const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_remove_node    (const nlohmann::json& args) -> std::string;
+    auto action_debug_fail_geometry_graph_node(const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_parameter  (const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_display_flags(const nlohmann::json& args) -> std::string;
     auto action_geometry_graph_set_node_previews(const nlohmann::json& args) -> std::string;

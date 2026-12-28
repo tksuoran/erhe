@@ -10,6 +10,7 @@
 
 #include <chrono>
 #include <optional>
+#include <stdexcept>
 #include <string>
 
 namespace editor {
@@ -150,6 +151,11 @@ void Geometry_graph::set_evaluation_scope(const Evaluation_scope scope)
     m_scope = scope;
 }
 
+void Geometry_graph::debug_fail_at_node(const std::size_t log_id)
+{
+    m_debug_failing_node_id = log_id;
+}
+
 auto Geometry_graph::get_evaluation_scope() const -> Evaluation_scope
 {
     return m_scope;
@@ -282,6 +288,9 @@ void Geometry_graph::evaluate()
                 "Geometry_graph: {} node '{}' {}",
                 geometry_graph_node->is_dirty() ? "evaluating" : "restoring", geometry_graph_node->get_name(), geometry_graph_node->get_log_id()
             );
+            if ((m_debug_failing_node_id != 0) && (geometry_graph_node->get_log_id() == m_debug_failing_node_id)) {
+                throw std::runtime_error{"debug_fail_geometry_graph_node"};
+            }
             const std::chrono::steady_clock::time_point evaluate_begin = std::chrono::steady_clock::now();
             geometry_graph_node->evaluate(*this);
             geometry_graph_node->set_evaluate_ms(Node_timer::milliseconds_since(evaluate_begin));

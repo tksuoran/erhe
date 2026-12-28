@@ -104,6 +104,9 @@ public:
     void set_outer_boolean_mode(erhe::geometry::operation::Boolean_mode mode);
     [[nodiscard]] auto get_boolean_mode() const -> erhe::geometry::operation::Boolean_mode;
 
+    // Verification hook (MCP debug_fail_geometry_graph_node): evaluate() throws at the node with this log id.
+    void debug_fail_at_node(std::size_t log_id);
+
     // Runs the dirty and the restoring nodes with what depends on them; evaluate_if_dirty() checks for need first.
     void evaluate();
 
@@ -124,6 +127,7 @@ private:
     erhe::geometry::operation::Boolean_mode m_boolean_mode      {erhe::geometry::operation::Boolean_mode::fast}; // of the run
     std::size_t                        m_display_node_id{0};
     std::size_t                        m_ghost_node_id{0};
+    std::size_t                        m_debug_failing_node_id{0};
     erhe::scene_renderer::Mesh_memory* m_preview_mesh_memory{nullptr};
     Sdf_raymarch_renderer*             m_sdf_raymarch_renderer{nullptr};
     Render_geometries*                 m_render_geometries{nullptr};

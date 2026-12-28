@@ -1633,6 +1633,11 @@ auto Geometry_graph_window::next_graph_needing_evaluation() -> std::shared_ptr<G
     return {};
 }
 
+void Geometry_graph_window::debug_fail_node(const std::size_t node_id)
+{
+    m_debug_failing_node_id = node_id;
+}
+
 void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>& graph_mesh)
 {
     const std::vector<std::shared_ptr<Geometry_graph_node>>& live_nodes = graph_mesh->nodes();
@@ -1648,6 +1653,10 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
     for (const std::shared_ptr<Geometry_graph_node>& node : live_nodes) {
         node->prepare_for_evaluation(); // may mark it dirty, so before the snapshot
         run->live_node_ids.push_back(node->get_id());
+        if ((node->get_id() == m_debug_failing_node_id) && node->is_dirty()) {
+            run->shadow_graph.debug_fail_at_node(m_debug_failing_node_id);
+            m_debug_failing_node_id = 0;
+        }
     }
     run->publishes = live_graph.is_evaluation_needed();
     make_evaluation_snapshot(m_app_context, live_nodes, live_graph, run->shadow_graph, run->shadow_nodes);

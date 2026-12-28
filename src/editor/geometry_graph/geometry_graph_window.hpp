@@ -236,6 +236,9 @@ public:
     // Blocks until none is, for a writer that runs in one call.
     void wait_for_evaluation(const Scene_root& scene_root);
 
+    // Verification hook (MCP debug_fail_geometry_graph_node): the next run that takes an edit of this node throws at it.
+    void debug_fail_node(std::size_t node_id);
+
     // Non-undoable primitives used by the geometry graph operations
     // (and scene load); prefer the undoable edits above. They target a
     // specific Graph_mesh so undo/redo stays correct even if the
@@ -438,6 +441,7 @@ private:
     bool                                              m_drawn{false};
     Preview_primitives                                m_preview_primitives; // before the run, which refers to it
     std::shared_ptr<Evaluation_run>                   m_evaluation_run; // non-null while a run is in flight
+    std::size_t                                       m_debug_failing_node_id{0};
     int                                               m_spawn_count{0};
     // Reused scratch for the target selector's picker (cleared + refilled each frame).
     std::vector<std::shared_ptr<erhe::Item_base>>     m_target_candidates;
