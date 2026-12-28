@@ -119,7 +119,7 @@ did not move (R5). The unit alone strikes once at every unit in the target hex, 
 `ranged_attack_modifier / 10` as the last factor before the roll; nobody strikes back. Destruction, experience and the last defender of a
 city are as in R8 and R9. A unit without the `city_defense` flag does not fire from a city that has an owner. Ammunition is filled up where R5 repairs; the
 shots come back each turn. The original differs: it takes a shot and ammunition also when the protection stops the shot or when a unit
-without `city_defense` fires from a city, and a shot at a hex without units damages the terrain, which is left out.
+without `city_defense` fires from a city, and a shot at a hex without units damages the terrain, which rule R21 has ([hextiles_features.md](hextiles_features.md)).
 
 ## Design
 

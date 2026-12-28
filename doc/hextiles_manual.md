@@ -604,7 +604,7 @@ it is that player's turn.
 <!-- picture: away: Bob is away. The host can wait or, if Bob stays away, remove Bob's units and cities with **Resign Bob**. -->
 
 To come back, use the rejoin button of the **Game** window. If you have started Hextiles again, you find the game in the
-**Join Game** window: click **Join** beside it. Your units are as you left them, but orders to go somewhere and sentry duty are forgotten.
+**Join Game** window: click **Join** beside it. Your units are as you left them, and they still have their orders to go somewhere and their sentry duty.
 
 When the host leaves, the game stops for everybody. It is saved on the host's computer, and the host can continue it
 later.

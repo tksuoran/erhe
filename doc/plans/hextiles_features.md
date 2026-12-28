@@ -75,7 +75,7 @@ R21. Terrain damage (`_RangedAttack`): a ranged attack may be aimed at any explo
 ammunition as in R15 and is refused under protection. Units that the player does not see are struck by R15. A hex without any unit is damaged
 when `strength` is not 0 and a roll of 0 to below `attack[ground] * (experience + 10) / 10` reaches it: it becomes `damaged_version`, with its shape fitted as in R17.
 
-R22. Health of enemies: a game parameter, hidden by default. When it is shown, the view of a player has the current hit points of each enemy unit that it sees; nothing else of an enemy is told.
+R22. Health of enemies: a game parameter, hidden unless a game says otherwise; Host Game has it on at first. When it is shown, the view of a player has the current hit points of each enemy unit that it sees; nothing else of an enemy is told.
 
 The rules R23 - R27 are not in PowerBattle 0.8037 (user, 2026-12-21; `hextiles_balance.md` "City package").
 
