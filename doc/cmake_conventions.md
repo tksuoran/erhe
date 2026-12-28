@@ -143,21 +143,26 @@ what a package of the program holds ([building.md](building.md) "Release package
 - **Downstream changes live in a fork, never in a patch file.** CPM's
   `PATCHES` keyword relies on a host `patch` program, which is not portable
   (GitHub Windows CI runners have a broken Strawberry-Perl `patch.exe` 2.5.9
-  that asserts on valid diffs). When a dependency genuinely needs a downstream
-  change, ask the user to provide a fork repo we control (e.g.
-  `tksuoran/<dep>`), apply the change in a dedicated branch of that fork, and
-  point `CPMAddPackage(... GITHUB_REPOSITORY tksuoran/<dep> GIT_TAG <commit>)`
-  at the patched commit. Record in a comment why the fork exists and which
-  upstream version would obsolete it. Precedent: `tksuoran/fastgltf` branch
-  `khr_physics_rigid_bodies`.
-- **Fork work happens in the dedicated clone, never in `.cpm_cache/`.** The
-  CPM source cache is a fetch artifact: commits made there are invisible to
-  the fork's real clone, easily lost to a re-fetch, and leave builds silently
-  depending on unpushed state. Work in the clone the user has prepared
-  (per-machine clone locations are recorded in `memory-bank/local/`; ask the
-  user to prepare one when none exists), commit there, then prompt the user to
-  arrange branches and perform pushes - never push yourself. Bump the
-  `CPMAddPackage` `GIT_TAG` only after the commit is on GitHub.
+  that asserts on valid diffs). The fork is `tksuoran/<dep>`. The comment
+  beside the pin says what each patch is for and what upstream version makes
+  it unnecessary.
+- **A fork is an upstream version plus our patches, pinned by tag.** For a new
+  upstream version:
+  - when upstream has all the patches, erhe uses upstream and the fork goes;
+  - else the patches that upstream lacks are rebased onto that version, in a
+    new branch `erhe-<upstream version>`, one commit per patch with its reason.
+    Its head gets the tag `erhe-<date>` (with a letter when that is taken), and
+    erhe pins the tag, never a commit or a branch;
+  - existing branches and tags are never moved or pushed with force: older
+    revisions of erhe fetch them.
+- **Fork work happens in a clone of the fork, never in `.cpm_cache/`.** The
+  CPM source cache is a fetch artifact: commits made there are easily lost to
+  a re-fetch, and leave builds silently depending on unpushed state. Use a new
+  git worktree of the clone (clone locations are in `memory-bank/local/`), and
+  build erhe with `-DCPM_<NAME>_SOURCE=<worktree>` before anything is pushed.
+  The session that leads the update reviews and pushes the new branch and tag;
+  an agent that prepares them hands them over. The pin is committed after the
+  tag is on GitHub.
 - **Encoder sources are optimized in Debug.** The astc-encoder and basis_universal sources compiled into `erhe_graphics` get `-O2` in the Debug config on clang and gcc (astc-encoder at `-O0` is 60 - 100 times slower, which makes Debug editor runs unusable); MSVC keeps its Debug flags, whose `/RTC1` excludes `/O2`.
 - **Heavy geometry code is optimized in Debug.** With `ERHE_OPTIMIZE_GEOMETRY_IN_DEBUG` (default `ON`, `cmake/optimize_in_debug.cmake`) the Geogram targets, meshoptimizer, `erhe_geometry`, the mesh-building sources of `erhe_primitive` and the `bvh` shape sources of `erhe_raytrace` get `-O2` in the Debug config; debug information stays and `NDEBUG` is not defined, so asserts stay. It is not applied with MSVC (`/RTC1`), sanitizer trees or `ERHE_USE_PRECOMPILED_HEADERS`; Xcode optimizes the whole-target ones only. A new heavy source joins with `erhe_optimize_target_in_debug()` or `erhe_optimize_sources_in_debug()`. Turn the option `OFF` to step through that code.
 - Reading third-party sources: CPM fetches every dependency's sources into
