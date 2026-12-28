@@ -2890,7 +2890,9 @@ auto Scene_export::Impl::compute_status() -> bool
         std::error_code error_code;
         std::filesystem::remove(prepared_asset_path, error_code);
         if (error_code) {
-            log_export->error("Drop: '{}' was not removed: {}", erhe::file::to_string(prepared_asset_path), error_code.message());
+            fail(fmt::format(
+                "Drop: '{}' was not removed: {}{}", erhe::file::to_string(prepared_asset_path), error_code.message(), get_prepared_asset_held_hint()
+            ));
             return false;
         }
         log_export->info("Drop: prepared asset '{}' removed", erhe::file::to_string(prepared_asset_path));

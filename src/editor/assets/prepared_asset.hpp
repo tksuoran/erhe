@@ -145,6 +145,9 @@ public:
     std::uint64_t                                bytes{0};
 };
 
+// What the user can do when a prepared asset was not replaced or removed; empty where an open file does not prevent it.
+[[nodiscard]] auto get_prepared_asset_held_hint() -> std::string_view;
+
 // Writes the items and records into a new temporary file and renames it over
 // the target; on any failure the temporary file is removed and the target untouched.
 [[nodiscard]] auto write_prepared_asset(const Prepared_write_request& request) -> Prepared_write_result;

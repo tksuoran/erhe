@@ -230,6 +230,34 @@ TEST_F(Prepared_asset_test, scene_name_follows_the_open)
     EXPECT_EQ(scene_name(m_directory / "missing.pc.erhe_prepared"), "missing.pc");
 }
 
+// doc/editor/prepared_assets.md "Export": a target that a prepared run holds open.
+TEST_F(Prepared_asset_test, export_over_a_prepared_run)
+{
+    write_prepared_asset(true);
+    const editor::Prepared_write_request request{
+        .prepared_asset_path = prepared_path(),
+        .source              = erhe::asset_store::Source_record{.relative_path = "scene.glb", .scene_id = "id"},
+        .scene               = erhe::asset_store::Prepared_scene_record{.target = "pc", .scene_key = m_scene_key}
+    };
+    editor::Prepared_open run = editor::resolve_prepared_open(prepared_path(), make_build_formats("pc"));
+    ASSERT_EQ(run.kind, editor::Prepared_open_kind::prepared_run);
+
+    const editor::Prepared_write_result held = editor::write_prepared_asset(request);
+#if defined(_WIN32)
+    EXPECT_NE(held.error.find("close that scene"), std::string::npos) << held.error;
+    EXPECT_TRUE(run.prepared_asset->get_store().contains(m_mesh_key));
+#else
+    EXPECT_EQ(held.error, "");
+#endif
+
+    run.prepared_asset.reset();
+    const editor::Prepared_write_result released = editor::write_prepared_asset(request);
+    EXPECT_EQ(released.error, "");
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{m_directory}) {
+        EXPECT_EQ(entry.path().filename().string().find(".tmp-"), std::string::npos) << entry.path();
+    }
+}
+
 TEST_F(Prepared_asset_test, source_missing_is_a_prepared_run)
 {
     write_prepared_asset(true);

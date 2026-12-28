@@ -370,7 +370,7 @@ order; 6 needs 5; 8 needs 7; 9 needs 8; 10 needs 8.
       Bistro without the bake, 6811 items / 946 MB: Copy 628 ms on the first
       Export, 648 - 663 ms on an Export that makes nothing (host, warm page
       cache). On Windows the rename over a target that another scene's
-      prepared run holds open fails the Export (documented, not run here).
+      prepared run holds open fails the Export.
 12. Change-driven keys (R3.5, R3.7, R8.12): content hashes carried as
     loaded state and recomputed at the edit, keys recomputed at change
     sites, status computed on request (2026-11-07, user decision: an edit

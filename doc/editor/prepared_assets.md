@@ -434,7 +434,12 @@ follow it.
    which the file system frees when the run closes it; on Windows SQLite
    holds the file without delete sharing, so the rename fails and the
    Export fails with the rename's error, leaving the target and the run as
-   they were.
+   they were. Removing the file fails there too, by a drop of the prepared
+   asset or by another program. The error of the Export and of the drop
+   tells the user to close the scene that runs from the asset
+   (`get_prepared_asset_held_hint()`). The file is free once the log says
+   "Prepared asset '<path>' closed", which can be some seconds after the
+   scene is gone: a background task releases the closed scene's content.
 
 Export logs to `editor.export` (the summary line "Export of '<scene>'
 (<target>) done: ..." carries the counts) and the container to `erhe.asset_store`.

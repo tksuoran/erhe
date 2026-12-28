@@ -299,6 +299,15 @@ auto read_prepared_stamp_records(const erhe::asset_store::Asset_store& store, st
     return records;
 }
 
+auto get_prepared_asset_held_hint() -> std::string_view
+{
+#if defined(ERHE_OS_WINDOWS)
+    return " - if a scene runs from this prepared asset, close that scene, wait a few seconds and try again";
+#else
+    return {};
+#endif
+}
+
 auto write_prepared_asset(const Prepared_write_request& request) -> Prepared_write_result
 {
     using erhe::asset_store::Asset_store;
@@ -379,6 +388,7 @@ auto write_prepared_asset(const Prepared_write_request& request) -> Prepared_wri
     }
     // Replaces the target at once (doc/editor/prepared_assets.md "Export" on a target held open).
     if (!erhe::file::replace_file_with_temp(temporary_path, request.prepared_asset_path, &result.error)) {
+        result.error += get_prepared_asset_held_hint();
         result.written.clear();
     }
     return result;

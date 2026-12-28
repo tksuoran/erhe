@@ -41,9 +41,6 @@ save: `doc/editor/scene_serialization.md`.
   `<filesystem>` includes from `buffer_info.hpp` and `mesh_optimizer.hpp`,
   which other trees may have relied on transitively. `erhe::asset_store` is
   unbuilt on MSVC.
-- On Windows, renaming over a prepared asset that a prepared run holds open
-  fails the Export (documented, not run); deleting a prepared asset while a
-  run holds it is untested.
 
 ## Needs the user
 
