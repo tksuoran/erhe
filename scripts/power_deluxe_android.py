@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds, installs, starts and reads the Android package of power_deluxe (doc/android.md "Power Deluxe package").
 
-    python3 scripts/power_deluxe_android.py build [--release] [--manual <file>]
+    python3 scripts/power_deluxe_android.py build [--release | --bundle] [--manual <file>]
     python3 scripts/power_deluxe_android.py install [--release]
     python3 scripts/power_deluxe_android.py run [--wait <regex>] [--timeout <s>] [--screenshot <file>] [--pull-log <file>]
         [-- <arguments of power_deluxe, which only a debug build takes>]
@@ -243,6 +243,8 @@ class Device:
 
 
 def build(arguments):
+    if arguments.bundle and not (PROJECT / "keystore.properties").is_file():
+        raise Tool_error("a Play bundle requires android-power_deluxe/keystore.properties (see doc/android.md)")
     environment = dict(os.environ)
     environment["ANDROID_HOME"] = str(find_sdk())
     jdk = find_jdk()
@@ -250,7 +252,9 @@ def build(arguments):
         environment["JAVA_HOME"] = str(jdk)
     wrapper = ROOT / "android-project" / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
     command = [str(wrapper), "-p", str(PROJECT), "--console=plain", f"-PpythonExecutable={sys.executable}",
-               "assembleRelease" if arguments.release else "assembleDebug"]
+               "bundleRelease" if arguments.bundle else "assembleRelease" if arguments.release else "assembleDebug"]
+    if arguments.version_code is not None:
+        command.append(f"-PpowerDeluxeVersionCode={arguments.version_code}")
     if arguments.jobs is not None:
         command.append(f"-PnativeCompileJobs={arguments.jobs}")
     if arguments.manual is not None:
@@ -261,8 +265,8 @@ def build(arguments):
         command.append("-q")
     if subprocess.run(command, cwd=ROOT, env=environment).returncode != 0:
         raise Tool_error("the Gradle build failed")
-    apk = apk_path(arguments.release)
-    print(f"{apk}: {apk.stat().st_size} bytes")
+    output = PROJECT / "app/build/outputs/bundle/release/app-release.aab" if arguments.bundle else apk_path(arguments.release)
+    print(f"{output}: {output.stat().st_size} bytes")
     return 0
 
 
@@ -418,7 +422,11 @@ def parse_arguments(argv):
 
     parser   = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    command  = commands.add_parser("build", parents=[build_type])
+    command  = commands.add_parser("build")
+    output = command.add_mutually_exclusive_group()
+    output.add_argument("--release", action="store_true", help="build a release APK")
+    output.add_argument("--bundle", action="store_true", help="build a signed release AAB for Google Play")
+    command.add_argument("--version-code", type=int, help="override the Android version code")
     command.add_argument("--jobs", type=int, help="at most this many native compilers")
     command.add_argument("--manual", type=Path, metavar="FILE", help="the manual that the package has, made by power_deluxe_android_manual.py; without it the package has none")
     command.add_argument("--verbose", action="store_true", help="show all output of Gradle")

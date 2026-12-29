@@ -64,10 +64,12 @@ android {
     signingConfigs {
         if (signingPropertiesFile.exists()) {
             upload {
+                def passwordFile = signingProperties['passwordFile']
+                def password = passwordFile ? rootProject.file(passwordFile).getText('UTF-8').stripTrailing() : null
                 storeFile     = rootProject.file(signingProperties['storeFile'])
-                storePassword = signingProperties['storePassword']
+                storePassword = password ?: signingProperties['storePassword']
                 keyAlias      = signingProperties['keyAlias']
-                keyPassword   = signingProperties['keyPassword']
+                keyPassword   = password ?: signingProperties['keyPassword']
             }
         }
     }

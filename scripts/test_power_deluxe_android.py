@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the parts of scripts/power_deluxe_android.py that need no device."""
 import unittest
+from unittest.mock import patch
 
 import power_deluxe_android as tool
 
@@ -27,6 +28,13 @@ def watch(pattern, lines):
 
 
 class Argument_test(unittest.TestCase):
+    def test_bundle_requires_upload_key(self):
+        arguments = tool.parse_arguments(["build", "--bundle", "--version-code", "101"])
+        self.assertEqual(arguments.version_code, 101)
+        with patch.object(tool.Path, "is_file", return_value=False):
+            with self.assertRaisesRegex(tool.Tool_error, "keystore.properties"):
+                tool.build(arguments)
+
     def test_arguments_with_white_space_are_refused(self):
         tool.check_program_arguments(["--frames", "10"])
         for argument in ("a b", "", "a\tb", " a"):

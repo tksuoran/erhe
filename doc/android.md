@@ -193,7 +193,26 @@ python3 scripts/power_deluxe_android.py uninstall --yes  # deletes the saved gam
   only at the start: it would have to call `SDL_SetDisplayContentScale()` for
   the new density, and its Java side to send that also when the surface keeps
   its size. Power Deluxe handles the scale event that would follow.
-- `scripts/power_deluxe_android_icon.py` makes the icon from the art of the game.
+- The adaptive launcher icon centers the 512 x 512 Play listing icon
+  (`drawable-nodpi/power_deluxe_play_icon.png`) in the visible 72 dp of its 108 dp layer.
+
+#### Google Play
+
+Put the upload key settings in the ignored `android-power_deluxe/keystore.properties`.
+For a key and store with the same password, point to a single-line password file
+outside the checkout. Use forward slashes on Windows.
+
+```properties
+storeFile=/path/to/upload-keystore.jks
+passwordFile=/path/to/upload-keystore.password
+keyAlias=upload
+```
+
+Run `py -3 scripts/power_deluxe_android.py build --bundle` on Windows
+(`python3` on other hosts). This requires the signing settings and writes
+`android-power_deluxe/app/build/outputs/bundle/release/app-release.aab`.
+Use `--manual <file>` to include the manual. For another upload of the same
+version, pass `--version-code <n>` with a code higher than the last upload.
 
 #### The whole screen
 
