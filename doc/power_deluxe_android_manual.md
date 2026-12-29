@@ -14,6 +14,9 @@ are computer players, or with friends who each have a device or a computer of th
 This manual is for phones and tablets with Android. Power Deluxe for Windows, macOS, and Linux has the same rules, other
 controls, and a manual of its own.
 
+Players are called by the color of their units: White, Yellow, Blue, and Red. The host is
+White. To take a place in a continued game from another device, tap the button that joins as your color.
+
 In this manual, words in bold are names that you see on the screen: a page, a tab, or a button.
 
 ## Starting the game
@@ -47,7 +50,7 @@ you get the same land and the same cities as in the pictures.
 
 ### Set it up
 
-1. Tap **Host Game**, and enter a name in **Your Name**.
+1. Tap **Host Game**.
 2. In the **Map** list, choose **One Land Mass**. All the land is then connected, which is easiest for a first game.
 3. In the **Map Size** list, choose **64x36**, the smallest map.
 
@@ -191,8 +194,7 @@ hex to see what happens, and tap it again to give the order. An attack works in 
 - **Unit** and **City** show what you have selected. They change on their own when you select something else.
 - **Reports** lists what has happened. The number on the tab counts the new reports. Tap a report to go to the place where
   it happened.
-- **Game** shows the turn, your technology, and the players. It has the buttons **Messages**, **Resign**, and
-  **Leave Game**.
+- **Game** shows the turn, your technology, and the players. It has the buttons **Resign** and **Leave Game**.
 
 <!-- picture: game-tab: The **Game** tab. -->
 
@@ -206,7 +208,7 @@ next of them.
 
 ### What the others did
 
-At the start of your turn, the game replays what you saw the other players do since your last turn. The buttons on the
+When your turn starts, the game says **Your turn**. Tap "Ok". The game then replays what you saw the other players do since your last turn. The buttons on the
 **Reports** tab control this: you can go back, play, pause, and change the speed. **Now** ends the replay. If you do not
 want it to start on its own, turn off **Play Recap When My Turn Starts** in **Settings**.
 
@@ -501,10 +503,10 @@ player is the host: the game runs on the host's device.
 ### In the same Wi-Fi
 
 1. The host taps **Host Game** and then **Open Lobby**.
-2. Each of the other players taps **Join Game**, enters a name, and taps **Join** beside the host's game.
+2. Each of the other players taps **Join Game**, and taps **Join** beside the host's game.
 3. When everybody is in the lobby, the host taps **Start**. After that, no new player can join.
 
-<!-- picture: join: Bob sees Ann's game in the list. -->
+<!-- picture: join: Yellow sees White's game in the list. -->
 
 If the game is not in the list, the host can tap **Share Invitation** in the lobby and send the text with any messaging app. The
 other player copies the text and taps **Paste Invitation**. You can also type the address and the port that the lobby shows:
@@ -538,17 +540,12 @@ return.
 If a player's connection breaks, the other players see that the player is away. The game continues, and it waits when it is that
 player's turn.
 
-<!-- picture: away: Bob is away. The host can wait or, if Bob stays away, remove Bob's units and cities with **Resign Bob**. -->
+<!-- picture: away: Yellow is away. The host can wait or, if Yellow stays away, remove Yellow's units and cities with **Resign Yellow**. -->
 
 To come back after you have started Power Deluxe again, open **Join Game** and tap **Join** beside the game. Your units are as you left
 them.
 
 When the host leaves, the game stops for everybody. It is saved on the host's device, and the host can continue it later.
-
-### Messages
-
-Tap **Messages** on the **Game** tab. Choose who receives the message, type it, and tap **Send**. You can write at any time, even
-when it is not your turn. Bots do not answer.
 
 ## Continuing a game
 
@@ -556,13 +553,13 @@ Every game that you host is saved while it is played. You do not have to do anyt
 
 1. The host taps **Continue Game** in the menu and **Continue** beside the game.
 2. The other players tap **Join Game** and **Join** beside the game. The bots come back on their own.
-3. If a player does not come, the host drops that player with a button such as **Drop Bob**. The game can then start without
+3. If a player does not come, the host drops that player with a button such as **Drop Yellow**. The game can then start without
    waiting, and the player can still come back later.
 4. The host taps **Start**.
 
 <!-- picture: continue: The list of games. -->
 
-In a game without invitations, a name is all that somebody needs to take a player's old place, so continue such games only with
+In a game without invitations, choosing a free color is all that somebody needs to take a player's old place, so continue such games only with
 people whom you trust.
 
 ## Settings

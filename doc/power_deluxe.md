@@ -1788,6 +1788,14 @@ of this computer, which give at most one command in each update. Runs with `--he
 
 ### Drawing on demand
 
+On Android there are no messages (rule R20): `Player_control` with `Messaging::off` sends none and
+tells of none, and no button or notice of them is shown (`--no-messages` elsewhere). On Android the
+touch interface also asks "Your turn" when a turn of the player starts, and neither the recap nor the
+reports are shown before the player taps **Ok** (`--turn-dialog` elsewhere). Nobody types a name on
+Android: `Player_naming::by_color` names every seat White, Yellow, Blue or Red, as its units are
+(`--player-colors` elsewhere). A host on Android still
+passes on the messages of other players to each other.
+
 On Android, and with `--draw-on-demand`, a frame is drawn only when the picture can have changed (`Drawing::on_demand`). Elsewhere every update is a frame. `Frame_demand`
 (`play/frame_demand.hpp`) holds when the next frame is due, in the time of the animation, which nothing counts by itself: whoever makes a change asks for it.
 

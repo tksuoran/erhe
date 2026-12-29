@@ -39,7 +39,7 @@ class Touch_program(Program):
             state.mkdir(parents=True)
             (state / "view.json").write_text(json.dumps({"play_recap_at_turn_start": False}), encoding="utf-8")
             (state / "connection.json").write_text(json.dumps({"version": 1, "host_port": find_free_port()}), encoding="utf-8")
-        super().__init__(seen, executable, directory, name, scale, size, environment, arguments=("--touch",))
+        super().__init__(seen, executable, directory, name, scale, size, environment, arguments=("--touch", "--no-messages", "--player-colors"))
         self.size_dp = [int(length) for length in size.split("x")]
 
     def picture(self, name, region=None):
@@ -166,7 +166,7 @@ class Touch_program(Program):
 
 def host_first_game(p):
     """As the text says it."""
-    p.play(tap("Host Game", window="Menu"), {"wait": {"updates": 5}}, {"enter": {"item": "Your Name", "window": "Host Game", "text": "Ann"}})
+    p.play(tap("Host Game", window="Menu"), {"wait": {"updates": 5}})
     p.choose("Host Game", "Map", "One Land Mass")
     p.choose("Host Game", "Map Size", "64x36")
 
@@ -240,9 +240,9 @@ def pictures_of_battle(new_program):
     network  = {SEARCH_PORT_VARIABLE: str(find_free_search_port())} # Join Game lists the lobby
     ann, bob = new_program("battle_ann", environment=network), new_program("battle_bob", environment=network)
     port = ann.host(**BATTLE)
-    bob.play(tap("Join Game", window="Menu"), {"wait": {"item": "Join"}}, {"enter": {"item": "Your Name", "window": "Join Game", "text": "Bob"}}, SETTLE)
+    bob.play(tap("Join Game", window="Menu"), {"wait": {"item": "Join"}}, SETTLE)
     bob.picture("join")
-    bob.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    bob.play({"join": {"name": "Yellow", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
     ann.play({"wait": {"lobby_players": 2}})
     ann.start()
 
@@ -294,15 +294,8 @@ def pictures_of_battle(new_program):
     tap_panel(bob, "Reports")
     bob.picture("reports", "panel")
 
-    # Messages, and a player who is away
-    tap_panel(bob, "Game")
-    bob.tap_in_list("Messages")
-    bob.play({"enter": {"item": "Message", "window": "Messages", "text": "Nice shot!"}}, SETTLE)
-    ann.play({"wait": {"min_messages": 1}}, SETTLE)
+    # A player who is away
     tap_panel(ann, "Game")
-    ann.tap_in_list("Messages")
-    ann.play({"enter": {"item": "Message", "window": "Messages", "text": "Thank you"}}, {"wait": {"min_messages": 2}}, SETTLE)
-    ann.play(tap("Back", window="Messages"))
     bob.stop()
     ann.play({"wait": {"away_players": 1}}, SETTLE)
     ann.picture("away", "panel")
@@ -310,7 +303,7 @@ def pictures_of_battle(new_program):
     ann.play({"wait": {"item": "Leave"}}, tap("Leave"), {"wait": {"item": "Continue Game"}})
     ann.play(tap("Continue Game", window="Menu"), {"wait": {"item": "Continue"}}, SETTLE)
     ann.picture("continue")
-    ann.play(tap("Continue", window="Replays"), {"wait": {"state": "lobby"}}, SETTLE, {"wait": {"item": "Drop Bob"}})
+    ann.play(tap("Continue", window="Replays"), {"wait": {"state": "lobby"}}, SETTLE, {"wait": {"item": "Drop Yellow"}})
 
 
 def pictures_of_sea_and_air(new_program):

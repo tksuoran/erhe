@@ -546,11 +546,16 @@ void Game_window::lists_imgui()
         m_game.get_cities_window().toggle_window_visibility();
     }
     ImGui::SetItemTooltip("All cities with what they produce");
-    same_line_for(get_push_button_width("Messages"));
+    if (m_game.get_control().get_messaging() == Messaging::on) {
+        same_line_for(get_push_button_width("Messages"));
+    }
 }
 
 void Game_window::messages_imgui()
 {
+    if (m_game.get_control().get_messaging() == Messaging::off) {
+        return;
+    }
     if (push_button("Messages")) {
         m_game.get_messages_window().open();
     }

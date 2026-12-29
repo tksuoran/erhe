@@ -38,6 +38,7 @@ public:
     std::string               address         {"0.0.0.0"};
     int                       port            {0};
     std::string               player_name;                  // of the host; not used when it observes
+    Player_naming             naming          {Player_naming::chosen};
     Host_role                 role            {Host_role::player};
     Host_access               access          {Host_access::open};
     Host_reach                reach           {Host_reach::local_network}; // the session does not open the port: see Internet_port

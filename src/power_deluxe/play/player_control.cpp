@@ -93,11 +93,21 @@ void Player_control::on_session_closed()
 
 auto Player_control::send_message(const int receiver, const std::string& text) -> uint32_t
 {
-    if ((m_session == nullptr) || is_message_pending()) {
+    if ((m_session == nullptr) || (m_messaging == Messaging::off) || is_message_pending()) {
         return no_request;
     }
     m_pending_message = m_session->send_message(receiver, text);
     return m_pending_message;
+}
+
+void Player_control::set_messaging(const Messaging messaging)
+{
+    m_messaging = messaging;
+}
+
+auto Player_control::get_messaging() const -> Messaging
+{
+    return m_messaging;
 }
 
 void Player_control::mark_messages_read(const int number)
@@ -138,7 +148,7 @@ void Player_control::set_read_handler(std::function<void(int number)> handler)
 
 auto Player_control::get_messages() const -> std::span<const Player_message>
 {
-    return (m_session != nullptr) ? m_session->get_messages() : std::span<const Player_message>{};
+    return ((m_session != nullptr) && (m_messaging == Messaging::on)) ? m_session->get_messages() : std::span<const Player_message>{};
 }
 
 auto Player_control::get_read_message_number() const -> int

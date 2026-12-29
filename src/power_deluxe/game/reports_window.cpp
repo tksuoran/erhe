@@ -148,6 +148,9 @@ auto Reports_window::flags() -> ImGuiWindowFlags
 
 void Reports_window::imgui()
 {
+    if (m_game.is_turn_to_confirm()) {
+        return; // no report before the turn is confirmed
+    }
     const bool is_touch = get_ui_mode() == Ui_mode::touch;
     if (m_game.has_recap()) {
         if (is_touch) {

@@ -315,6 +315,24 @@ void Client_session::end(const Session_end end)
 }
 
 // The host has the game, so its definitions count; the ones of this program stay as they are
+void Client_session::set_player_naming(const Player_naming naming)
+{
+    m_player_naming = naming;
+}
+
+// m_player_name stays the name of the host, which a rejoin asks for
+void Client_session::apply_player_names()
+{
+    if ((m_player >= 0) && (static_cast<std::size_t>(m_player) < m_lobby.player_names.size())) {
+        m_player_name = m_lobby.player_names[static_cast<std::size_t>(m_player)];
+    }
+    if (m_player_naming == Player_naming::by_color) {
+        for (std::size_t i = 0; i < m_lobby.player_names.size(); ++i) {
+            m_lobby.player_names[i] = get_color_name(static_cast<int>(i));
+        }
+    }
+}
+
 auto Client_session::handle(const Definitions_message& message) -> bool
 {
     if ((m_session_state != Session_state::connecting) || ((m_entry == Entry::join) && !m_token.empty())) {
@@ -353,6 +371,7 @@ auto Client_session::handle(const Lobby_message& message) -> bool
     m_lobby         = message.lobby;
     m_player        = message.player;
     m_session_state = Session_state::lobby;
+    apply_player_names();
     report_lobby();
     return true;
 }
@@ -363,11 +382,12 @@ auto Client_session::handle(const Game_start_message& message) -> bool
     if (!is_back && (m_session_state != Session_state::lobby)) {
         return false;
     }
-    m_view          = make_empty_view(message.player, message.map_width, message.map_height, message.parameters, message.player_names);
     m_player        = message.player;
+    m_lobby.player_names = message.player_names;
+    apply_player_names();
+    m_view          = make_empty_view(message.player, message.map_width, message.map_height, message.parameters, m_lobby.player_names);
     m_turn_seconds_left = no_turn_limit;
     m_session_state = Session_state::playing;
-    m_lobby.player_names = message.player_names;
     m_lobby.player_kinds = message.player_kinds;
     m_lobby.host_role    = message.host_role;
     if (m_start_handler) {

@@ -955,6 +955,9 @@ void Host_session::send_lobby()
     m_lobby.player_styles.clear();
     m_lobby.seat_states .clear();
     for (int player = 0; player < get_player_count(); ++player) {
+        if ((m_settings.naming == Player_naming::by_color) && !m_is_continued) { // a recording keeps its names
+            m_seats[player].name = get_color_name(player);
+        }
         m_lobby.player_names.push_back(m_seats[player].name);
         m_lobby.player_kinds.push_back(m_seats[player].kind);
         m_lobby.player_styles.push_back((m_seats[player].style_display == Style_display::by_seed) ? std::string{c_style_by_seed} : m_seats[player].style);

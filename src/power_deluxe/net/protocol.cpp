@@ -690,6 +690,12 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
     return reader.is_ok() ? std::optional<Host_message>{std::move(message)} : std::nullopt;
 }
 
+auto get_color_name(const int player) -> const char*
+{
+    constexpr std::array<const char*, max_player_count> names{"White", "Yellow", "Blue", "Red"};
+    return ((player >= 0) && (player < max_player_count)) ? names[static_cast<std::size_t>(player)] : "?";
+}
+
 auto is_valid_player_name(const std::string_view name) -> bool
 {
     if (name.empty() || (name.size() > static_cast<std::size_t>(max_name_length)) || (name.front() == ' ') || (name.back() == ' ')) {

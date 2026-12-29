@@ -1,5 +1,7 @@
 #pragma once
 
+#include "net/protocol.hpp"
+#include "play/player_control.hpp"
 #include "game/sound_player.hpp"
 #include "frame_demand.hpp"
 
@@ -10,14 +12,25 @@
 
 namespace power_deluxe {
 
+enum class Turn_dialog : unsigned int {
+    off,
+    on // "Your turn" is confirmed before the recap and the reports
+};
+
 class Run_options
 {
 public:
     erhe::window::Window_mode window_mode{erhe::window::Window_mode::windowed};
 #if defined(ERHE_OS_ANDROID)
     erhe::window::Touch_input touch_input{erhe::window::Touch_input::fingers};
+    Messaging                 messaging  {Messaging::off};
+    Turn_dialog               turn_dialog{Turn_dialog::on};
+    Player_naming             player_naming{Player_naming::by_color};
 #else
     erhe::window::Touch_input touch_input{erhe::window::Touch_input::mouse};
+    Messaging                 messaging  {Messaging::on};
+    Turn_dialog               turn_dialog{Turn_dialog::off};
+    Player_naming             player_naming{Player_naming::chosen};
 #endif
     std::optional<erhe::window::Emulated_screen> tablet{}; // whose size and scale the window has
     int                       frame_count{0};    // exit after this many frames; 0 runs until closed

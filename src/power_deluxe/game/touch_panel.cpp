@@ -487,10 +487,31 @@ void Touch_panel::imgui()
     if ((m_game.get_control().get_aim().mode == Order_mode::attack) && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_is_direction_hovered) {
         m_game.get_control().cancel_aim();
     }
-    m_selection_window.questions_imgui();
-    m_game_window     .questions_imgui();
+    if (m_game.is_turn_to_confirm()) {
+        turn_question_imgui(); // alone, before all other questions
+    } else {
+        m_selection_window.questions_imgui();
+        m_game_window     .questions_imgui();
+    }
     m_game_window     .map_notices_imgui(layout.map_notices);
     rename_imgui();
+}
+
+void Touch_panel::turn_question_imgui()
+{
+    constexpr const char* title = "Your turn##turn";
+    if (!ImGui::IsPopupOpen(title)) {
+        ImGui::OpenPopup(title);
+    }
+    if (!begin_question(title)) {
+        return;
+    }
+    ImGui::Spacing();
+    if (question_button("Ok")) {
+        m_game.confirm_turn();
+        ImGui::CloseCurrentPopup();
+    }
+    end_question();
 }
 
 void Touch_panel::tabs_imgui(const Touch_layout& layout)

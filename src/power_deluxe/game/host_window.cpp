@@ -649,14 +649,19 @@ void Host_window::page_settings_imgui()
     if (is_lobby_open()) {
         fixed_settings_imgui();
     } else {
-        const float width = get_row_field_width();
-        begin_row("Your Name", ImVec2{width, ImGui::GetFrameHeight()});
-        ImGui::SetNextItemWidth(width);
-        if (ImGui::InputText("##name", &m_settings.player_name)) {
+        if (m_game.get_player_naming() == Player_naming::by_color) {
+            m_settings.player_name = get_color_name(0);
             check_name();
+        } else {
+            const float width = get_row_field_width();
+            begin_row("Your Name", ImVec2{width, ImGui::GetFrameHeight()});
+            ImGui::SetNextItemWidth(width);
+            if (ImGui::InputText("##name", &m_settings.player_name)) {
+                check_name();
+            }
+            erhe::imgui::set_item_debug_label("Your Name");
+            end_row();
         }
-        erhe::imgui::set_item_debug_label("Your Name");
-        end_row();
         static_cast<void>(stepper_row(m_entry, "Players", m_settings.player_limit, minimum_player_count, max_player_count));
     }
     page_map_imgui();

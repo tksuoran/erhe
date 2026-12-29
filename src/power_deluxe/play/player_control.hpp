@@ -57,6 +57,11 @@ public:
 
 // How one player plays through a session: the selection, the commands to the selected unit, the orders that go on by
 // themselves, and the reports. One command at a time is on its way; until it is answered no other is sent.
+enum class Messaging : unsigned int {
+    off, // nothing is sent and nothing received is told (Android)
+    on
+};
+
 class Player_control : public Map_view_source
 {
 public:
@@ -141,6 +146,8 @@ public:
     void take_order_ends(std::vector<Order_end>& out_ends); // as Unit_orders::take_ends()
 
     // Messages (rule R20), to one player or to all (no_player), at any time. Returns the request of the answer, or no_request.
+    void set_messaging(Messaging messaging);
+    [[nodiscard]] auto get_messaging() const -> Messaging;
     auto send_message(int receiver, const std::string& text) -> uint32_t;
     void mark_messages_read(int number); // up to this one; a new session has none read
     // Called in the first view of a session, before the units take steps: the time for restore_orders()
@@ -260,6 +267,7 @@ private:
     Command_answer m_last_answer;
 
     Message_answer m_message_answer;
+    Messaging      m_messaging{Messaging::on};
     uint32_t       m_pending_message    {0}; // 0 is none
     int            m_read_message_number{0};
     std::function<void(int number)> m_read_handler;

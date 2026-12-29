@@ -789,6 +789,10 @@ void Game::carry_out(const Host_request& request)
 
 auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings) -> Host_result
 {
+    settings.naming = m_player_naming;
+    if (m_player_naming == Player_naming::by_color) {
+        settings.player_name = get_color_name(0); // a new game; a continued one has the names of its recording
+    }
     std::optional<Public_address> public_address;
     if (settings.reach == Host_reach::forwarded_by_hand) {
         public_address = parse_public_address(settings.public_address);
@@ -1043,6 +1047,7 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
     Client_session* const           client  = session.get();
     set_session(std::move(session));
     m_client_session = client;
+    client->set_player_naming(m_player_naming);
     m_client_session->set_lobby_handler([this](const Lobby_state&) -> void { update_definitions(); });
     m_client_session->set_start_handler([this]() -> void { save_ticket(); m_resume_rejoin.on_start(); });
     m_client_session->set_end_handler(
@@ -1071,7 +1076,8 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
 
 void Game::save_ticket()
 {
-    m_ticket.value().token = m_client_session->get_token();
+    m_ticket.value().token       = m_client_session->get_token();
+    m_ticket.value().player_name = m_client_session->get_player_name(); // the host can have named the seat
     const Lobby_state& lobby = m_client_session->get_lobby();
     if ((lobby.host_role == Host_role::player) && !lobby.player_names.empty()) {
         m_ticket.value().host_name = lobby.player_names.front();
@@ -1097,6 +1103,7 @@ void Game::leave()
         m_map_window.hide_window();
         m_is_playing = false;
     }
+    m_is_turn_to_confirm = false;
     m_recap.close(); // before the recording that it shows
     m_control.set_session(nullptr);
     m_replay_control.close();
@@ -1126,7 +1133,7 @@ auto Game::get_recap() -> Turn_recap&
 
 auto Game::has_recap() const -> bool
 {
-    return m_is_playing && !m_recap.is_holding() && (m_recap.is_open() || (is_commanding() && m_control.is_own_turn() && (get_recap_end() > 0)));
+    return m_is_playing && !is_turn_to_confirm() && !m_recap.is_holding() && (m_recap.is_open() || (is_commanding() && m_control.is_own_turn() && (get_recap_end() > 0)));
 }
 
 auto Game::get_recap_end() const -> std::size_t
@@ -1290,10 +1297,50 @@ void Game::on_control_change(const Control_change change)
         hold_map();
         return;
     }
-    if ((change == Control_change::turn_started) && (get_view_settings().recap_start == Recap_start::at_once) && has_recap()) {
+    if (change != Control_change::turn_started) {
+        return;
+    }
+    if ((m_turn_dialog == Turn_dialog::on) && m_touch_panel && is_commanding()) {
+        m_is_turn_to_confirm = true; // confirm_turn() goes on
+        return;
+    }
+    start_recap_of_turn();
+}
+
+void Game::start_recap_of_turn()
+{
+    if ((get_view_settings().recap_start == Recap_start::at_once) && has_recap()) {
         show_recap();
         m_recap.play();
     }
+}
+
+void Game::set_turn_features(const Messaging messaging, const Turn_dialog turn_dialog)
+{
+    m_control.set_messaging(messaging);
+    m_turn_dialog = turn_dialog;
+}
+
+void Game::set_player_naming(const Player_naming naming)
+{
+    m_player_naming = naming;
+}
+
+auto Game::get_player_naming() const -> Player_naming
+{
+    return m_player_naming;
+}
+
+// A turn that has ended by its time limit needs no answer
+auto Game::is_turn_to_confirm() const -> bool
+{
+    return m_is_turn_to_confirm && m_is_playing && m_control.is_own_turn();
+}
+
+void Game::confirm_turn()
+{
+    m_is_turn_to_confirm = false;
+    start_recap_of_turn();
 }
 
 void Game::status_imgui()

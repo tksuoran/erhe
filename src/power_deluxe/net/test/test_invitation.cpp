@@ -88,7 +88,7 @@ TEST(Invitation, an_invitation_can_be_untidy)
     const std::optional<Invitation> tidy = parse_invitation("power_deluxe 10.0.0.1:34567 0123-4567-89AB-CDEF-GHJK-MNPQ-RR");
     ASSERT_TRUE(tidy.has_value());
     for (const std::string& text : {
-        "\n  Power Deluxe\t10.0.0.1:34567   0123 4567 89ab cdef ghjk mnpq rr \r\n",
+        "\n  Power_Deluxe\t10.0.0.1:34567   0123 4567 89ab cdef ghjk mnpq rr \r\n",
         "10.0.0.1:34567 0123456789abcdefghjkmnpqrr"
     }) {
         const std::optional<Invitation> parsed = parse_invitation(text);
@@ -117,7 +117,7 @@ TEST(Invitation, one_of_an_open_game_has_no_key)
 {
     const Public_address place{.address = "192.168.1.5", .port = 34567};
     EXPECT_EQ(make_open_invitation_text("192.168.1.5", 34567), "power_deluxe 192.168.1.5:34567");
-    for (const char* const text : {"power_deluxe 192.168.1.5:34567", " Power Deluxe\t192.168.1.5:34567\r\n", "192.168.1.5:34567"}) {
+    for (const char* const text : {"power_deluxe 192.168.1.5:34567", " Power_Deluxe\t192.168.1.5:34567\r\n", "192.168.1.5:34567"}) {
         EXPECT_TRUE(parse_open_invitation(text) == place) << text;
         EXPECT_FALSE(parse_invitation(text).has_value()) << text;
     }

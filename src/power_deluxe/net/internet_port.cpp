@@ -107,7 +107,7 @@ auto Internet_port::open(const Host_session& host, const int port) -> bool
     m_mapping.start(
         erhe::net::Port_mapping_settings{
             .port        = port,
-            .description = "power_deluxe",
+            .description = "Power Deluxe",
             .lease       = m_settings.lease,
             .access      = m_settings.access,
             .test_router = m_settings.test_router

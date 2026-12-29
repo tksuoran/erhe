@@ -45,6 +45,7 @@ public:
 
     // Connects and joins as soon as poll() has connected; false when the name can not be used or the address is not found.
     // With a key the connection is encrypted, and fails when the host does not have the same one.
+    void set_player_naming(Player_naming naming); // by_color: the names of every host are told as colors
     [[nodiscard]] auto connect(
         const std::string& address,
         int                port,
@@ -101,6 +102,7 @@ public:
     [[nodiscard]] auto get_token  () const -> const std::string&;
 
 private:
+    void apply_player_names();
     enum class Entry : unsigned int {
         join = 0,
         rejoin
@@ -131,6 +133,7 @@ private:
 
     const Program_clock&  m_clock;
     erhe::net::Client     m_client;
+    Player_naming         m_player_naming{Player_naming::chosen};
     std::string           m_player_name;
     Seat_kind             m_kind{Seat_kind::human};
     std::string           m_style;

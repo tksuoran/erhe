@@ -110,6 +110,12 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   This settles the application id of D10.
 - U43 (user, 2026-12-29): the earlier name conflicts with an app of the Play store; "Rename
   hextiles to power_deluxe, app name "Power Deluxe". Change all references".
+- U44 (user, 2026-12-29): "On Android, there shall be no message functionality, no sending, no
+  receiving, nothing about messages in UI or in manual. When player turn starts, show a dialog that
+  user has to confirm "Your turn" "Ok", before showing any reports."
+- U45 (user, 2026-12-29): "On android, disable user names, the player names shall be hard coded to
+  the color (white, yellow, red, blue)." The seats have the colors of their units, which are white,
+  yellow, blue and red in this order.
 
 ## Floor
 

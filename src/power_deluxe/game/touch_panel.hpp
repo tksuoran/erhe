@@ -128,6 +128,7 @@ public:
     [[nodiscard]] auto get_product_question() const -> const Product_question&;
 
 private:
+    void turn_question_imgui();
     void tabs_imgui      (const Touch_layout& layout);
     [[nodiscard]] auto get_info_padding() const -> float; // dp, above and below the content
     void unit_info_imgui (const Dp_rectangle& whole_region);

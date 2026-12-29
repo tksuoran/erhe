@@ -1,5 +1,6 @@
 #pragma once
 
+#include "power_deluxe.hpp"
 #include "game/game_window.hpp"
 #include "game/hex_info_window.hpp"
 #include "game/host_window.hpp"
@@ -218,6 +219,12 @@ public:
     [[nodiscard]] auto get_cities_window  () -> Cities_window&;
     [[nodiscard]] auto get_map_presenter () -> Map_presenter&;
 
+    void set_turn_features(Messaging messaging, Turn_dialog turn_dialog);
+    [[nodiscard]] auto is_turn_to_confirm() const -> bool;
+    void confirm_turn();
+    void start_recap_of_turn();
+    void set_player_naming(Player_naming naming);
+    [[nodiscard]] auto get_player_naming() const -> Player_naming;
     void set_view_settings (const View_settings& settings); // takes effect at once
     void save_view_settings(); // for the next start of the program
     [[nodiscard]] auto get_view_settings() const -> const View_settings&;
@@ -406,6 +413,9 @@ private:
     double                    m_time_behind_s{0.0};  // of the animation, after it stood still
     std::optional<double>     m_held_time_s;         // of the animation while it stands still
     Host_key_store            m_host_key_store;
+    Player_naming             m_player_naming{Player_naming::chosen};
+    Turn_dialog               m_turn_dialog{Turn_dialog::off};
+    bool                      m_is_turn_to_confirm{false};
     Read_message_store        m_read_message_store;
     uint64_t                  m_read_mark    {0}; // of the session, in the store
     Rejoin_store              m_rejoin_store;

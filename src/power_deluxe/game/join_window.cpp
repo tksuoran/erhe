@@ -17,6 +17,7 @@
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 
+#include <random>
 #include <fmt/format.h>
 
 #include <imgui/imgui.h>
@@ -253,6 +254,12 @@ void Join_window::set_ticket(const Rejoin_ticket& ticket)
 void Join_window::connect()
 {
     m_attempt = Attempt::fields;
+    if (m_game.get_player_naming() == Player_naming::by_color) {
+        // The host names the seat; this only has to differ from the other players of a host that does not
+        std::random_device random_device;
+        m_player_name = fmt::format("Mobile {}", 1000 + (random_device() % 9000));
+        check_name();
+    }
     m_game.request_join(m_address, m_port, m_player_name, m_key);
 }
 
@@ -293,6 +300,9 @@ void begin_field(const char* const label)
 
 void Join_window::name_imgui()
 {
+    if (m_game.get_player_naming() == Player_naming::by_color) {
+        return;
+    }
     begin_field("Your Name");
     if (ImGui::InputText("##name", &m_player_name)) {
         check_name();
@@ -697,10 +707,23 @@ void Join_window::end_imgui()
     }
     ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
     ImGui::TextWrapped("%s", client->get_end_text());
+    const bool is_by_color = m_game.get_player_naming() == Player_naming::by_color;
     for (const std::string& name : client->get_free_names()) {
-        ImGui::BulletText("%s is free", name.c_str());
+        if (!is_by_color) {
+            ImGui::BulletText("%s is free", name.c_str());
+        }
     }
     ImGui::PopStyleColor();
+    if (!is_by_color) {
+        return;
+    }
+    for (const std::string& name : client->get_free_names()) { // no name field: a free seat is taken by its button
+        if (push_button(fmt::format("Join as {}", name).c_str())) {
+            m_player_name = name;
+            m_game.request_join(m_address, m_port, m_player_name, m_key);
+            break;
+        }
+    }
 }
 
 } // namespace power_deluxe

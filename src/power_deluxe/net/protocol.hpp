@@ -83,6 +83,14 @@ public:
 
 // Client to host
 
+enum class Player_naming : unsigned int {
+    chosen,
+    by_color // everybody is named after the color of the seat (Android)
+};
+
+// Of the unit colors, in seat order
+[[nodiscard]] auto get_color_name(int player) -> const char*;
+
 class Join_message
 {
 public:
