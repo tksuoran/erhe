@@ -79,6 +79,9 @@ physics: `doc/editor/physics.md`.
   items (IK settings slice, pole picker and angle rows, live drag with pole,
   Move tool Effector Orientation combo, chain / root / pole visualization
   during drag) (`doc/plans/rigging/interactive_test_pass.md`).
+- MCP server: the time limit of a request does not end a client that always has data ready
+  (`Deadline_stream`, httplib's `SocketStream::wait_readable`), and on Windows `close_connections()`
+  does not wake a thread that waits for an idle client.
 
 ## On hold
 

@@ -67,6 +67,8 @@ Read first: the backend's document (`doc/erhe/vulkan_backend.md`,
   a quarter of the expected fragment shader invocations (64 for 256, 4 for
   16, 1 for 4), so `erhe_graphics_gpu_tests` fails under `ctest` there.
   On Windows (AMD) it fails in about 1 of 200 repeats.
+- Jolt is held at v5.6.0: raise it at the first release after v5.7.0, which has the fixes
+  of `JobSystemThreadPool` (Jolt issue 2231); check on a computer with fewer than 10 processors.
 - `tinybvh`: `Shared_edge_ray.HitsOneOfTheTwoTriangles` of
   `erhe_raytrace_tests` fails (122 missed rays at 1.7 m, 702 at 900 m). Only the
   `bvh` backend has the edge tolerance (`doc/erhe/raytrace.md` "Shared edges").

@@ -1582,7 +1582,7 @@ add_definitions(-DERHE_BVH_GIT_COMMIT="${ERHE_BVH_GIT_COMMIT}")
 if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
     CPMAddPackage(
         NAME              JoltPhysics
-        GIT_TAG           v5.7.0
+        GIT_TAG           v5.6.0 # v5.7.0 runs out of jobs when it has more threads than the computer has processors (Jolt issue 2231)
         GITHUB_REPOSITORY jrouwe/JoltPhysics
         DOWNLOAD_ONLY     YES
     )
