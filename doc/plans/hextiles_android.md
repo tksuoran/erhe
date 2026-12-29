@@ -104,6 +104,10 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U39 (user, 2026-12-27): "Try to keep different layouts similar button locations where possible." The panel at the right has Skip in the lower left corner, and each command at the side and height that it has on an upright screen; it still shows those that are not possible, in grey.
 - U40 (user, 2026-12-27), portrait: Prev is "sw of sentry and same regular hexagon shape", Next is its mirror image, and the buttons keep their "locations, minimizing moving them around". Each command has one fixed place, Plain and Field those that Prev and Next had. It replaces the free slots of U36.
 - U41 (user, 2026-12-27), in all layouts: "Place Capture between sentry and go to". Plain shares that place in portrait and has the old one of Capture in the ring.
+- U42 (user, 2026-12-29): "Change APK Unique Package Name / applicationId to
+  com.neuresten.hextiles. Ensure Target API Level, it should be at least Android 16 / API level 36.
+  Ensure APK debuggable is false in release build. Ensure versionCode and versionName are set."
+  This settles the application id of D10.
 
 ## Floor
 
@@ -160,7 +164,7 @@ one: the work uses the recommendations, and the user may change them.
   or NAT-PMP (manual forwarding stays), observing and the Replay window. Kept: hosting
   with bots, joining, continuing, messages, recap, settings.
 - D9. Orientation. Landscape only at first; since ruling U22 both.
-- D10. Application id and name. Recommendation: `org.erhe.hextiles`, "Hextiles".
+- D10. Application id and name: `com.neuresten.hextiles` (U42), "Hextiles".
 - D11. `doc/plans/vulkan_texture_heap_sampler_array.md` plans the same Vulkan work for
   the editor on Mali-G52. Recommendation: the K steps here are its build order steps
   1 - 5, done once, with hextiles as the first program checked; that plan is updated by

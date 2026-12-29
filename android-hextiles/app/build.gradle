@@ -22,13 +22,20 @@ def pythonExecutable = project.findProperty('pythonExecutable') ?: providers.exe
 def programFileList = { String buildType -> file(".cxx/program_files_${buildType}.txt") }
 def assetDirectory  = { String buildType -> layout.buildDirectory.dir("program_files/${buildType}").get().asFile }
 
+// The upload key of the store, from the untracked android-hextiles/keystore.properties
+def signingPropertiesFile = rootProject.file('keystore.properties')
+def signingProperties = new Properties()
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.withInputStream { signingProperties.load(it) }
+}
+
 android {
     namespace = 'org.erhe.hextiles'
     compileSdkVersion 'android-37.0' // at least targetSdk
     ndkVersion = '28.2.13676358'
 
     defaultConfig {
-        applicationId = 'org.erhe.hextiles'
+        applicationId = 'com.neuresten.hextiles'
         minSdk        = 29
         targetSdk     = 36
         versionCode   = hextilesVersionCode
@@ -54,10 +61,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
+    signingConfigs {
+        if (signingPropertiesFile.exists()) {
+            upload {
+                storeFile     = rootProject.file(signingProperties['storeFile'])
+                storePassword = signingProperties['storePassword']
+                keyAlias      = signingProperties['keyAlias']
+                keyPassword   = signingProperties['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
+            debuggable = false
             minifyEnabled = false
-            signingConfig = signingConfigs.debug // for tests on a device; a published package needs its own key
+            signingConfig = signingConfigs.findByName('upload') ?: signingConfigs.debug // the debug key: for tests on a device
             externalNativeBuild {
                 cmake {
                     arguments '-DERHE_PACKAGE_BUILD=ON' // no paths of the build machine in the library

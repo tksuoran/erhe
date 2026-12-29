@@ -107,3 +107,7 @@ gpu_test_results/
 *.erhe_editor-shm
 *.erhe_prepared
 *.erhe_prepared-journal
+
+# Android signing
+keystore.properties
+*.jks

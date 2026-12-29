@@ -118,7 +118,10 @@ $ANDROID_HOME/cmake/3.22.1/bin/cmake --build build_android_hextiles --target hex
 
 `android-hextiles/` is a Gradle project of its own, for tablets, with its own
 native build tree (`android-hextiles/app/.cxx/`). It has the application id
-`org.erhe.hextiles` and needs API 29, Vulkan 1.1, a touch screen and arm64.
+`com.neuresten.hextiles` (the Java package and `namespace` are `org.erhe.hextiles`) and
+needs API 29, Vulkan 1.1, a touch screen and arm64. It targets API 36, its release build
+is not debuggable, and its version name and code come from the version in the root
+`CMakeLists.txt`.
 Its Java sources are those of `android-project/app/src/main/java/`, and it is
 built with the Gradle wrapper of `android-project/`.
 `scripts/hextiles_android.py` builds it and drives a device over adb:
@@ -175,8 +178,11 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
 - `android:appCategory="game"` keeps the landscape orientation on Android 16,
   which ignores it for other applications on large screens.
 - The debug build has unoptimized native code; the release build is
-  `RelWithDebInfo` with `ERHE_PACKAGE_BUILD`, signed with the debug key.
-  Neither holds a Vulkan validation layer.
+  `RelWithDebInfo` with `ERHE_PACKAGE_BUILD`. Neither holds a Vulkan validation layer.
+- The release build is signed with the key that `android-hextiles/keystore.properties`
+  names (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), and with the debug key
+  when there is no such file. git ignores the file and `*.jks`. A device takes an update
+  only with the key of the installed package.
 - The library of the release build names source files from the root of the
   repository and below `cpm/`. OpenSSL, which vcpkg builds, holds paths of the
   build machine all the same: its engine and module directories, below the build
