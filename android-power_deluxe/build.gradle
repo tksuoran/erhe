@@ -1,0 +1,17 @@
+// Power Deluxe for Android tablets (doc/android.md "Power Deluxe package")
+buildscript {
+    repositories {
+        mavenCentral()
+        google()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.2' // the version of android-project/build.gradle
+    }
+}
+
+allprojects {
+    repositories {
+        mavenCentral()
+        google()
+    }
+}

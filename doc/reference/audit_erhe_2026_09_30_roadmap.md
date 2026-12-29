@@ -8,7 +8,7 @@ S = days, M = weeks, L = months for one developer plus agents.
 
 Method: git statistics; full read of all 50 plan documents (spot-checked
 against src/); the six comparison docs and the 2026-06-21 audit section 8;
-CHANGELOG.md; res/, scripts/, src/example, src/hello_swap, src/hextiles;
+CHANGELOG.md; res/, scripts/, src/example, src/hello_swap, src/power_deluxe;
 keyword greps over src/ and res/shaders for the capability matrix.
 
 ## 0. Headline numbers
@@ -135,7 +135,7 @@ By directory touched: doc 916, src/editor/mcp 395, scripts 340, memory-bank
 graphics 164, editor/renderers 160, geometry_graph 123, usd 116, gltf 99,
 res/shaders 90, geometry 84, texture_graph 78, property 64, editor/xr 54,
 physics 49, src/example 29, animation 27, erhe/xr 17, rig 7 (rig code landed
-in one burst), hextiles 6, hello_swap 3.
+in one burst), power_deluxe 6, hello_swap 3.
 
 Reading against productContext.md's four pillars:
 
@@ -280,7 +280,7 @@ terrain, plugin ecosystem).
   from the build tree and links erhe::raytrace with a TODO to make it
   optional (src/example/CMakeLists.txt). The only out-of-editor demo of
   scene + scene_renderer.
-- src/hextiles (9389 lines): a hex strategy game/map editor; the only
+- src/power_deluxe (9389 lines): a hex strategy game/map editor; the only
   external exercise of Rendergraph + Imgui_renderer + Commands +
   Text_renderer. 167 commits, 46 in 2026, all ripple; links erhe::geometry
   and erhe::net without using them (stale CMake).
@@ -510,7 +510,7 @@ docs; extend to plans explicitly).
 ### 6g. Making erhe usable as a library
 
 G1. Version, tag and cut CHANGELOG [Unreleased] into 1.1.0 (S). Add
-ERHE_BUILD_EDITOR / ERHE_BUILD_EXAMPLES / ERHE_BUILD_HEXTILES options (S).
+ERHE_BUILD_EDITOR / ERHE_BUILD_EXAMPLES / ERHE_BUILD_POWER_DELUXE options (S).
 G2. install/export set with a package config for the library subset that
 hello_swap and example need (graphics, window, scene, scene_renderer,
 gltf, renderer, rendergraph, imgui, commands, math, dataformat, log, verify,
@@ -571,5 +571,5 @@ plan, not add one.
 - agfx_comparison.md section 3.5 still says 38 GPU tests / Metal not run.
 - CHANGELOG.md has two "### Changed" headings (lines 126 and 257).
 - scripts/disable_page_heap_verification.bat enables instead of disables.
-- src/hextiles/CMakeLists.txt links erhe::geometry and erhe::net unused.
+- src/power_deluxe/CMakeLists.txt links erhe::geometry and erhe::net unused.
 - concurrentqueue GIT_TAG master (CMakeLists.txt:429).

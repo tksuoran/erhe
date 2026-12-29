@@ -108,7 +108,7 @@ state and findings in `doc/plans/scene_roundtrip_failures.md`.
 The three latent layout-tracking defects of 4fc17d988 (clearing a texture
 view cleared the whole image, a stencil-only multisample resolve recorded
 no layout for its target, `generate_mipmaps` on a level view sized the
-chain from the image's level 0) and the dead `load_texture()` of hextiles
+chain from the image's level 0) and the dead `load_texture()` of power_deluxe
 are fixed; each defect has a `erhe_graphics_gpu_tests` case that reaches it
 (`doc/erhe/vulkan_backend.md` "Image layout tracking").
 

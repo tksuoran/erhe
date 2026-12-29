@@ -7,16 +7,16 @@ which CMake configure writes into the build directory.
 
 Original work developed by Timo Suoranta:
 
- * erhe (src/erhe, src/editor, src/hextiles, src/example, src/hello_swap, src/bfxr)
+ * erhe (src/erhe, src/editor, src/power_deluxe, src/example, src/hello_swap, src/bfxr)
         Origin:    <https://github.com/tksuoran/erhe>
         Contact:   Timo Suoranta <tksuoran@gmail.com>
-        License:   MIT (src/erhe/LICENSE, src/editor/LICENSE, src/hextiles/LICENSE,
+        License:   MIT (src/erhe/LICENSE, src/editor/LICENSE, src/power_deluxe/LICENSE,
                    src/example/LICENSE, src/hello_swap/LICENSE)
         Note:      parts of these directories are other people's work, listed below;
                    src/erhe/bfxr has its own licences (src/erhe/bfxr/LICENSE)
 
 External dependencies - In the programs:
-Used by editor, hextiles or bfxr; which ones depends on the build options.
+Used by editor, power_deluxe or bfxr; which ones depends on the build options.
 
  * Adventure Kid Waveforms
         Origin:    <https://www.adventurekid.se/akrt/waveforms/adventure-kid-waveforms/>

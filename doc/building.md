@@ -107,9 +107,9 @@ cmake --build build_xcode_metal --target editor --config Debug
 
 ### Other programs
 
-The other programs of `src/` are targets of the same build trees: `--target hextiles`
-([hextiles.md](hextiles.md)), `--target bfxr` ([bfxr.md](bfxr.md)), `--target example` and
-`--target hello_swap`. hextiles and bfxr need `ERHE_GUI_LIBRARY` `imgui`.
+The other programs of `src/` are targets of the same build trees: `--target power_deluxe`
+([power_deluxe.md](power_deluxe.md)), `--target bfxr` ([bfxr.md](bfxr.md)), `--target example` and
+`--target hello_swap`. power_deluxe and bfxr need `ERHE_GUI_LIBRARY` `imgui`.
 
 ### Android
 
@@ -181,7 +181,7 @@ attempt and the launch must be retried.
 | `ERHE_BFXR_FOOTSTEPPR` | The synth Footsteppr of bfxr, whose patches have no licence (`doc/bfxr.md` "Footsteppr"); `ERHE_BUILD_TESTS` needs it | `ON`, `OFF` | `ON` |
 | `ERHE_PACKAGE_BUILD` | Build for packages ("Release packages"): no path of the machine in the programs, and the debug information that the symbol files need | `ON`, `OFF` | `OFF` |
 | `ERHE_PACKAGE_SOURCE_DIR` | Where the install rules take `res/` and `config/` from ("Release packages") | path | the repository |
-| `ERHE_ANDROID_APP` | The application of an Android build, `libmain.so` (`doc/android.md` "The application"); no effect elsewhere | `editor`, `hextiles` | `editor` |
+| `ERHE_ANDROID_APP` | The application of an Android build, `libmain.so` (`doc/android.md` "The application"); no effect elsewhere | `editor`, `power_deluxe` | `editor` |
 | `ERHE_BUILD_TESTS` | Build the `erhe_<name>_tests` gtest targets | `ON`, `OFF` | `OFF` |
 | `ERHE_TESTS_PER_CASE` | Register each case of the deviceless test binaries as its own ctest test (one process per case) instead of one test per binary or shard | `ON`, `OFF` | `OFF` |
 | `ERHE_GPU_TESTS_PER_PROCESS` | Register each case of the `gpu`-labelled test binaries as its own ctest test (one process per case) instead of one test per binary | `ON`, `OFF` | `OFF` |
@@ -238,7 +238,7 @@ the `#ifndef NDEBUG` checks - for example the whole-scene
 
 **ERHE_GLTF_LIBRARY** -- Disabling removes glTF import and export and scene serialization.
 
-**ERHE_AUDIO_LIBRARY** -- Currently only used by non-functional experimental code of the editor. Best left as `none`. Hextiles (`doc/hextiles.md` "Sound") and bfxr (`doc/bfxr.md`) always have their sound.
+**ERHE_AUDIO_LIBRARY** -- Currently only used by non-functional experimental code of the editor. Best left as `none`. Power Deluxe (`doc/power_deluxe.md` "Sound") and bfxr (`doc/bfxr.md`) always have their sound.
 
 **ERHE_FONT_RASTERIZATION_LIBRARY** / **ERHE_TEXT_LAYOUT_LIBRARY** -- Disabling either removes native text rendering (ImGui content is not affected).
 
@@ -319,16 +319,16 @@ themselves (see `doc/agents/windows.md`):
 
 ## Release packages
 
-`python3 scripts/package.py` (`py -3` on Windows) makes the packages of `editor`, `hextiles` and `bfxr`. It needs Python 3.12 or
+`python3 scripts/package.py` (`py -3` on Windows) makes the packages of `editor`, `power_deluxe` and `bfxr`. It needs Python 3.12 or
 newer. The names below are those of Linux; "Packages of macOS" and "Packages of Windows" say what differs. It
 
 1. refuses a working tree with uncommitted changes, unless `--allow-dirty` is given; the version of the programs then says `-dirty`;
 2. puts `res/` and `config/` of the commit, from `git archive`, into `build_release_linux/package_source/`, so nothing that the
    working tree has beside or in place of the committed files gets into a package;
 3. runs `scripts/configure_release_linux.sh` and builds the programs in `build_release_linux/`;
-4. puts the manuals of the editor and of hextiles beside the resources, `doc/<program>/manual.html`: the file of `--manual`, else a new one that
+4. puts the manuals of the editor and of power_deluxe beside the resources, `doc/<program>/manual.html`: the file of `--manual`, else a new one that
    `scripts/<program>_manual.py` makes with the program just built, which draws and needs pandoc and Pillow
-   ([hextiles.md](hextiles.md) "The manual", `scripts/editor_manual.py`); the install rules make it `doc/manual.html` of the package;
+   ([power_deluxe.md](power_deluxe.md) "The manual", `scripts/editor_manual.py`); the install rules make it `doc/manual.html` of the package;
 5. has CPack install each program and pack it as `<program>-<version>-linux-x86_64.tar.gz`, with a directory of that name in it;
 6. writes `SHA256SUMS`, and for each stripped file its symbols, `<file>.debug`, which are not part of a package, and removes
    the older archives of the same programs and the symbols that no archive in the directory needs any more.
@@ -341,8 +341,8 @@ The result is in `build_release_linux/packages/`.
 | `--no-build` | Packs what is built; refused when a program is of another commit |
 | `--allow-dirty` | See 1. The resource files stay those of the commit |
 | `--output <directory>` | Another directory for the result |
-| `--manual <program>=<file>` | Packs this `manual.html` of `editor` or `hextiles`, made before from the same commit; once per program. A program with a finished file needs neither pandoc nor Pillow nor a graphics driver. For a machine that packs what another one has built the manual for |
-| `--no-manual <program>` | Packs `editor` or `hextiles` without a manual; once per program. `package_verify.py` takes the same option for that archive |
+| `--manual <program>=<file>` | Packs this `manual.html` of `editor` or `power_deluxe`, made before from the same commit; once per program. A program with a finished file needs neither pandoc nor Pillow nor a graphics driver. For a machine that packs what another one has built the manual for |
+| `--no-manual <program>` | Packs `editor` or `power_deluxe` without a manual; once per program. `package_verify.py` takes the same option for that archive |
 | `--jobs <n>` | Compile jobs |
 
 `scripts/configure_release_linux.sh` sets the options of a release: Release, Vulkan, Jolt, LightUSD, no Tracy, OpenXR, tests,
@@ -352,7 +352,7 @@ keeps the paths of the build machine out of the programs (`-ffile-prefix-map`; t
 repository or with `cpm/`, and `addr2line` puts `build_release_linux/` in front) and gives the symbol files line numbers (`-g1`). A backtrace of a user is read with
 `addr2line -Cfe editor.debug <address>`, and gdb takes the file with `symbol-file`.
 
-An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `doc/manual.html` (editor, hextiles), `README.txt` (from `src/<program>/`), `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
+An unpacked package has the program, its shared libraries, `res/`, `config/<program>/`, `doc/manual.html` (editor, power_deluxe), `README.txt` (from `src/<program>/`), `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`
 and `erhe_package.txt`, which marks it as a package ([erhe/file.md](erhe/file.md) "Program directories") and holds the version line.
 On macOS all of it is in a bundle ("Packages of macOS").
 The notices begin with where the source is: the repository, the commit of the program, and how to build the package again with a
@@ -406,7 +406,7 @@ directories of its own. It needs Pillow, numpy, on Linux `strace`, on Windows th
 Python 3.13. The scripts have to be of the commit of the package, since the licence files are compared with the repository.
 
 `--jobs <n>` is how many runs of all archives go side by side, a quarter of the threads without it; one editor runs at a time.
-With four threads, one job and software rendering the archives of hextiles and bfxr take about eight minutes.
+With four threads, one job and software rendering the archives of power_deluxe and bfxr take about eight minutes.
 On SIGINT and SIGTERM the script ends the processes that it started, removes its directory and exits with 128 plus the signal.
 
 What a run takes from the machine: the C and C++ runtimes and the few system libraries that the script lists, the Vulkan loader
@@ -422,10 +422,10 @@ fails. The variables that choose a driver (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`
 | The package is as it was after the runs, and the working directory is empty | all |
 | `README.txt` is in the top directory and names the program | all |
 | `README.txt` is that of the repository | all |
-| `doc/manual.html` is there, whole, and of the program, version and commit of the package; with `--no-manual` there is none | editor, hextiles |
-| Ten headless frames draw a picture | hextiles, bfxr |
+| `doc/manual.html` is there, whole, and of the program, version and commit of the package; with `--no-manual` there is none | editor, power_deluxe |
+| Ten headless frames draw a picture | power_deluxe, bfxr |
 | `bfxr_verify.py --packaged --only-shell`; a sound of Footsteppr is refused, and a collection keeps its Footsteppr sounds | bfxr |
-| `hextiles_verify.py --packaged`, the groups `game` and `invitation`; a sound on the silent device; the unit icons; each tile set; the map editor | hextiles |
+| `power_deluxe_verify.py --packaged`, the groups `game` and `invitation`; a sound on the silent device; the unit icons; each tile set; the map editor | power_deluxe |
 | Without `--mcp` no port; with it `/health`, the default scene, screenshots, a scene saved and loaded, each window, the level kit shapes, the texture graph library and a Johnson solid | editor |
 
 On Linux every run is traced, and the files of the package are compared with what the programs open, in both directions:
@@ -466,7 +466,7 @@ What the workflow checks, with `scripts/release_check.py`:
 
 - before anything is built, on a tag: the tag is `v` and `project(VERSION)`, and `CHANGELOG.md` has the section of the version
   with a `### Programs` group. A tag with a suffix, such as a release candidate, is refused: a candidate is a run by hand;
-- the job "Manual" builds the editor and hextiles on Linux and makes `manual.html` of each once, with lavapipe drawing; the three
+- the job "Manual" builds the editor and power_deluxe on Linux and makes `manual.html` of each once, with lavapipe drawing; the three
   package jobs give both to `package.py --manual`. A failed step of the editor's manual leaves the artifact `editor-manual-runs`,
   with the picture of the moment and the logs;
 - each package job: the test of "Testing a package" on the archives that it made, on Windows and macOS with `--no-device`:
@@ -478,7 +478,7 @@ What the workflow checks, with `scripts/release_check.py`:
   and no release of the tag yet.
 
 The text of the release is the `### Programs` group, how to start a download of unsigned programs, links to the manuals of the
-editor and hextiles at the tag, and a link to `CHANGELOG.md` of the tag, which has the changes of the libraries; the whole section of a version is too long for GitHub.
+editor and power_deluxe at the tag, and a link to `CHANGELOG.md` of the tag, which has the changes of the libraries; the whole section of a version is too long for GitHub.
 
 When a job fails for a reason outside the sources, "Re-run failed jobs" continues the run. A change of the sources needs a
 commit and the tag on it, so delete the tag of a release that was never published (`git push origin :refs/tags/v<version>`)

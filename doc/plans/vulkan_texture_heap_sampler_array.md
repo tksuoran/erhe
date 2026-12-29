@@ -10,7 +10,7 @@ features the Vulkan backend requires; it lists those gaps with the fallback
 each needs, so that "erhe runs on Mali-G52" is one piece of work.
 
 Build order steps 1 - 5 are built once, as units K1 - K6 of
-[hextiles_android.md](hextiles_android.md) "Steps", lane K, with hextiles as the first program checked.
+[power_deluxe_android.md](power_deluxe_android.md) "Steps", lane K, with power_deluxe as the first program checked.
 What those units do not have stays here: `imageCubeArray`, `demote`, the editor's device run
 (step 7), non-uniform indices ("Open") and the paging. Built: the version choice, the feature
 queries and the refusal of a device (K1, `doc/erhe/vulkan_backend.md` "Version and

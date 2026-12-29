@@ -38,7 +38,7 @@ wasm or WebGPU code exists in the repository yet.
   `SDL_IOFromFile` asset branch - the exact seam for an Emscripten branch.
 - Small apps exist as milestone ladder: `hello_swap` (device+swapchain only) ->
   `erhe_graphics` GPU test suite (`test_m1_device_up` ... `test_m5_*`) ->
-  `rendering_test` -> `example` -> `hextiles` -> editor.
+  `rendering_test` -> `example` -> `power_deluxe` -> editor.
 - Configure-time codegen: a new backend needs
   `src/erhe/graphics/definitions/webgpu_config.py`, and generated
   `*_serialization.cpp` files are compiled per-executable.
@@ -113,7 +113,7 @@ Two independent tracks, then convergence:
 - `rendering_test` cell grid green (textured quad, stencil, compute triangle,
   multi-texture ...).
 - `example` (scene renderer) renders correctly.
-- `hextiles` - proves ImGui-via-erhe-renderer on WebGPU.
+- `power_deluxe` - proves ImGui-via-erhe-renderer on WebGPU.
 - Editor itself on native WebGPU (desktop, full threading, full filesystem). Fix
   feature gaps found here: known suspects are gpu timers (`Gpu_timer_impl` via
   timestamp queries), MSAA/resolve, depth formats (no D24S8 guarantees - reuse
@@ -173,7 +173,7 @@ Can start in parallel with A1; touches disjoint files.
 
 ### C2. Walk the ladder in the browser
 - graphics GPU tests (as a wasm page or via headless Chrome) -> `rendering_test` ->
-  `example` -> `hextiles` (ImGui + input in browser).
+  `example` -> `power_deluxe` (ImGui + input in browser).
 
 ### C3. Editor in the browser
 - Dependency unknowns, in order of risk:

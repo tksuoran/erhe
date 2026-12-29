@@ -48,7 +48,7 @@ it at a time. What waits to land is in `doc/plans/open_items/landing.md`.
 ## Running the checks
 
 - One program that uses much graphics memory at a time, for all sessions of the
-  machine: a lock file (`flock`) around each run. The groups of `hextiles_verify.py`
+  machine: a lock file (`flock`) around each run. The groups of `power_deluxe_verify.py`
   are small; three run side by side, each with its own `--cwd`.
 - `terrain_verify.py` as a whole can need more than 9 GB of graphics memory. On a
   smaller or busy GPU run its groups one by one (`--only-<group>`).

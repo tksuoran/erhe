@@ -2,7 +2,7 @@
 
 Status: reference
 
-What the Vulkan driver of the reference device of `doc/plans/hextiles_android.md` "Floor"
+What the Vulkan driver of the reference device of `doc/plans/power_deluxe_android.md` "Floor"
 reports: Android 12, Mali-G52, driver r34p0, Vulkan 1.1.191. Read on 2026-12-26.
 
 | File | Content |
@@ -32,5 +32,5 @@ driver lacks (`VK_KHRONOS_PROFILES_DEBUG_REPORTS=DEBUG_REPORT_ERROR_BIT` hides t
 The simulated limits do not change what the driver below needs: the tablet's
 `minUniformBufferOffsetAlignment` of 16 is less than the 64 of KosmicKrisp, so a program that
 renders on it with the validation layer gets an error for a uniform buffer offset. A copy of the
-profile with 64 in that place renders clean. `scripts/hextiles_verify.py --tablet-profile` makes that copy and
+profile with 64 in that place renders clean. `scripts/power_deluxe_verify.py --tablet-profile` makes that copy and
 sets the variables above ([testing.md](../testing.md) "The Vulkan floor").

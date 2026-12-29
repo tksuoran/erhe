@@ -72,7 +72,7 @@ wheel, Escape, Fill and Invert and the Show Detail Weight switch, the saved
 
 Step 5, the final pass: the gates on the Windows headless Debug tree
 (`build_vs2026_vulkan_headless`, committed config), with `editor`,
-`mcp_server_tests`, `example`, `hello_swap` and `hextiles` building.
+`mcp_server_tests`, `example`, `hello_swap` and `power_deluxe` building.
 `erhe_math_tests` 117 passed and 3 skipped (the `Shadow_fit_bench` /
 `Shadow_fit_replay` benchmarks), `erhe_primitive_tests` 102,
 `erhe_scene_renderer_tests` 117, `editor_ik_solver_tests` 61;

@@ -257,7 +257,7 @@ limits the two paths are expected to produce identical images (V1).
   `light_array_block`.
 - `Scene_preview` (material, brush, thumbnails): single-cluster grid (C3);
   its `get_light_count_limits()` stays.
-- Example (`src/example`): single-cluster grid; hextiles and hello_swap read
+- Example (`src/example`): single-cluster grid; power_deluxe and hello_swap read
   no lights.
 
 ### C7. XR

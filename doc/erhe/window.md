@@ -107,10 +107,10 @@ sends in the SDL window:
 - `fingers`: every finger sends finger events and SDL makes no mouse events of
   them. `erhe::imgui` then makes the ImGui mouse
   ([imgui.md](imgui.md) "Fingers"). It is for a program that takes its pointer
-  input from ImGui: `bfxr`, and `hextiles` on Android.
+  input from ImGui: `bfxr`, and `power_deluxe` on Android.
 - `mouse_as_finger`: as `fingers`, and the mouse makes finger events too ("Mouse
   as a finger"). It is for trying a touch interface on a desktop
-  (`hextiles --touch`).
+  (`power_deluxe --touch`).
 
 A finger event (`Input_event_type::finger_event`,
 `Input_event_handler::on_finger_event()`) has the `Finger_id` (the device and
@@ -235,7 +235,7 @@ automated tests use it, shows no box, since nobody would close it. On Android th
 Vulkan and a newer Android. It is called on the thread of `main()`. The other window libraries have none. The Metal
 device has no such call: every Mac with macOS 26 has Metal.
 
-`show_start_failure(title, reason)` is for a failure before the window and the log are there. The editor, hextiles and bfxr call it when
+`show_start_failure(title, reason)` is for a failure before the window and the log are there. The editor, power_deluxe and bfxr call it when
 `erhe::file::enter_program_directories()` fails, so when the files of the program are missing or the directory of the user cannot be written.
 
 ## File drop

@@ -1,0 +1,133 @@
+// Power Deluxe for Android tablets (doc/android.md "Power Deluxe package")
+plugins {
+    id 'com.android.application'
+}
+
+def erheRoot = rootProject.file('..')
+
+// The version of project() in the root CMakeLists.txt, which the desktop programs have too
+def projectVersion = (new File(erheRoot, 'CMakeLists.txt').text =~ /(?m)^\s*VERSION\s+(\d+)\.(\d+)\.(\d+)\s*$/)
+if (!projectVersion.find()) {
+    throw new GradleException("CMakeLists.txt: project() has no VERSION <major>.<minor>.<patch>")
+}
+def powerDeluxeVersionName = "${projectVersion.group(1)}.${projectVersion.group(2)}.${projectVersion.group(3)}"
+def powerDeluxeVersionCode = (project.findProperty('powerDeluxeVersionCode') ?:
+    (projectVersion.group(1).toInteger() * 10000) + (projectVersion.group(2).toInteger() * 100) + projectVersion.group(3).toInteger()).toInteger()
+
+def pythonExecutable = project.findProperty('pythonExecutable') ?: providers.exec {
+    commandLine((System.getProperty('os.name').startsWith('Windows') ? ['py', '-3'] : ['python3']) + ['-c', 'import sys; print(sys.executable)'])
+}.standardOutput.asText.get().trim()
+
+// Of one build type: what CMake says that the program reads, beside the native build tree that writes it, and its assets
+def programFileList = { String buildType -> file(".cxx/program_files_${buildType}.txt") }
+def assetDirectory  = { String buildType -> layout.buildDirectory.dir("program_files/${buildType}").get().asFile }
+
+// The upload key of the store, from the untracked android-power_deluxe/keystore.properties
+def signingPropertiesFile = rootProject.file('keystore.properties')
+def signingProperties = new Properties()
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.withInputStream { signingProperties.load(it) }
+}
+
+android {
+    namespace = 'org.erhe.power_deluxe'
+    compileSdkVersion 'android-37.0' // at least targetSdk
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId = 'com.neuresten.power_deluxe'
+        minSdk        = 29
+        targetSdk     = 36
+        versionCode   = powerDeluxeVersionCode
+        versionName   = powerDeluxeVersionName
+        externalNativeBuild {
+            cmake {
+                arguments '-DERHE_ANDROID_APP=power_deluxe',
+                          '-DANDROID_STL=c++_static',
+                          "-DPython3_EXECUTABLE=${pythonExecutable}"
+                // -PnativeCompileJobs=<n>: at most n compilers at a time
+                def compileJobs = project.findProperty('nativeCompileJobs')
+                if (compileJobs != null) {
+                    arguments "-DCMAKE_JOB_POOLS=compile=${compileJobs}", '-DCMAKE_JOB_POOL_COMPILE=compile'
+                }
+                targets 'power_deluxe'
+                abiFilters 'arm64-v8a'
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    signingConfigs {
+        if (signingPropertiesFile.exists()) {
+            upload {
+                storeFile     = rootProject.file(signingProperties['storeFile'])
+                storePassword = signingProperties['storePassword']
+                keyAlias      = signingProperties['keyAlias']
+                keyPassword   = signingProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            debuggable = false
+            minifyEnabled = false
+            signingConfig = signingConfigs.findByName('upload') ?: signingConfigs.debug // the debug key: for tests on a device
+            externalNativeBuild {
+                cmake {
+                    arguments '-DERHE_PACKAGE_BUILD=ON' // no paths of the build machine in the library
+                }
+            }
+        }
+        configureEach { buildType ->
+            externalNativeBuild {
+                cmake {
+                    arguments "-DERHE_ANDROID_PROGRAM_FILES=${programFileList(buildType.name)}"
+                }
+            }
+        }
+    }
+
+    sourceSets {
+        main.java.srcDirs = ['src/main/java', new File(erheRoot, 'android-project/app/src/main/java')] // the second: ErheActivity and the classes of SDL
+        debug.assets.srcDirs   = [assetDirectory('debug')]
+        release.assets.srcDirs = [assetDirectory('release')]
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = new File(erheRoot, 'CMakeLists.txt')
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+android.buildTypes.configureEach { buildType ->
+    def type = buildType.name
+    def name = type.capitalize()
+    def stageProgramFiles = tasks.register("stageProgramFiles${name}", Exec) {
+        dependsOn "externalNativeBuild${name}" // its configure step writes the list
+        commandLine pythonExecutable, new File(erheRoot, 'scripts/android_program_files.py'),
+            '--list',         programFileList(type),
+            '--output',       assetDirectory(type),
+            '--version-name', powerDeluxeVersionName,
+            '--version-code', powerDeluxeVersionCode
+        // -PpowerDeluxeManual=<file>: the package has this manual
+        if (project.hasProperty('powerDeluxeManual')) {
+            args '--manual', project.property('powerDeluxeManual')
+        }
+    }
+    // Every task that reads the assets
+    tasks.matching {
+        (it.name == "merge${name}Assets") || (it.name.contains('Lint') && it.name.contains(name)) || it.name.startsWith("lintVitalAnalyze${name}")
+    }.configureEach {
+        dependsOn stageProgramFiles
+    }
+}

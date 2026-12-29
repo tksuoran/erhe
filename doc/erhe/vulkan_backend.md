@@ -9,7 +9,7 @@ Stability: stable
 
 The Vulkan backend implements the `erhe::graphics` abstraction layer on top of
 Vulkan 1.3. It is feature-complete: the `editor`, `example`, `hello_swap` and
-`hextiles` executables run on it, and it is the backend used for the
+`power_deluxe` executables run on it, and it is the backend used for the
 OpenXR / Quest path. It targets desktop drivers (AMD, NVIDIA, Intel),
 KosmicKrisp on macOS (MoltenVK is not supported), and Android / Quest mobile drivers. It runs cleanly
 under `VK_LAYER_KHRONOS_validation` with core, synchronization, and
@@ -407,7 +407,7 @@ dedicated samplers (also immutable ones), storage images and acceleration struct
   frame, and the resources in it do too: they are destroyed when the frame that destroyed
   them completes. A steady state creates nothing. A mutex guards the pools, since worker
   threads record command buffers of one frame.
-- **No dynamic offsets.** A new offset into a ring buffer is a new set. A frame of hextiles
+- **No dynamic offsets.** A new offset into a ring buffer is a new set. A frame of power_deluxe
   makes 18 sets, and 30 with the most windows open: one for each draw. Dynamic descriptors
   would leave about 10, since the length of the ImGui draw parameters, and with it the
   descriptor, differs in each draw list. Vulkan guarantees 8 dynamic uniform buffers and 4
@@ -469,7 +469,7 @@ The path without descriptor indexing, `Texture_heap_path::vulkan_sampler_array`;
 - **The index is dynamically uniform**: the same for every fragment of a draw. The device
   enables `shaderSampledImageArrayDynamicIndexing` and nothing more. Each draw of an
   indirect draw is a draw of its own here, so an index that comes from a uniform block or
-  from the draw's record (`ERHE_PRIMITIVE_INDEX`, one instance per draw) is right: hextiles,
+  from the draw's record (`ERHE_PRIMITIVE_INDEX`, one instance per draw) is right: power_deluxe,
   `Text_renderer`, ImGui and the raster passes of the scene renderer. An index that comes
   from a ray or a march hit differs inside a draw or dispatch and is not covered:
   `ray_trace.comp`, `ddgi_trace.comp`, `ddgi_reference.comp`, `rc_trace.comp` and

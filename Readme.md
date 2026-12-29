@@ -147,7 +147,7 @@ The editor embeds an [MCP](https://modelcontextprotocol.io/) server (JSON-RPC ov
 | Program | What it is |
 | :--- | :--- |
 | `editor` | The 3D scene and geometry editor described above; [doc/editor/editor.md](doc/editor/editor.md) |
-| `hextiles` | A turn based strategy game for 2 - 4 players on a hex map; [doc/hextiles.md](doc/hextiles.md) |
+| `power_deluxe` | A turn based strategy game for 2 - 4 players on a hex map; [doc/power_deluxe.md](doc/power_deluxe.md) |
 | `bfxr` | A sound effect editor for `.bfxr` assets; [doc/bfxr.md](doc/bfxr.md) |
 
 ## Libraries

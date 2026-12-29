@@ -84,7 +84,7 @@ set_option(ERHE_SPIRV                      "Enable SPIR-V"                      
 set_option(ERHE_USE_DETOUR                  "Editor navigation mesh with Detour; forced OFF on Android"                 "ON"       "ON;OFF")
 set_option(ERHE_USE_RECAST                  "Editor navigation mesh build with Recast (needs ERHE_USE_DETOUR); forced OFF on Android" "ON" "ON;OFF")
 set_option(ERHE_BFXR_FOOTSTEPPR            "The synth Footsteppr of bfxr, whose patches have no licence: OFF in a package" "ON"      "ON;OFF")
-set_option(ERHE_ANDROID_APP                "The application of an Android build, libmain.so"                            "editor"   "editor;hextiles")
+set_option(ERHE_ANDROID_APP                "The application of an Android build, libmain.so"                            "editor"   "editor;power_deluxe")
 set_option(ERHE_BUILD_TESTS                "Build erhe unit tests"                                                      "OFF"      "ON;OFF")
 set_option(ERHE_TESTS_PER_CASE             "Register each case of the deviceless test binaries as its own ctest process" "OFF"       "ON;OFF")
 set_option(ERHE_GPU_TESTS_PER_PROCESS       "Register each case of the gpu-labelled test binaries as its own ctest process" "OFF"      "ON;OFF")
@@ -179,9 +179,9 @@ if (ERHE_TARGET_OS_ANDROID)
     else ()
         set(ERHE_XR_LIBRARY "none"   CACHE STRING "" FORCE)
     endif ()
-    if (ERHE_ANDROID_APP STREQUAL "hextiles")
-        # Hextiles draws tiles and text: no scene, physics or model files.
-        set(ERHE_AUDIO_LIBRARY    "none" CACHE STRING "" FORCE) # the editor's; hextiles has miniaudio always
+    if (ERHE_ANDROID_APP STREQUAL "power_deluxe")
+        # Power Deluxe draws tiles and text: no scene, physics or model files.
+        set(ERHE_AUDIO_LIBRARY    "none" CACHE STRING "" FORCE) # the editor's; power_deluxe has miniaudio always
         set(ERHE_GLTF_LIBRARY     "none" CACHE STRING "" FORCE)
         set(ERHE_PHYSICS_LIBRARY  "none" CACHE STRING "" FORCE)
         set(ERHE_RAYTRACE_LIBRARY "none" CACHE STRING "" FORCE)
@@ -189,7 +189,7 @@ if (ERHE_TARGET_OS_ANDROID)
     elseif (ERHE_ANDROID_APP STREQUAL "editor")
         set(ERHE_RAYTRACE_LIBRARY "bvh"  CACHE STRING "" FORCE)
     else ()
-        message(FATAL_ERROR "ERHE_ANDROID_APP is \"${ERHE_ANDROID_APP}\"; it is editor or hextiles.")
+        message(FATAL_ERROR "ERHE_ANDROID_APP is \"${ERHE_ANDROID_APP}\"; it is editor or power_deluxe.")
     endif ()
     set(ERHE_PROFILE_LIBRARY  "none"    CACHE STRING "" FORCE)
     set(ERHE_MALLOC_LIBRARY   "none"    CACHE STRING "" FORCE)
@@ -435,9 +435,9 @@ elseif(CMAKE_SYSTEM_NAME MATCHES Android)
     set(VORPALINE_PLATFORM "Android-generic")
 endif()
 
-# Geogram needs Android API 33, and hextiles, for API 29, does not link it (doc/android.md "The application").
+# Geogram needs Android API 33, and power_deluxe, for API 29, does not link it (doc/android.md "The application").
 set(ERHE_EXCLUDE_GEOMETRY_FROM_ALL NO)
-if (ERHE_TARGET_OS_ANDROID AND (ERHE_ANDROID_APP STREQUAL "hextiles"))
+if (ERHE_TARGET_OS_ANDROID AND (ERHE_ANDROID_APP STREQUAL "power_deluxe"))
     set(ERHE_EXCLUDE_GEOMETRY_FROM_ALL YES)
 endif ()
 

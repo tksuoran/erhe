@@ -12,8 +12,8 @@
 * libdbus-1.so.3 opened by name at run time (SDL); the one of the system is used
 * libvulkan.so.1 opened by name at run time (volk); the one of the system is used
 
-hextiles res/shaders/tile.* the map renderer searches res/shaders before res/hextiles/shaders, which holds it
-hextiles res/shaders/zoom.* the zoom renderer searches res/shaders before res/hextiles/shaders, which holds it
+power_deluxe res/shaders/tile.* the map renderer searches res/shaders before res/power_deluxe/shaders, which holds it
+power_deluxe res/shaders/zoom.* the zoom renderer searches res/shaders before res/power_deluxe/shaders, which holds it
 
 # A path of the command line that is not there is looked for in the resource root too (doc/erhe/file.md)
 bfxr logs/bfxr_verify_shell/none.* bfxr_verify.py names files that do not exist, to see them refused

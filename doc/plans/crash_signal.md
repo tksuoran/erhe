@@ -12,7 +12,7 @@ on stderr, a `logs/editor_crash_*.dmp` on Windows and the
 `Main loop: completed frame <n>` lines (n <= 12) in `logs/log.txt`. The frame
 lines show that the editor reached the main loop; nothing states that a run
 ended cleanly, other executables (`src/example`, `src/hello_swap`,
-`src/hextiles`) emit no such line, and on macOS / Linux a fault leaves no
+`src/power_deluxe`) emit no such line, and on macOS / Linux a fault leaves no
 artifact beyond the exit status.
 
 ## Outstanding work

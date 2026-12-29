@@ -462,7 +462,7 @@ Run once, after unit 8, on the commits of the series:
 
 1. `erhe_frame_pacing_tests`, whole executable, and
    `scripts/frame_pacing_sim.py`.
-2. The editor, `src/example`, `src/hello_swap` and `src/hextiles` build in
+2. The editor, `src/example`, `src/hello_swap` and `src/power_deluxe` build in
    the Vulkan tree; the editor builds in the OpenGL tree and the headless
    tree.
 3. `scripts/frame_pacing_live_gate.py --power-save-cycle` on the windowed
@@ -526,7 +526,7 @@ changed: an upshift shortly before a cap counts as survived while capped
 (the review's low finding 8; the backoff only prices the next probe).
 Units 7 and 8 are built: `frame_pacing_enforce` and `power_save` are true in the committed configuration. Final pass (2026-12-07, Linux, windowed Vulkan Debug, Dell at 60 Hz):
 `erhe_frame_pacing_tests` 48/48, `scripts/frame_pacing_sim.py` 146/146;
-the editor, `example`, `hello_swap` and `hextiles` build in the Vulkan
+the editor, `example`, `hello_swap` and `power_deluxe` build in the Vulkan
 tree, the editor in the OpenGL and headless trees; `--power-save-cycle`
 PASS; the plain gate shows N=1 with a short N=2 visit about every 1.8 s
 after 2 misses (Debug, while the gate itself fetches 120 frame records

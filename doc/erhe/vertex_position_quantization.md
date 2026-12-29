@@ -122,7 +122,7 @@ packing rules. Two consequences:
   *un*finalized `emplace_back()`-built stream.
 - The constraint is applied at one site, not enforced globally. The other
   GPU-facing vertex formats (the lightmap baker's seam format,
-  `content_wide_line_interface`'s, the debug / ImGui / hextiles renderers')
+  `content_wide_line_interface`'s, the debug / ImGui / power_deluxe renderers')
   bypass it. All of them are 32-bit float throughout, so every stride is
   already a multiple of 4 and a Metal-style rule is satisfied by accident -
   an accident, not an invariant. Revisit if any of them gains an 8- or 16-bit

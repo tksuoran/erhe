@@ -29,14 +29,14 @@ The version has three parts, `<major>.<minor>.<patch>`; a release is tagged
 
 ## Version line
 
-`editor --version`, `hextiles --version` and `bfxr --version` write one line to
+`editor --version`, `power_deluxe --version` and `bfxr --version` write one line to
 standard output and exit with 0, before they enter their directories, open a
 log or make a window:
 
     <program> <major>.<minor>.<patch> (<git describe>)
 
 for example `bfxr 0.1.0 (v0.1.0-12-g414c4e2-dirty)`. `<program>` is `editor`,
-`hextiles` or `bfxr`. The first two words, separated by one space, are what a
+`power_deluxe` or `bfxr`. The first two words, separated by one space, are what a
 tool compares with a tag. A build that does not know the `git describe` writes
 the first two words only. The same text starts the first line of the log
 (`erhe::file::log_program_directories()`), and the About window of bfxr shows it.

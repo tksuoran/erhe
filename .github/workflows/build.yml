@@ -10,7 +10,7 @@ name: build
 # Feature-branch pushes intentionally do NOT build, to keep noise down on a
 # high-commit repo. Open a PR against main (or trigger manually) to get CI.
 #
-# Every matrix job configures with tests enabled and builds the editor, hextiles
+# Every matrix job configures with tests enabled and builds the editor, power_deluxe
 # and bfxr. The entries with `tests: true` (Linux Vulkan and the slow ones) also
 # build the test executables and run ctest: the tests they run need no graphics
 # device, so they are the same in every graphics API of a platform.
@@ -270,9 +270,9 @@ jobs:
 
       # After the tests, so a program that does not compile hides no test result.
       # The sanitizer entry leaves it out: it takes long enough already.
-      - name: Build hextiles and bfxr
+      - name: Build power_deluxe and bfxr
         if: ${{ !matrix.asan_options }}
-        run: cmake --build "${{ matrix.build_dir }}" --target hextiles bfxr --config "${{ matrix.config }}" --parallel
+        run: cmake --build "${{ matrix.build_dir }}" --target power_deluxe bfxr --config "${{ matrix.config }}" --parallel
 
       - name: Compiler cache statistics
         if: always() && matrix.ccache
@@ -384,7 +384,7 @@ jobs:
   # targets are built, not the editor; the tree is that of the entry
   # "Linux (Ninja / Vulkan)", whose compiler cache this job reads. Like the
   # matrix jobs, the ctest step does not fail the job; the uploaded JUnit
-  # file joins the others in the tests workflow. The last steps build hextiles
+  # file joins the others in the tests workflow. The last steps build power_deluxe
   # and check it under the Vulkan floor (doc/testing.md "The Vulkan floor");
   # that check has no JUnit file, so its failure fails the job.
   gpu-tests:
@@ -516,21 +516,21 @@ jobs:
             test-results/${{ env.RESULTS }}.log
           if-no-files-found: ignore
 
-      - name: Build hextiles
+      - name: Build power_deluxe
         run: |
-          cmake --build "$BUILD_DIR" --target hextiles --parallel
+          cmake --build "$BUILD_DIR" --target power_deluxe --parallel
           ccache --show-stats
 
-      - name: Check hextiles under the Vulkan floor
+      - name: Check power_deluxe under the Vulkan floor
         timeout-minutes: 30
-        run: python3 scripts/hextiles_verify.py --hextiles "$BUILD_DIR/bin/hextiles" --cwd "$RUNNER_TEMP/hextiles_verify/host" --vulkan-floor --only-zoom --only-tileset
+        run: python3 scripts/power_deluxe_verify.py --power_deluxe "$BUILD_DIR/bin/power_deluxe" --cwd "$RUNNER_TEMP/power_deluxe_verify/host" --vulkan-floor --only-zoom --only-tileset
 
-      - name: Upload hextiles logs
+      - name: Upload power_deluxe logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: hextiles-floor-logs
-          path: ${{ runner.temp }}/hextiles_verify/*/logs
+          name: power_deluxe-floor-logs
+          path: ${{ runner.temp }}/power_deluxe_verify/*/logs
           if-no-files-found: ignore
 
   # Grep-level rule (proposal D of doc/erhe/gl_worker_context_enforcement.md):
@@ -633,10 +633,10 @@ jobs:
           path: android-project/app/build/outputs/apk/quest/debug/app-quest-debug.apk
           if-no-files-found: error
 
-  # The Android package of hextiles (doc/android.md "Hextiles package"), built
+  # The Android package of power_deluxe (doc/android.md "Power Deluxe package"), built
   # the way build-quest builds its APK.
-  build-hextiles-android:
-    name: Android (hextiles)
+  build-power_deluxe-android:
+    name: Android (power_deluxe)
     if: inputs.jobs != 'slow'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -658,7 +658,7 @@ jobs:
         with:
           packages: platform-tools
 
-      # The versions of android-hextiles/app/build.gradle.
+      # The versions of android-power_deluxe/app/build.gradle.
       - name: Install NDK, CMake and platform
         run: |
           yes | sdkmanager --licenses > /dev/null || true
@@ -679,7 +679,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
-          key: vcpkg-android-hextiles-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
+          key: vcpkg-android-power_deluxe-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
       - name: Cache Gradle
         uses: actions/cache@v6
@@ -687,18 +687,18 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-hextiles-${{ hashFiles('android-hextiles/**/*.gradle', 'android-project/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-power_deluxe-${{ hashFiles('android-power_deluxe/**/*.gradle', 'android-project/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            gradle-hextiles-
+            gradle-power_deluxe-
 
-      - name: Build hextiles APK (assembleDebug)
+      - name: Build power_deluxe APK (assembleDebug)
         run: |
           chmod +x android-project/gradlew
-          python3 scripts/hextiles_android.py build --verbose
+          python3 scripts/power_deluxe_android.py build --verbose
 
-      - name: Upload hextiles APK
+      - name: Upload power_deluxe APK
         uses: actions/upload-artifact@v7
         with:
-          name: hextiles-android-debug-apk
-          path: android-hextiles/app/build/outputs/apk/debug/app-debug.apk
+          name: power_deluxe-android-debug-apk
+          path: android-power_deluxe/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

@@ -44,9 +44,9 @@ src/editor/pipeline_cache/
 src/example/logs/
 src/example/spirv_cache/
 src/example/pipeline_cache/
-src/hextiles/logs/
-src/hextiles/spirv_cache/
-src/hextiles/pipeline_cache/
+src/power_deluxe/logs/
+src/power_deluxe/spirv_cache/
+src/power_deluxe/pipeline_cache/
 src/rendering_test/logs/
 src/rendering_test/spirv_cache/
 src/rendering_test/pipeline_cache/
@@ -59,11 +59,11 @@ android-project/app/.cxx/
 # Validation layer .so fetched by `-Pvulkan_validation=1` build (see app/build.gradle).
 android-project/app/libs/
 android-project/local.properties
-android-hextiles/.gradle/
-android-hextiles/build/
-android-hextiles/app/build/
-android-hextiles/app/.cxx/
-android-hextiles/local.properties
+android-power_deluxe/.gradle/
+android-power_deluxe/build/
+android-power_deluxe/app/build/
+android-power_deluxe/app/.cxx/
+android-power_deluxe/local.properties
 
 # ImGui window layout state; the default layout is built procedurally
 # (src/editor/editor_default_layout.cpp) when this file is absent.

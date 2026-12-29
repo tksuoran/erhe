@@ -26,7 +26,7 @@ The library's document is `doc/erhe/bfxr.md`; the executable's is
 - Code: `src/erhe/bfxr/` is the library `erhe::bfxr` (synths, parameters,
   files; no graphics, window, ImGui or audio device) with its tests;
   `src/bfxr/` is the executable, with its state and actions in the library
-  `bfxr_model` (tests `bfxr_model_tests`). Model: `src/hextiles/` ("Design").
+  `bfxr_model` (tests `bfxr_model_tests`). Model: `src/power_deluxe/` ("Design").
 - State: all units are built, reviewed and passed the final pass. What is left is
   in "User checks".
 
@@ -65,7 +65,7 @@ R5. The remaining recommendations of the plan are accepted (user,
   and sound list left, parameters in the middle, waveform and commands
   right).
 - Input script: `bfxr` derives its steps from `erhe::imgui::Input_script`
-  (`doc/erhe/imgui.md` "Input script"), which hextiles uses too.
+  (`doc/erhe/imgui.md` "Input script"), which power_deluxe uses too.
 - Rendering runs on a worker thread with a mutex and a condition variable
   (B8), since presets take over 100 ms in a Debug build.
 - `scripts/bfxr_reference.py` has a JavaScript helper file beside it that
@@ -106,9 +106,9 @@ them at run time; a part that it turns out to use is in scope.
 B1. Layout. The library `erhe::bfxr` (target `erhe_bfxr`, tests
 `erhe_bfxr_tests`) is in `src/erhe/bfxr/` and is built like the other erhe
 libraries. `src/bfxr/CMakeLists.txt`, the executable, is added from
-`src/CMakeLists.txt` under the condition of hextiles (desktop,
+`src/CMakeLists.txt` under the condition of power_deluxe (desktop,
 `ERHE_GUI_LIBRARY` imgui), which also provides `miniaudio`; it links
-`erhe::bfxr` and what `hextiles` links for window, graphics and ImGui.
+`erhe::bfxr` and what `power_deluxe` links for window, graphics and ImGui.
 Tests need `-DERHE_BUILD_TESTS=ON`. Its config is `config/bfxr/`. No new
 CMake option.
 
@@ -218,10 +218,10 @@ a render takes. The rules (`Sound_renderer`, `Sound_tab`):
 
 `Audio_output` (library `bfxr_audio`) plays on a miniaudio device whose
 thread reads under a mutex: 44100 Hz mono, play, loop and stop. `--sound standard|none|silent|missing`
-as hextiles has; `standard` is `none` with `--headless`.
+as power_deluxe has; `standard` is `none` with `--headless`.
 
 B9. Running without a person. `bfxr` takes `--headless`, `--frames`,
-`--screenshot` and `--script` as hextiles does (a non-editor executable
+`--screenshot` and `--script` as power_deluxe does (a non-editor executable
 already runs headless and writes screenshots this way), plus `--seed <n>`
 and `--open <file>`. `scripts/bfxr_verify.py` launches it headless with
 `--sound silent`, `ERHE_DETERMINISTIC_CLOCK=1` and `ERHE_DEFAULT_LAYOUT=1`,

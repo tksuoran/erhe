@@ -80,7 +80,7 @@ Adding a dependency:
 
 Configure (`cmake/third_party_licenses.cmake`) fails when a package or
 vendored directory of the build has no row or a licence file is missing, and
-writes `THIRD_PARTY_NOTICES_<program>.txt` for editor, hextiles and bfxr into
+writes `THIRD_PARTY_NOTICES_<program>.txt` for editor, power_deluxe and bfxr into
 the build directory. A program contains a row when the build has the package
 and one of the row's targets is in the program's link closure; assets name
 their programs in the table. The editor's "Open Source Licenses" window shows
@@ -88,7 +88,7 @@ the same data (`erhe_licenses/licenses.hpp`, generated into the editor).
 
 ## Packages
 
-`erhe_install_program()` (`cmake/package.cmake`), called at the end of the `CMakeLists.txt` of `editor`, `hextiles` and `bfxr`, names
+`erhe_install_program()` (`cmake/package.cmake`), called at the end of the `CMakeLists.txt` of `editor`, `power_deluxe` and `bfxr`, names
 what a package of the program holds ([building.md](building.md) "Release packages").
 
 - **A resource directory or file** that a program starts to read goes into its `RESOURCES`. A directory is installed whole;
@@ -103,7 +103,7 @@ what a package of the program holds ([building.md](building.md) "Release package
   run time is not.
 - **The texts** are `src/<program>/README.txt`, which every package has in its top directory, and, with `MANUAL`, `doc/manual.html`.
 - Only a committed file gets into a package, since `scripts/package.py` takes them from the commit.
-- The Android package of hextiles takes its files from the same call ([android.md](android.md) "Program files").
+- The Android package of power_deluxe takes its files from the same call ([android.md](android.md) "Program files").
 
 ## Dependencies
 

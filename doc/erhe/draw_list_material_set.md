@@ -109,7 +109,7 @@ Material *assignment* is undoable separately, through
 `Texture_heap` that backs the texture references written into one, belongs to
 exactly one `Material_set`, and nothing else creates, writes or resets either.
 The heaps of `Imgui_renderer`, `Text_renderer`, `Texel_renderer`,
-`Post_processing` and hextiles' `Tile_renderer` hold no material textures and
+`Post_processing` and power_deluxe' `Tile_renderer` hold no material textures and
 are outside this rule.
 
 A `Material` may be a member of any number of sets at once, and its slot, its

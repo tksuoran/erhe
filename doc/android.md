@@ -72,7 +72,7 @@ after it, Android force-locks the option set:
 if (ERHE_TARGET_OS_ANDROID)
     set(ERHE_GRAPHICS_API "vulkan"  CACHE STRING "" FORCE)
     set(ERHE_WINDOW_LIBRARY   "sdl"     CACHE STRING "" FORCE)
-    set(ERHE_RAYTRACE_LIBRARY "bvh"     CACHE STRING "" FORCE) # editor; "none" for hextiles
+    set(ERHE_RAYTRACE_LIBRARY "bvh"     CACHE STRING "" FORCE) # editor; "none" for power_deluxe
     set(ERHE_PROFILE_LIBRARY  "none"    CACHE STRING "" FORCE)
     set(ERHE_MALLOC_LIBRARY   "none"    CACHE STRING "" FORCE)
     set(ERHE_USE_ASAN         OFF       CACHE BOOL   "" FORCE)
@@ -86,64 +86,64 @@ Android but add linker and network setup and are left off.
 ### The application
 
 `ERHE_ANDROID_APP` selects the one application of an Android build tree:
-`editor` (the default, what `android-project/` builds) or `hextiles`. Give each
+`editor` (the default, what `android-project/` builds) or `power_deluxe`. Give each
 its own build tree, since the options above stay in the cache.
 
-With `hextiles`:
+With `power_deluxe`:
 
 - Physics, ray tracing, glTF and USD are forced to `none`, and miniaudio is
   built.
 - The minimum is API 29. Geogram calls `backtrace()`, which needs API 33;
-  hextiles does not link it, and it and the libraries of `src/erhe/` that
-  nothing of hextiles links are left out of the default target.
+  power_deluxe does not link it, and it and the libraries of `src/erhe/` that
+  nothing of power_deluxe links are left out of the default target.
 - It links `erhe::text_renderer` in place of `erhe::renderer`
   (`doc/erhe/renderer.md` "Dependencies"), and `Port_mapping` tells
   `not_available`.
-- `hextiles_agent` and `hextiles_sim` are not built.
+- `power_deluxe_agent` and `power_deluxe_sim` are not built.
 
-`android-hextiles/` packages it ("Hextiles package"). CMake alone makes the
+`android-power_deluxe/` packages it ("Power Deluxe package"). CMake alone makes the
 library, with the CMake and Ninja of the SDK, from the root of the repository:
 
 ```sh
-$ANDROID_HOME/cmake/3.22.1/bin/cmake -G Ninja -S . -B build_android_hextiles \
+$ANDROID_HOME/cmake/3.22.1/bin/cmake -G Ninja -S . -B build_android_power_deluxe \
     -DCMAKE_MAKE_PROGRAM=$ANDROID_HOME/cmake/3.22.1/bin/ninja \
     -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
-    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DERHE_ANDROID_APP=hextiles \
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DERHE_ANDROID_APP=power_deluxe \
     -DPython3_EXECUTABLE=$(command -v python3)
-$ANDROID_HOME/cmake/3.22.1/bin/cmake --build build_android_hextiles --target hextiles
+$ANDROID_HOME/cmake/3.22.1/bin/cmake --build build_android_power_deluxe --target power_deluxe
 ```
 
-### Hextiles package
+### Power Deluxe package
 
-`android-hextiles/` is a Gradle project of its own, for tablets, with its own
-native build tree (`android-hextiles/app/.cxx/`). It has the application id
-`com.neuresten.hextiles` (the Java package and `namespace` are `org.erhe.hextiles`) and
+`android-power_deluxe/` is a Gradle project of its own, for tablets, with its own
+native build tree (`android-power_deluxe/app/.cxx/`). It has the application id
+`com.neuresten.power_deluxe` (the Java package and `namespace` are `org.erhe.power_deluxe`) and
 needs API 29, Vulkan 1.1, a touch screen and arm64. It targets API 36, its release build
 is not debuggable, and its version name and code come from the version in the root
 `CMakeLists.txt`.
 Its Java sources are those of `android-project/app/src/main/java/`, and it is
 built with the Gradle wrapper of `android-project/`.
-`scripts/hextiles_android.py` builds it and drives a device over adb:
+`scripts/power_deluxe_android.py` builds it and drives a device over adb:
 
 ```sh
-python3 scripts/hextiles_android.py build            # --release, --manual <file>, --jobs <n>, --verbose
-python3 scripts/hextiles_android.py install          # --release
-python3 scripts/hextiles_android.py run --wait refused --screenshot frame.png --pull-log log.txt
-python3 scripts/hextiles_android.py run -- --frames 10 --screenshot logs/frame.png
-python3 scripts/hextiles_android.py stop
-python3 scripts/hextiles_android.py log              # logs/log.txt of the device, or log <file>
-python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
+python3 scripts/power_deluxe_android.py build            # --release, --manual <file>, --jobs <n>, --verbose
+python3 scripts/power_deluxe_android.py install          # --release
+python3 scripts/power_deluxe_android.py run --wait refused --screenshot frame.png --pull-log log.txt
+python3 scripts/power_deluxe_android.py run -- --frames 10 --screenshot logs/frame.png
+python3 scripts/power_deluxe_android.py stop
+python3 scripts/power_deluxe_android.py log              # logs/log.txt of the device, or log <file>
+python3 scripts/power_deluxe_android.py uninstall --yes  # deletes the saved games
 ```
 
 - The SDK and JDK are those of "Toolchain": `ANDROID_HOME` and `JAVA_HOME`, or
   else the usual places.
 - With more than one device, the commands that use one need `--device <serial>`
   or `ANDROID_SERIAL`.
-- The arguments of hextiles after `--` go through the extra `args` of the intent.
+- The arguments of power_deluxe after `--` go through the extra `args` of the intent.
   Only a debug build takes them, since any application can start the activity
-  (`HextilesActivity.getArguments()`); `run` refuses them for a release build.
-- `run` starts hextiles again (`am start -S`) and succeeds when a line that this
+  (`PowerDeluxeActivity.getArguments()`); `run` refuses them for a release build.
+- `run` starts power_deluxe again (`am start -S`) and succeeds when a line that this
   start logs under the tag `erhe` matches `--wait`. Without `--wait` that is
   "The graphics device is ready", which `erhe::graphics::Device` logs when
   nothing can refuse the device any more. It fails when the Vulkan device is refused, the process
@@ -151,10 +151,10 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
   seconds (60) pass. A refusal is printed with its reasons. The log of the
   device is not cleared.
 - `--screenshot` of `run` is what the screen shows after the wait; the one after
-  `--` is made by hextiles.
+  `--` is made by power_deluxe.
 - The arguments after `--` are the command line (`ErheActivity.getArguments()`),
   split at white space without quoting, so none of them holds white space. A
-  relative path starts at the internal storage. What hextiles prints to stderr
+  relative path starts at the internal storage. What power_deluxe prints to stderr
   about its arguments is dropped by Android.
 - A process can stay alive after `main()` returned.
 - `run --wait refused -- --vulkan-disable nonsense` shows what a device that can
@@ -164,22 +164,22 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
 - `log`, `--pull-log` and `run-as` reach the files of a debug build only.
 - The log is in logcat, under the tag `erhe`, and in `logs/log.txt` of the
   internal storage (`erhe::log::Log_file::always`).
-- `scripts/test_hextiles_android.py` tests what needs no device (ctest
-  `test_hextiles_android`).
-- The CI job `build-hextiles-android` builds the debug APK and keeps it as an
+- `scripts/test_power_deluxe_android.py` tests what needs no device (ctest
+  `test_power_deluxe_android`).
+- The CI job `build-power_deluxe-android` builds the debug APK and keeps it as an
   artifact.
 - `targetSdk` is 36. `compileSdk` has to be that or newer, and is the platform
   `platforms;android-37.0`, which a fresh Android Studio installs.
 - The version name is the `VERSION` of `project()` in the root
   `CMakeLists.txt`, and the version code is made from it (0.1.0 is 100).
-- `-PhextilesVersionCode=<n>` sets another version code,
+- `-PpowerDeluxeVersionCode=<n>` sets another version code,
   `-PnativeCompileJobs=<n>` limits the compilers, and
   `-PpythonExecutable=<path>` names the Python.
 - `android:appCategory="game"` keeps the landscape orientation on Android 16,
   which ignores it for other applications on large screens.
 - The debug build has unoptimized native code; the release build is
   `RelWithDebInfo` with `ERHE_PACKAGE_BUILD`. Neither holds a Vulkan validation layer.
-- The release build is signed with the key that `android-hextiles/keystore.properties`
+- The release build is signed with the key that `android-power_deluxe/keystore.properties`
   names (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), and with the debug key
   when there is no such file. git ignores the file and `*.jks`. A device takes an update
   only with the key of the installed package.
@@ -192,37 +192,37 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
   settings of the system ends the program. SDL reads the scale of the display
   only at the start: it would have to call `SDL_SetDisplayContentScale()` for
   the new density, and its Java side to send that also when the surface keeps
-  its size. Hextiles handles the scale event that would follow.
-- `scripts/hextiles_android_icon.py` makes the icon from the art of the game.
+  its size. Power Deluxe handles the scale event that would follow.
+- `scripts/power_deluxe_android_icon.py` makes the icon from the art of the game.
 
 #### The whole screen
 
-The bars of the system are hidden and hextiles draws and takes taps up to the edges of the
+The bars of the system are hidden and power_deluxe draws and takes taps up to the edges of the
 screen. SDL reports as unsafe also the strips along the edges where the swipes of the system
 start (about 30 dp on each side), although a tap there reaches the program.
-`HextilesActivity` makes a `HextilesSurface` (`android-hextiles/app/src/main/java/`), which
+`PowerDeluxeActivity` makes a `PowerDeluxeSurface` (`android-power_deluxe/app/src/main/java/`), which
 gives SDL only the bars in sight and the cutout of a camera (from API level 30 on; SDL gives
-no insets below it). They are subclasses in the project of hextiles, since `android-project/`
+no insets below it). They are subclasses in the project of power_deluxe, since `android-project/`
 is a mirror of the SDL fork.
 
 #### The manual
 
 ```
-python3 scripts/hextiles_android_manual.py --hextiles <desktop program>
-python3 scripts/hextiles_android.py build --release --manual build/hextiles_android_manual/manual.html
+python3 scripts/power_deluxe_android_manual.py --power_deluxe <desktop program>
+python3 scripts/power_deluxe_android.py build --release --manual build/power_deluxe_android_manual/manual.html
 ```
 
 `ManualActivity` shows `doc/manual.html` in a `WebView`, over the game: a
 browser cannot open a file of another application. It has a process of its own,
 `:manual`, so that the memory of the web view goes when it is closed. Links to
 the web go to the browser. The Menu has the button Manual only when the package
-has the file (`hextiles.md` "The manual").
+has the file (`power_deluxe.md` "The manual").
 
 #### Program files
 
-Hextiles reads plain files, so its files are copied out of the APK.
+Power Deluxe reads plain files, so its files are copied out of the APK.
 
-1. `erhe_install_program()` in `src/hextiles/CMakeLists.txt` says what the
+1. `erhe_install_program()` in `src/power_deluxe/CMakeLists.txt` says what the
    program reads, for this package and for the desktop ones. On Android it
    writes that list to the file that `ERHE_ANDROID_PROGRAM_FILES` names.
 2. `scripts/android_program_files.py`, which Gradle runs after the native
@@ -237,13 +237,13 @@ Hextiles reads plain files, so its files are copied out of the APK.
    Otherwise the directory is removed and copied again, the stamp first out and
    last in, so an interrupted copy is repeated at the next start. A package
    without the asset fails the start with a message in logcat: the build with
-   `ERHE_ANDROID_APP=hextiles` defines `ERHE_ANDROID_PACKAGE_HAS_PROGRAM_FILES`
+   `ERHE_ANDROID_APP=power_deluxe` defines `ERHE_ANDROID_PACKAGE_HAS_PROGRAM_FILES`
    for `erhe::file`. The editor is built without it and has no such files.
 
 `program/` is then the resource root, and the internal storage is the user root
 and the working directory (`doc/erhe/file.md` "Program directories"). So what
-the user has survives an update: `state/hextiles/`, and the copies in
-`config/hextiles/` and `res/hextiles/` of the files that the program saved,
+the user has survives an update: `state/power_deluxe/`, and the copies in
+`config/power_deluxe/` and `res/power_deluxe/` of the files that the program saved,
 which are read in place of the shipped ones.
 
 #### Package size
@@ -254,14 +254,14 @@ The release APK is 22.5 MB (1 MB is 10^6 bytes):
 |---|---|---|
 | `lib/arm64-v8a/libmain.so`, stored as is (9.7 MB when deflated) | 21.33 | 21.33 |
 | `assets/program/res/fonts/` (Material Design Icons 0.59, the two text fonts 0.22) | 0.82 | 1.69 |
-| `assets/program/res/hextiles/` (the two images 0.09) | 0.15 | 0.25 |
+| `assets/program/res/power_deluxe/` (the two images 0.09) | 0.15 | 0.25 |
 | `classes.dex` | 0.10 | 0.10 |
 | Third party notices, licence, file list | 0.08 | 0.38 |
 | Configuration, shaders, manifest, resources, icon | 0.01 | 0.02 |
 | Zip headers, alignment, signature | 0.03 | - |
 
 The release build exports from the library only what Java calls
-(`src/hextiles/android_exports.map`) and packs its relocations, which takes 11 MB
+(`src/power_deluxe/android_exports.map`) and packs its relocations, which takes 11 MB
 off it. So a stack trace that the program itself logs has addresses without names;
 the library with debug information gives them (`llvm-symbolizer`).
 
@@ -282,7 +282,7 @@ The shares of the code, measured with every symbol exported (18.14 MB of `.text`
 |---|---|---|---|
 | OpenSSL | 2.76 | HarfBuzz | 0.97 |
 | SPIRV-Tools | 2.74 | Dear ImGui | 0.81 |
-| `src/hextiles` | 2.10 | libc++, libc++abi | 0.54 |
+| `src/power_deluxe` | 2.10 | libc++, libc++abi | 0.54 |
 | glslang | 1.57 | FreeType | 0.48 |
 | `erhe::graphics` | 1.20 | cpptrace, libdwarf | 0.44 |
 | Basis Universal | 1.00 | miniaudio | 0.38 |
@@ -291,8 +291,8 @@ The shares of the code, measured with every symbol exported (18.14 MB of `.text`
 The largest data are tables of OpenSSL's elliptic curves (0.68 MB) and of the
 Basis transcoder (0.49 MB).
 
-To measure again, delete `android-hextiles/app/.cxx/` and
-`android-hextiles/app/build/` (packaging an APK again leaves the space of the old
+To measure again, delete `android-power_deluxe/app/.cxx/` and
+`android-power_deluxe/app/build/` (packaging an APK again leaves the space of the old
 library in it), build with `--release`, and read:
 
 - the parts: `unzip -lv` of `app/build/outputs/apk/release/app-release.apk`;
@@ -303,7 +303,7 @@ library in it), build with `--release`, and read:
 
 ### The application is a shared library
 
-`src/editor/CMakeLists.txt` and `src/hextiles/CMakeLists.txt` emit `libmain.so`
+`src/editor/CMakeLists.txt` and `src/power_deluxe/CMakeLists.txt` emit `libmain.so`
 on Android (the SDL Java shim `dlopen`s it) and link the NDK system libraries `log` and `android`:
 
 ```cmake
@@ -318,7 +318,7 @@ endif()
 
 `src/editor/main.cpp` includes `<SDL3/SDL_main.h>` so SDL's macro magic
 redirects `main` to `SDL_main`, which the Java shim invokes. The header is
-header-only and safe on every desktop platform too. `src/hextiles/main.cpp`
+header-only and safe on every desktop platform too. `src/power_deluxe/main.cpp`
 includes it on Android only.
 
 The secondary executables (`net-test`, `example`, `hello_swap`, `bfxr`)
@@ -397,12 +397,12 @@ Both flavors (`mobile` and `quest`) build with the same toolchain:
 | Component | Version | Pinned by |
 |---|---|---|
 | Gradle (wrapper) | 8.14.5 | `android-project/gradle/wrapper/gradle-wrapper.properties` |
-| Android Gradle Plugin | 8.13.2 | `android-project/build.gradle`, `android-hextiles/build.gradle` |
+| Android Gradle Plugin | 8.13.2 | `android-project/build.gradle`, `android-power_deluxe/build.gradle` |
 | JDK | Android Studio's bundled JetBrains Runtime (`jbr`, JDK 25) | runs Gradle 8.14.5 + AGP 8.13.2 |
 | SDK package `ndk;28.2.13676358` | NDK r28c | `ndkVersion` in `android-project/app/build.gradle` |
 | SDK package `cmake;3.22.1` | 3.22.1 | AGP 8.13 default (no `cmake.version` in `build.gradle`) |
 | SDK package `platforms;android-36` | API 36 | `compileSdkVersion` |
-| SDK package `platforms;android-37.0` | API 37 | `compileSdkVersion` of `android-hextiles/`, which needs no `android-36` |
+| SDK package `platforms;android-37.0` | API 37 | `compileSdkVersion` of `android-power_deluxe/`, which needs no `android-36` |
 | SDK package `build-tools;35.0.0` | 35.0.0 | AGP 8.13 default |
 | SDK package `platform-tools` | any | `adb` for install / launch |
 | Python 3 | any | build-time codegen (`Python3_EXECUTABLE`, below) |
@@ -515,7 +515,7 @@ Android before `editor::run_editor()`, so every relative write
 (`spirv_cache/...`, generated ini files) lands in `/data/data/<pkg>/files/`.
 `erhe::file::enter_program_directories()` does nothing in the editor, and the
 paths of `erhe::file` "Program directories" stay as they are: the resources are
-in the APK. In hextiles it sets the working directory ("Program files").
+in the APK. In power_deluxe it sets the working directory ("Program files").
 
 `erhe::file::ensure_directory_exists("spirv_cache")` runs before `Spirv_cache`
 construction - useful on every platform, mandatory on Android because internal
@@ -537,7 +537,7 @@ avoids auditing every caller.
 `erhe::log` uses spdlog's `android_sink_mt("erhe")` instead of
 `basic_file_sink_mt("logs/log.txt")` on Android: no file I/O for logs, no
 `logs/` directory, and output under the logcat tag `erhe`. The rest of the
-sink wiring is identical. `Log_file::always`, which hextiles passes to
+sink wiring is identical. `Log_file::always`, which power_deluxe passes to
 `initialize_log_sinks()`, writes `logs/log.txt` too.
 
 ### Lifecycle
@@ -566,7 +566,7 @@ drawn when the activity pauses can lose its surface
 `SDL_HINT_ANDROID_BLOCK_ON_PAUSE` at its default `"1"`, `poll_events()` does not
 return until the activity is resumed; `Background_polling::running` sets it to
 `"0"`, and each poll then waits 0.1 s (`doc/erhe/window.md` "Background").
-Hextiles does that (`doc/hextiles.md` "In the background"). SDL resumes only
+Power Deluxe does that (`doc/power_deluxe.md` "In the background"). SDL resumes only
 when the new `ANativeWindow` is there. A window that lost the focus, such as
 under the notification shade or in a split screen, is not paused.
 The events, and what each one means for the `ANativeWindow`:
@@ -630,7 +630,7 @@ swapchain image, skipping frame" while paused; the resume path then logs
 - `src/erhe/file/erhe_file/program_directories.cpp` -
   `enter_program_directories()`, which enters nothing for the editor.
 - `src/erhe/file/erhe_file/android_program_files.cpp` - the program files of
-  hextiles.
+  power_deluxe.
 - `src/erhe/log/erhe_log/log.cpp` - `android_sink_mt`.
 - `src/editor/editor.cpp` - `spirv_cache/` creation, the main-loop pause
   check, the `consume_swapchain_dirty()` -> recreate + resize path.

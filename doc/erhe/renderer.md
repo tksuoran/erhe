@@ -51,7 +51,7 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
   multiplied by `color_scale` (the SDR white level on an scRGB swapchain,
   1.0 otherwise); `release_frames()` drops the prints never drawn. The slot
   restarts at 0 in each device frame. A program
-  with one view (the init pump, hextiles) prints into slot 0 and renders it.
+  with one view (the init pump, power_deluxe) prints into slot 0 and renders it.
 - The constructor's `outline_ratio` (default 0, none) draws the text with a
   black outline of that fraction of the font size, which the layout leaves
   out; the editor uses one logical pixel at the default size.
@@ -68,7 +68,7 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
 
 The library has two targets. `erhe::text_renderer` holds `Text_renderer` and the loggers, and
 links neither `erhe::scene` nor, through it, Geogram; a program that needs nothing else of
-the library links it alone (hextiles). `erhe::renderer` holds the rest and links `erhe::text_renderer`, so its users
+the library links it alone (power_deluxe). `erhe::renderer` holds the rest and links `erhe::text_renderer`, so its users
 have both. The includes are `erhe_renderer/...` for both.
 
 - erhe::graphics (Device, Ring_buffer_client, Shader_stages, Pipeline, Texture)

@@ -5,7 +5,7 @@
         [--manual <file>]
 
 The list comes from erhe_install_program() of cmake/package.cmake. Only files that git tracks are taken, with the content
-they have in the working tree. Gradle runs this for android-hextiles/.
+they have in the working tree. Gradle runs this for android-power_deluxe/.
 """
 import argparse
 import hashlib
@@ -68,7 +68,7 @@ def main():
     parser.add_argument("--output",       type=Path, required=True)
     parser.add_argument("--version-name", required=True)
     parser.add_argument("--version-code", required=True, type=int)
-    parser.add_argument("--manual",       type=Path, help="the file of scripts/hextiles_android_manual.py")
+    parser.add_argument("--manual",       type=Path, help="the file of scripts/power_deluxe_android_manual.py")
     arguments = parser.parse_args()
     try:
         entries  = read_list(arguments.list)

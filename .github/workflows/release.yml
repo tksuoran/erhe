@@ -1,6 +1,6 @@
 name: release
 
-# The packages of editor, hextiles and bfxr (doc/building.md "Releases"). A pushed tag v<version> ends in a
+# The packages of editor, power_deluxe and bfxr (doc/building.md "Releases"). A pushed tag v<version> ends in a
 # draft release; a run by hand stops before it and keeps the archives as artifacts.
 on:
   push:
@@ -58,7 +58,7 @@ jobs:
           echo "Choose at least one platform"
           exit 1
 
-  # The manuals of the editor and hextiles, which the three packages share. Their pictures are taken by the programs.
+  # The manuals of the editor and power_deluxe, which the three packages share. Their pictures are taken by the programs.
   manual:
     name: Manual
     needs: [ version ]
@@ -113,10 +113,10 @@ jobs:
           name: compiler-cache-linux
           path: ${{ runner.temp }}/ccache
 
-      - name: Build the editor and hextiles
+      - name: Build the editor and power_deluxe
         run: |
           bash scripts/configure_release_linux.sh
-          cmake --build build_release_linux --target editor hextiles
+          cmake --build build_release_linux --target editor power_deluxe
           ccache --show-stats
 
       # For the job "Package Linux" of this run, which compiles the same files
@@ -131,8 +131,8 @@ jobs:
           compression-level: 0
           overwrite: true
 
-      - name: Make the manual of hextiles
-        run: python3 scripts/hextiles_manual.py --hextiles build_release_linux/bin/hextiles --output "$RUNNER_TEMP/manual/hextiles/manual.html"
+      - name: Make the manual of power_deluxe
+        run: python3 scripts/power_deluxe_manual.py --power_deluxe build_release_linux/bin/power_deluxe --output "$RUNNER_TEMP/manual/power_deluxe/manual.html"
 
       # The limit makes a hung run a failed step, which leaves its pictures and logs
       - name: Make the manual of the editor
@@ -209,7 +209,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 strace python3-pil python3-numpy ccache
 
-      # That of the job "Manual" of this run, which has built the editor and hextiles
+      # That of the job "Manual" of this run, which has built the editor and power_deluxe
       - name: Download the compiler cache
         uses: actions/download-artifact@v8
         with:
@@ -224,7 +224,7 @@ jobs:
 
       - name: Package
         run: |
-          python3 scripts/package.py --manual "editor=$RUNNER_TEMP/manual/editor/manual.html" --manual "hextiles=$RUNNER_TEMP/manual/hextiles/manual.html"
+          python3 scripts/package.py --manual "editor=$RUNNER_TEMP/manual/editor/manual.html" --manual "power_deluxe=$RUNNER_TEMP/manual/power_deluxe/manual.html"
           ccache --show-stats
 
       - name: Test the packages
@@ -296,7 +296,7 @@ jobs:
 
       - name: Package
         run: |
-          python3 scripts/package.py --manual "editor=$RUNNER_TEMP/manual/editor/manual.html" --manual "hextiles=$RUNNER_TEMP/manual/hextiles/manual.html"
+          python3 scripts/package.py --manual "editor=$RUNNER_TEMP/manual/editor/manual.html" --manual "power_deluxe=$RUNNER_TEMP/manual/power_deluxe/manual.html"
 
       # The programs do not draw on the runner: its Metal device is that of a virtual machine
       - name: Test the packages
@@ -372,7 +372,7 @@ jobs:
           path: ${{ runner.temp }}/manual
 
       - name: Package
-        run: py -3 scripts\package.py --manual "editor=%RUNNER_TEMP%\manual\editor\manual.html" --manual "hextiles=%RUNNER_TEMP%\manual\hextiles\manual.html"
+        run: py -3 scripts\package.py --manual "editor=%RUNNER_TEMP%\manual\editor\manual.html" --manual "power_deluxe=%RUNNER_TEMP%\manual\power_deluxe\manual.html"
 
       # The runner has no Vulkan driver. cmd expands no wildcard.
       - name: Test the packages

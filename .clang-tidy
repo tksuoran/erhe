@@ -37,7 +37,7 @@ Checks: >
   cert-err33-c,
   misc-redundant-expression,
   performance-move-const-arg
-HeaderFilterRegex: '/src/(erhe|editor|hextiles|bfxr|example|hello_swap)/'
+HeaderFilterRegex: '/src/(erhe|editor|power_deluxe|bfxr|example|hello_swap)/'
 CheckOptions:
   bugprone-narrowing-conversions.WarnOnIntegerNarrowingConversion: false
   bugprone-sizeof-expression.WarnOnSizeOfPointerToAggregate: false

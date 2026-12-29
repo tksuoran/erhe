@@ -138,7 +138,7 @@ Device::Device(
     m_impl->create_per_context_resources();
     start_thermal_state_logging();
     m_next_frame_start_id = m_impl->get_frame_index();
-    log_startup->info("The graphics device is ready: {}", get_info().api_info); // scripts/hextiles_android.py waits for it
+    log_startup->info("The graphics device is ready: {}", get_info().api_info); // scripts/power_deluxe_android.py waits for it
 }
 
 Device::~Device() noexcept = default;

@@ -469,7 +469,7 @@ does today.
 ## Build order
 
 Each step is one commit that builds the `editor`, `src/example`,
-`src/hello_swap` and `src/hextiles` targets and passes
+`src/hello_swap` and `src/power_deluxe` targets and passes
 `scripts/check_task_spawns.py`, the unit tests and `ctest -L editor`.
 
 1. **Baseline measurement.** `scripts/worker_executors_bench.py`: launches

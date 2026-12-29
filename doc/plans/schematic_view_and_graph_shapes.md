@@ -56,7 +56,7 @@ built per-piece handles (U5).
 
 ## Source facts
 
-Read in the source and the documents at the head of `hextiles` on
+Read in the source and the documents at the head of `power_deluxe` on
 2026-12-22. A unit that relies on one reads the named file first.
 
 - F1 Item flags. The library uses bits 0 - 30 (`Item_flags::count` is 31),
@@ -338,7 +338,7 @@ and reads diffs, not sources.
 - Build tree: the user's existing Vulkan Debug tree of the platform
   (`doc/agents/linux.md`, `windows.md`, `macos.md`); editor checks run
   `--headless`. The OpenGL tree and `src/example`, `src/hello_swap`,
-  `src/hextiles` are built at each review, not per unit; S5, which changes
+  `src/power_deluxe` are built at each review, not per unit; S5, which changes
   `erhe::property`, builds them itself.
 - Documentation: each unit's report gives the lines for the current
   document of its plan; the orchestrator writes them at the commit and

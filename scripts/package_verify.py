@@ -45,7 +45,7 @@ import zipfile
 
 import bfxr_verify
 import editor_build
-import hextiles_verify
+import power_deluxe_verify
 import mcp_call
 import third_party_licenses
 
@@ -57,7 +57,7 @@ CALL_TIMEOUT_S = 120
 TRACE_END_TIMEOUT_S = 30
 
 # The programs whose package has a manual
-MANUAL_PROGRAMS = ["editor", "hextiles"]
+MANUAL_PROGRAMS = ["editor", "power_deluxe"]
 
 # Synths of bfxr that the release wrappers leave out (doc/bfxr.md "Footsteppr")
 BFXR_ABSENT_SYNTHS = ["Footsteppr"]
@@ -394,7 +394,7 @@ children = Children()
 class Package:
     def __init__(self, archive, root, index, is_traced, no_manual=()):
         name = os.path.basename(archive)
-        match = re.match(r"(editor|hextiles|bfxr)-(.+)-(linux|macos|windows)-[^-]+\.(tar\.gz|zip)$", name)
+        match = re.match(r"(editor|power_deluxe|bfxr)-(.+)-(linux|macos|windows)-[^-]+\.(tar\.gz|zip)$", name)
         if not match:
             raise SystemExit(f"{name} is not named as a package: <program>-<version>-<platform>-<processor>.tar.gz or .zip")
         self.archive = archive
@@ -452,7 +452,7 @@ class Package:
         environment.update(HOME=self.home, TMPDIR=self.temporary, TEMP=self.temporary, TMP=self.temporary,
                            PYTHONUSERBASE=site.getuserbase(), # the verify scripts import Pillow, which may be below the home of the caller
                            ERHE_USER_DIRECTORY=user_directory, ERHE_DETERMINISTIC_CLOCK="1", ERHE_DEFAULT_LAYOUT="1", ERHE_AUTOMATED_TEST="1")
-        environment[hextiles_verify.LISTEN_ADDRESS_VARIABLE] = hextiles_verify.LOOPBACK  # no lobby of a package is reached by another computer
+        environment[power_deluxe_verify.LISTEN_ADDRESS_VARIABLE] = power_deluxe_verify.LOOPBACK  # no lobby of a package is reached by another computer
         return environment
 
     def start(self, name, command, environment, output):
@@ -683,7 +683,7 @@ def note_device(report, user):
 
 
 def check_drawn_frames(package):
-    """hextiles and bfxr: ten frames and a screenshot."""
+    """power_deluxe and bfxr: ten frames and a screenshot."""
     report = Report(f"{package.program}: frames")
     user = package.user_directory("frames")
     screenshot = os.path.join(package.output, "frames.png")
@@ -733,18 +733,18 @@ def check_bfxr_absent_synths(package):
     return report
 
 
-def check_hextiles_group(package, group):
-    report = Report(f"hextiles: {group}")
-    run_verify_script(package, report, group, "hextiles_verify.py", [f"--only-{group}"], "--hextiles")
+def check_power_deluxe_group(package, group):
+    report = Report(f"power_deluxe: {group}")
+    run_verify_script(package, report, group, "power_deluxe_verify.py", [f"--only-{group}"], "--power_deluxe")
     return report
 
 
-def check_hextiles_lazy_files(package):
-    report = Report("hextiles: sound, tile sets and touch")
-    directory = os.path.join(package.resources, "res", "hextiles", "tilesets")
+def check_power_deluxe_lazy_files(package):
+    report = Report("power_deluxe: sound, tile sets and touch")
+    directory = os.path.join(package.resources, "res", "power_deluxe", "tilesets")
     tile_sets = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
     report.check(len(tile_sets) > 0, f"the package has tile sets: {', '.join(tile_sets)}")
-    run_scenario(package, report, "lazy", "hextiles-lazy-files", *tile_sets)
+    run_scenario(package, report, "lazy", "power_deluxe-lazy-files", *tile_sets)
     return report
 
 
@@ -844,40 +844,40 @@ def scenario_bfxr_absent_synths(executable, user, synths):
         group.stop()
 
 
-def scenario_hextiles_lazy_files(executable, user, tile_sets):
+def scenario_power_deluxe_lazy_files(executable, user, tile_sets):
     """What the program reads at its first use: the sounds, the unit icons, the tile sets, the map of the editor and the fonts of the touch interface."""
-    check = hextiles_verify.check
-    click = hextiles_verify.click
-    hextiles_verify.PACKAGED = True
-    hextiles_verify.make_working_directory(user)
-    player = hextiles_verify.Player("lazy", executable, user, "lazy", arguments=("--sound", "silent"))
+    check = power_deluxe_verify.check
+    click = power_deluxe_verify.click
+    power_deluxe_verify.PACKAGED = True
+    power_deluxe_verify.make_working_directory(user)
+    player = power_deluxe_verify.Player("lazy", executable, user, "lazy", arguments=("--sound", "silent"))
     try:
-        player.play({"host": {"name": "Ann", "port": hextiles_verify.find_free_port(), "player_limit": 2, "parameters": hextiles_verify.PARAMETERS}},
+        player.play({"host": {"name": "Ann", "port": power_deluxe_verify.find_free_port(), "player_limit": 2, "parameters": power_deluxe_verify.PARAMETERS}},
                     {"wait": {"state": "lobby"}}, click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}},
                     click("Start", "Host Game"), {"wait": {"own_turn": True}})
-        city = hextiles_verify.cities(player.view)[0]
+        city = power_deluxe_verify.cities(player.view)[0]
         for _ in range(3): # a click on the selected unit of a hex goes to the next one
             if player.view["sounds"]["played"]:
                 break
-            player.play(hextiles_verify.click_hex(city["location"]))
+            player.play(power_deluxe_verify.click_hex(city["location"]))
         sounds = player.view["sounds"]
         check(sounds["device"] == "open" and len(sounds["played"]) > 0, f"a sound plays on the silent device: {len(sounds['played'])} played")
         check(player.view["map_window"]["marker_icons"], "the unit icons are drawn")
         for tile_set in tile_sets:
             view = player.play({"tile_set": tile_set})
             check(view["tile_set"] == tile_set, f"the tile set {tile_set} is selected")
-        check(player.quit() == 0, "hextiles ends without a failed step")
+        check(player.quit() == 0, "power_deluxe ends without a failed step")
     finally:
         player.stop()
-    editor = hextiles_verify.Player("map editor", executable, user, "map_editor")
+    editor = power_deluxe_verify.Player("map editor", executable, user, "map_editor")
     try:
         editor.play(click("Map Editor", "Menu"), {"wait": {"item": {"item": "Back to Menu"}}})
         check(editor.quit() == 0, "the map editor opens")
     finally:
         editor.stop()
-    touch = hextiles_verify.Player("touch", executable, user, "touch", arguments=("--touch", "--tablet", "1280x800@1.5", "--sound", "silent"))
+    touch = power_deluxe_verify.Player("touch", executable, user, "touch", arguments=("--touch", "--tablet", "1280x800@1.5", "--sound", "silent"))
     try:
-        view = touch.play(hextiles_verify.tap("Settings", window="Menu"), {"wait": {"updates": 3}})
+        view = touch.play(power_deluxe_verify.tap("Settings", window="Menu"), {"wait": {"updates": 3}})
         check(view["touch"]["page"] == "Settings", f"the touch interface starts and a tap opens a page: {view['touch']['page']}")
         check(touch.quit() == 0, "the touch interface ends without a failed step")
     finally:
@@ -916,7 +916,7 @@ class Editor_client:
 def scenario_editor_mcp(executable, user):
     check = bfxr_verify.check
     working_directory = os.getcwd()
-    environment = dict(os.environ, ERHE_MCP_PORT=str(hextiles_verify.find_free_port()), ERHE_LOG_FILE=os.path.join(user, "logs", "log.txt"))
+    environment = dict(os.environ, ERHE_MCP_PORT=str(power_deluxe_verify.find_free_port()), ERHE_LOG_FILE=os.path.join(user, "logs", "log.txt"))
     process, port = editor_build.launch_editor(executable, ["--mcp"], working_directory, environment,
                                                stderr_path=os.path.join(user, "stderr.txt"), mode_arguments=["--headless"], user_directory=user)
     try:
@@ -988,8 +988,8 @@ def run_scenario_process(arguments):
     try:
         if scenario == "bfxr-absent-synths":
             scenario_bfxr_absent_synths(executable, user, rest)
-        elif scenario == "hextiles-lazy-files":
-            scenario_hextiles_lazy_files(executable, user, rest)
+        elif scenario == "power_deluxe-lazy-files":
+            scenario_power_deluxe_lazy_files(executable, user, rest)
         elif scenario == "editor-mcp":
             scenario_editor_mcp(executable, user)
         else:
@@ -997,15 +997,15 @@ def run_scenario_process(arguments):
     except (RuntimeError, OSError, KeyError, IndexError, subprocess.TimeoutExpired) as error:
         print(f"FAIL {scenario}: {type(error).__name__}: {error}")
         return 1
-    return 1 if (bfxr_verify.failures or hextiles_verify.failures) else 0
+    return 1 if (bfxr_verify.failures or power_deluxe_verify.failures) else 0
 
 
 # ---- one package ----
 
 RUNS = {
     "editor":   [check_editor],
-    "hextiles": [check_drawn_frames, lambda package: check_hextiles_group(package, "game"),
-                 lambda package: check_hextiles_group(package, "invitation"), check_hextiles_lazy_files],
+    "power_deluxe": [check_drawn_frames, lambda package: check_power_deluxe_group(package, "game"),
+                 lambda package: check_power_deluxe_group(package, "invitation"), check_power_deluxe_lazy_files],
     "bfxr":     [check_drawn_frames, check_bfxr_groups, check_bfxr_absent_synths],
 }
 

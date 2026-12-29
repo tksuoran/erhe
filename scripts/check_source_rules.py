@@ -22,11 +22,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 CPP_SUFFIXES = (".cpp", ".hpp", ".h", ".mm", ".inl")
-CPP_ROOTS    = ("src/erhe/", "src/editor/", "src/hextiles/", "src/bfxr/", "src/example/", "src/hello_swap/")
+CPP_ROOTS    = ("src/erhe/", "src/editor/", "src/power_deluxe/", "src/bfxr/", "src/example/", "src/hello_swap/")
 
 # Files of other projects, kept as they came.
 THIRD_PARTY = re.compile(
-    r"^src/(?!erhe/|editor/|hextiles/|bfxr/|example/|hello_swap/)[^/]+/|"
+    r"^src/(?!erhe/|editor/|power_deluxe/|bfxr/|example/|hello_swap/)[^/]+/|"
     r"(^|/)(wuffs-v0\.4\.c|renderdoc_app\.h|constexpr-xxh3\.h|ImViewGuizmo\.(h|cpp)|"
     r"(imgui_node_editor|crude_json|imgui_canvas|imgui_bezier_math|imgui_extra_math)[^/]*)$"
     r"|/mikktspace/"
@@ -43,8 +43,8 @@ PRINT_FILES = (
     "src/erhe/geometry/erhe_geometry/operation/remesh.cpp",
     "src/erhe/smoke/main.cpp",
     "src/erhe/verify/erhe_verify/verify.cpp",
-    "src/hextiles/agent/main.cpp",
-    "src/hextiles/main.cpp",
+    "src/power_deluxe/agent/main.cpp",
+    "src/power_deluxe/main.cpp",
 )
 
 BANNED = re.compile(r"(?<![\w.>:])(near|far|small)\b(?!\s*::)")

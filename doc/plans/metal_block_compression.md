@@ -44,7 +44,7 @@ compression", in place of the review and the final pass). State:
   full `scripts/texture_graph_smoke_test.py` (1163 of 1163 on each of the
   three), `scripts/prepared_asset_verify.py` on Metal (401 of 401),
   `editor_asset_tests`, `editor_texture_graph_tests`, and the builds of
-  `build_xcode_none`, `example`, `hello_swap` and `hextiles`.
+  `build_xcode_none`, `example`, `hello_swap` and `power_deluxe`.
 
 What remains:
 
@@ -506,7 +506,7 @@ scripts launch their editors with `--headless`.
    on both Metal trees and on the Vulkan tree; `editor_asset_tests` and
    `editor_texture_graph_tests`; `scripts/prepared_asset_verify.py` (it sets
    the scene's bake format); `build_xcode_none` builds `editor`;
-   `src/example`, `src/hello_swap` and `src/hextiles` build. Then the user's
+   `src/example`, `src/hello_swap` and `src/power_deluxe` build. Then the user's
    windowed check: a 2048 material graph in a `native_compressed` scene on
    the windowed Metal editor stays interactive while its bakes compress, in
    BC and in ASTC, and the ASTC normal map looks right at a distance.
@@ -726,7 +726,7 @@ unit is one step; a brief copies the step's text and names the sections
   back). R2 after step 5: what the removed gates still guarded, the recipe
   bump, and the jobs (what a job owns, the serial and family check, the
   command's wait, shutdown). At R1 and R2 `build_xcode_none`, `src/example`,
-  `src/hello_swap` and `src/hextiles` build. Phase 2 has R3 after its unit 9.
+  `src/hello_swap` and `src/power_deluxe` build. Phase 2 has R3 after its unit 9.
 - Each brief states: the build tree and its editor path, `ERHE_MCP_PORT`
   when the user's editor may be running (`doc/agents/editor_runs.md`), the
   step's own check and nothing wider, and that timing and PSNR figures are

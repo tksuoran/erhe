@@ -57,7 +57,7 @@ L8  render    renderer -> codegen defer graphics log math primitive profile scen
               geometry_renderer -> geometry math profile renderer verify
 L9  app-lib   scene_renderer -> codegen dataformat file graphics log math message_bus primitive profile renderer scene ui
               imgui -> codegen commands defer file gl graphics log math profile renderer rendergraph time window
-L10 apps      editor (32 erhe::* libs), example, hello_swap, hextiles
+L10 apps      editor (32 erhe::* libs), example, hello_swap, power_deluxe
 ```
 
 No cycles: the graph is a DAG (checked by hand across all 44 targets; the

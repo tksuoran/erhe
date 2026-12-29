@@ -2277,7 +2277,7 @@ erhe_install_program(${_target}
         res/fonts
         res/shaders
     EXCLUDE
-        res/fonts/SourceSansPro-Semibold.otf # of hextiles
+        res/fonts/SourceSansPro-Semibold.otf # of power_deluxe
         res/fonts/materialdesignicons.css # for GenerateIconFontCppHeaders.py
     MANUAL
 )

@@ -4,8 +4,8 @@ Status: in progress
 
 A user manual for the erhe editor and a short readme in each downloaded archive. The plan extends
 [../editor/editor.md](../editor/editor.md) (the program) and [releases.md](releases.md) (packages, package test,
-workflow). The precedent is the manual of hextiles: [../hextiles.md](../hextiles.md) "The manual",
-[../hextiles_manual.md](../hextiles_manual.md), `scripts/hextiles_manual.py`.
+workflow). The precedent is the manual of power_deluxe: [../power_deluxe.md](../power_deluxe.md) "The manual",
+[../power_deluxe_manual.md](../power_deluxe_manual.md), `scripts/power_deluxe_manual.py`.
 
 ## Rulings
 
@@ -24,7 +24,7 @@ P1. The editor has no text for its user. The menu bar is File (only Exit), Devel
 Dear ImGui's own windows.
 P2. An editor archive holds the program, its libraries, `res/`, `config/editor/`, `LICENSE.txt`,
 `THIRD_PARTY_NOTICES.txt` and `erhe_package.txt` ([releases.md](releases.md) R8). No file in it says how to start or
-use the program; the same is true of the bfxr archive, and the hextiles archive has only `doc/manual.html`.
+use the program; the same is true of the bfxr archive, and the power_deluxe archive has only `doc/manual.html`.
 P3. What exists for a reader: the "Editor" feature list of `Readme.md` and the documents under `doc/editor/`. Both
 are written for who changes the source and name classes and files.
 P4. A packaged editor starts with one light and the grid (`config/editor/commands.json`); Add Default Scene in the
@@ -58,19 +58,19 @@ P7. What a script can ask a running editor over MCP: `get_imgui_windows` (names 
 `set_window_visibility`, `set_window_layout`, `imgui_click`, `mouse_click`, `mouse_drag`, `key_press`
 ([../agents/mcp_server_usage.md](../agents/mcp_server_usage.md)). A packaged editor serves them only with `--mcp`,
 which `scripts/editor_build.py` `launch_editor()` adds.
-P8. The machinery of the hextiles manual, by how much of it is of hextiles alone:
+P8. The machinery of the power_deluxe manual, by how much of it is of power_deluxe alone:
 - General: the conversion of the Markdown to one HTML file with pandoc (`convert()`, `move_contents()`, the template
   and style), the embedding of pictures (`make_figure()`, the color reduction), the markers `<!-- picture: -->`,
   `<!-- table: -->`, `<!-- keys: -->` and their check (`check_markers()`), the check of bold names (`check_names()`)
   and of `<kbd>` keys (`check_keys()`).
-- Of hextiles: how the facts are collected (`Program` on `hextiles --script` and its `view` step), the picture
-  functions, the tables from `res/hextiles/*.json`.
-- In C++: `hextiles::Manual` and `editor::Manual`, each around `erhe::window::open_file_in_browser()`.
-P9. Packaging of the hextiles manual: `scripts/package.py` `add_manual()` writes one file,
+- Of power_deluxe: how the facts are collected (`Program` on `power_deluxe --script` and its `view` step), the picture
+  functions, the tables from `res/power_deluxe/*.json`.
+- In C++: `power_deluxe::Manual` and `editor::Manual`, each around `erhe::window::open_file_in_browser()`.
+P9. Packaging of the power_deluxe manual: `scripts/package.py` `add_manual()` writes one file,
 `<build>/package_source/doc/manual.html`; `erhe_install_program(... MANUAL)` (`cmake/package.cmake`) installs it as
 `doc/manual.html` of the program that asks; `scripts/package_verify.py` `check_manual()` reads the version from
-`<meta name="generator" content="hextiles <version>">`; the job "Manual" of `.github/workflows/release.yml` builds
-hextiles on Linux, makes the manual once and gives it to the three package jobs (`package.py --manual <file>`).
+`<meta name="generator" content="power_deluxe <version>">`; the job "Manual" of `.github/workflows/release.yml` builds
+power_deluxe on Linux, makes the manual once and gives it to the three package jobs (`package.py --manual <file>`).
 
 ## Reader and scope
 
@@ -129,38 +129,38 @@ editing, Level Kit, geometry graphs, texture graphs, terrain, animation. Each is
 
 ### Text and format
 
-E1. The source is `editor_manual.md` in `doc/`, beside the manual of hextiles, with `Stability: experimental`. It
-follows the source rules of [../hextiles.md](../hextiles.md) "The manual": bold only for a name on the screen, `>`
+E1. The source is `editor_manual.md` in `doc/`, beside the manual of power_deluxe, with `Stability: experimental`. It
+follows the source rules of [../power_deluxe.md](../power_deluxe.md) "The manual": bold only for a name on the screen, `>`
 for a way through a menu, `<kbd>` for a key, comments for pictures, tables and key rows. GitHub renders the file
 without its pictures.
 E2. `scripts/editor_manual.py --editor <program> --output <file>` makes `manual.html`, one HTML file with the pictures
 inside, from the source and a running editor of the same commit. The page's generator line is
 `<meta name="generator" content="...">` with the line that `--version` prints.
-E3. A package has it as `doc/manual.html` beside `res/` and `config/` (the place of the hextiles manual), so it can be
+E3. A package has it as `doc/manual.html` beside `res/` and `config/` (the place of the power_deluxe manual), so it can be
 read before the program is started.
 E4. Each archive of the three programs also has `README.txt` in its top directory: plain text of at most 40 lines, one
-source file per program in the repository, `src/<program>/README.txt` (`res/hextiles/` is installed whole, so a file
+source file per program in the repository, `src/<program>/README.txt` (`res/power_deluxe/` is installed whole, so a file
 there would be packed twice). It says what the program is, how to start it on this system, that the manual is
-`doc/manual.html` (editor, hextiles) or that there is none yet (bfxr), where the user's files and the log are, and
+`doc/manual.html` (editor, power_deluxe) or that there is none yet (bfxr), where the user's files and the log are, and
 where to report a problem. The readme repeats nothing else of the manual. The top directory of the
 macOS archive holds the bundle, and the readme is beside it.
-E5. Inside the editor, Help > Manual opens the file in the browser of the system, as hextiles does. Help also gets
+E5. Inside the editor, Help > Manual opens the file in the browser of the system, as power_deluxe does. Help also gets
 Input Bindings, which opens that window. Without the file (a clone) the item is disabled and its tooltip says that a
 download has the manual.
 E6. On the web, the release text and the "Editor" section of `Readme.md` link to the Markdown source at the tag. A
 rendered copy with pictures on the web (GitHub Pages) is later work (D4).
 
-### Shared with hextiles
+### Shared with power_deluxe
 
-E7. The general part of P8 moves to `scripts/manual_common.py`; `hextiles_manual.py` and `editor_manual.py` keep the
-collection of facts, the pictures and the tables of their program. The hextiles manual built before and after the
+E7. The general part of P8 moves to `scripts/manual_common.py`; `power_deluxe_manual.py` and `editor_manual.py` keep the
+collection of facts, the pictures and the tables of their program. The power_deluxe manual built before and after the
 move is the same file, byte for byte.
 E8. `erhe::window` gets one function that opens a file in the browser of the system (the `SDL_OpenURL()` call and the
 file URL); both programs' manual items call it. This is a public API change of a library and has its line in
 `CHANGELOG.md`. With the `glfw` and `none` window libraries it reports that it cannot open.
 E9. An automated editor run (headless, `ERHE_AI_DRIVER`, `ERHE_AUTOMATED_TEST`) counts the request and logs the URL
 and starts no browser; the reply of `get_server_info` carries `manual`: whether the file is there, the URL and the
-count, as the `manual` entry of the hextiles view does.
+count, as the `manual` entry of the power_deluxe view does.
 
 ### Kept true to the program
 
@@ -185,7 +185,7 @@ says so. The reply carries the display labels of the bindings (`Ctrl+X`), so tha
 script holds no key name table of its own.
 E13. Sizes. The editor's pictures are rendered scenes, which 256 colors show with bands. The script reduces each
 picture to the smallest of the forms that shows no bands at reading size, and fails when `manual.html` is over 8 MiB.
-Unverified: the size of the hextiles manual, for comparison, and which image form the step chooses.
+Unverified: the size of the power_deluxe manual, for comparison, and which image form the step chooses.
 E14. What the script cannot check is the sentences. A change of the editor that renames a window or an item fails the
 script; a change of behavior needs the manual's author. [../editor/coding_rules.md](../editor/coding_rules.md) gets
 the rule that a change of something the manual describes changes the manual in the same commit, with the script as
@@ -200,7 +200,7 @@ installed by the same function for every program.
 E16. `scripts/package_verify.py`: `check_manual()` runs for the editor too and compares the generator line with the
 version line of the package; a new check compares `README.txt` in the top directory of each archive with the repository. The files nothing opens during the traced runs are named in
 `scripts/package_unopened.txt` with their reason, as far as the trace reports them.
-E17. `.github/workflows/release.yml`: the job "Manual" builds the editor as well as hextiles on Linux, makes both
+E17. `.github/workflows/release.yml`: the job "Manual" builds the editor as well as power_deluxe on Linux, makes both
 manuals on lavapipe and uploads both; the three package jobs pass both to `package.py`. The release text names the
 manual in the editor's section. The Linux build of the editor in that job delays the start of the three package jobs
 by its build time; the compiler cache it uploads serves the Linux package job as today. Unverified: that build time
@@ -212,18 +212,18 @@ workflow runs `editor_manual.py` once, so a renamed window is found the next day
 
 Each step ends with its own checks only; the whole suites run in step 8.
 
-1. Done: `scripts/manual_common.py` (E7). The hextiles manual is the same file before and after; one run of several
+1. Done: `scripts/manual_common.py` (E7). The power_deluxe manual is the same file before and after; one run of several
    differs in a few hundred pixels of the Help window's picture, which no eye sees: no check may ask for equal bytes.
    `check_keys()` wants a row for every command outside `unlisted`; step 4 passes what the editor's table leaves out.
 2. Done: `binding_labels` and `default_labels` of `list_input_bindings` (E12); menu entries are recorded items (E11).
-3. Done: Help > Manual and Help > Input Bindings (E5, E9), `erhe::window::open_file_in_browser()` (E8), which hextiles
+3. Done: Help > Manual and Help > Input Bindings (E5, E9), `erhe::window::open_file_in_browser()` (E8), which power_deluxe
    uses too; `manual` of `get_server_info`. Not tried: a real browser start from the editor (step 8).
 4. Done: [../editor_manual.md](../editor_manual.md) and `scripts/editor_manual.py` (4 MiB, 21 pictures, about 2 minutes),
    reviewed by a first-time reader. The user reads it. USD is tried on Windows: a `.usda` file opens and is
    saved back as USD. Not tried: the start messages of Windows and macOS, the Fetch buttons.
    The text and the pictures are those of the editor that asks about unsaved changes at Close and Exit, and whose Add Default
    Scene adds its lights beside the start light. `--wiki` writes both manuals as pages of the GitHub wiki
-   ([../hextiles.md](../hextiles.md) "The manual"); they are pushed there when the manual is released, with links from `Home.md`.
+   ([../power_deluxe.md](../power_deluxe.md) "The manual"); they are pushed there when the manual is released, with links from `Home.md`.
 5. Done: the three `README.txt` (E4). Step 6 installs them (`DESTINATION "."` beside the licence) and adds them to
    `PACKAGE_SOURCES` of `scripts/package.py`.
 6. Done: the packages hold `README.txt` and the manuals (E15, E16): `--manual <program>=<file>` and `--no-manual <program>` of
@@ -258,7 +258,7 @@ Order: 1, 2 and 3 touch different files (Python, the MCP server, the menu) and m
   from item rectangles and from the scene, never from fixed pixel coordinates.
 - The job "Manual" becomes the longest dependency of the release run (E17). If its time is not acceptable, the
   editor's manual is made in the Linux package job and the Windows and macOS jobs wait for that job.
-- Browsers refuse `file:` pages in some places (the hextiles manual names `/tmp` and hidden folders on Linux); the
+- Browsers refuse `file:` pages in some places (the power_deluxe manual names `/tmp` and hidden folders on Linux); the
   readme and chapter 2 say the same for the editor.
 
 ## Decisions for the user
@@ -266,7 +266,7 @@ Order: 1, 2 and 3 touch different files (Python, the MCP server, the menu) and m
 D1. Scope of the first manual. Recommended: M1 - M3 as written, with the order of M4 for later chapters. The other
 choice is a shorter first version (chapters 1 - 5, 13 and 15 only), about half the text and pictures.
 D2. Where the source lives. Recommended: `editor_manual.md` at the top level of `doc/`, beside the manual of
-hextiles; the other choice is a file under `doc/editor/`, which mixes a text for users into the documents for
+power_deluxe; the other choice is a file under `doc/editor/`, which mixes a text for users into the documents for
 developers.
 D3. `README.txt` in the archives of all three programs (E4). Recommended: yes. It is the only text a user sees before
 the first start, and bfxr has no other.
@@ -314,7 +314,7 @@ directory; `config/editor/` stays untouched except `mcp_tools.json`.
 | --- | --- | --- |
 | 1 | `sonnet` | a move of code with a byte-equal output as its check |
 | 2 | `sonnet` | fields of one reply, specified by E12 |
-| 3 | `sonnet` | specified by E5, E8, E9 and the hextiles class |
+| 3 | `sonnet` | specified by E5, E8, E9 and the power_deluxe class |
 | 4 | `opus` | a text for users and a script that plays a session; what to show is a judgment |
 | 5 | `sonnet` | three short texts, specified by E4 |
 | 6 | `sonnet` | specified by E15 and E16 |
@@ -332,5 +332,5 @@ test and workflow, before the run by hand). The user reads the manual after step
   brush is placed from the Asset Browser, which entry saves a scene a user can open again, and whether the physics
   revert returns the default scene to its start.
 - Whether `SDL_OpenURL()` opens a `file:` URL from inside a macOS bundle and on Windows; [releases.md](releases.md)
-  step 10 has the same point open for hextiles.
+  step 10 has the same point open for power_deluxe.
 - Whether a headless editor draws the hotbar and the viewport handles in `capture_screenshot` as a window does.

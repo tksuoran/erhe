@@ -2,7 +2,7 @@
 
 All notable changes to the public API of the erhe libraries (`erhe::*`,
 `src/erhe/`) are recorded here, and for each released version, in its
-"Programs" group, what a user of the editor, hextiles and bfxr notices. The
+"Programs" group, what a user of the editor, power_deluxe and bfxr notices. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the
 rule for adding entries is in `doc/README.md` ("Changelog").
 
@@ -18,7 +18,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - A glTF scene keeps the folders you make in the scene, with all that is in them, and every instance of a USD file: before, a folder was gone, and an
   instance of a part of a file or of several files came back as the whole of the first file.
 
-#### hextiles
+#### power_deluxe
 
 - The windows and their spacing follow the scale of the display and UI Font Size, also at the first start.
 - **Options > Sound Effects** takes the place of Mute Sound.
@@ -265,7 +265,7 @@ A sandbox for making 3D scenes. What it does and how it looks still changes, so 
 - Open and save scenes as glTF or USD. USD support is partial.
 - Other programs can control the editor over MCP when you start it with `--mcp`. It is off otherwise.
 
-#### hextiles
+#### power_deluxe
 
 A turn-based strategy game on a map of hexes, for two to four players, after PowerBattle for the Amiga.
 

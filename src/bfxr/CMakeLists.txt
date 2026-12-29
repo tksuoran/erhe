@@ -110,7 +110,7 @@ erhe_target_sources_grouped(
     script/view_summary.hpp
 )
 
-# Compiled here, as in the other executables: see src/hextiles/CMakeLists.txt
+# Compiled here, as in the other executables: see src/power_deluxe/CMakeLists.txt
 set(_gfx_gen "${CMAKE_BINARY_DIR}/src/erhe/graphics/erhe_graphics/generated")
 set(_gfx_ser_sources
     ${_gfx_gen}/graphics_config_serialization.hpp

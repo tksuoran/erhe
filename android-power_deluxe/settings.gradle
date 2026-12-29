@@ -1,0 +1,2 @@
+rootProject.name = 'power_deluxe'
+include ':app'

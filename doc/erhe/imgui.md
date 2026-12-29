@@ -181,7 +181,7 @@ is generic docking code, independent of erhe.
 A change of the UI font size zooms the whole desktop UI. A program opts in
 with `Window_imgui_host::enable_ui_scaling(style_font_size)`: the style of the
 context, as it is at the call, is for a UI font of that many pixels. The editor
-and hextiles in desktop mode do so (16 pixels); bfxr scales its style itself, so
+and power_deluxe in desktop mode do so (16 pixels); bfxr scales its style itself, so
 it does not opt in and `on_font_config_changed()` changes only its text. The effective size is `Imgui_renderer::get_ui_font_size()`, the font size
 of the settings times the scale of the display, so both changes take the same
 path.
@@ -266,7 +266,7 @@ since Dear ImGui closes it with that key.
 
 ## Windows with fixed places
 
-A program that places its windows itself (hextiles in touch mode) constructs `Imgui_windows` with `Window_state_source::none`: every window starts hidden, and neither `windows.json` nor the layout file of ImGui is read or
+A program that places its windows itself (power_deluxe in touch mode) constructs `Imgui_windows` with `Window_state_source::none`: every window starts hidden, and neither `windows.json` nor the layout file of ImGui is read or
 written. `Window_imgui_host::set_root_window(Root_window::none)` leaves out the menu bar, the dock space and the status bar, and turns docking off. Such a window calls
 `clear_initial_placement()` and places itself in `on_begin()`. `Imgui_window::on_visibility_change()` tells a window that it was shown or hidden.
 
@@ -404,7 +404,7 @@ in place for a frame. `list_items()` gives the window and the label of every
 item of the recorded frame, also of the clipped and, with
 `Item_filter::disabled`, only of the disabled ones, so it tells whether an item
 exists. `list_item_rects()` gives for every item of the recorded frame its
-window, label, id, place in pixels and size in dp. `hextiles` is the example (`src/hextiles/script/input_script.cpp`).
+window, label, id, place in pixels and size in dp. `power_deluxe` is the example (`src/power_deluxe/script/input_script.cpp`).
 
 ## Item recorder
 

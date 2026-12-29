@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the release packages of editor, hextiles and bfxr (doc/building.md "Release packages").
+"""Makes the release packages of editor, power_deluxe and bfxr (doc/building.md "Release packages").
 
 Configures and builds build_release_<platform>/, makes an archive of each program with CPack and SHA256SUMS over the
 archives, and keeps the symbols of the stripped files: beside them on Linux (<file>.debug), in symbols/ of the build tree on
@@ -22,17 +22,17 @@ import zipfile
 from pathlib import Path
 
 ROOT     = Path(__file__).resolve().parent.parent
-PROGRAMS = ["editor", "hextiles", "bfxr"]
+PROGRAMS = ["editor", "power_deluxe", "bfxr"]
 
 # The programs whose package has a manual; scripts/<program>_manual.py makes it
-MANUAL_PROGRAMS = ["editor", "hextiles"]
+MANUAL_PROGRAMS = ["editor", "power_deluxe"]
 
 # What the install rules (cmake/package.cmake) take from the repository
 PACKAGE_SOURCES = ["config", "res", "src/erhe/LICENSE", *(f"src/{program}/README.txt" for program in PROGRAMS)]
 
 # What this script writes into the output directory, and so may remove there
-ARCHIVE_NAME = re.compile(r"(editor|hextiles|bfxr)-\d+(?:\.\d+)*-(?:linux|macos|windows)-[^-.]+\.(?:tar\.gz|zip)")
-SYMBOLS_NAME = re.compile(r"(?:editor|hextiles|bfxr|lib[^/]+\.so[.\w-]*)\.debug")
+ARCHIVE_NAME = re.compile(r"(editor|power_deluxe|bfxr)-\d+(?:\.\d+)*-(?:linux|macos|windows)-[^-.]+\.(?:tar\.gz|zip)")
+SYMBOLS_NAME = re.compile(r"(?:editor|power_deluxe|bfxr|lib[^/]+\.so[.\w-]*)\.debug")
 
 
 class Package_error(Exception):
@@ -342,7 +342,7 @@ def main():
     parser.add_argument("--allow-dirty", action="store_true", help="pack also when the working tree has uncommitted changes")
     parser.add_argument("--output", type=Path, help="directory of the archives (default: build_release_<platform>/packages)")
     parser.add_argument("--manual", action="append", default=[], metavar="program=file",
-                        help="manual.html that scripts/<program>_manual.py has made, for editor or hextiles; once per program (default: made here, which needs pandoc and Pillow)")
+                        help="manual.html that scripts/<program>_manual.py has made, for editor or power_deluxe; once per program (default: made here, which needs pandoc and Pillow)")
     parser.add_argument("--no-manual", action="append", default=[], choices=MANUAL_PROGRAMS, help="pack this program without a manual; once per program")
     parser.add_argument("--jobs", "-j", type=int, help="compile jobs")
     arguments = parser.parse_args()

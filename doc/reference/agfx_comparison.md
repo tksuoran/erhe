@@ -73,7 +73,7 @@ Windows, macOS and Linux. Its design commitments:
 Vulkan-style abstraction over Vulkan 1.3 (~23k lines), OpenGL 4.5+ DSA (~13k),
 Metal 3 via metal-cpp and SPIRV-Cross (~9k) and a null backend for headless
 runs, selected at build time by `ERHE_GRAPHICS_API`. It is written for one
-application family (the erhe editor, `hextiles`, the OpenXR Quest build) and
+application family (the erhe editor, `power_deluxe`, the OpenXR Quest build) and
 optimizes for correctness under validation, zero steady-state allocation, XR
 (multiview, fragment density maps, pre-rotation, external Vulkan device
 creation for OpenXR) and headless verification (emulated swapchain, MCP

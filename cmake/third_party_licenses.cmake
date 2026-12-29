@@ -52,7 +52,7 @@ function(erhe_third_party_licenses)
 
     # One "key<TAB>values" line each; CMake can not write JSON escapes by itself
     set(_context "")
-    foreach (_program editor hextiles bfxr)
+    foreach (_program editor power_deluxe bfxr)
         if (TARGET ${_program})
             _erhe_link_closure(${_program} _closure)
             string(APPEND _context "program\t${_program}\t${_closure}\n")

@@ -123,7 +123,7 @@ library (`` `erhe::scene`: ``) and naming the affected types and functions.
   or the documented behavior of one in a header under `src/erhe/<name>/`)
   adds its bullet to `CHANGELOG.md` in the same commit.
 - A version's section has a `### Programs` group: what a user of the editor,
-  hextiles and bfxr notices, in the user's words, without names of the source.
+  power_deluxe and bfxr notices, in the user's words, without names of the source.
   It is written at the release, from the commits since the previous one and from
   the lines that `[Unreleased]` already has, and is the text of the release ([building.md](building.md) "Releases").
 - A release renames `[Unreleased]` to `[<major>.<minor>.<patch>] - <date>` and
@@ -408,12 +408,12 @@ flowchart TD
 
 - [bfxr.md](bfxr.md) (experimental): The sound effect generator: options, the window and its panels, the script that drives it
 
-### Hextiles
+### Power Deluxe
 
-- [hextiles.md](hextiles.md) (experimental): The network strategy game: sources, how to play, running a game of AI agents, the script that drives it
-- [hextiles_manual.md](hextiles_manual.md) (experimental): The manual of hextiles for players, and the source of `manual.html` in its packages
-- [hextiles_android_manual.md](hextiles_android_manual.md) (experimental): The manual of hextiles for players with a touch screen, and the source of `manual.html` in the Android package
-- [hextiles_changes_from_powerbattle.md](hextiles_changes_from_powerbattle.md) (experimental): What hextiles does differently from PowerBattle, the original of 1995: rules, values, additions, what is left out, graphics, sound and controls
+- [power_deluxe.md](power_deluxe.md) (experimental): The network strategy game: sources, how to play, running a game of AI agents, the script that drives it
+- [power_deluxe_manual.md](power_deluxe_manual.md) (experimental): The manual of power_deluxe for players, and the source of `manual.html` in its packages
+- [power_deluxe_android_manual.md](power_deluxe_android_manual.md) (experimental): The manual of power_deluxe for players with a touch screen, and the source of `manual.html` in the Android package
+- [power_deluxe_changes_from_powerbattle.md](power_deluxe_changes_from_powerbattle.md) (experimental): What power_deluxe does differently from PowerBattle, the original of 1995: rules, values, additions, what is left out, graphics, sound and controls
 
 ### Building, testing and platforms
 
@@ -527,13 +527,13 @@ flowchart TD
 - [plans/graphics_tests.md](plans/graphics_tests.md) (proposed): Graphics tests: outstanding work
 - [plans/graphics_tests_agfx_port.md](plans/graphics_tests_agfx_port.md) (proposed): Port agfx GPU tests to erhe_graphics_gpu_tests: remaining work
 - [plans/hdr_output.md](plans/hdr_output.md) (in progress): HDR and wide-gamut window output: requirements, steps (all built except the OpenXR mirror; Metal EDR run on macOS), verification on an HDR display and on macOS
-- [plans/hextiles_android.md](plans/hextiles_android.md) (proposed): Hextiles on Android tablets: the floor device, Vulkan 1.1 and OpenGL ES 3.2 as capability paths of the existing backends, the package, touch input, four touch interface drafts, steps with models, open decisions
-- [plans/hextiles_agents.md](plans/hextiles_agents.md) (in progress): Hextiles: LLM agents as players through MCP (`hextiles_agent`), a scripted bot, the observer on the host, recordings and the replay timeline; design, steps with models, one review before the final pass
-- [plans/hextiles_balance.md](plans/hextiles_balance.md) (proposed): Hextiles: measurable targets for an interesting game, matchup matrix, mass bot games and LLM games as sources, definition variants, the analysis script and the change loop
-- [plans/hextiles_bot_styles.md](plans/hextiles_bot_styles.md) (in progress): Hextiles bot: what was measured to make it smarter, what was kept and dropped, and styles that make the bots of a game differ
-- [plans/hextiles_bot_fleet.md](plans/hextiles_bot_fleet.md) (in progress): Hextiles bot: production planned for all cities, every ship type, carriers as air bases, fleets with escorts
-- [plans/hextiles_features.md](plans/hextiles_features.md) (in progress): Hextiles: diving and hiding, building, disband, turn limit, messages, continuing a game, and routes, standing orders and transport by sea and air for AI players; rules R16 - R21, steps F1 - F10
-- [plans/hextiles_mvp.md](plans/hextiles_mvp.md) (in progress): Hextiles MVP: PowerBattle over the network
+- [plans/power_deluxe_android.md](plans/power_deluxe_android.md) (proposed): Power Deluxe on Android tablets: the floor device, Vulkan 1.1 and OpenGL ES 3.2 as capability paths of the existing backends, the package, touch input, four touch interface drafts, steps with models, open decisions
+- [plans/power_deluxe_agents.md](plans/power_deluxe_agents.md) (in progress): Power Deluxe: LLM agents as players through MCP (`power_deluxe_agent`), a scripted bot, the observer on the host, recordings and the replay timeline; design, steps with models, one review before the final pass
+- [plans/power_deluxe_balance.md](plans/power_deluxe_balance.md) (proposed): Power Deluxe: measurable targets for an interesting game, matchup matrix, mass bot games and LLM games as sources, definition variants, the analysis script and the change loop
+- [plans/power_deluxe_bot_styles.md](plans/power_deluxe_bot_styles.md) (in progress): Power Deluxe bot: what was measured to make it smarter, what was kept and dropped, and styles that make the bots of a game differ
+- [plans/power_deluxe_bot_fleet.md](plans/power_deluxe_bot_fleet.md) (in progress): Power Deluxe bot: production planned for all cities, every ship type, carriers as air bases, fleets with escorts
+- [plans/power_deluxe_features.md](plans/power_deluxe_features.md) (in progress): Power Deluxe: diving and hiding, building, disband, turn limit, messages, continuing a game, and routes, standing orders and transport by sea and air for AI players; rules R16 - R21, steps F1 - F10
+- [plans/power_deluxe_mvp.md](plans/power_deluxe_mvp.md) (in progress): Power Deluxe MVP: PowerBattle over the network
 - [plans/id_renderer.md](plans/id_renderer.md) (proposed): ID renderer coverage
 - [plans/init_status_display.md](plans/init_status_display.md) (proposed): Multi-threaded init status reporting
 - [plans/leaf_material.md](plans/leaf_material.md) (proposed): Leaf material remaining work: textures, baked translucency, ray query path, USD
@@ -592,7 +592,7 @@ flowchart TD
 - [plans/open_items/editor_ui.md](plans/open_items/editor_ui.md) (in progress): Open items: Editor windows, input, physics, rigging
 - [plans/open_items/geometry_graph_sdf.md](plans/open_items/geometry_graph_sdf.md) (in progress): Open items: Geometry graph, SDF, mesh editing
 - [plans/open_items/graphics_backends.md](plans/open_items/graphics_backends.md) (in progress): Open items: Graphics backends, frame pacing, libraries
-- [plans/open_items/hextiles.md](plans/open_items/hextiles.md) (in progress): Open items: Hextiles
+- [plans/open_items/power_deluxe.md](plans/open_items/power_deluxe.md) (in progress): Open items: Power Deluxe
 - [plans/open_items/landing.md](plans/open_items/landing.md) (in progress): Open items: Landing on main
 - [plans/open_items/level_kit.md](plans/open_items/level_kit.md) (in progress): Open items: Level kit, layouts, curves, foliage
 - [plans/open_items/performance.md](plans/open_items/performance.md) (in progress): Open items: Performance and memory
@@ -613,7 +613,7 @@ flowchart TD
 - [plans/property_system.md](plans/property_system.md) (proposed): Property system: remaining work
 - [plans/radiance_cascades.md](plans/radiance_cascades.md) (in progress): Radiance cascades: design, gates and measurements, remaining work (failing gates, per-child segments, cascade 0 relocation, change-driven refit)
 - [plans/raytrace.md](plans/raytrace.md) (proposed): Ray tracing follow-ups
-- [plans/releases.md](plans/releases.md) (in progress): Releases: packages of the editor, hextiles and bfxr on GitHub for Windows, macOS and Linux; where a packaged program reads and writes, the resource set and its check, licences, the hextiles manual, the workflow; decisions for the user, steps, harness
+- [plans/releases.md](plans/releases.md) (in progress): Releases: packages of the editor, power_deluxe and bfxr on GitHub for Windows, macOS and Linux; where a packaged program reads and writes, the resource set and its check, licences, the power_deluxe manual, the workflow; decisions for the user, steps, harness
 - [plans/resource_barriers.md](plans/resource_barriers.md) (in progress): Resource barriers: every backend honours the application's declarations (Metal 4 done), then narrowing with the per-resource barriers
 - [plans/rigging/fabrik_ik.md](plans/rigging/fabrik_ik.md) (in progress): FABRIK inverse kinematics requirements
 - [plans/rigging/rigging_tools.md](plans/rigging/rigging_tools.md) (in progress): Rigging tools roadmap (IK, constraints, skinning, drivers)
@@ -674,5 +674,5 @@ flowchart TD
 - [reference/render_thread_audit_2026_10_09.md](reference/render_thread_audit_2026_10_09.md): Render phase audit at commit c06738609 (2026-10-09): what R read and wrote outside its own state before the ImGui overlap and frame pipelining; every site since resolved
 - [reference/render_thread_measurements_2026_10.md](reference/render_thread_measurements_2026_10.md): Render thread frame-time measurements (2026-10): display-paced, unpaced serial and pipelined runs on an Intel iGPU, an NVIDIA dGPU and an Apple M4 Pro (Metal, MoltenVK, KosmicKrisp; CPU-bound Debug runs confirming R3), Tracy phase picture
 - [reference/shadow_robustness_review_2026_09_29.md](reference/shadow_robustness_review_2026_09_29.md): Shadow robustness series change summary, correctness analysis, potential issues and improvements (2026-09-29)
-- [reference/tb328xu_vulkan.md](reference/tb328xu_vulkan.md): Vulkan 1.1 report and layer profile of the Lenovo TB328XU tablet (Mali-G52), the reference device of hextiles on Android
+- [reference/tb328xu_vulkan.md](reference/tb328xu_vulkan.md): Vulkan 1.1 report and layer profile of the Lenovo TB328XU tablet (Mali-G52), the reference device of power_deluxe on Android
 - [reference/worker_executors_bench.md](reference/worker_executors_bench.md): Kit thumbnail burst frame times on the main thread (2026-11-20), the baseline of the worker executors plan: rest, burst and after-burst tick medians, 99th percentiles and maxima, burst duration and startup time

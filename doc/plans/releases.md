@@ -1,4 +1,4 @@
-# Releases: packages of the editor, hextiles and bfxr on GitHub
+# Releases: packages of the editor, power_deluxe and bfxr on GitHub
 
 Status: in progress
 
@@ -7,10 +7,10 @@ what is built. A line marked "unverified" was not checked; "Unverified" at the e
 
 ## Goal
 
-A tag makes a GitHub release with packages for Windows, macOS and Linux. Each of `editor`, `hextiles` and
+A tag makes a GitHub release with packages for Windows, macOS and Linux. Each of `editor`, `power_deluxe` and
 `bfxr` is a package that starts from the place where it was unpacked, without a clone and by a double click,
 holds the resource files that program reads and no others, and carries the licence notices of what it contains.
-The hextiles package has a user manual. A package is published only after it has run from a clean directory.
+The power_deluxe package has a user manual. A package is published only after it has run from a clean directory.
 
 ## Present state
 
@@ -20,7 +20,7 @@ P1. All programs find a resource root and a user root at their start (R1 - R4, [
 "Program directories"; the editor: [../editor/config.md](../editor/config.md) "Files").
 P2. So the working directory a double click gives a program does not matter.
 P3. No path literal of the programs names `src/` or the build tree; the run path (P12) is the only build path
-a binary uses. The `src` link that `scripts/hextiles_verify.py` puts into its working directory is not needed by a
+a binary uses. The `src` link that `scripts/power_deluxe_verify.py` puts into its working directory is not needed by a
 package: the groups of the package test pass without it.
 P4. Reads, by program:
 
@@ -28,27 +28,27 @@ P4. Reads, by program:
 | --- | --- |
 | all three | `config/<program>/` (graphics settings, log levels, window and ImGui layout); `res/fonts/SourceSansPro-Regular.otf` and `SourceCodePro-Semibold.otf` (`src/erhe/imgui/erhe_imgui/imgui_renderer.hpp:44`) |
 | `bfxr` | nothing else: its presets and its licence are compiled in (`src/erhe/bfxr/erhe_bfxr/embedded_data.hpp`), the ImGui shaders are in the code |
-| `hextiles` | `res/shaders/text.vert` and `text.frag`, which include nothing (`src/erhe/renderer/erhe_renderer/text_renderer.cpp:31`); of `res/hextiles/`: `shaders/tile.*` and `zoom.*`, `hextiles.png`, `mask.png`, `tilesets/`, `unit_icons/` (a directory listing, `src/hextiles/unit_icons.cpp:93`), `sounds/<name>.wav` at the first sound (`game/sound_player.cpp:206`), the four definition files, `map_new` |
+| `power_deluxe` | `res/shaders/text.vert` and `text.frag`, which include nothing (`src/erhe/renderer/erhe_renderer/text_renderer.cpp:31`); of `res/power_deluxe/`: `shaders/tile.*` and `zoom.*`, `power_deluxe.png`, `mask.png`, `tilesets/`, `unit_icons/` (a directory listing, `src/power_deluxe/unit_icons.cpp:93`), `sounds/<name>.wav` at the first sound (`game/sound_player.cpp:206`), the four definition files, `map_new` |
 | `editor` | all of `res/shaders/`, `res/fonts/` (also the two icon fonts) and of `res/editor/`: `shaders/`, `polyhedra/`, `kit_shapes/`, `kit_shape_templates/`, `texture_graph/library/`, and what the asset browser lists below `res/editor/assets/` and `scenes/`, which a package does not have; `config/editor/` with the startup script `commands.json` |
 
-No program source names `res/hextiles/store/` (old versions and a paint file), `res/hextiles/images/`,
+No program source names `res/power_deluxe/store/` (old versions and a paint file), `res/power_deluxe/images/`,
 `res/editor/images/`, `res/editor/models/` or `res/example/` (the last is for `src/example`), nor a file of `res/editor/icons/`
 (the sources of `icons.ttf`) or `res/editor/graphs/` (four files of `geometry_nodes_smoke_test.py`).
-The default window layout of hextiles is `config/hextiles/window_imgui_host_imgui.ini`: no code builds one, and without
+The default window layout of power_deluxe is `config/power_deluxe/window_imgui_host_imgui.ini`: no code builds one, and without
 the file its windows lie on each other.
 P5. Writes, all below the working directory: `logs/` (`log.txt`, `stderr.txt`, `vulkan.txt`), `spirv_cache/`,
-`pipeline_cache/`, `cache/` (present calibration, shader analytics), `state/` (hextiles: `rejoin/`,
-`connection.json`, `view.json`, `recordings/`, `src/hextiles/game/game.cpp:31`; the editor's per-user state),
+`pipeline_cache/`, `cache/` (present calibration, shader analytics), `state/` (power_deluxe: `rejoin/`,
+`connection.json`, `view.json`, `recordings/`, `src/power_deluxe/game/game.cpp:31`; the editor's per-user state),
 `config/<program>/` (settings, `*.ini`, `windows.json`). The editor also writes below `res/editor/` of the user root:
 saved scenes (`scenes/`), fetched assets and materials (`assets/`), group files (`graphs/`), all named in
 `src/editor/assets/asset_paths.hpp`. `--headless` writes no configuration file. The MCP token is read from the home directory.
 P6. Shaders are GLSL text, compiled at run time (glslang, `ERHE_SPIRV`); `spirv_cache/` and `pipeline_cache/`
 fill at the first start, so a package ships neither.
-P7. Hextiles network: bots run in the process of the host; an invitation is a shared key and needs no
-certificate file (`doc/hextiles.md` "Invitations"); a game needs the same `protocol_version`
-(`src/hextiles/net/protocol.hpp:21`) and the definitions of the host, which the host sends. Port forwarding
-uses miniupnpc and libnatpmp, linked statically. `hextiles_agent`, `hextiles_sim`,
-`scripts/hextiles_agents.py` and `scripts/hextiles_host.py` are for AI agent games and measurements; hextiles
+P7. Power Deluxe network: bots run in the process of the host; an invitation is a shared key and needs no
+certificate file (`doc/power_deluxe.md` "Invitations"); a game needs the same `protocol_version`
+(`src/power_deluxe/net/protocol.hpp:21`) and the definitions of the host, which the host sends. Port forwarding
+uses miniupnpc and libnatpmp, linked statically. `power_deluxe_agent`, `power_deluxe_sim`,
+`scripts/power_deluxe_agents.py` and `scripts/power_deluxe_host.py` are for AI agent games and measurements; power_deluxe
 starts none of them.
 P8. An editor of a clone starts its MCP server at every start, on 127.0.0.1:3743 and without a token unless one is set up
 (`src/editor/mcp/mcp_server.cpp`); its tools read and write files. A packaged editor starts it only with `--mcp` (D9).
@@ -61,11 +61,11 @@ P9. 16 MiB in 553 files; `config/` is 1.0 MiB in 44 files, nearly all `config/ed
 | --- | --- | --- | --- |
 | `res/editor/assets` (24 test scenes, one figure) | 6195 | `res/fonts` (the Material Design font is 1277, its unused `.css` 408) | 2055 |
 | `res/editor/models` | 1738 | `res/shaders` | 699 |
-| `res/editor/polyhedra` | 1604 | `res/hextiles` (of it `store/` 253) | 517 |
+| `res/editor/polyhedra` | 1604 | `res/power_deluxe` (of it `store/` 253) | 517 |
 | `res/editor/kit_shapes` | 1118 | `res/editor/texture_graph` | 265 |
 | `res/editor/shaders` | 157 | `res/editor/icons`, `images`, `graphs`, `kit_shape_templates` | 163 |
 
-The sets of the packages, `res/` and `config/` together, are 0.4 MiB for bfxr, 0.6 MiB for hextiles and 4.9 MiB for the
+The sets of the packages, `res/` and `config/` together, are 0.4 MiB for bfxr, 0.6 MiB for power_deluxe and 4.9 MiB for the
 editor. A working clone holds
 far more that is untracked and ignored (`res/editor/assets/*` reaches gigabytes, `config/editor/user_state.json`,
 `*.ini`), and tracked configuration files carry the user's own edits; the Android build stages tracked files
@@ -80,7 +80,7 @@ set `ERHE_PROFILE_LIBRARY=tracy`, `ERHE_XR_LIBRARY=openxr`, `ERHE_USD_LIBRARY=li
 physics.
 P12. Linux, measured with `readelf -d` and `objdump -T` on the packages, built with GCC 13 on Ubuntu 24.04:
 - Built with the tree and needed beside the executable: `libgeogram.so.1.10.3` and `libtbb.so.12`, by the editor alone. The GCC
-  of Ubuntu links with `--as-needed`; in a tree of clang hextiles and bfxr need both too (through `erhe::renderer`).
+  of Ubuntu links with `--as-needed`; in a tree of clang power_deluxe and bfxr need both too (through `erhe::renderer`).
 - From the system: `libz`, `libX11`, `libstdc++`, `libgcc_s`, `libm`, `libc`, and with clang `libatomic`. FreeType, HarfBuzz and
   fastgltf link no library that the build machine has installed (`doc/cmake_conventions.md` "Dependencies").
   Opened by name at run time: `libvulkan.so.1` (volk), the Wayland and X libraries (SDL, static), the sound
@@ -94,9 +94,9 @@ P12. Linux, measured with `readelf -d` and `objdump -T` on the packages, built w
   | | Archive | Unpacked | Executable |
   | --- | --- | --- | --- |
   | editor | 53.7 | 137.8 | 125.9 |
-  | hextiles | 16.3 | 39.3 | 38.3 |
+  | power_deluxe | 16.3 | 39.3 | 38.3 |
   | bfxr | 9.5 | 23.4 | 22.7 |
-- `hextiles_agent` needs `libz` and the C and C++ runtimes only.
+- `power_deluxe_agent` needs `libz` and the C and C++ runtimes only.
 P13. Windows: the C runtime is the DLL one (`CMakeLists.txt:219`): `MSVCP140.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, and for the
 editor `MSVCP140_ATOMIC_WAIT.dll`; the editor also needs `tbb12.dll` of `bin/` (measured with `dumpbin`), the Vulkan loader
 is the one of the GPU driver. The programs are console programs (`main()`, no `WIN32_EXECUTABLE`), whose manifest keeps a double
@@ -108,18 +108,18 @@ machine's SDK unless `CMAKE_OSX_DEPLOYMENT_TARGET` is set, which it is (D16).
 P14. CI (`.github/workflows/build.yml`; which jobs run when: [../testing.md](../testing.md) "What runs when"); Linux
 (`ubuntu-latest`, Release, OpenGL and Vulkan), macOS (`macos-latest`, Debug, Metal and Vulkan), Windows
 (`windows-2025-vs2026`, Debug, OpenGL, Vulkan, headless), the lavapipe GPU tests and the Quest APK. It builds
-`editor` and `erhe_tests` only: the executables `hextiles` and `bfxr` are built on no runner, and no runner
+`editor` and `erhe_tests` only: the executables `power_deluxe` and `bfxr` are built on no runner, and no runner
 builds the Release configuration on Windows or macOS. The runners have no GPU; lavapipe gives Linux a Vulkan
 device. Reusable as they are: the CPM cache step, the Linux package list, the lavapipe setup,
 `scripts/ci_run_tests.py`.
-P15. macOS (Metal 3, Jolt, arm64): the three programs build in Debug and Release and run; the hextiles groups `game` and
+P15. macOS (Metal 3, Jolt, arm64): the three programs build in Debug and Release and run; the power_deluxe groups `game` and
 `animation` and all groups of `bfxr_verify.py` pass, the sound device opens (nobody listened).
 The steps 3 to 7 are built and run there too: network and file tests, and the program directories from a clone, a package layout and
 a bundle layout (made by hand). Windows (MSVC 14.52, Vulkan): the three programs build in Debug and Release, run headless in Release and
-draw; `game`, `animation`, `rejoin`, `continue` and `tileset` of `hextiles_verify.py` and all of `bfxr_verify.py` pass, and so does
-each deviceless test suite in Debug; the user listened to hextiles and bfxr and found a window on a scaled display sharp (the headless wrapper is not built; steps 3 to 5 are not built there). The map of hextiles has not run on OpenGL.
-P16. Version: `project(erhe VERSION 0.1.0)`; the editor, hextiles and bfxr have `--version`, every program's first
-log line has the version, and the title of hextiles and the About of bfxr show it (`doc/erhe/version.md`). No `v*`
+draw; `game`, `animation`, `rejoin`, `continue` and `tileset` of `power_deluxe_verify.py` and all of `bfxr_verify.py` pass, and so does
+each deviceless test suite in Debug; the user listened to power_deluxe and bfxr and found a window on a scaled display sharp (the headless wrapper is not built; steps 3 to 5 are not built there). The map of power_deluxe has not run on OpenGL.
+P16. Version: `project(erhe VERSION 0.1.0)`; the editor, power_deluxe and bfxr have `--version`, every program's first
+log line has the version, and the title of power_deluxe and the About of bfxr show it (`doc/erhe/version.md`). No `v*`
 tag exists. `CHANGELOG.md` has `[Unreleased]` only, with a `### Programs` group. The Android package
 has its own `versionName "1.0"` (`android-project/app/build.gradle`).
 
@@ -139,8 +139,8 @@ P19. Assets with a stated licence: the icon font (`res/fonts/MaterialDesignIcons
 (`res/editor/texture_graph/library/LICENSE.md`, Material Maker, MIT), `RiggedFigure` (CC BY 4.0), the OpenVDB
 shader headers (`res/shaders/pnanovdb/openvdb_license.txt`), bfxr's material (`src/erhe/bfxr/LICENSE`).
 P20. Origins of the assets that state none (the user, 2026-12-23, and the sources named):
-- PowerBattle (`res/hextiles/hextiles.png`, `mask.png`, `sounds/*.wav`, `map_new`, the unit and terrain values):
-  the user's own work, all of it, from the mid 1990s. `res/hextiles/unit_icons/*.svg`: the user's PowerBattle
+- PowerBattle (`res/power_deluxe/power_deluxe.png`, `mask.png`, `sounds/*.wav`, `map_new`, the unit and terrain values):
+  the user's own work, all of it, from the mid 1990s. `res/power_deluxe/unit_icons/*.svg`: the user's PowerBattle
   graphics, vectorized with ChatGPT.
 - `res/editor/icons/*.svg` and `res/fonts/icons.ttf`, built from them by `scripts/build_icon_font.py`: 21 by the user,
   29 drawn by Claude for erhe in place of Blender's. The editor loads the font only.
@@ -168,11 +168,11 @@ The user, later that day: "Rebuild from netlib" (done), "Use Fable 5.2 to create
 of blender icons" (done). Open in D12: the footstep patches.
 
 D1. Packages. Recommended: one archive per program and platform, nine files per release, each complete in
-itself. Reason: a hextiles player downloads a few tens of MB and not the editor, and "the minimum set of each"
+itself. Reason: a power_deluxe player downloads a few tens of MB and not the editor, and "the minimum set of each"
 is then a property of the archive. The other choice is one archive per platform with shared fonts and libraries.
 D2. Version. Recommended: one version for the repository, tag `v<major>.<minor>.<patch>` equal to
 `project(VERSION)`, first release `0.1.0`; `CHANGELOG.md` gets a "Programs" group per version with what a user
-of the editor, hextiles and bfxr notices, and the release text is that version's section. Reason: the programs
+of the editor, power_deluxe and bfxr notices, and the release text is that version's section. Reason: the programs
 are marked experimental, and the changelog rule of `doc/README.md` already renames `[Unreleased]` at a release.
 D3. Where a packaged program writes. Recommended: a per-user directory, built before the first release (the
 design is "Directories" below). Reason: the unpacked package then works read-only, as a macOS bundle and in a
@@ -196,7 +196,7 @@ library in every package for a feature no release user has tested), USD on where
 Release (Linux is known to), Tracy off, tests off.
 D9. The editor's MCP server. Recommended: a packaged editor starts it only with `--mcp`; a clone keeps today's
 behavior. Reason: P8, a listening port with file tools in a program other people download.
-D10. Companions of hextiles. Recommended: the first release holds `hextiles` only; `hextiles_agent` and the
+D10. Companions of power_deluxe. Recommended: the first release holds `power_deluxe` only; `power_deluxe_agent` and the
 launcher scripts stay in the repository. Reason: they need Python, a signed-in `claude` command and a host
 without invitation (P7), and the agent is not built on Windows yet (P15). The user on 2026-12-24:
 "AI agents are out of scope for now - they are future work"; the release is checked without the agent and launcher groups.
@@ -205,8 +205,8 @@ them every binary is distributed under the Affero GPL and Triangle's terms.
 D12. The assets of P20 that are not the user's:
 - Footstep patches, recommended: the user asks Andy Farnell for permission; until there is an answer a package is built without
   Footsteppr. Reason: without a licence there is no permission to redistribute.
-D13. The manual. Recommended: Markdown source as a new document `hextiles_manual` in `doc/`, shipped as one HTML file with its
-pictures inside, opened from a "Manual" item of the hextiles menu in the system's browser. Reason: one source
+D13. The manual. Recommended: Markdown source as a new document `power_deluxe_manual` in `doc/`, shipped as one HTML file with its
+pictures inside, opened from a "Manual" item of the power_deluxe menu in the system's browser. Reason: one source
 that the repository renders too, no viewer to write.
 D14. Publishing. Recommended: the workflow makes a draft release; the user publishes it after "Package test".
 Reason: two of three platforms cannot be run on a hosted runner (P14).
@@ -222,7 +222,7 @@ iterations: the same evenness on a sphere and a torus with 2000 points, in about
 D16. The least macOS version is 26.0 (the user, 2026-12-24), set in `CMakeLists.txt` and in both macOS vcpkg triplets.
 Reason: the shaders are MSL 3.2, which needs macOS 15, and the Metal 4 backend needs 26. It can be lowered to 15 later for
 a Metal 3 build. Programs built for 26 do not start on an older CI runner. Measured on macOS 27 with this target: every
-binary states 26.0, and the hextiles group `game`, the bfxr group `shell` and `erhe_usd_tests` pass.
+binary states 26.0, and the power_deluxe group `game`, the bfxr group `shell` and `erhe_usd_tests` pass.
 
 ## Design
 
@@ -256,7 +256,7 @@ CPack makes the archives (`ZIP` on Windows and macOS, `TGZ` on Linux), with one 
 name of the top directory is one for a whole configuration.
 R8. Layout of `<program>-<version>-<platform>/`: the executable and its shared libraries in one directory (on
 macOS `Contents/MacOS` and `Contents/Frameworks`), `erhe_package.txt` (R2), `res/`, `config/<program>/`, `LICENSE.txt`,
-`THIRD_PARTY_NOTICES.txt`, for the editor and hextiles `doc/manual.html`, and `README.txt` in the top directory (on macOS beside the bundle). The run path is `$ORIGIN` and
+`THIRD_PARTY_NOTICES.txt`, for the editor and power_deluxe `doc/manual.html`, and `README.txt` in the top directory (on macOS beside the bundle). The run path is `$ORIGIN` and
 `@executable_path/../Frameworks`. The libraries are the shared library targets in the link closure of the program
 (`install(RUNTIME_DEPENDENCY_SET)` leaves out what the build itself makes), and on Windows those of `InstallRequiredSystemLibraries` for
 the C runtime.
@@ -288,19 +288,19 @@ own test is that the programs start and draw from a clean directory.
 ### Workflow
 
 R16. `.github/workflows/release.yml` ([../building.md](../building.md) "Releases") runs on a pushed tag `v*` and by hand (then it stops before the release
-and keeps the archives as artifacts). Jobs: the manuals of the editor and hextiles (Linux, once, an artifact for the three package jobs);
+and keeps the archives as artifacts). Jobs: the manuals of the editor and power_deluxe (Linux, once, an artifact for the three package jobs);
 one package job per platform (`ubuntu-24.04`, `macos-latest`, `windows-2025-vs2026`) that runs
 `scripts/package.py` and `scripts/package_verify.py`; a last job with `contents: write` that checks that the
 tag equals `project(VERSION)` and that `CHANGELOG.md` has that version, writes `SHA256SUMS` over all archives,
 and runs `gh release create --draft` with the `Programs` group of the version's section as text, since GitHub takes
 at most 125000 characters. It uses the actions `build.yml` already uses and the `gh` command of the runner.
 
-## Hextiles manual
+## Power Deluxe manual
 
-What exists: `doc/hextiles.md` holds the rules a player needs ("Playing on two or more computers", "Playing",
+What exists: `doc/power_deluxe.md` holds the rules a player needs ("Playing on two or more computers", "Playing",
 "Invitations", "Players elsewhere", "Continuing a game", "Reviewing a game", "Size of the user interface")
-mixed with class names and design; the rules are in `doc/plans/hextiles_mvp.md` (R1 - R15) and
-`hextiles_features.md` (R16 on). The original manual of PowerBattle is outside the repository. The program has
+mixed with class names and design; the rules are in `doc/plans/power_deluxe_mvp.md` (R1 - R15) and
+`power_deluxe_features.md` (R16 on). The original manual of PowerBattle is outside the repository. The program has
 no help, and its About item is ImGui's.
 
 The reader plays the game, has not seen the source, and may never have played PowerBattle. The manual names no
@@ -319,14 +319,14 @@ Outline:
 14. When something fails: where the log is, what to send with a report.
 
 Kept true to the game:
-- `scripts/hextiles_manual.py` builds the manual. It takes every picture with `hextiles --headless --script`
+- `scripts/power_deluxe_manual.py` builds the manual. It takes every picture with `power_deluxe --headless --script`
   (the `screenshot` step, a fixed seed, `ERHE_DETERMINISTIC_CLOCK=1`), fills the unit and terrain tables from
-  `res/hextiles/*.json`, compares the key table with the program's commands, and converts the Markdown with pandoc to
+  `res/power_deluxe/*.json`, compares the key table with the program's commands, and converts the Markdown with pandoc to
   one HTML file with the pictures embedded.
 - The script fails when a picture's steps fail (a renamed button stops the build) and when the text names a
   window or button that the view summary of the running program does not have.
 - The release workflow builds the manual from the tagged commit; the pictures are not committed.
-- `doc/hextiles.md` keeps the design and points players to the manual; a rule is stated in the manual and the
+- `doc/power_deluxe.md` keeps the design and points players to the manual; a rule is stated in the manual and the
   plan that owns it, not in both documents of `doc/`.
 
 ## Package test
@@ -340,11 +340,11 @@ working directory is another empty one, `ERHE_USER_DIRECTORY` names a third, and
 | Every shared library resolves: `<program> --help` exits 0; `ldd`, `otool -L`, `dumpbin /dependents` name nothing outside the package and the system list of P12 / P13 | all three, on the runner |
 | `--version` prints the tag | all three, on the runner |
 | `bfxr --headless --frames 10 --screenshot`, then one group of `scripts/bfxr_verify.py --bfxr <packaged>` | Linux runner on lavapipe; Windows and macOS on a real machine |
-| `hextiles --headless --frames 10 --screenshot`; the groups `game` and `invitation` of `scripts/hextiles_verify.py --hextiles <packaged>`; one sound with `--sound silent` | as above |
+| `power_deluxe --headless --frames 10 --screenshot`; the groups `game` and `invitation` of `scripts/power_deluxe_verify.py --power_deluxe <packaged>`; one sound with `--sound silent` | as above |
 | `editor --headless --mcp`: `/health`, the default scene, `capture_screenshot`, one scene saved and loaded | as above |
 | The user root holds every written file and the package directory is unchanged (a file list before and after); the same run with the package directory read-only | as above |
 | R13 | Linux runner |
-| A double click starts each program (GNOME Files starts no program by one, and the archive has no launcher file: there from a terminal, or the user rules on a `.desktop` file); sound is heard; a hextiles game between two platforms | the user, before publishing (D14) |
+| A double click starts each program (GNOME Files starts no program by one, and the archive has no launcher file: there from a terminal, or the user rules on a `.desktop` file); sound is heard; a power_deluxe game between two platforms | the user, before publishing (D14) |
 
 `scripts/package_verify.py` holds the automatic rows and takes the archive as its argument, so the same script
 serves a runner and a real machine.
@@ -358,7 +358,7 @@ that the user starts.
 1. Done: `build.yml` builds the three programs on Windows, macOS and Linux.
 2. Done: D12. A package has no test scenes and no models (P4), and bfxr is packed without Footsteppr
    ([../bfxr.md](../bfxr.md) "Footsteppr"), which comes back with a permission: `ERHE_BFXR_FOOTSTEPPR` in the release wrapper.
-3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6). Not
+3. Done on Linux: directories for power_deluxe, bfxr, `power_deluxe_agent`, `example` and `hello_swap` (R1 - R4, R6). Not
    verified: the Windows and macOS code (executable path, per-user directory, bundle) is not compiled or run.
 4. Done on Linux: directories for the editor (R5) and `--mcp` (D9). Not verified: Windows, macOS and Android are not built;
    a fetch was run without a network only (its staging directory is in the user root); the USD parts are compiled, not run.
@@ -366,7 +366,7 @@ that the user starts.
    `ERHE_USER_DIRECTORY` in a clone: a shipped file and the user's are one asset, and nothing is written into the package.
    Checked on Windows with MSVC: the manifests, a package and user directory with a Japanese name, junctions and `subst`,
    `erhe_asset_store_tests`. Left: the manifests of a clang-cl build.
-5. Done on Linux: version 0.1.0 (D2), `--version`, the first log line (R6), the hextiles title and bfxr's About.
+5. Done on Linux: version 0.1.0 (D2), `--version`, the first log line (R6), the power_deluxe title and bfxr's About.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
 6b. Done on Linux: XXH32 from its specification, the BRDFs, the specular anti-aliasing kernels
    ([../erhe/scene_renderer.md](../erhe/scene_renderer.md) "Microfacet BRDFs") from their papers, a grid line coverage of our own
@@ -380,12 +380,12 @@ that the user starts.
    - without `build_release_<platform>/` beside the scripts, a library that only the link closure tells is not missed in the notices.
 9. macOS is done: the wrapper, the bundle, the signature, the symbols and the package test on Apple silicon
    ([../building.md](../building.md) "Packages of macOS"). Left there:
-   an icon, which no program has; the local network question of macOS, which hextiles gets without a text of its own
+   an icon, which no program has; the local network question of macOS, which power_deluxe gets without a text of its own
    (`NSLocalNetworkUsageDescription`).
    Windows packaging: built and tested there ([../building.md](../building.md) "Packages of Windows"). Left: a double click on Windows
    before 11 24H2, where the console is closed by `release_own_console()`.
-10. Built on Linux: [../hextiles_manual.md](../hextiles_manual.md), `scripts/hextiles_manual.py`, the menu item, `manual.html` in the package
-    (D13; [../hextiles.md](../hextiles.md) "The manual"). Left:
+10. Built on Linux: [../power_deluxe_manual.md](../power_deluxe_manual.md), `scripts/power_deluxe_manual.py`, the menu item, `manual.html` in the package
+    (D13; [../power_deluxe.md](../power_deluxe.md) "The manual"). Left:
     - the user reads it;
     - the menu item is not tried on Windows and macOS.
 11. Done: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
@@ -409,7 +409,7 @@ needs 2 - 6; 8 needs 7; 9 needs 7; 11 needs 8 - 10.
 - A step-3 read site that was missed shows only where its file is opened; R13 finds it on Linux as far as the
   checks reach, so R14's list of directories has to be kept with P4.
 - An Ubuntu 24.04 build excludes older distributions (D6).
-- The first start of a package compiles every shader (P6): seconds for hextiles, longer for the editor.
+- The first start of a package compiles every shader (P6): seconds for power_deluxe, longer for the editor.
 - The footstep patches of D12 hold up nothing: Footsteppr comes with a later release, when Andy Farnell gives permission.
 - Notarization later changes the bundle (hardened runtime, entitlements for the sound device and the network).
 

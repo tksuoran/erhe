@@ -1455,7 +1455,7 @@ the request, logs the URL and starts no browser; `manual` of `get_server_info` r
 
 `python3 scripts/editor_manual.py [--editor <program>] [--output <file>] [--work <directory>] [--wiki <clone>]` makes the page in about two
 minutes. It needs pandoc and Pillow, and an editor of the same commit. What the source may hold is that of
-`doc/hextiles.md` "The manual"; `scripts/manual_common.py` checks and converts both texts. The script plays the first
+`doc/power_deluxe.md` "The manual"; `scripts/manual_common.py` checks and converts both texts. The script plays the first
 session and the other steps of the text over MCP in headless editors, two at a time (1.2 - 1.5 GB of GPU memory each),
 each with a directory of its own that has the resources of a package and the committed configuration. It fails when:
 
@@ -1467,7 +1467,7 @@ each with a directory of its own that has the resources of a package and the com
 - the page is larger than 8 MiB.
 
 The browser does not resample the pictures: a script in the page (`SCRIPT` of `scripts/manual_common.py`, for the manual of
-hextiles too) shows each at a whole number of screen pixels per picture pixel. A picture can have several forms, taken at
+power_deluxe too) shows each at a whole number of screen pixels per picture pixel. A picture can have several forms, taken at
 other scales of the interface (`get_forms()`): the page shows the one with the largest ratio that the screen has, at
 `devicePixelRatio` divided by that ratio and rounded down. The pictures of the editor have one form, for a ratio of 1, so
 they have a scale of 1 below a ratio of 2. The ratio is not the scaling of the display alone: the zoom of the page counts, and Firefox
@@ -1480,7 +1480,7 @@ Font Size of 25 (`WINDOW_SIZE`, `UI_SETTINGS`). That is what an editor with a si
 wider than in the default layout where a picture has them (`WIDE_LAYOUT`).
 
 The page of the wiki (`--wiki`) has the pictures of the HTML file, in one form. GitHub shrinks those that are wider than its column of 896 pixels, which
-the wiki pages of hextiles avoid with pictures of their own (`doc/hextiles.md` "The manual").
+the wiki pages of power_deluxe avoid with pictures of their own (`doc/power_deluxe.md` "The manual").
 
 The pictures show the graphics driver of the machine; those of a release come from lavapipe. No check compares pixels.
 The release workflow makes the manual for all packages (`doc/building.md` "Releases"), and the nightly workflow makes it

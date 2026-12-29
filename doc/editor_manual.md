@@ -3,7 +3,7 @@
 Stability: experimental
 
 <!-- The text of the manual that the packages of the editor have. scripts/editor_manual.py takes its pictures and checks it.
-What the bold names, the keys and the comments in this file mean is told in doc/hextiles.md "The manual". Pictures are only in the built manual. -->
+What the bold names, the keys and the comments in this file mean is told in doc/power_deluxe.md "The manual". Pictures are only in the built manual. -->
 
 This is the manual of the erhe editor<!-- version -->, a program for making 3D scenes. You put shapes into a scene,
 move and change them, give them materials, and let physics act on them. It can also change meshes with subdivision,

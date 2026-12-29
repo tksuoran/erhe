@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 
 ROOT      = Path(__file__).resolve().parent.parent
-PROGRAMS  = ["editor", "hextiles", "bfxr"]
+PROGRAMS  = ["editor", "power_deluxe", "bfxr"]
 PLATFORMS = {"linux": "linux-x86_64.tar.gz", "macos": "macos-arm64.zip", "windows": "windows-x86_64.zip"}
 MARKER    = "erhe_package.txt"
 
@@ -139,7 +139,7 @@ def make_notes(tag, version):
     repository = os.environ.get("GITHUB_REPOSITORY", "tksuoran/erhe")
     source = f"https://github.com/{repository}/blob/{tag}/doc"
     notes = (f"{get_programs_notes(version)}\n\n{START_NOTES}\n"
-             f"Manuals, here without the pictures that the downloads have: [editor]({source}/editor_manual.md), [hextiles]({source}/hextiles_manual.md).\n\n"
+             f"Manuals, here without the pictures that the downloads have: [editor]({source}/editor_manual.md), [power_deluxe]({source}/power_deluxe_manual.md).\n\n"
              f"Changes of the libraries: [CHANGELOG.md](https://github.com/{repository}/blob/{tag}/CHANGELOG.md).\n")
     if len(notes) > MAX_NOTES:
         raise Release_error(f"the text of the release has {len(notes)} characters, more than GitHub takes ({MAX_NOTES})")

@@ -18,8 +18,8 @@ graphics device; renderer and rendergraph have only that one. The editor has one
 under `src/editor/<directory>/test/` for assets, brushes, game, geometry_graph,
 level, navigation, renderers, rig, texture_graph and transform, and
 `mcp_server_tests` (`src/editor/mcp/test/`) for its MCP server. The programs have
-`bfxr_model_tests` (`src/bfxr/test/`), `hextiles_core_tests` (`src/hextiles/core/test/`), `hextiles_net_tests`
-(`src/hextiles/net/test/`, network games over loopback), `hextiles_play_tests` (`src/hextiles/play/test/`) and `hextiles_agent_tests` (`src/hextiles/agent/test/`). `erhe_usd_tests` additionally needs `-DERHE_USD_LIBRARY=lightusd`,
+`bfxr_model_tests` (`src/bfxr/test/`), `power_deluxe_core_tests` (`src/power_deluxe/core/test/`), `power_deluxe_net_tests`
+(`src/power_deluxe/net/test/`, network games over loopback), `power_deluxe_play_tests` (`src/power_deluxe/play/test/`) and `power_deluxe_agent_tests` (`src/power_deluxe/agent/test/`). `erhe_usd_tests` additionally needs `-DERHE_USD_LIBRARY=lightusd`,
 and `erhe_physics_tests` needs a backend that simulates
 (`-DERHE_PHYSICS_LIBRARY=jolt`, the default, or `box3d`); a `box3d` tree adds
 that backend's own tests to the suite. Each builds an `erhe_<name>_tests`
@@ -178,23 +178,23 @@ test the HTTP side and the token file of the server without an editor.
 ## Verify scripts
 
 `scripts/package_verify.py` tests release packages ([building.md](building.md) "Testing a package"). It runs
-`scripts/bfxr_verify.py` and `scripts/hextiles_verify.py` with `--packaged`, which leaves their working directories
+`scripts/bfxr_verify.py` and `scripts/power_deluxe_verify.py` with `--packaged`, which leaves their working directories
 without `config/` and `res/`, so the program reads those of its package; `bfxr_verify.py --without-synth <name>` names a
 synth that the program was built without.
 
-`find_free_port()` of `scripts/hextiles_verify.py` gives a port to one caller only, of all scripts that run at the time: it holds the
+`find_free_port()` of `scripts/power_deluxe_verify.py` gives a port to one caller only, of all scripts that run at the time: it holds the
 UDP port of the same number until the process ends. A script that needs a port takes it from there.
 
-`Player` of `scripts/hextiles_verify.py`, which starts every `hextiles` of the verify scripts, of `scripts/hextiles_manual.py` and of
-`scripts/package_verify.py`, sets `ERHE_HEXTILES_LISTEN_ADDRESS=127.0.0.1` ([hextiles.md](hextiles.md) "Open to the Internet"): the lobbies of the
-tests are reached from this computer alone, and the firewall of Windows does not ask about them. `environment={"ERHE_HEXTILES_LISTEN_ADDRESS": None}`
+`Player` of `scripts/power_deluxe_verify.py`, which starts every `power_deluxe` of the verify scripts, of `scripts/power_deluxe_manual.py` and of
+`scripts/package_verify.py`, sets `ERHE_POWER_DELUXE_LISTEN_ADDRESS=127.0.0.1` ([power_deluxe.md](power_deluxe.md) "Open to the Internet"): the lobbies of the
+tests are reached from this computer alone, and the firewall of Windows does not ask about them. `environment={"ERHE_POWER_DELUXE_LISTEN_ADDRESS": None}`
 takes the variable away; one check of `--only-game` does so and reads from the system that the lobby listens at `0.0.0.0`, on Linux and Windows and
-not with `--packaged`. `find_free_port()` probes the port at `127.0.0.1`, and at all interfaces with `find_free_port("")`. `scripts/hextiles_host.py`
+not with `--packaged`. `find_free_port()` probes the port at `127.0.0.1`, and at all interfaces with `find_free_port("")`. `scripts/power_deluxe_host.py`
 keeps the value of its caller, so its host listens on all interfaces unless the variable is set.
 
 ### The Vulkan floor
 
-With a Vulkan build, `scripts/hextiles_verify.py` runs any group on less than the driver has (`doc/plans/hextiles_android.md`
+With a Vulkan build, `scripts/power_deluxe_verify.py` runs any group on less than the driver has (`doc/plans/power_deluxe_android.md`
 "Floor"):
 
 | Option | What every program of the run sees |
@@ -740,7 +740,7 @@ sanitizer entry, macOS Metal and Windows headless - also build `erhe_tests`
 and run `ctest --label-exclude "gpu|editor" --output-junit` through
 `scripts/ci_run_tests.py`; the runners have no GPU, and the tests of that set
 need no graphics device, so one entry of a platform runs them. Every
-entry but the sanitizer one then builds `hextiles` and `bfxr`. One Linux entry builds
+entry but the sanitizer one then builds `power_deluxe` and `bfxr`. One Linux entry builds
 with Clang under AddressSanitizer and UndefinedBehaviorSanitizer
 (`ERHE_USE_ASAN` / `ERHE_USE_UBSAN`, `doc/building.md`) and runs the same
 deviceless set with `UBSAN_OPTIONS=halt_on_error=1`, so an undefined
@@ -785,9 +785,9 @@ the test it occurs in. Its JUnit file, `build_ninja_linux_vulkan_gpu`,
 joins the others in the tests workflow. Tests that need a capability lavapipe
 lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
 
-The same job then builds `hextiles` and runs `scripts/hextiles_verify.py --vulkan-floor --only-zoom --only-tileset`
+The same job then builds `power_deluxe` and runs `scripts/power_deluxe_verify.py --vulkan-floor --only-zoom --only-tileset`
 ("The Vulkan floor"). That check has no JUnit file, so its failure fails the job, and the logs of its programs are
-uploaded as `hextiles-floor-logs`.
+uploaded as `power_deluxe-floor-logs`.
 
 Lavapipe converts between sRGB and linear light with approximate formulas (`lp_bld_format_srgb.c` of Mesa, which states an error
 of up to 0.42 levels of 255 for a value that is read and written). `--only-zoom` therefore allows the pixels of a fractional zoom
@@ -838,7 +838,7 @@ longest ago. The workflows keep three kinds:
 The release workflow reads the dependency sources and the vcpkg packages and
 saves no cache of its own: releases are too far apart for one to last. Its job
 "Manual" uploads its compiler cache as the artifact `compiler-cache-linux`,
-kept one day, which "Package Linux" of the same run reads, so the editor and hextiles are
+kept one day, which "Package Linux" of the same run reads, so the editor and power_deluxe are
 compiled once in a run.
 
 ## Running

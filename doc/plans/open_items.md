@@ -52,7 +52,7 @@ work.
 | `graphics_backends.md` | | 5, 6, 11, 39, 49 |
 | `quest.md` | | 1, 7, 8, 19 |
 | `network.md` | | |
-| `hextiles.md` | | |
+| `power_deluxe.md` | | |
 | `bfxr.md` | | |
 | `releases.md` | | |
 | `landing.md` | | |

@@ -1,0 +1,22 @@
+#pragma once
+
+#include <spdlog/spdlog.h>
+
+#include <memory>
+
+namespace power_deluxe {
+
+extern std::shared_ptr<spdlog::logger> log_startup;
+extern std::shared_ptr<spdlog::logger> log_frame;
+extern std::shared_ptr<spdlog::logger> log_map_window;
+extern std::shared_ptr<spdlog::logger> log_memory;
+extern std::shared_ptr<spdlog::logger> log_map_generator;
+extern std::shared_ptr<spdlog::logger> log_map_editor;
+extern std::shared_ptr<spdlog::logger> log_new_game;
+extern std::shared_ptr<spdlog::logger> log_image;
+extern std::shared_ptr<spdlog::logger> log_tile_renderer;
+extern std::shared_ptr<spdlog::logger> log_sound;
+
+void initialize_logging();
+
+}

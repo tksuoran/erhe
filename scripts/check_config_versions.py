@@ -48,7 +48,7 @@ FILES = {
     "config/editor/renderer.json":               "Renderer_config",
     "config/editor/text_renderer.json":          "Text_renderer_config",
     "config/editor/window.json":                 "Window_config",
-    "config/hextiles/windows.json":              "Windows_visibility_config",
+    "config/power_deluxe/windows.json":              "Windows_visibility_config",
 }
 
 # Files that the program makes and the repository does not have.

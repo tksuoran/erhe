@@ -43,8 +43,8 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 
 `program_directories.hpp`. A program has a resource root, which it only reads, and a user root, which is its
 working directory and holds everything it writes. `enter_program_directories("<program>")` finds both once, at
-the start of the program, before the log is opened and before there are threads. `hextiles`, `hextiles_agent`
-(as `hextiles`), `bfxr`, `editor` (what it adds: `doc/editor/config.md` "Files"), `example` and `hello_swap` call it.
+the start of the program, before the log is opened and before there are threads. `power_deluxe`, `power_deluxe_agent`
+(as `power_deluxe`), `bfxr`, `editor` (what it adds: `doc/editor/config.md` "Files"), `example` and `hello_swap` call it.
 
 - A resource root is a directory with `res/fonts/` and `config/<program>/`. A user root gets `config/<program>/` and files
   below `res/<program>/` but never `res/fonts/`, so it is not taken for one; a scratch directory needs `res/fonts/`, as with
@@ -60,7 +60,7 @@ the start of the program, before the log is opened and before there are threads.
 - The user root is made with its `config/<program>/`, and, when it is not the resource root, a small file is written there and removed as a test. When there
   is no resource root (`Enter_result::no_resource_root`), or no user root that can be made, entered and written
   (`no_user_root`), the reason goes to stderr and the program exits with 1. Nothing falls back to the package.
-- On Android the APK of hextiles has program files, which the call copies to `program/` of the internal storage
+- On Android the APK of power_deluxe has program files, which the call copies to `program/` of the internal storage
   ([../android.md](../android.md) "Program files"). That is the resource root, and the internal storage is the user root. The APK of the editor has
   none: the call does nothing and paths stay as they are, `main()` sets the working directory and `res/` is in the APK.
 
@@ -69,7 +69,7 @@ A write takes a path relative to the working directory. A read takes one of the 
 | Function | For | Gives |
 | --- | --- | --- |
 | `get_resource_path()` | What the program only reads: `res/`, a directory to list | The path below the resource root |
-| `get_configuration_path()` | What the program also writes: `config/<program>/`, the definition files of hextiles, scenes and assets of the editor | The path below the user root when it is there, else below the resource root |
+| `get_configuration_path()` | What the program also writes: `config/<program>/`, the definition files of power_deluxe, scenes and assets of the editor | The path below the user root when it is there, else below the resource root |
 | `get_user_path()` | An absolute path that is written to, or stored in a file | A path below the resource root becomes the one below the user root; another path stays |
 
 They return the path unchanged when the roots are one directory or none was entered. A file has one name in both roots:
@@ -94,7 +94,7 @@ is the first line of the log. `erhe::file` takes the text from the program and d
 
 A path in a `std::string` is UTF-8 in this repository, and code converts with `to_string()` and `from_string()`, or with
 `path.string()` and `path{text}`. On Windows the second pair uses the code page of the process, and throws for a name outside it.
-So the programs `editor`, `hextiles`, `hextiles_agent` and `bfxr` have the application manifest
+So the programs `editor`, `power_deluxe`, `power_deluxe_agent` and `bfxr` have the application manifest
 `cmake/windows_executable.manifest`, which makes that code page UTF-8; it takes effect on Windows 10 version 1903 and later. A new
 program calls `erhe_target_windows_manifest(<target>)` (`cmake/functions.cmake`), and CMake merges the file with the manifest of the
 linker. The manifest says nothing about DPI awareness, which SDL sets at run time. The arguments of `main()` are UTF-8 too:
@@ -139,7 +139,7 @@ that at the load, and a run that keeps its files as they are (an automated one) 
 the caller does not write the file. The user is told, since a change made in this program is then not kept.
 
 A notice is a text for the user about a file, also from `add_file_notice()` for a file that was not written. Notices wait in a
-queue, guarded by a mutex, until the program shows them: the editor in its status bar, hextiles in its menu window, each with
+queue, guarded by a mutex, until the program shows them: the editor in its status bar, power_deluxe in its menu window, each with
 a "Dismiss" button. `initialize_logging(configuration_path)` reads the log levels of a program and reports that file too.
 
 ## Writing several files

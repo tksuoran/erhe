@@ -959,7 +959,7 @@ automated, `--no-scene` + `load_scene bistro_quest.glb`, 3 runs, VmHWM.
    codegen defect to fix separately). Tests: `erhe_utility_tests` 3/3 (new
    target), `erhe_gltf_tests` 17/17, `erhe_gltf_gpu_tests` 2/2,
    `erhe_scene_renderer_gpu_tests` 34/34, `ctest -R Mcp_` 92/95 (the 3
-   ImGui hierarchy-row cases fail at HEAD too). `example`, `hextiles`,
+   ImGui hierarchy-row cases fail at HEAD too). `example`, `power_deluxe`,
    `hello_swap` build.
 
    | | step 1 | step 2 |
@@ -1094,7 +1094,7 @@ automated, `--no-scene` + `load_scene bistro_quest.glb`, 3 runs, VmHWM.
    its deferred phase, i.e. with geometry-path optimized variants); `ctest
    -LE editor` 1943/1943 (one earlier `-j 6` run had 3 failures that passed
    on rerun and in a second full run), `ctest -R Mcp_` 93/96 (the same 3
-   ImGui cases); `example`, `hextiles`, `hello_swap` build.
+   ImGui cases); `example`, `power_deluxe`, `hello_swap` build.
 7. **Spec, schema and format signature.** Finish
    `ERHE_gpu_vertex_streams.md` + schema;
    `get_vertex_format_signature()`. Gates: `check_doc_links.py`; signature

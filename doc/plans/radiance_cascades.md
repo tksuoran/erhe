@@ -307,7 +307,7 @@ selection and skeleton, trace, merge, reduce and render, the
 [../editor/radiance_cascades.md](../editor/radiance_cascades.md) and
 [../editor/ddgi.md](../editor/ddgi.md) "History reset", "Bounces"; section
 10 holds the measurements the gates are judged by. Each further step
-builds the editor, `src/example`, `src/hello_swap`, `src/hextiles`, keeps
+builds the editor, `src/example`, `src/hello_swap`, `src/power_deluxe`, keeps
 Vulkan validation clean, and re-runs `scripts/gi_verify.py` and
 `scripts/rc_texel_verify.py`.
 

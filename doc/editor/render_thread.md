@@ -360,7 +360,7 @@ one `Frame_phase` per role, unsynchronized by design: the ids are set once
 by the role thread before any frame, and each phase is written and read by
 one thread (in inline mode the main thread owns both). Every assert is a
 no-op while the role it compares against is unset, so the unit tests, the
-GPU tests, `src/example`, `hello_swap`, `hextiles` and the editor's init pump
+GPU tests, `src/example`, `hello_swap`, `power_deluxe` and the editor's init pump
 are outside the frame model.
 
 - Render side (`assert_render_thread` + `assert_frame_phase(r_render)`):

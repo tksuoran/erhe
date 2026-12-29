@@ -42,7 +42,7 @@ Bind_group_layout_impl::Bind_group_layout_impl(Device& device, const Bind_group_
     //    that binding. Its base unit is the binding_point and its count
     //    is the binding's array_size. No implicit s_texture is added.
     //
-    // 2. No explicit texture-heap binding (scene renderer, hextiles): the
+    // 2. No explicit texture-heap binding (scene renderer, power_deluxe): the
     //    implicit s_texture fills the texture units past the last
     //    dedicated combined_image_sampler. Base is the max dedicated
     //    end (binding_point + descriptor_count) and count is whatever
@@ -120,7 +120,7 @@ Bind_group_layout_impl::Bind_group_layout_impl(Device& device, const Bind_group_
     // On the GL sampler-array path the texture heap reads its materials
     // from an "s_texture" sampler2D array in the default uniform block.
     // If no caller-supplied binding already declared a texture-heap
-    // sampler (scene renderer, hextiles), add it here implicitly so
+    // sampler (scene renderer, power_deluxe), add it here implicitly so
     // callers don't have to replicate the sizing logic. Skip the
     // implicit add if any existing binding is already named "s_texture"
     // (Text_renderer uses that name for its single font sampler). On

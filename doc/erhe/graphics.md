@@ -128,7 +128,7 @@ A device frame is bracketed by its frame start and `Device::end_frame()`.
 The frame start has two halves, `Device::wait_for_frame_start()` and
 `Device::acquire_frame_slot(frame_id)`; `Device::wait_frame()` calls both,
 for callers that run the whole frame on one thread (`src/example`,
-`src/hello_swap`, `src/hextiles`, the GPU tests, the editor's init pump).
+`src/hello_swap`, `src/power_deluxe`, the GPU tests, the editor's init pump).
 In between, callers obtain one or more
 `Command_buffer` instances from `Device::get_command_buffer(thread_slot)`,
 optionally engage the window swapchain via
@@ -284,7 +284,7 @@ submit all run in R. It uses the thread slots this way:
 | 6 | Lightmap bake and lightmap streamer helper command buffers |
 | 7 | Synchronous readback and export command buffers (ray trace readback, mesh component readback, texture graph export) |
 
-`src/example`, `src/hello_swap` and `src/hextiles` run the whole bracket on
+`src/example`, `src/hello_swap` and `src/power_deluxe` run the whole bracket on
 one thread.
 
 ## Device refusal
@@ -296,7 +296,7 @@ one alone, and `what()` all of them in one line. The device has then logged the
 reasons at `critical` level, shown them in a message box where a person started
 the program (`doc/erhe/window.md` "Start failures"), and released what it had
 made, so the window is still usable and a program can go on with another graphics
-API. hextiles, bfxr, example and hello_swap end with exit code 1; the editor
+API. power_deluxe, bfxr, example and hello_swap end with exit code 1; the editor
 ends as for every exception of its initialization. The Vulkan backend throws it
 (`doc/erhe/vulkan_backend.md` "Version and requirements"); the other backends
 never do.
@@ -495,7 +495,7 @@ shader; the name / type / is_texture_heap information lives on the binding.
 On the GL sampler-array and Metal argument-buffer paths, if no binding is
 marked `is_texture_heap=true` and no binding is already named `s_texture`,
 the impl appends an implicit `s_texture` array sized to the leftover texture
-units. This is a convenience for callers (scene renderer, hextiles) that
+units. This is a convenience for callers (scene renderer, power_deluxe) that
 just want "all leftover units available for material textures". Callers that
 use a custom name or size (imgui's `s_textures`, rendering_test cells)
 declare an explicit texture-heap binding and the implicit add is skipped.
