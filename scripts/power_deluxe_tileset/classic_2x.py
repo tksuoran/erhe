@@ -8,6 +8,7 @@ from PIL import Image
 
 SETS = Path(__file__).resolve().parents[2] / "res/power_deluxe/tilesets"
 BASE_COUNT = 56
+PEAK_TILES = range(BASE_COUNT + 64, BASE_COUNT + 2 * 64)
 FOREST_START = BASE_COUNT + 2 * 64
 MOUNTAIN_START = BASE_COUNT + 3 * 64
 WATER_START = BASE_COUNT + 5 * 64
@@ -375,7 +376,7 @@ def contour_sample(center, neighbors):
     return edge
 
 
-def dither_slopes(tile, result, contours):
+def dither_slopes(tile, result, contours, index):
     src, dst = tile.load(), result.load()
     # Gray ramps that border each tint on Classic's slopes, from sun to shadow.
     ramps = {
@@ -417,6 +418,8 @@ def dither_slopes(tile, result, contours):
                 lifted.add((x, y))
         # Match local pigment density with a soft footprint, repelling adjacent samples.
         scores = {}
+        # Warm glints also appear inside unbroken snowfields.
+        snow_glint = index in PEAK_TILES and color[0] == 239
         radius_squared = 5 if color[0] in (239, 129) else 10
         for x, y in interior - anchors:
             if dst[x, y][0] not in ramp:
@@ -427,8 +430,7 @@ def dither_slopes(tile, result, contours):
             if abs(luma(color) - luma(src[i, j])) > 36:
                 continue
             distances = [(x - 2 * a - 0.5)**2 + (y - 2 * b - 0.5)**2 for a, b in sources]
-            # Tint only the margins of the brightest faces.
-            if dst[x, y][0] == 240 and sum(
+            if not snow_glint and dst[x, y][0] == 240 and sum(
                 dst[p][0] == 240 for p in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
             ) >= 3:
                 continue
@@ -544,14 +546,16 @@ def refine_crest(dst, i, j, center, neighbors):
         dst[x, y] = min(tones, key=lambda c: (c not in facing, abs(luma(c) - level)))
 
 
-def dither_gray_pairs(src, dst, edges):
+def dither_mountain_pairs(src, dst, edges, index):
     # Both diagonals must agree to distinguish a checkerboard from a bend in a ridge.
-    grays = (64, 96, 144, 192, 240)
+    shades = (64, 96, 144, 192, 240)
+    if index in PEAK_TILES:
+        shades += (129, 239)
     borders = set()
     for i in range(13):
         for j in range(11):
             a, b = src[i, j], src[i + 1, j]
-            if a == b or a[0] not in grays or b[0] not in grays:
+            if a == b or a[0] not in shades or b[0] not in shades:
                 continue
             if (src[i, j + 1], src[i + 1, j + 1]) == (b, a):
                 for k in (0, 1):
@@ -569,7 +573,10 @@ def dither_gray_pairs(src, dst, edges):
             continue
         i, j = left
         u, v = right[0] - i, right[1] - j
-        shift = int(src[left] > src[right])
+        shift = int(luma(src[left]) > luma(src[right]))
+        # Along horizontal peak seams only the inner row can change.
+        if index in PEAK_TILES and u and j in (0, 11):
+            shift = int(j == 0)
         x, y = 2 * i + u + shift * v, 2 * j + v + shift * u
         p, q = (x, y), (x + u, y + v)
         if not all(0 < b < 23 and inset(b) < a < 27 - inset(b) for a, b in (p, q)):
@@ -578,7 +585,32 @@ def dither_gray_pairs(src, dst, edges):
             dst[p], dst[q] = dst[q], dst[p]
 
 
-def refine_mountain(tile, result):
+def soften_snowline(tile, result, protected):
+    # Use the tile's intermediate gray along stepped snow-to-rock boundaries.
+    mid = next((c for _, c in tile.getcolors() if c[0] == 192), None)
+    if mid is None:
+        return
+    src, dst = tile.load(), result.load()
+    for i in range(1, 13):
+        for j in range(1, 11):
+            if (i, j) in protected or src[i, j][0] not in (144, 240):
+                continue
+            center = src[i, j][0]
+            other = 144 if center == 240 else 240
+            for u, v in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+                if src[i + u, j + v][0] != other:
+                    continue
+                sides = {src[i + u, j][0], src[i, j + v][0]}
+                if sides not in ({center}, {other}):
+                    continue
+                if src[i - u, j][0] != center or src[i, j - v][0] != center:
+                    continue
+                x, y = 2 * i + (u > 0), 2 * j + (v > 0)
+                if dst[x, y][0] in (144, 240) and inset(y) < x < 27 - inset(y):
+                    dst[x, y] = mid
+
+
+def refine_mountain(tile, result, index):
     src, dst = tile.load(), result.load()
     # Classic's red channel distinguishes all mountain pigments.
     lit = {240, 239, 192, 129}
@@ -658,9 +690,12 @@ def refine_mountain(tile, result):
         if candidates:
             _, a, b = min(candidates)
             dst[a, b] = color
-    dither_slopes(tile, result, contours)
-    dither_shadow(tile, result, contours)
-    dither_gray_pairs(src, dst, edges)
+    dither_slopes(tile, result, contours, index)
+    if index not in PEAK_TILES:
+        dither_shadow(tile, result, contours)
+    dither_mountain_pairs(src, dst, edges, index)
+    if index in PEAK_TILES:
+        soften_snowline(tile, result, edges)
 
 
 def enlarge(tile, index, baseline):
@@ -679,8 +714,8 @@ def enlarge(tile, index, baseline):
     if baseline:
         return result
 
-    if MOUNTAIN_START <= index < MOUNTAIN_START + 64:
-        refine_mountain(tile, result)
+    if index in PEAK_TILES or (MOUNTAIN_START <= index < MOUNTAIN_START + 64):
+        refine_mountain(tile, result, index)
         return result
 
     if index in (36, 37):
