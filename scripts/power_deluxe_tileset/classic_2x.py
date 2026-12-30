@@ -68,7 +68,132 @@ def refine_plain(tile, result, index):
                     keep -= 1
 
 
-def refine_marks(tile, result):
+def redistribute(tile, result, dots, index):
+    src, dst = tile.load(), result.load()
+    target = {c: 4 * n for n, c in tile.getcolors() if c[3]}
+    counts = Counter({c: n for n, c in result.getcolors() if c[3]})
+    points = [(x, y) for y in range(24) for x in range(inset(y), 28 - inset(y))]
+    protected = set(dots)
+    blocked = defaultdict(set)
+    for (x, y), color in dots.items():
+        for a in range(x - 1, x + 2):
+            for b in range(y - 1, y + 2):
+                blocked[a, b].add(color)
+
+    # Anchor one original sample per quad, preferring the interior of a patch.
+    offsets = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v]
+    rings = {(x, y): [(x + u, y + v) for u, v in offsets
+                      if 0 <= y + v < 24 and inset(y + v) <= x + u < 28 - inset(y + v)] for x, y in points}
+    anchors = {}
+    for p in points:
+        q = p[0] // 2, p[1] // 2
+        if dst[p] == src[q]:
+            score = sum(dst[n] == dst[p] for n in rings[p])
+            anchors[q] = max(anchors.get(q, (-1, p)), (score, p))
+    assert len(anchors) == 132
+    protected.update(p for _, p in anchors.values())
+
+    # Measure each pigment's tendency to form patches in the original.
+    contacts = Counter()
+    total = Counter()
+    for i, j in anchors:
+        c = src[i, j]
+        for u, v in offsets:
+            if (i + u, j + v) in anchors:
+                contacts[c, src[i + u, j + v]] += 1
+                total[c] += 1
+    affinity = {c: contacts[c, c] / total[c] for c in target}
+    candidates = [p for p in points if p not in protected]
+    local = {}
+    for x, y in candidates:
+        weights = Counter()
+        for i in range(max(0, x // 2 - 2), min(14, x // 2 + 3)):
+            for j in range(max(0, y // 2 - 2), min(12, y // 2 + 3)):
+                if src[i, j][3]:
+                    weights[src[i, j]] += 1 / (8 + (4 * i + 1 - 2 * x)**2 + (4 * j + 1 - 2 * y)**2)
+        local[x, y] = weights
+    # Penalize clumps of fine marks over a wider radius than the immediate ring.
+    kernel = [(u, v, 1 / (u*u + v*v)) for v in range(-4, 5) for u in range(-4, 5) if 0 < u*u + v*v <= 16]
+    spread = {(x, y): [((x + u, y + v), w) for u, v, w in kernel if (x + u, y + v) in rings]
+              for x, y in candidates}
+    remaining = set(candidates)
+    for color in sorted(target, key=lambda c: (target[c], c)):
+        def score(p):
+            ring = rings[p]
+            same = sum(dst[n] == color for n in ring) / len(ring)
+            old = sum(dst[n] == dst[p] for n in ring) / len(ring)
+            crowding = sum(weight for q, weight in spread[p] if dst[q] == color)
+            contact = contacts[color, dst[p]] / total[color]
+            return (3 * contact + 5 * local[p][color] - 1.5 * abs(same - affinity[color])
+                    - max(0, 0.45 - affinity[color]) * crowding
+                    + 0.4 * (old - affinity[dst[p]]))
+
+        for _ in range(target[color] - counts[color]):
+            choices = [p for p in candidates if p in remaining and dst[p] != color and color not in blocked[p]]
+            p = max((q for q in choices if counts[dst[q]] > target[dst[q]]), key=score)
+            # If surplus pixels are outside the feature, move its boundary first.
+            if local[p][color] < 0.06:
+                q = max(choices, key=score)
+                if counts[dst[q]] <= target[dst[q]] and local[q][color] > local[p][color]:
+                    donors = [r for r in remaining if counts[dst[r]] > target[dst[r]] and dst[q] not in blocked[r]]
+                    if donors:
+                        r = max(donors, key=lambda r: (local[r][dst[q]], r))
+                        if local[r][dst[q]] > local[p][color]:
+                            counts[dst[r]] -= 1
+                            counts[dst[q]] += 1
+                            dst[r] = dst[q]
+                            remaining.remove(r)
+                            p = q
+            remaining.remove(p)
+            counts[dst[p]] -= 1
+            dst[p] = color
+            counts[color] += 1
+    assert counts == target
+
+    # Apply frequency matching to ground textures, preserving structural silhouettes.
+    if index not in (7, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 36, 37, 41, 43, 44, 50, 52, 53, 54):
+        return
+    match_texture(src, dst, anchors, rings, spread, blocked, local)
+
+
+def match_texture(src, dst, anchors, rings, spread, blocked, local):
+    # Trade nearby samples to recover the source rate of horizontal and vertical changes.
+    axes = ((0, 1), (0, -1), (1, 0), (-1, 0))
+
+    def edges(p, domain):
+        x, y = p
+        return [(x + u, y + v) for u, v in axes if (x + u, y + v) in domain]
+
+    source_pairs = [(p, q) for p in anchors for q in edges(p, anchors)]
+    rate = sum(src[p] != src[q] for p, q in source_pairs) / len(source_pairs)
+    adjacent = {p: edges(p, rings) for p in rings}
+    deficit = round(sum(rate - (dst[p] != dst[q]) for p in rings for q in adjacent[p]) / 2)
+    # Visit scattered positions so early gains do not all land at the top.
+    for p in sorted(spread, key=lambda p: (p[0] * 73 + p[1] * 137 + p[0] * p[1] * 31) % 101):
+        if deficit <= 0:
+            break
+        best = None
+        gain = 0
+        for q, _ in spread[p]:
+            if q not in spread or dst[p] == dst[q] or dst[p] in blocked[q] or dst[q] in blocked[p]:
+                continue
+            if not local[p][dst[q]] or not local[q][dst[p]]:
+                continue
+            delta = sum((dst[n] == dst[a]) - (dst[n] == dst[b])
+                        for a, b in ((p, q), (q, p)) for n in adjacent[a] if n != b)
+            if delta <= gain:
+                continue
+            # Avoid checkerboards that gain axial contrast by losing diagonal contrast.
+            diagonal = sum((dst[n] == dst[a]) - (dst[n] == dst[b])
+                           for a, b in ((p, q), (q, p)) for n in rings[a] if n != b and n not in adjacent[a])
+            if diagonal >= 0:
+                gain, best = delta, q
+        if best and gain >= 2:
+            dst[p], dst[best] = dst[best], dst[p]
+            deficit -= gain
+
+
+def refine_marks(tile, result, index):
     src, dst = tile.load(), result.load()
     links_by_pixel = {}
     for j in range(12):
@@ -128,6 +253,7 @@ def refine_marks(tile, result):
             continue
         dst[x, y] = votes.most_common(1)[0][0]
 
+    redistribute(tile, result, dots, index)
     for (x, y), color in dots.items():
         assert dst[x, y] == color
         assert all(
@@ -155,7 +281,7 @@ def enlarge(tile, index, baseline):
 
     if index in (36, 37):
         refine_plain(tile, result, index)
-        refine_marks(tile, result)
+        refine_marks(tile, result, index)
         return result
 
     for j in range(1, 11):
@@ -182,7 +308,7 @@ def enlarge(tile, index, baseline):
                             and src[i - u, j] == src[i, j - v] == center):
                         dst[2 * i + (u > 0), 2 * j + (v > 0)] = side
     if index < BASE_COUNT:
-        refine_marks(tile, result)
+        refine_marks(tile, result, index)
     return result
 
 
