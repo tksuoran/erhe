@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT     = Path(__file__).resolve().parent.parent
 PROJECT  = ROOT / "android-power_deluxe"
-PACKAGE  = "com.neuresten.power_deluxe" # applicationId
+PACKAGE  = "com.neuresten.power_deluxe.dev" # of an APK that build makes; the store has no suffix
 ACTIVITY = f"{PACKAGE}/org.erhe.power_deluxe.PowerDeluxeActivity" # the Java package is the namespace
 LOG_FILE = "files/logs/log.txt" # in the internal storage
 
@@ -253,6 +253,8 @@ def build(arguments):
     wrapper = ROOT / "android-project" / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
     command = [str(wrapper), "-p", str(PROJECT), "--console=plain", f"-PpythonExecutable={sys.executable}",
                "bundleRelease" if arguments.bundle else "assembleRelease" if arguments.release else "assembleDebug"]
+    if not arguments.bundle:
+        command.append("-PpowerDeluxeLocal")
     if arguments.version_code is not None:
         command.append(f"-PpowerDeluxeVersionCode={arguments.version_code}")
     if arguments.jobs is not None:

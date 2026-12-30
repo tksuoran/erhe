@@ -39,6 +39,12 @@ android {
         minSdk        = 29
         targetSdk     = 36
         versionCode   = powerDeluxeVersionCode
+        // -PpowerDeluxeLocal: an app of its own, which installs beside the one of the Play store
+        def isLocal = project.hasProperty('powerDeluxeLocal')
+        if (isLocal) {
+            applicationIdSuffix = '.dev'
+        }
+        manifestPlaceholders = [appLabel: isLocal ? 'Power Deluxe Dev' : '@string/app_name']
         versionName   = powerDeluxeVersionName
         externalNativeBuild {
             cmake {

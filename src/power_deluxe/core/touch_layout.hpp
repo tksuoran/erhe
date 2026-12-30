@@ -40,8 +40,8 @@ enum class Info_density : unsigned int
 
 enum class Command_display : unsigned int
 {
-    all,      // one that is not possible now is grey and tells why
-    possible  // its place is empty
+    all,            // one that is not possible now is grey and tells why
+    possible_first  // the same, but of two commands of one place only one is shown, a possible one before others
 };
 
 // The places of everything in the touch interface, in dp from the top left of the window (doc/power_deluxe.md "Touch interface")

@@ -287,12 +287,13 @@ void Unit_orders::wake(const unit_id_t unit)
     std::erase(m_sentries, unit);
 }
 
-void Unit_orders::set_move_to(const Game_state& state, const unit_id_t unit, const Tile_coordinate target)
+void Unit_orders::set_move_to(const Game_state& state, const unit_id_t unit, const Tile_coordinate target, const Fuel_rule fuel_rule)
 {
     cancel_move_to(unit);
     const Unit& own_unit = *state.find_unit(unit);
     Move_to&    order    = m_move_tos.emplace_back();
     order.unit            = unit;
+    order.fuel_rule       = fuel_rule;
     order.target          = target;
     order.hit_points      = own_unit.hit_points;
     order.terrain_defense = own_unit.terrain_defense;
@@ -741,7 +742,7 @@ auto Unit_orders::plan_step(
         out_stop_reason = "it is almost out of fuel";
         return Step::stop;
     }
-    const bool keeps_way_back = (order.rule == Target_rule::go_near) && (order.fuel_rule == Fuel_rule::keep_way_back);
+    const bool keeps_way_back = order.fuel_rule == Fuel_rule::keep_way_back;
     if (keeps_way_back && is_aircraft(unit_type) && loses_way_back(tiles, state, unit, out_target)) {
         out_stop_reason = "farther on its fuel would not bring it back to an own city or carrier";
         return Step::stop;

@@ -444,12 +444,15 @@ auto Game::get_background_hosting() const -> Background_hosting
 
 void Game::suspend()
 {
+    m_is_suspended = true;
     m_sound_player.suspend();
     save_view_settings(); // a slider that is held has not stored them yet, and the system can end the program from now on
 }
 
 void Game::resume()
 {
+    m_is_suspended        = false;
+    m_bot_rejoin_failures = 0;
     m_sound_player.resume();
     m_resume_rejoin.on_resume();
     if (is_lost()) {
@@ -589,21 +592,56 @@ auto Game::is_observer() const -> bool
 
 void Game::poll_bots()
 {
+    if (m_bots.empty()) {
+        return;
+    }
+    const bool is_playing    = m_session->get_session_state() == Session_state::playing;
+    const bool is_bot_only   = !has_others_to_host(); // before a bot is erased
+    bool       is_bot_gone   = false;
+    bool       are_all_there = true;
     std::erase_if(
         m_bots,
-        [this](const std::unique_ptr<Bot_player>& bot) -> bool {
+        [this, is_playing, &is_bot_gone, &are_all_there](const std::unique_ptr<Bot_player>& bot) -> bool {
             bot->poll(0);
             const Client_session& client = bot->get_session();
+            are_all_there = are_all_there && (client.get_session_state() == Session_state::playing);
             if (client.get_session_state() != Session_state::closed) {
                 return false;
             }
             // A process that stood still for too long loses the connection to itself, at either end of it
-            const bool is_lost    = (client.get_end() == Session_end::connection_lost) || (client.get_end() == Session_end::closed_by_host);
-            const bool can_return = is_lost && (m_session->get_session_state() == Session_state::playing);
             const std::string token = client.get_token();
-            return !can_return || !bot->rejoin(get_own_host_address(m_listen_address), m_host_port, token, m_host_session->get_key());
+            const bool is_lost =
+                (client.get_end() == Session_end::connection_lost) || (client.get_end() == Session_end::closed_by_host) ||
+                ((client.get_end() == Session_end::connect_failed) && !token.empty()); // Android blocks the network of a program in the background
+            if ((client.get_end() == Session_end::connect_failed) && !m_is_suspended) {
+                ++m_bot_rejoin_failures;
+            }
+            const bool can_return = is_lost && is_playing;
+            const bool is_erased  = !can_return || !bot->rejoin(get_own_host_address(m_listen_address), m_host_port, token, m_host_session->get_key());
+            is_bot_gone = is_bot_gone || (is_erased && is_playing);
+            return is_erased;
         }
     );
+
+    constexpr int max_rejoin_failures = 3;
+    if (is_playing && are_all_there && !is_bot_gone) {
+        m_bot_rejoin_failures   = 0;
+        m_has_restarted_for_bot = false;
+    } else if ((is_bot_gone || (m_bot_rejoin_failures >= max_rejoin_failures)) && is_bot_only && !m_is_suspended && !m_has_restarted_for_bot) {
+        restart_for_bot();
+    }
+}
+
+void Game::restart_for_bot()
+{
+    const std::filesystem::path& path = m_host_session->get_recording_path();
+    if (path.empty()) {
+        return;
+    }
+    log_new_game->warn("A bot cannot come back: the game is left and continued from its recording");
+    m_has_restarted_for_bot = true;
+    m_bot_rejoin_failures   = 0;
+    request_continue(path, m_host_port, std::nullopt, std::nullopt, Start_policy::when_complete);
 }
 
 auto Game::can_add_bot() const -> bool
@@ -1174,10 +1212,12 @@ void Game::order_selected(const Tile_coordinate target, const Order_mode mode)
         }
         return;
     }
+    // Without the question the player has opted out: the aircraft flies where it is told
+    const Fuel_rule fuel_rule = (m_view_settings_store.get().fuel_warning == Fuel_warning::on) ? Fuel_rule::keep_way_back : Fuel_rule::may_be_lost;
     if (mode == Order_mode::go_to) {
-        m_control.go_to_selected(target);
+        m_control.go_to_selected(target, fuel_rule);
     } else {
-        m_control.order_selected(target);
+        m_control.order_selected(target, fuel_rule);
     }
 }
 
@@ -1208,9 +1248,9 @@ void Game::answer_fuel_question(const Fuel_answer answer)
     switch (answer) {
         case Fuel_answer::ignore: {
             if (question.mode == Order_mode::go_to) {
-                m_control.go_to_selected(question.target);
+                m_control.go_to_selected(question.target, Fuel_rule::may_be_lost);
             } else {
-                m_control.order_selected(question.target);
+                m_control.order_selected(question.target, Fuel_rule::may_be_lost);
             }
             break;
         }

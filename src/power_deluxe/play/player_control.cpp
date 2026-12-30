@@ -311,7 +311,12 @@ void Player_control::on_view(const Player_view& view)
     if (!m_has_view) {
         m_tiles = m_session->get_tiles(); // they do not change after the start
         m_odds_calculator.emplace(*m_tiles);
+        m_turn_summary.clear();
     }
+    if (was_mine && !is_mine && m_has_view) {
+        m_turn_summary.clear(); // the own turn has ended: what comes now is for the next one
+    }
+    m_turn_summary.add(view);
     if (has_step_handler()) {
         make_view_step(view, m_step);
         notify_step(m_step, m_has_view ? Step_kind::next : Step_kind::jump); // the first one after a rejoin too
@@ -800,7 +805,7 @@ void Player_control::move_selected(const direction_t direction)
     }
 }
 
-void Player_control::order_selected(const Tile_coordinate target)
+void Player_control::order_selected(const Tile_coordinate target, const Fuel_rule fuel_rule)
 {
     const Unit* const unit = get_selected_unit();
     if (!can_command() || (unit == nullptr)) {
@@ -829,7 +834,7 @@ void Player_control::order_selected(const Tile_coordinate target)
         m_message = c_str(Command_result::unit_is_carried);
         return;
     }
-    static_cast<void>(order_move_to(unit->id, target)); // a refusal is the message
+    static_cast<void>(order_move_to(unit->id, target, fuel_rule)); // a refusal is the message
 }
 
 auto Player_control::check_step(const Unit& unit, const Tile_coordinate target) -> Command_result
@@ -874,9 +879,6 @@ auto Player_control::loses_way_back(const Tile_coordinate target, const Order_mo
         return false;
     }
     const Game_state& state = m_known.get_state();
-    if (((mode == Order_mode::go_to) || !is_neighbor(state.map, unit->location, target)) && is_aircraft(unit_type)) {
-        return false; // its move-to stops before that (Fuel_rule::keep_way_back)
-    }
     Route_planner planner{*m_tiles};
     planner.start(state, *unit, m_path_mode, Refuel_place::own_city_or_carrier);
     const std::optional<int> steps_now = planner.get_steps_back(unit->location);
@@ -888,7 +890,7 @@ auto Player_control::loses_way_back(const Tile_coordinate target, const Order_mo
     return (route.result == Path_result::ok) && !route.can_return;
 }
 
-void Player_control::go_to_selected(const Tile_coordinate target)
+void Player_control::go_to_selected(const Tile_coordinate target, const Fuel_rule fuel_rule)
 {
     const Unit* const unit = get_selected_unit();
     if (!can_command() || (unit == nullptr)) {
@@ -900,7 +902,7 @@ void Player_control::go_to_selected(const Tile_coordinate target)
         return;
     }
     m_aim = Order_aim{};
-    static_cast<void>(order_move_to(unit->id, target)); // a refusal is the message
+    static_cast<void>(order_move_to(unit->id, target, fuel_rule)); // a refusal is the message
 }
 
 void Player_control::order_way_back()
@@ -933,14 +935,14 @@ auto Player_control::find_move_to_path(const Unit& unit, const Tile_coordinate t
     return find_path(*m_tiles, state, unit, target, m_path_mode, out_path, moving);
 }
 
-auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target) -> Path_result
+auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target, const Fuel_rule fuel_rule) -> Path_result
 {
     const Game_state& state  = m_known.get_state();
     const Path_result result = find_move_to_path(*state.find_unit(unit), target, m_path);
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {
         m_orders.wake(unit);
-        m_orders.set_move_to(state, unit, target);
+        m_orders.set_move_to(state, unit, target, fuel_rule);
     }
     take_steps();
     return result;

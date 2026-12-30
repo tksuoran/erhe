@@ -116,6 +116,11 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U45 (user, 2026-12-29): "On android, disable user names, the player names shall be hard coded to
   the color (white, yellow, red, blue)." The seats have the colors of their units, which are white,
   yellow, blue and red in this order.
+- U46 (user, 2026-12-29): "The your turn dialog should state which turn it is, and it should summarize
+  reports that follow: How many units were attacked, lost, and produced, how many enemy units were
+  seen for each player".
+- U47 (user, 2026-12-30): "In portrait layout the disabled buttons are not shown at all". A portrait
+  screen shows them in grey too.
 
 ## Floor
 

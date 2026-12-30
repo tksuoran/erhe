@@ -49,6 +49,25 @@ public:
 // "Ann 3 cities 10 units, Bob ..." of Player_view::player_counts; empty while the game runs
 [[nodiscard]] auto describe_player_counts(const Player_view& view, Report_wording wording) -> std::string;
 
+// What happened to a player since the end of their last turn, for the "Your turn" question
+class Turn_summary
+{
+public:
+    void clear();
+    void add  (const Player_view& view); // every view, in order
+
+    [[nodiscard]] auto get_attacked_count() const -> int;
+    [[nodiscard]] auto get_lost_count    () const -> int;
+    [[nodiscard]] auto get_produced_count() const -> int;
+    [[nodiscard]] auto get_seen_count    (int player) const -> int; // different units of that player
+
+private:
+    std::vector<unit_id_t>              m_attacked;
+    std::vector<std::vector<unit_id_t>> m_seen; // by player
+    int                                 m_lost_count    {0};
+    int                                 m_produced_count{0};
+};
+
 class Report_log
 {
 public:

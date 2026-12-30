@@ -136,6 +136,9 @@ python3 scripts/power_deluxe_android.py log              # logs/log.txt of the d
 python3 scripts/power_deluxe_android.py uninstall --yes  # deletes the saved games
 ```
 
+- An APK that the script builds is the application `com.neuresten.power_deluxe.dev`, "Power Deluxe
+  Dev" (`-PpowerDeluxeLocal`), so that it installs beside the version of the Play store; the bundle
+  has the store's id and name. `install`, `run`, `stop`, `log` and `uninstall` act on the Dev application.
 - The SDK and JDK are those of "Toolchain": `ANDROID_HOME` and `JAVA_HOME`, or
   else the usual places.
 - With more than one device, the commands that use one need `--device <serial>`

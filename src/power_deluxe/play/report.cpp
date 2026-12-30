@@ -317,4 +317,90 @@ auto Report_log::get_new_count() const -> int
     return m_new_count;
 }
 
+namespace {
+
+void add_unique(std::vector<unit_id_t>& units, const unit_id_t unit)
+{
+    if (std::find(units.begin(), units.end(), unit) == units.end()) {
+        units.push_back(unit);
+    }
+}
+
+}
+
+void Turn_summary::clear()
+{
+    m_attacked.clear();
+    for (std::vector<unit_id_t>& units : m_seen) {
+        units.clear();
+    }
+    m_lost_count     = 0;
+    m_produced_count = 0;
+}
+
+void Turn_summary::add(const Player_view& view)
+{
+    if (m_seen.size() < view.players.size()) {
+        m_seen.resize(view.players.size());
+    }
+    for (const Enemy_unit& unit : view.enemy_units) {
+        if ((unit.player >= 0) && (static_cast<std::size_t>(unit.player) < m_seen.size())) {
+            add_unique(m_seen[static_cast<std::size_t>(unit.player)], unit.id);
+        }
+    }
+    for (const Known_event& event : view.events) {
+        const bool is_own = event.player == view.player;
+        switch (event.type) {
+            case Event_type::attack:
+            case Event_type::ranged_attack: {
+                if (event.other_player == view.player) {
+                    for (const Battle_participant& participant : event.participants) {
+                        if (participant.side == Battle_side_index::defender) {
+                            add_unique(m_attacked, participant.unit);
+                        }
+                    }
+                }
+                break;
+            }
+            case Event_type::unit_damaged:
+            case Event_type::unit_destroyed: {
+                const bool is_combat = (event.cause == Event_cause::combat) || (event.cause == Event_cause::ranged_attack);
+                if (is_own && is_combat) {
+                    add_unique(m_attacked, event.unit);
+                }
+                const bool is_given_up = (event.cause == Event_cause::disbanded) || (event.cause == Event_cause::new_order);
+                if (is_own && (event.type == Event_type::unit_destroyed) && !is_given_up) {
+                    ++m_lost_count;
+                }
+                break;
+            }
+            case Event_type::production_finished: {
+                m_produced_count += is_own ? 1 : 0;
+                break;
+            }
+            default: break;
+        }
+    }
+}
+
+auto Turn_summary::get_attacked_count() const -> int
+{
+    return static_cast<int>(m_attacked.size());
+}
+
+auto Turn_summary::get_lost_count() const -> int
+{
+    return m_lost_count;
+}
+
+auto Turn_summary::get_produced_count() const -> int
+{
+    return m_produced_count;
+}
+
+auto Turn_summary::get_seen_count(const int player) const -> int
+{
+    return ((player >= 0) && (static_cast<std::size_t>(player) < m_seen.size())) ? static_cast<int>(m_seen[static_cast<std::size_t>(player)].size()) : 0;
+}
+
 } // namespace power_deluxe

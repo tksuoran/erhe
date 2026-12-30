@@ -100,7 +100,7 @@ public:
     void toggle_sentry (unit_id_t unit);
     void wake          (unit_id_t unit); // no longer skipped or on sentry
     void look_at       (unit_id_t city); // the player has seen what a city goes on with
-    void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);
+    void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back);
 
     // Of agents: ends on the nearest free hex when the target is taken, and waits for own units in the way that have an order.
     // For a target that is not explored there is a stage, an explored hex nearer to it, and then the next ones.

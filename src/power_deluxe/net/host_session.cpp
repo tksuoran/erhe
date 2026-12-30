@@ -727,6 +727,9 @@ void Host_session::take_seat(Peer& peer, const Join_message& message)
 void Host_session::enter_game(const int player, const erhe::net::Connection_id connection)
 {
     set_connection(player, connection);
+    if ((m_seats[player].kind == Seat_kind::bot) && (m_state.current_player == player)) {
+        m_turn_began = m_clock.get_limit_time(); // the whole time of the turn, from its return
+    }
     send_start(player);
     send(connection, encode(Away_message{.away_players = m_away_players}));
     if (m_state.current_player == player) {
@@ -1018,7 +1021,8 @@ void Host_session::add_standstill(const Program_clock::Duration duration)
 
 auto Host_session::has_limit(const int player) const -> bool
 {
-    return (m_seats[player].kind != Seat_kind::human) && (m_settings.turn_limit.count() > 0);
+    const bool is_away_bot = (m_seats[player].kind == Seat_kind::bot) && is_away(player); // its turn waits for it
+    return (m_seats[player].kind != Seat_kind::human) && !is_away_bot && (m_settings.turn_limit.count() > 0);
 }
 
 void Host_session::on_turn_changed()

@@ -337,6 +337,7 @@ private:
     [[nodiscard]] auto take_bot_seed(uint64_t game_seed) -> uint64_t;
 
     void show_source(Map_view_source& source, Player_control* control);
+    void restart_for_bot(); // leaves and continues the game from its recording
     void poll_bots  ();
 
     void on_change        (Control_change change);
@@ -414,6 +415,9 @@ private:
     std::optional<double>     m_held_time_s;         // of the animation while it stands still
     Host_key_store            m_host_key_store;
     Player_naming             m_player_naming{Player_naming::chosen};
+    int                       m_bot_rejoin_failures{0};     // in a row, while in front
+    bool                      m_is_suspended{false};
+    bool                      m_has_restarted_for_bot{false}; // until the bots play again
     Turn_dialog               m_turn_dialog{Turn_dialog::off};
     bool                      m_is_turn_to_confirm{false};
     Read_message_store        m_read_message_store;

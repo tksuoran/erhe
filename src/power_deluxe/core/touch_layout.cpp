@@ -223,7 +223,7 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     layout.previous = make_hexagon(center + (scale * glm::vec2{-choose.x, choose.y}), command);
     layout.next     = make_hexagon(center + (scale * choose), command);
     layout.skip     = make_hexagon(center + (scale * glm::vec2{-corner.x, corner.y}), command);
-    layout.command_display = Command_display::possible;
+    layout.command_display = Command_display::possible_first;
 }
 
 [[nodiscard]] auto get_upright_honeycomb_height(const float width) -> float

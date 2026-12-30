@@ -506,6 +506,23 @@ void Touch_panel::turn_question_imgui()
     if (!begin_question(title)) {
         return;
     }
+    const Player_view* const view = m_game.get_control().get_view();
+    if (view != nullptr) {
+        const Turn_summary& summary = m_game.get_control().get_turn_summary();
+        ImGui::Text("Turn %d", view->turn);
+        ImGui::Spacing();
+        ImGui::Text("Units attacked: %d", summary.get_attacked_count());
+        ImGui::Text("Units lost: %d",     summary.get_lost_count());
+        ImGui::Text("Units produced: %d", summary.get_produced_count());
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Enemy units seen");
+        for (int player = 0; player < static_cast<int>(view->players.size()); ++player) {
+            const Public_player& other = view->players[static_cast<std::size_t>(player)];
+            if ((player != view->player) && !other.eliminated) {
+                ImGui::Text("%s: %d", other.name.c_str(), summary.get_seen_count(player));
+            }
+        }
+    }
     ImGui::Spacing();
     if (question_button("Ok")) {
         m_game.confirm_turn();
@@ -808,8 +825,19 @@ void Touch_panel::commands_imgui(const Touch_layout& layout)
             places[i] = layout.commands[i];
         }
     }
-    if (layout.command_display == Command_display::possible) {
+    if (layout.command_display == Command_display::possible_first) {
         places = fill_command_slots(layout, places);
+        // One that is not possible is grey at its place, unless another command has that place
+        for (std::size_t i = 0; i < commands.size(); ++i) {
+            const Dp_rectangle& home     = layout.commands[i];
+            const bool          is_taken = std::any_of(
+                places.begin(), places.end(),
+                [&home](const std::optional<Dp_rectangle>& other) -> bool { return other.has_value() && (other.value().position == home.position); }
+            );
+            if ((commands[i].command != Unit_command::none) && !places[i].has_value() && !is_taken) {
+                places[i] = home;
+            }
+        }
     }
     ImGui::BeginDisabled(m_game.get_recap().is_holding());
     for (std::size_t i = 0; i < commands.size(); ++i) {

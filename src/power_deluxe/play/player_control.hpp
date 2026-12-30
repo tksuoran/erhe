@@ -96,7 +96,7 @@ public:
 
     // Commands to the selected unit; nothing happens when the player can not command
     void move_selected         (direction_t direction); // or attack, or unload
-    void order_selected        (Tile_coordinate target); // the same for a neighbor hex, a shot at an enemy in range, a move-to for others
+    void order_selected(Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back); // the same for a neighbor hex, a shot at an enemy in range, a move-to for others
     void fire_selected         (Tile_coordinate target); // rules R15 and R21, at any hex; a refusal is the message
     void capture_with_selected (const std::string& name);
     void toggle_mode_selected  (); // rule R16; a refusal is the message
@@ -111,7 +111,7 @@ public:
     void cancel_selected_orders();
     // order_selected(), or with go_to go_to_selected(), would take the selected unit beyond the fuel to come back
     [[nodiscard]] auto loses_way_back(Tile_coordinate target, Order_mode mode = Order_mode::none) -> bool;
-    void go_to_selected(Tile_coordinate target); // a move-to, also to a neighbor hex; a refusal is the message
+    void go_to_selected(Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back); // a move-to, also to a neighbor hex; a refusal is the message
     void order_way_back(); // a move-to of the selected unit to the nearest own city or carrier with room; a refusal is the message
 
     // The one order of the selected unit that waits for its target or for its second tap (doc/power_deluxe.md "Orders by touch").
@@ -138,7 +138,7 @@ public:
     // Without a selection: any command, with the request of its answer, or no_request when the player can not command.
     // A unit that is told to move, unload or fire forgets its orders, and its move-to when it builds for some turns.
     auto send_command (const Game_command& command) -> uint32_t;
-    auto order_move_to(unit_id_t unit, Tile_coordinate target) -> Path_result; // on the own turn, for a unit on the map that can move
+    auto order_move_to(unit_id_t unit, Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back) -> Path_result; // on the own turn, for a unit on the map that can move
     auto order_move_toward(unit_id_t unit, Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back) -> Path_result; // as agents go: a target that is not explored or is taken is refused only when the unit can come no nearer
     void cancel_orders(unit_id_t unit);
     void skip_unit    (unit_id_t unit); // on the own turn; not for a city, as the next one
@@ -181,6 +181,7 @@ public:
     [[nodiscard]] auto get_reports        () const -> const Report_log& override;
     [[nodiscard]] auto get_turn_recording () const -> const Turn_recording&; // since the last own turn; only with a step handler
     [[nodiscard]] auto get_message        () const -> const std::string&; // why something did not happen, or empty
+    [[nodiscard]] auto get_turn_summary() const -> const Turn_summary& { return m_turn_summary; }
     [[nodiscard]] auto get_known_state    () const -> const Game_state&;
     [[nodiscard]] auto get_enemy_memory   () const -> const Enemy_memory&;
     [[nodiscard]] auto get_last_answer    () const -> const Command_answer&;
@@ -242,6 +243,7 @@ private:
     std::optional<Tile_coordinate>         m_odds_target; // the last pointed hex with a visible enemy
     Path_mode                              m_path_mode{Path_mode::fewest_move_points};
     Unit_orders                            m_orders;
+    Turn_summary                           m_turn_summary;
     Report_log                             m_reports;
     Turn_recording                         m_turn_recording;
     std::vector<Report>                    m_view_reports; // scratch

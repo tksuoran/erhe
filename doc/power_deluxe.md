@@ -145,7 +145,8 @@ A unit that is loaded onto a carrier loses its orders: its move-to, sentry and s
 A right click or a key that would take a unit with a fuel tank from where its fuel brings it back to an own city or carrier with room
 to where it does not first asks "Low on fuel" (`Game::order_selected()`, `Player_control::loses_way_back()`): Ignore makes the move,
 Cancel drops it, and Return to Refuel gives the unit a move-to to the nearest own city or carrier with room (`Player_control::order_way_back()`).
-A unit that already has no way back, an attack, and a move-to of an aircraft, which stops before that hex anyway, are not asked about.
+A unit that already has no way back and an attack are not asked about. A move-to of an aircraft stops before the step that would
+leave no way back (`Fuel_rule::keep_way_back`), also in a later turn, unless the player chose Ignore or turned the question off.
 Options > Warn Before Fuel Runs Out, on at first, turns the question off.
 
 A selected unit that can fire now (rule R15 of [plans/power_deluxe_mvp.md](plans/power_deluxe_mvp.md)) has a violet line around its range, and
@@ -1555,7 +1556,7 @@ A game has four windows with fixed places:
 A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. Where the safe area leaves out a strip at the top for a camera, the menu button and End Turn go up beside the camera together, as near to the corner as its rounding allows (`get_top_edge()`, `place_corner_buttons()`).
 From 640 dp of width on, a tablet, the info regions stand at the left and the buttons or the products in a column of 360 to 428 dp at the right. A narrower screen, a phone, has an info region of 72 dp over the buttons, and tabs of 32 dp. The panel is as low as the buttons allow: 327 dp at a width of 360 dp.
 Both have the buttons of `place_upright_honeycomb()`. Nothing is straight above or below the directions, higher than the direction north, or lower than the corners. Each command has one place, and all but Disband are neighbors of a direction: from the top Sentry, Capture or Plain, Go To, and Hide or Load at
-the left, and Road or Bridge, Field, then Unload or Fortress, and Demolish or Fire At at the right. The corners meet as in one honeycomb, though the commands are smaller than the directions: a side begins where that of the neighbor does, 4 dp away. Prev and Next are beyond Sentry and Road, one step lower; Skip has the lower left corner and Disband the lower right one, in one row with Hide or Load and Demolish. All of it grows with the width, up to 420 dp. A command that is not possible now has no button (`Command_display::possible`), and no other one takes its place. Commands share a place when the rules never allow both: a carried unit builds nothing, no plain is made on a city, where a unit captures, who builds does not fire, and where a bridge can be built no road can. With other rules the second one goes to a place that is free (`fill_command_slots()`).
+the left, and Road or Bridge, Field, then Unload or Fortress, and Demolish or Fire At at the right. The corners meet as in one honeycomb, though the commands are smaller than the directions: a side begins where that of the neighbor does, 4 dp away. Prev and Next are beyond Sentry and Road, one step lower; Skip has the lower left corner and Disband the lower right one, in one row with Hide or Load and Demolish. All of it grows with the width, up to 420 dp. A command that is not possible now is grey and tells why when it is tapped; of two commands that share a place only one is shown, a possible one before others (`Command_display::possible_first`). Commands share a place when the rules never allow both: a carried unit builds nothing, no plain is made on a city, where a unit captures, who builds does not fire, and where a bridge can be built no road can. With other rules the second one goes to a place that is free (`fill_command_slots()`).
 The card there is `Info_density::compact`: the place beside the name, two bars in a line, and on the City tab the production in one line. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
 The program lays everything out anew when the screen is turned (`Screen_orientation::any`); the rotation lock of the device decides whether it is.
 
@@ -1788,10 +1789,17 @@ of this computer, which give at most one command in each update. Runs with `--he
 
 ### Drawing on demand
 
+A bot that has lost its connection keeps trying to come back, and the time limit of its turn does
+not run while it is away. In a game against bots only, a bot that fails three times while the
+program is in front, or cannot return at all, makes the program leave the game and continue it from
+its recording.
+
 On Android there are no messages (rule R20): `Player_control` with `Messaging::off` sends none and
 tells of none, and no button or notice of them is shown (`--no-messages` elsewhere). On Android the
 touch interface also asks "Your turn" when a turn of the player starts, and neither the recap nor the
-reports are shown before the player taps **Ok** (`--turn-dialog` elsewhere). Nobody types a name on
+reports are shown before the player taps **Ok** (`--turn-dialog` elsewhere). The question tells the turn
+and, of the time since the player's last turn (`Turn_summary`): own units attacked (hit, or defending
+the attacked hex), lost and produced, and for each opponent how many of its units were seen. Nobody types a name on
 Android: `Player_naming::by_color` names every seat White, Yellow, Blue or Red, as its units are
 (`--player-colors` elsewhere). A host on Android still
 passes on the messages of other players to each other.

@@ -208,7 +208,8 @@ next of them.
 
 ### What the others did
 
-When your turn starts, the game says **Your turn**. Tap "Ok". The game then replays what you saw the other players do since your last turn. The buttons on the
+When your turn starts, the game says **Your turn**. It tells the number of the turn, how many of your units were attacked, lost and produced since your
+last turn, and how many units of each other player you saw. Tap "Ok". The game then replays what you saw the other players do since your last turn. The buttons on the
 **Reports** tab control this: you can go back, play, pause, and change the speed. **Now** ends the replay. If you do not
 want it to start on its own, turn off **Play Recap When My Turn Starts** in **Settings**.
 

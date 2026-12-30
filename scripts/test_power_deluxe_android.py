@@ -12,8 +12,8 @@ def line(pid, priority, tag, message):
     return f"12-26 15:35:17.861 {pid:5} {pid + 1:5} {priority} {tag:<8}: {message}"
 
 
-START   = line(900, "I", "ActivityManager", "Start proc 100:com.neuresten.power_deluxe/u0a1 for top-activity {x}")
-DIED    = line(900, "I", "ActivityManager", "Process com.neuresten.power_deluxe (pid 100) has died: fg TOP")
+START   = line(900, "I", "ActivityManager", "Start proc 100:com.neuresten.power_deluxe.dev/u0a1 for top-activity {x}")
+DIED    = line(900, "I", "ActivityManager", "Process com.neuresten.power_deluxe.dev (pid 100) has died: fg TOP")
 MAIN_END = line(100, "V", "SDL", "Finished main function")
 HEADER  = line(100, "F", "erhe", "[15:35:17.861] [C] [erhe.graphics.context] The Vulkan device is refused, 2 reason(s):")
 READY   = line(100, "I", "erhe", "[15:35:17.861] [I] [erhe.graphics.startup] The graphics device is ready: Vulkan 1.1.0")
