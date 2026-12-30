@@ -3,6 +3,7 @@
 #include "power_deluxe_log.hpp"
 #include "map.hpp"
 #include "map_window.hpp"
+#include "menu_window.hpp"
 #include "tiles.hpp"
 #include "tile_renderer.hpp"
 
@@ -90,6 +91,11 @@ Map_editor::Map_editor(
 
     , m_map_hover_command        {commands, *this}
     , m_map_primary_brush_command{commands, *this}
+    , m_toggle_tile_set{commands, "Map_editor.toggle_tile_set", [this]() -> bool {
+        const std::string& current = m_menu_window.get_game().get_view_settings().tile_set;
+        m_menu_window.get_settings_window().set_tile_set((current == "classic") ? "classic_2x" : "classic");
+        return true;
+    }}
 
 {
     File_read_stream file{erhe::file::get_resource_path("res/power_deluxe/map_new")};
@@ -101,6 +107,10 @@ Map_editor::Map_editor(
         m_map->reset(new_map_size, new_map_size);
         erhe::file::add_file_notice(fmt::format("The map editor starts with an empty map: {}", error));
     }
+
+    m_toggle_tile_set.set_host(this);
+    commands.register_command(&m_toggle_tile_set);
+    commands.bind_command_to_key(&m_toggle_tile_set, erhe::window::Key_space, erhe::commands::Button_trigger::Button_pressed);
 
     commands.register_command(&m_map_hover_command);
     commands.register_command(&m_map_primary_brush_command);

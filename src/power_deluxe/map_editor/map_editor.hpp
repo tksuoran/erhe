@@ -87,6 +87,7 @@ private:
     // Commands
     Map_hover_command         m_map_hover_command;
     Map_primary_brush_command m_map_primary_brush_command;
+    erhe::commands::Lambda_command m_toggle_tile_set;
     int                       m_brush_size{1};
     terrain_tile_t            m_left_brush{Terrain_default};
     Map*                      m_map{nullptr};;
