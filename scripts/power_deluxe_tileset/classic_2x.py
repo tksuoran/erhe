@@ -708,9 +708,9 @@ def draw_bridge(tile, result, index):
             if index == 11:
                 if 12 <= x < 16:
                     color = stripe if x == 14 and y % 8 in range(1, 5) else road
-                elif 10 <= x < 18:
+                elif x in (11, 16):
                     color = palette[96] if y < 2 or y >= 22 else rail
-                elif 18 <= x < 20 or ((y < 2 or y >= 22) and 6 <= x < 22):
+                elif 17 <= x < 19 or ((y < 2 or y >= 22) and 6 <= x < 22):
                     color = shadow
                 else:
                     color = water
@@ -721,9 +721,9 @@ def draw_bridge(tile, result, index):
                 if abs(distance) < 28:
                     marked = (3 * (u - 4)) % 22 < 12
                     color = stripe if marked and -5.5 <= distance < 5.5 else road
-                elif abs(distance) < 50:
+                elif abs(distance) < 39:
                     color = rail
-                elif 50 <= distance < 80:
+                elif 39 <= distance < 69:
                     color = shadow
                 else:
                     color = water
