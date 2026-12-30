@@ -698,39 +698,94 @@ def refine_mountain(tile, result, index):
         soften_snowline(tile, result, edges)
 
 
-def draw_bridge(tile, result, index):
-    # The red channel is unique among the opaque bridge colors.
-    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
-    water, shadow, rail, road, stripe = (palette[r] for r in (50, 22, 64, 0, 192))
-    dst = result.load()
+def road_arm(direction):
+    # The six mask bits run clockwise from north. Opposite arms share a dash phase.
+    pavement, verge, markings = set(), set(), set()
+    axis = direction % 3
     for y in range(24):
         for x in range(inset(y), 28 - inset(y)):
-            if index == 11:
-                if 12 <= x < 16:
-                    color = stripe if x == 14 and y % 8 in range(1, 5) else road
-                elif x in (11, 16):
-                    color = palette[96] if y < 2 or y >= 22 else rail
-                elif 17 <= x < 19 or ((y < 2 or y >= 22) and 6 <= x < 22):
-                    color = shadow
-                else:
-                    color = water
+            if axis == 0:
+                along = 11.5 - y
+                distance = abs(x - 13.5)
+                width = 2
+                marked = x == 14 and 1 <= y % 8 <= 3
             else:
-                # A diagonal span repeats every (22, -12). Mirror it for the other heading.
-                u = x if index == 12 else 27 - x
-                distance = 6 * (u - 13.5) + 11 * (y - 11.5)
-                if abs(distance) < 28:
-                    marked = (3 * (u - 4)) % 22 < 12
-                    color = stripe if marked and -5.5 <= distance < 5.5 else road
-                elif abs(distance) < 39:
-                    color = rail
-                elif 39 <= distance < 69:
-                    color = shadow
-                else:
-                    color = water
-            dst[x, y] = color
+                # The diagonal repeats every (22, -12). Mirror it for the other heading.
+                u = x if axis == 1 else 27 - x
+                along = 11 * (u - 13.5) - 6 * (y - 11.5)
+                if axis == 2:
+                    along = -along
+                normal = 6 * (u - 13.5) + 11 * (y - 11.5)
+                distance = abs(normal)
+                width = 28
+                marked = (3 * (u - 4)) % 22 < 12 and -5.5 <= normal < 5.5
+            if (along > 0) != (direction < 3):
+                continue
+            if distance < width:
+                pavement.add((x, y))
+                if marked:
+                    markings.add((x, y))
+            elif distance < (3 if axis == 0 else 39):
+                verge.add((x, y))
+    return pavement, verge, markings
 
 
-def enlarge(tile, index, baseline):
+ROAD_ARMS = tuple(road_arm(direction) for direction in range(6))
+
+
+def draw_road(tile, result, mask):
+    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
+    dst = result.load()
+    pavement, verge, markings = set(), set(), set()
+    for direction, (deck, edge, stripes) in enumerate(ROAD_ARMS):
+        if mask & (1 << direction):
+            pavement.update(deck)
+            verge.update(edge)
+            markings.update(stripes)
+
+    if not mask:
+        # The isolated road is a capped vertical stub with a grass verge.
+        pavement = {(x, y) for x in range(12, 16) for y in range(6, 18)}
+        verge = {(x, y) for x in range(11, 17) for y in range(5, 19)}
+        markings = {(14, y) for y in range(9, 12)}
+    elif mask not in (9, 18, 36):
+        # Close dead ends and leave the middle of junctions free of partial dashes.
+        for x in range(11, 17):
+            for y in range(9, 15):
+                r2 = (x - 13.5)**2 + (y - 11.5)**2
+                if r2 <= 5:
+                    pavement.add((x, y))
+                elif r2 <= 10:
+                    verge.add((x, y))
+                markings.discard((x, y))
+
+    for p in verge:
+        dst[p] = palette[64 if mask else 48]
+    for p in pavement:
+        dst[p] = palette[192 if p in markings else 0]
+
+
+def draw_bridge(tile, result, index):
+    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
+    dst = result.load()
+    axis = index - 11
+    for y in range(24):
+        for x in range(inset(y), 28 - inset(y)):
+            if axis == 0:
+                shadow = 17 <= x < 19 or ((y < 2 or y >= 22) and 6 <= x < 22)
+            else:
+                u = x if axis == 1 else 27 - x
+                shadow = 39 <= 6 * (u - 13.5) + 11 * (y - 11.5) < 69
+            dst[x, y] = palette[22 if shadow else 50]
+    for direction in (axis, axis + 3):
+        deck, edge, stripes = ROAD_ARMS[direction]
+        for x, y in edge:
+            dst[x, y] = palette[96 if axis == 0 and (y < 2 or y >= 22) else 64]
+        for p in deck:
+            dst[p] = palette[192 if p in stripes else 0]
+
+
+def nearest_hex(tile):
     result = Image.new("RGBA", (28, 24))
     src = tile.load()
     dst = result.load()
@@ -743,8 +798,29 @@ def enlarge(tile, index, baseline):
             color = src[i, j]
             assert color[3] == 255
             dst[x, y] = color
+    return result
+
+
+def enlarge(tile, index, baseline):
     if baseline:
+        return nearest_hex(tile)
+
+    if BASE_COUNT <= index < BASE_COUNT + 64:
+        # Replace the original pavement before refining the surrounding terrain.
+        terrain = tile.copy()
+        grass = next(c for _, c in tile.getcolors() if c[0] == 112)
+        for y in range(12):
+            for x in range(14):
+                color = tile.getpixel((x, y))
+                if color[3] and color[0] in (0, 64, 192):
+                    terrain.putpixel((x, y), grass)
+        result = nearest_hex(terrain)
+        refine_marks(terrain, result, index)
+        draw_road(tile, result, index - BASE_COUNT)
         return result
+
+    result = nearest_hex(tile)
+    src, dst = tile.load(), result.load()
 
     if index in (11, 12, 13):
         draw_bridge(tile, result, index)
