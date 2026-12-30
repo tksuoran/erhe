@@ -406,6 +406,54 @@ def dither_slopes(tile, result):
             repel(point)
 
 
+def dither_shadow(tile, result):
+    src, dst = tile.load(), result.load()
+    green = (48, 96, 23, 255)
+    shadow = {(i, j) for j in range(12) for i in range(14) if src[i, j] == green}
+    interior = {(x, y) for y in range(1, 23) for x in range(inset(y) + 1, 27 - inset(y))}
+    cells = {}
+    for i, j in sorted(shadow):
+        sides = [(i + u, j + v) for u, v in ((0, 1), (0, -1), (1, 0), (-1, 0))]
+        # A diagonal pair separated by two non-green cells is a dither, not solid shadow.
+        gaps = set()
+        for u in (-1, 1):
+            for v in (-1, 1):
+                if (i + u, j + v) in shadow and (i + u, j) not in shadow and (i, j + v) not in shadow:
+                    gaps.update(((i + u, j), (i, j + v)))
+        if gaps or not shadow.intersection(sides):
+            cells[i, j] = gaps or set(sides)
+
+    # Move half the green samples into the opposite phase of the adjacent quads.
+    for limit in (3, 2):
+        for (i, j), gaps in cells.items():
+            quad = [(x, y) for x in (2 * i, 2 * i + 1) for y in (2 * j, 2 * j + 1) if dst[x, y] == green]
+            if len(quad) <= limit:
+                continue
+            donors = [p for p in quad if p in interior]
+            if not donors:
+                continue
+            x, y = max(donors, key=lambda p: (p[0] + p[1]) % 2)
+            choices = []
+            for u in range(max(1, x - 5), min(27, x + 6)):
+                for v in range(max(1, y - 5), min(23, y + 6)):
+                    a, b = u // 2, v // 2
+                    if (u, v) not in interior or (a, b) in shadow or dst[u, v] == green:
+                        continue
+                    d = (x - u)**2 + (y - v)**2
+                    if d > 25 or (limit == 2 and (a, b) not in gaps):
+                        continue
+                    pigment = dst[u, v]
+                    if pigment[0] not in (96, 64, 144, 112, 33, 10, 22, 50, 175, 192):
+                        continue
+                    other = [dst[2 * a + dx, 2 * b + dy] for dx in (0, 1) for dy in (0, 1)]
+                    if other.count(pigment) < 2 or other.count(green) >= 2:
+                        continue
+                    choices.append(((a, b) not in gaps, (u + v) % 2, d, u, v))
+            if choices:
+                _, _, _, u, v = min(choices)
+                dst[x, y], dst[u, v] = dst[u, v], green
+
+
 def refine_mountain(tile, result):
     src, dst = tile.load(), result.load()
     # Classic's red channel distinguishes all mountain pigments.
@@ -463,6 +511,7 @@ def refine_mountain(tile, result):
             _, a, b = min(candidates)
             dst[a, b] = color
     dither_slopes(tile, result)
+    dither_shadow(tile, result)
 
 
 def enlarge(tile, index, baseline):
