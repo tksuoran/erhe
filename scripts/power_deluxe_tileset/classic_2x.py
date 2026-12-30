@@ -424,6 +424,8 @@ def dither_slopes(tile, result, contours):
             i, j = x // 2, y // 2
             if src[i, j][0] not in ramp and (x, y) not in lifted:
                 continue
+            if abs(luma(color) - luma(src[i, j])) > 36:
+                continue
             distances = [(x - 2 * a - 0.5)**2 + (y - 2 * b - 0.5)**2 for a, b in sources]
             # Tint only the margins of the brightest faces.
             if dst[x, y][0] == 240 and sum(
@@ -498,6 +500,50 @@ def dither_shadow(tile, result, contours):
                 dst[x, y], dst[u, v] = dst[u, v], green
 
 
+def luma(color):
+    r, g, b, _ = color
+    return (54 * r + 183 * g + 19 * b) / 256
+
+
+def ridge_samples(src):
+    # A crest continues along its tangent while both slopes fall away across it.
+    levels = {(i, j): luma(src[i, j]) for i in range(14) for j in range(12)
+              if src[i, j][3] and src[i, j][0] not in (48, 112)}
+    ridges = set()
+    for (i, j), level in levels.items():
+        for u, v in ((1, 0), (0, 1), (1, 1), (1, -1)):
+            across = [levels.get((i + s * u, j + s * v), level) for s in (-1, 1)]
+            along = [(i - s * v, j + s * u) for s in (-1, 1)]
+            if level - max(across) < 16 or level - min(across) < 36:
+                continue
+            for p in along:
+                if p in levels and abs(levels[p] - level) <= 35:
+                    ridges.update(((i, j), p))
+    return ridges
+
+
+def refine_crest(dst, i, j, center, neighbors):
+    level = luma(center)
+    tones = [c for c in neighbors.values() if c[3] and c[0] not in (48, 112) and c != center
+             and abs(level - luma(c)) <= 36]
+    if not tones:
+        return
+    # Carry the crest through changes of hue. Preserve the strongest corner as a sample.
+    corners = []
+    for a, b in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+        x, y = 2 * i + (a > 0), 2 * j + (b > 0)
+        if not inset(y) < x < 27 - inset(y):
+            continue
+        facing = [neighbors[a, 0], neighbors[0, b], neighbors[a, b]]
+        corners.append((sum(luma(c) for c in facing), x, y, facing))
+
+    isolated = center not in neighbors.values()
+    for _, x, y, facing in sorted(corners)[:-1]:
+        if not isolated and max(map(luma, facing)) >= level - 16:
+            continue
+        dst[x, y] = min(tones, key=lambda c: (c not in facing, abs(luma(c) - level)))
+
+
 def refine_mountain(tile, result):
     src, dst = tile.load(), result.load()
     # Classic's red channel distinguishes all mountain pigments.
@@ -506,7 +552,7 @@ def refine_mountain(tile, result):
     ground = {48, 112}
     offsets = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v]
     details = []
-    contours = set()
+    contours = ridge_samples(src)
     for j in range(1, 11):
         for i in range(1, 13):
             neighbors = {(u, v): src[i + u, j + v] for u, v in offsets}
@@ -526,6 +572,9 @@ def refine_mountain(tile, result):
                             dst[x, y] = lo
                         if side > 0 and (side == 2 or fraction > 0.6):
                             dst[x, y] = hi
+                continue
+            if (i, j) in contours:
+                refine_crest(dst, i, j, center, neighbors)
                 continue
             if not all(c[3] for c in neighbors.values()):
                 continue
@@ -553,6 +602,8 @@ def refine_mountain(tile, result):
         if color[0] in ground or background[0] in ground or 240 in (color[0], background[0]):
             continue
         if (color[0] in lit and background[0] in shade) or (color[0] in shade and background[0] in lit):
+            continue
+        if abs(luma(color) - luma(background)) > 36:
             continue
         candidates = []
         for a in range(max(1, x - 5), min(27, x + 6)):
