@@ -733,6 +733,36 @@ def road_arm(direction):
 ROAD_ARMS = tuple(road_arm(direction) for direction in range(6))
 
 
+def curve_road(directions, pavement, verge, markings):
+    # A quadratic arc through the two arm tangents leaves the outer ends unchanged.
+    vectors = ((0, -12), (11, -6), (11, 6), (0, 12), (-11, 6), (-11, -6))
+    (ax, ay), (bx, by) = (vectors[d] for d in directions)
+    path = []
+    for step in range(129):
+        t = step / 128
+        x = 13.5 + 0.75 * ((1 - t)**2 * ax + t**2 * bx)
+        y = 11.5 + 0.75 * ((1 - t)**2 * ay + t**2 * by)
+        path.append((x, y))
+    for y in range(24):
+        for x in range(inset(y), 28 - inset(y)):
+            if any((x - 13.5) * u + (y - 11.5) * v >= 0.75 * (u * u + v * v) for u, v in ((ax, ay), (bx, by))):
+                continue
+            p = (x, y)
+            pavement.discard(p)
+            verge.discard(p)
+            distance2 = min((x - a)**2 + (y - b)**2 for a, b in path)
+            if distance2 < 2.15**2:
+                pavement.add(p)
+            elif distance2 < 3.15**2:
+                verge.add(p)
+    # Three dashes follow the tangent at the apex and the two approaches.
+    for step, u, v in ((0, ax, ay), (64, bx - ax, by - ay), (128, bx, by)):
+        x, y = path[step]
+        scale = max(abs(u), abs(v))
+        for offset in (-1, 0, 1):
+            markings.add((int(x + offset * u / scale + 0.5), int(y + offset * v / scale + 0.5)))
+
+
 def draw_road(tile, result, mask):
     palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
     dst = result.load()
@@ -748,8 +778,14 @@ def draw_road(tile, result, mask):
         pavement = {(x, y) for x in range(12, 16) for y in range(6, 18)}
         verge = {(x, y) for x in range(11, 17) for y in range(5, 19)}
         markings = {(14, y) for y in range(9, 12)}
+    elif mask.bit_count() == 2 and mask not in (9, 18, 36):
+        markings.clear()
+        curve_road([d for d in range(6) if mask & (1 << d)], pavement, verge, markings)
     elif mask not in (9, 18, 36):
-        # Close dead ends and leave the middle of junctions free of partial dashes.
+        # Prefer the through road for the center marking.
+        axis = next((d for d in range(3) if (mask & (9 << d)) == (9 << d)), None)
+        if axis is None:
+            axis = next(d % 3 for d in range(6) if mask & (1 << d))
         for x in range(11, 17):
             for y in range(9, 15):
                 r2 = (x - 13.5)**2 + (y - 11.5)**2
@@ -758,6 +794,9 @@ def draw_road(tile, result, mask):
                 elif r2 <= 10:
                     verge.add((x, y))
                 markings.discard((x, y))
+                sample_y = y - 1 if axis == 0 and not (mask & 1) else y
+                if any((x, sample_y) in ROAD_ARMS[d][2] for d in (axis, axis + 3)):
+                    markings.add((x, y))
 
     for p in verge:
         dst[p] = palette[64 if mask else 48]
