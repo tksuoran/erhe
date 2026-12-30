@@ -544,6 +544,40 @@ def refine_crest(dst, i, j, center, neighbors):
         dst[x, y] = min(tones, key=lambda c: (c not in facing, abs(luma(c) - level)))
 
 
+def dither_gray_pairs(src, dst, edges):
+    # Both diagonals must agree to distinguish a checkerboard from a bend in a ridge.
+    grays = (64, 96, 144, 192, 240)
+    borders = set()
+    for i in range(13):
+        for j in range(11):
+            a, b = src[i, j], src[i + 1, j]
+            if a == b or a[0] not in grays or b[0] not in grays:
+                continue
+            if (src[i, j + 1], src[i + 1, j + 1]) == (b, a):
+                for k in (0, 1):
+                    borders.add(((i, j + k), (i + 1, j + k)))
+                    borders.add(((i + k, j), (i + k, j + 1)))
+
+    def available(cell):
+        i, j = cell
+        count = sum(dst[2 * i + a, 2 * j + b] == src[cell] for a in (0, 1) for b in (0, 1))
+        return count == 4 if cell in edges else count >= 3
+
+    # Swap one sample across each shared edge, keeping the lighter gray on odd pixels.
+    for left, right in sorted(borders):
+        if not available(left) or not available(right):
+            continue
+        i, j = left
+        u, v = right[0] - i, right[1] - j
+        shift = int(src[left] > src[right])
+        x, y = 2 * i + u + shift * v, 2 * j + v + shift * u
+        p, q = (x, y), (x + u, y + v)
+        if not all(0 < b < 23 and inset(b) < a < 27 - inset(b) for a, b in (p, q)):
+            continue
+        if dst[p] == src[left] and dst[q] == src[right]:
+            dst[p], dst[q] = dst[q], dst[p]
+
+
 def refine_mountain(tile, result):
     src, dst = tile.load(), result.load()
     # Classic's red channel distinguishes all mountain pigments.
@@ -553,6 +587,7 @@ def refine_mountain(tile, result):
     offsets = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v]
     details = []
     contours = ridge_samples(src)
+    edges = set()
     for j in range(1, 11):
         for i in range(1, 13):
             neighbors = {(u, v): src[i + u, j + v] for u, v in offsets}
@@ -560,6 +595,7 @@ def refine_mountain(tile, result):
             edge = contour_sample(center, neighbors) if center[3] else None
             if edge:
                 contours.add((i, j))
+                edges.add((i, j))
                 # Keep the transition shade on the diagonal or the more covered half.
                 u, v, lo, hi, fraction = edge
                 for a in (-1, 1):
@@ -624,6 +660,7 @@ def refine_mountain(tile, result):
             dst[a, b] = color
     dither_slopes(tile, result, contours)
     dither_shadow(tile, result, contours)
+    dither_gray_pairs(src, dst, edges)
 
 
 def enlarge(tile, index, baseline):
