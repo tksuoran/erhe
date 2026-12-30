@@ -344,6 +344,68 @@ def refine_forest(tile, result):
             repel(point, 2)
 
 
+def dither_slopes(tile, result):
+    src, dst = tile.load(), result.load()
+    # Gray ramps that border each tint on Classic's slopes, from sun to shadow.
+    ramps = {
+        239: (240, 192, 144), 129: (240, 192, 144), 175: (192, 144, 96),
+        50: (144, 96), 22: (144, 96, 64), 10: (96, 64), 33: (64, 96),
+    }
+    interior = {(x, y) for y in range(1, 23) for x in range(inset(y) + 1, 27 - inset(y))}
+    samples = defaultdict(list)
+    for y in range(12):
+        for x in range(14):
+            samples[src[x, y]].append((x, y))
+    anchors = set()
+    for color, sources in samples.items():
+        for i, j in sources:
+            quad = [(x, y) for x in (2 * i, 2 * i + 1) for y in (2 * j, 2 * j + 1) if dst[x, y] == color]
+            if quad:
+                anchors.add(min(quad, key=lambda p: (p in interior, (p[0] + j) % 2, (p[1] + i) % 2)))
+    for color, sources in samples.items():
+        if color[0] not in ramps:
+            continue
+        ramp = ramps[color[0]]
+        points = {(x, y) for y in range(24) for x in range(inset(y), 28 - inset(y)) if dst[x, y] == color}
+        fixed = (points - interior) | anchors
+        lifted = set()
+        # Retain solid color bands. Lift only tint samples interleaved with rock.
+        for x, y in sorted(points - fixed):
+            neighbors = Counter(src[i, j] for i in range(max(0, x // 2 - 1), min(14, x // 2 + 2))
+                                for j in range(max(0, y // 2 - 1), min(12, y // 2 + 2)) if src[i, j][0] in ramp)
+            if neighbors and src[x // 2, y // 2] == color:
+                dst[x, y] = neighbors.most_common(1)[0][0]
+                points.remove((x, y))
+                lifted.add((x, y))
+        # Match local pigment density with a soft footprint, repelling adjacent samples.
+        scores = {}
+        for x, y in interior - anchors:
+            if dst[x, y][0] not in ramp:
+                continue
+            i, j = x // 2, y // 2
+            if src[i, j][0] not in ramp and (x, y) not in lifted:
+                continue
+            distances = [(x - 2 * a - 0.5)**2 + (y - 2 * b - 0.5)**2 for a, b in sources]
+            if min(distances) <= 36:
+                scores[x, y] = sum(4 * max(0, 1 - d / 25)**2 for d in distances)
+
+        def repel(point):
+            a, b = point
+            for x, y in scores:
+                d = (x - a)**2 + (y - b)**2
+                scores[x, y] -= max(0, 1 - d / 25)**2 + 1.5 / d
+
+        for point in sorted(points):
+            repel(point)
+        for _ in range(4 * len(sources) - len(points)):
+            if not scores:
+                break
+            point = max(scores, key=lambda p: (scores[p], p))
+            del scores[point]
+            dst[point] = color
+            repel(point)
+
+
 def refine_mountain(tile, result):
     src, dst = tile.load(), result.load()
     # Classic's red channel distinguishes all mountain pigments.
@@ -400,6 +462,7 @@ def refine_mountain(tile, result):
         if candidates:
             _, a, b = min(candidates)
             dst[a, b] = color
+    dither_slopes(tile, result)
 
 
 def enlarge(tile, index, baseline):
