@@ -8,6 +8,7 @@ from PIL import Image
 
 SETS = Path(__file__).resolve().parents[2] / "res/power_deluxe/tilesets"
 BASE_COUNT = 56
+FOREST_START = BASE_COUNT + 2 * 64
 WATER_START = BASE_COUNT + 5 * 64
 
 
@@ -263,6 +264,85 @@ def refine_marks(tile, result, index):
         )
 
 
+def refine_forest(tile, result):
+    src, dst = tile.load(), result.load()
+    canopy = (48, 96, 23, 255)
+    light = (112, 144, 68, 255)
+    shadow = (10, 79, 142, 255)
+    trunk = (175, 129, 69, 255)
+    offsets = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v]
+
+    # The outermost samples belong to the join with the next hex.
+    interior = {(x, y) for y in range(1, 23) for x in range(inset(y) + 1, 27 - inset(y))}
+    highlights = set()
+    for j in range(12):
+        for i in range(14):
+            if src[i, j] not in (light, shadow):
+                continue
+            neighbors = [src[i + u, j + v] for u, v in offsets if 0 <= i + u < 14 and 0 <= j + v < 12
+                         and src[i + u, j + v][3]]
+            if neighbors.count(canopy) * 2 >= len(neighbors):
+                highlights.add((i, j))
+
+    # Stretch stocky trunks vertically into the crown and the ground directly below it.
+    for j in range(1, 11):
+        for i in range(1, 13):
+            if src[i, j] != trunk:
+                continue
+            x, y = 2 * i, 2 * j
+            a, b = x + (i + j) % 2, x + (i + j + 1) % 2
+            for row, tip, background in ((y, y - 1, canopy), (y + 1, y + 2, light)):
+                if ((b, row) in interior and (a, tip) in interior and dst[b, row] == trunk
+                        and dst[a, tip] == background and (i, tip // 2) not in highlights):
+                    dst[b, row], dst[a, tip] = background, trunk
+
+    # Collapse each crown fleck, then scatter its remaining pigment over dark foliage.
+    marks = {}
+    for i, j in sorted(highlights):
+        color = src[i, j]
+        quad = [(x, y) for x in (2 * i, 2 * i + 1) for y in (2 * j, 2 * j + 1) if dst[x, y] == color]
+        quad.sort(key=lambda p: (p in interior, p[1] if color == light else -p[1], (p[0] + j) % 2))
+        for p in quad[1:]:
+            if p in interior:
+                dst[p] = canopy
+        marks[quad[0]] = color
+
+    candidates = []
+    for x, y in sorted(interior):
+        i, j = x // 2, y // 2
+        if src[i, j] != canopy or dst[x, y] != canopy:
+            continue
+        if any((x + u, y + v) in marks for u, v in offsets):
+            continue
+        if sum(dst[x + u, y + v] == canopy for u, v in offsets) >= 5:
+            candidates.append((x, y))
+    # Repel nearby flecks, with extra separation between marks of the same color.
+    target = {c: 4 * n for n, c in tile.getcolors()}
+    counts = {c: n for n, c in result.getcolors()}
+    for color in (shadow, light):
+        missing = target.get(color, 0) - counts.get(color, 0)
+        if missing <= 0:
+            continue
+        energy = dict.fromkeys(candidates, 0.0)
+
+        def repel(point, strength):
+            a, b = point
+            for x, y in energy:
+                distance_squared = (x - a)**2 + (y - b)**2
+                if distance_squared <= 25:
+                    energy[x, y] += strength / distance_squared
+
+        for point, pigment in marks.items():
+            repel(point, 2 if color == pigment else 1)
+        for _ in range(missing):
+            point = min(energy, key=energy.get)
+            dst[point] = color
+            marks[point] = color
+            candidates.remove(point)
+            del energy[point]
+            repel(point, 2)
+
+
 def enlarge(tile, index, baseline):
     result = Image.new("RGBA", (28, 24))
     src = tile.load()
@@ -309,6 +389,8 @@ def enlarge(tile, index, baseline):
                         dst[2 * i + (u > 0), 2 * j + (v > 0)] = side
     if index < BASE_COUNT:
         refine_marks(tile, result, index)
+    elif FOREST_START <= index < FOREST_START + 64:
+        refine_forest(tile, result)
     return result
 
 
