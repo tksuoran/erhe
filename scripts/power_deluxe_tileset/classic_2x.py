@@ -401,6 +401,11 @@ def dither_slopes(tile, result, contours):
         points = {(x, y) for y in range(24) for x in range(inset(y), 28 - inset(y))
                   if dst[x, y] == color and (x // 2, y // 2) not in contours}
         fixed = (points - interior) | anchors
+        # Keep connected gold and pale blue strokes on the crest.
+        if color[0] in (239, 129):
+            strokes = {(i, j) for i, j in sources
+                       if any(abs(a - i) + abs(b - j) == 1 for a, b in sources)}
+            fixed.update((x, y) for x, y in points if (x // 2, y // 2) in strokes)
         lifted = set()
         # Retain solid color bands. Lift only tint samples interleaved with rock.
         for x, y in sorted(points - fixed):
@@ -412,6 +417,7 @@ def dither_slopes(tile, result, contours):
                 lifted.add((x, y))
         # Match local pigment density with a soft footprint, repelling adjacent samples.
         scores = {}
+        radius_squared = 5 if color[0] in (239, 129) else 10
         for x, y in interior - anchors:
             if dst[x, y][0] not in ramp:
                 continue
@@ -419,14 +425,19 @@ def dither_slopes(tile, result, contours):
             if src[i, j][0] not in ramp and (x, y) not in lifted:
                 continue
             distances = [(x - 2 * a - 0.5)**2 + (y - 2 * b - 0.5)**2 for a, b in sources]
-            if min(distances) <= 36:
-                scores[x, y] = sum(4 * max(0, 1 - d / 25)**2 for d in distances)
+            # Tint only the margins of the brightest faces.
+            if dst[x, y][0] == 240 and sum(
+                dst[p][0] == 240 for p in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
+            ) >= 3:
+                continue
+            if min(distances) <= radius_squared:
+                scores[x, y] = sum(4 * max(0, 1 - d / radius_squared)**2 for d in distances)
 
         def repel(point):
             a, b = point
             for x, y in scores:
                 d = (x - a)**2 + (y - b)**2
-                scores[x, y] -= max(0, 1 - d / 25)**2 + 1.5 / d
+                scores[x, y] -= max(0, 1 - d / radius_squared)**2 + 1.5 / d
 
         for point in sorted(points):
             repel(point)
@@ -539,7 +550,7 @@ def refine_mountain(tile, result):
 
     # Keep displaced flecks on nearby rock of the same tone, off the grass and cast shadow.
     for x, y, color, background in details:
-        if color[0] in ground or background[0] in ground:
+        if color[0] in ground or background[0] in ground or 240 in (color[0], background[0]):
             continue
         if (color[0] in lit and background[0] in shade) or (color[0] in shade and background[0] in lit):
             continue
@@ -554,7 +565,7 @@ def refine_mountain(tile, result):
                 if sum(c[0] in ground for c in ring) > 2:
                     continue
                 distance = (a - x)**2 + (b - y)**2
-                if distance > 25:
+                if distance > 5:
                     continue
                 candidates.append((distance, a, b))
         if candidates:
