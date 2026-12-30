@@ -824,6 +824,53 @@ def draw_bridge(tile, result, index):
             dst[p] = palette[192 if p in stripes else 0]
 
 
+def draw_city(tile, result):
+    src, dst = tile.load(), result.load()
+    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
+    street, shadow, wall, roof = (palette[r] for r in (0, 64, 96, 144))
+
+    # The same gray marks roofs within the street grid and dithered ground outside.
+    buildings = set()
+    for j in range(12):
+        blocks = [i for i in range(14) if src[i, j] in (street, shadow, wall)]
+        for i in range(14):
+            if src[i, j] == wall or (src[i, j] == roof and blocks and blocks[0] < i < blocks[-1]):
+                buildings.add((i, j))
+
+    if 112 in palette:
+        ground = {}
+        for y in range(24):
+            for x in range(inset(y), 28 - inset(y)):
+                color = dst[x, y]
+                if color not in (street, shadow) and (x // 2, y // 2) not in buildings:
+                    ground[x, y] = color
+                    dst[x, y] = roof if (x + y) % 2 == 0 else palette[112]
+
+        # Spread the colored flecks within the outskirts, away from roofs and streets.
+        placed = set()
+        for (x, y), color in ground.items():
+            if color in (roof, palette[112]):
+                continue
+            def score(p):
+                distance = (x - p[0])**2 + (y - p[1])**2
+                crowding = sum((p[0] - a)**2 + (p[1] - b)**2 < 5 for a, b in placed)
+                return distance + 16 * crowding, p
+
+            point = min(ground.keys() - placed, key=score)
+            dst[point] = color
+            placed.add(point)
+
+    # A one-pixel southeast offset leaves a clear lane between neighboring blocks.
+    for i, j in buildings:
+        x, y = 2 * i, 2 * j
+        for a in (x + 1, x + 2):
+            for b in (y + 1, y + 2):
+                if a < 28 and b < 24 and dst[a, b] == street:
+                    dst[a, b] = shadow
+        if (i - 1, j) not in buildings and (i, j - 1) not in buildings:
+            dst[x, y] = roof
+
+
 def nearest_hex(tile):
     result = Image.new("RGBA", (28, 24))
     src = tile.load()
@@ -861,6 +908,10 @@ def enlarge(tile, index, baseline):
     result = nearest_hex(tile)
     src, dst = tile.load(), result.load()
 
+    if 15 <= index <= 18:
+        draw_city(tile, result)
+        return result
+
     if index in (11, 12, 13):
         draw_bridge(tile, result, index)
         return result
@@ -887,8 +938,8 @@ def enlarge(tile, index, baseline):
                     for dx in range(2):
                         if (dx, dy) != (j % 2, i % 2):
                             dst[2 * i + dx, 2 * j + dy] = background
-            # Keep the square walls and windows of cities and the fortress.
-            elif index < BASE_COUNT and index not in range(15, 20):
+            # Keep the square walls and windows of the fortress.
+            elif index < BASE_COUNT and index != 19:
                 refine_base(src, dst, i, j)
             elif index >= WATER_START:
                 # Round a corner only when the two sides and their diagonal agree.
