@@ -1,5 +1,6 @@
 """Generate Classic 2x. Use --baseline for nearest sampling with the corrected hex mask."""
 import argparse
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
@@ -56,10 +57,6 @@ def refine_plain(tile, result, index):
                 keep = 1 if phase % 3 == 0 else 2
                 if index == 37 and phase % 3 == 2:
                     keep = 3
-                if 0 < i < 13 and 0 < j < 11 and all(
-                    src[i + u, j + v] == grass for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v
-                ):
-                    keep = 1
             corners = [(x, y), (1 - x, y), (x, 1 - y), (1 - x, 1 - y)]
             if phase % 5 < 2:
                 corners[1], corners[2] = corners[2], corners[1]
@@ -69,6 +66,75 @@ def refine_plain(tile, result, index):
                     if keep <= 0:
                         dst[px, py] = grass
                     keep -= 1
+
+
+def refine_marks(tile, result):
+    src, dst = tile.load(), result.load()
+    links_by_pixel = {}
+    for j in range(12):
+        for i in range(14):
+            if src[i, j][3]:
+                links_by_pixel[i, j] = [
+                    (u, v) for u in (-1, 0, 1) for v in (-1, 0, 1)
+                    if (u or v) and 0 <= i + u < 14 and 0 <= j + v < 12 and src[i + u, j + v] == src[i, j]
+                ]
+
+    forbidden = defaultdict(set)
+    dots = {}
+    for (i, j), links in links_by_pixel.items():
+        color = src[i, j]
+        sides = sum(u == 0 or v == 0 for u, v in links)
+        if sides >= 2:
+            continue
+        # Include the extra edge texel copied from this mark by the hex mask.
+        pixels = []
+        for y in (2 * j, 2 * j + 1):
+            for x in range(max(inset(y), 2 * i - 1), min(28 - inset(y), 2 * i + 3)):
+                if dst[x, y] == color and (x // 2 == i or not src[x // 2, j][3]):
+                    pixels.append((x, y))
+        keep = 1 if not links else 2 if not sides else 3
+        if links and len(pixels) <= keep:
+            continue
+
+        def support(pixel):
+            x, y = pixel
+            u, v = 2 * (x - 2 * i) - 1, 2 * (y - 2 * j) - 1
+            return (x // 2 == i, max((u * a + v * b for a, b in links), default=0),
+                    x % 2 == j % 2, y % 2 == i % 2)
+
+        pixels.sort(key=support, reverse=True)
+        for pixel in pixels[keep:]:
+            forbidden[pixel].add(color)
+        if not links:
+            # Protect the single dot from fills in adjacent quads too.
+            x, y = pixels[0]
+            dots[x, y] = color
+            for a in range(x - 1, x + 2):
+                for b in range(y - 1, y + 2):
+                    if (a, b) != (x, y) and 0 <= b < 24 and inset(b) <= a < 28 - inset(b):
+                        forbidden[a, b].add(color)
+
+    for (x, y), excluded in forbidden.items():
+        if dst[x, y] not in excluded:
+            continue
+        votes = Counter()
+        for a in range(x // 2 - 1, x // 2 + 2):
+            for b in range(y // 2 - 1, y // 2 + 2):
+                if (a, b) in links_by_pixel and src[a, b] not in excluded:
+                    distance = abs(4 * a + 1 - 2 * x) + abs(4 * b + 1 - 2 * y)
+                    votes[src[a, b]] += (4 if links_by_pixel[a, b] else 1) / distance
+        # Keep a stroke tip intact when tapering would import a distant color.
+        if not votes:
+            continue
+        dst[x, y] = votes.most_common(1)[0][0]
+
+    for (x, y), color in dots.items():
+        assert dst[x, y] == color
+        assert all(
+            dst[a, b] != color
+            for a in range(max(0, x - 1), min(28, x + 2))
+            for b in range(max(0, y - 1), min(24, y + 2)) if (a, b) != (x, y)
+        )
 
 
 def enlarge(tile, index, baseline):
@@ -89,6 +155,7 @@ def enlarge(tile, index, baseline):
 
     if index in (36, 37):
         refine_plain(tile, result, index)
+        refine_marks(tile, result)
         return result
 
     for j in range(1, 11):
@@ -114,6 +181,8 @@ def enlarge(tile, index, baseline):
                     if (side != center and side == src[i, j + v] == src[i + u, j + v]
                             and src[i - u, j] == src[i, j - v] == center):
                         dst[2 * i + (u > 0), 2 * j + (v > 0)] = side
+    if index < BASE_COUNT:
+        refine_marks(tile, result)
     return result
 
 
