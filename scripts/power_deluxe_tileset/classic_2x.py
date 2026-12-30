@@ -29,6 +29,48 @@ def refine_base(src, dst, i, j):
         dst[2 * i + (u > 0), 2 * j + (v > 0)] = side
 
 
+def refine_plain(tile, result, index):
+    src, dst = tile.load(), result.load()
+    grass = max(tile.getcolors())[1]
+    for j in range(12):
+        for i in range(14):
+            color = src[i, j]
+            if not color[3] or color == grass:
+                continue
+            # Keep connected patches, taper their tips and break up the grid of flecks.
+            adjacent = [(u, v) for u, v in ((0, -1), (1, 0), (0, 1), (-1, 0))
+                        if 0 <= i + u < 14 and 0 <= j + v < 12 and src[i + u, j + v] == color]
+            if len(adjacent) >= 2:
+                continue
+            # Vary the position and direction without changing them between runs.
+            phase = (i * 13 + j * 7 + i * j * 3 + index) % 17
+            x, y = phase % 2, (phase // 2) % 2
+            if adjacent:
+                u, v = adjacent[0]
+                if u:
+                    x = int(u > 0)
+                else:
+                    y = int(v > 0)
+                keep = 3
+            else:
+                keep = 1 if phase % 3 == 0 else 2
+                if index == 37 and phase % 3 == 2:
+                    keep = 3
+                if 0 < i < 13 and 0 < j < 11 and all(
+                    src[i + u, j + v] == grass for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v
+                ):
+                    keep = 1
+            corners = [(x, y), (1 - x, y), (x, 1 - y), (1 - x, 1 - y)]
+            if phase % 5 < 2:
+                corners[1], corners[2] = corners[2], corners[1]
+            for dx, dy in corners:
+                px, py = 2 * i + dx, 2 * j + dy
+                if dst[px, py] == color:
+                    if keep <= 0:
+                        dst[px, py] = grass
+                    keep -= 1
+
+
 def enlarge(tile, index, baseline):
     result = Image.new("RGBA", (28, 24))
     src = tile.load()
@@ -43,6 +85,10 @@ def enlarge(tile, index, baseline):
             assert color[3] == 255
             dst[x, y] = color
     if baseline:
+        return result
+
+    if index in (36, 37):
+        refine_plain(tile, result, index)
         return result
 
     for j in range(1, 11):
