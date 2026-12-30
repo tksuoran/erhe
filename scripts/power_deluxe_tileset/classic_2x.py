@@ -1,0 +1,91 @@
+"""Generate Classic 2x. Use --baseline for nearest sampling with the corrected hex mask."""
+import argparse
+import json
+from pathlib import Path
+
+from PIL import Image
+
+SETS = Path(__file__).resolve().parents[2] / "res/power_deluxe/tilesets"
+WATER_START = 56 + 5 * 64
+
+
+def inset(y):
+    # At pixel centers the left edge is x = abs(y - 12) / 2.
+    return (abs(2 * y - 23) + 2) // 4
+
+
+def enlarge(tile, water, baseline):
+    result = Image.new("RGBA", (28, 24))
+    src = tile.load()
+    dst = result.load()
+    for y in range(24):
+        for x in range(inset(y), 28 - inset(y)):
+            i, j = x // 2, y // 2
+            if not src[i, j][3]:
+                # Newly covered edge texel. Extend the nearest opaque run.
+                i += 1 if x < 14 else -1
+            color = src[i, j]
+            assert color[3] == 255
+            dst[x, y] = color
+    if baseline:
+        return result
+
+    for j in range(1, 11):
+        for i in range(1, 13):
+            neighbors = {src[i + u, j + v] for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v}
+            # Keep the seam at nearest sampling wherever the neighborhood crosses it.
+            if any(c[3] == 0 for c in neighbors):
+                continue
+            center = src[i, j]
+            if len(neighbors) == 1 and center not in neighbors:
+                background = neighbors.pop()
+                for dy in range(2):
+                    for dx in range(2):
+                        if (dx, dy) != (j % 2, i % 2):
+                            dst[2 * i + dx, 2 * j + dy] = background
+            elif water:
+                # Round a corner only when the two sides and their diagonal agree.
+                for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                    side = src[i + u, j]
+                    if (side != center and side == src[i, j + v] == src[i + u, j + v]
+                            and src[i - u, j] == src[i, j - v] == center):
+                        dst[2 * i + (u > 0), 2 * j + (v > 0)] = side
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", action="store_true")
+    args = parser.parse_args()
+    source = SETS / "classic/terrain_1.png"
+    sheet = Image.open(source).convert("RGBA")
+    assert sheet.size == (112, 756)
+    output = Image.new("RGBA", (224, 1512))
+    for index in range(504):
+        x, y = index % 8 * 14, index // 8 * 12
+        tile = sheet.crop((x, y, x + 14, y + 12))
+        colors = {color for _, color in tile.getcolors()}
+        water = index >= WATER_START
+        if water:
+            assert len(colors) <= 3
+        result = enlarge(tile, water, args.baseline)
+        assert all(color in colors for _, color in result.getcolors())
+        assert result.getchannel("A").histogram()[255] == 528
+        output.paste(result, (2 * x, 2 * y))
+
+    target = SETS / "classic_2x"
+    target.mkdir(exist_ok=True)
+    for name, data in [
+        ("terrain_1.png", source.read_bytes()),
+        ("tileset.json", (json.dumps({"name": "Classic 2x", "scales": [1, 2]}) + "\n").encode("ascii")),
+    ]:
+        path = target / name
+        if not path.exists() or path.read_bytes() != data:
+            path.write_bytes(data)
+    temporary = target / "terrain_2.tmp"
+    output.save(temporary, format="PNG", optimize=True)
+    temporary.replace(target / "terrain_2.png")
+
+
+if __name__ == "__main__":
+    main()
