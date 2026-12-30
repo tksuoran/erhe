@@ -1,4 +1,7 @@
 #include "power_deluxe.hpp"
+#if defined(ERHE_WINDOW_LIBRARY_SDL) && defined(ERHE_OS_LINUX)
+#   include <SDL3/SDL_video.h>
+#endif
 #include "erhe_graphics/surface.hpp"
 #include "core_log.hpp"
 #include "power_deluxe_log.hpp"
@@ -233,6 +236,15 @@ public:
         }
         m_tile_renderer.request_terrain_set(m_menu_window.get_game().get_view_settings().tile_set); // loaded at the start of the first frame
 
+#if defined(ERHE_WINDOW_LIBRARY_SDL) && defined(ERHE_OS_LINUX)
+        if (options.window_mode != erhe::window::Window_mode::headless) {
+            SDL_Surface* icon = SDL_LoadPNG(erhe::file::get_resource_path("res/power_deluxe/icon.png").c_str());
+            if ((icon == nullptr) || !SDL_SetWindowIcon(static_cast<SDL_Window*>(m_window.get_sdl_window()), icon)) {
+                log_startup->warn("Cannot set window icon: {}", SDL_GetError());
+            }
+            SDL_DestroySurface(icon);
+        }
+#endif
         m_window.set_title(
             erhe::window::format_window_title(get_window_name().c_str(), m_graphics_device.get_info().api_info)
         );

@@ -20,6 +20,8 @@ macOS (Apple silicon, macOS 26 or newer)
 Linux (x86-64 with AVX2, glibc 2.39 or newer: Ubuntu 24.04, Debian 13,
 Fedora 40)
   Run ./power_deluxe in the unpacked directory.
+  To add the game to your application menu, run python3 install_launcher.py
+  there. Run it again if you move the directory.
 
 MANUAL
 Open doc/manual.html in a web browser. On macOS it is inside the program:

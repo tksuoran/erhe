@@ -28,7 +28,7 @@ PROGRAMS = ["editor", "power_deluxe", "bfxr"]
 MANUAL_PROGRAMS = ["editor", "power_deluxe"]
 
 # What the install rules (cmake/package.cmake) take from the repository
-PACKAGE_SOURCES = ["config", "res", "src/erhe/LICENSE", *(f"src/{program}/README.txt" for program in PROGRAMS)]
+PACKAGE_SOURCES = ["config", "res", "src/erhe/LICENSE", "src/power_deluxe/icons", *(f"src/{program}/README.txt" for program in PROGRAMS)]
 
 # What this script writes into the output directory, and so may remove there
 ARCHIVE_NAME = re.compile(r"(editor|power_deluxe|bfxr)-\d+(?:\.\d+)*-(?:linux|macos|windows)-[^-.]+\.(?:tar\.gz|zip)")

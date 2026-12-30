@@ -50,6 +50,7 @@ erhe_install_program(<target>
     CONFIG    <file of config/<target>/> ...
     RESOURCES <directory or file, from the root of the repository> ...
     [EXCLUDE  <directory or file below one of RESOURCES> ...]
+    [MAC_ICON <file.icns>]
     [MANUAL]
 )
 
@@ -59,7 +60,7 @@ doc/manual.html beside res/ and config/, which is doc/<target>/manual.html of th
 On Android it only writes the list of the files that the program reads (doc/android.md "Program files").
 ]==]
 function (erhe_install_program target)
-    cmake_parse_arguments(PARSE_ARGV 1 _arg "MANUAL" "" "CONFIG;RESOURCES;EXCLUDE")
+    cmake_parse_arguments(PARSE_ARGV 1 _arg "MANUAL" "MAC_ICON" "CONFIG;RESOURCES;EXCLUDE")
     if (ERHE_TARGET_OS_ANDROID)
         if (ERHE_ANDROID_PROGRAM_FILES)
             list(TRANSFORM _arg_CONFIG    PREPEND "include config/${target}/")
@@ -238,6 +239,12 @@ function (erhe_install_program target)
 
     # The bundle. The signature comes last: it covers every file, and a strip or a new run path breaks an earlier one.
     if (APPLE)
+        set(_icon_entry "")
+        if (_arg_MAC_ICON)
+            get_filename_component(_icon_name "${_arg_MAC_ICON}" NAME)
+            set(_icon_entry "<key>CFBundleIconFile</key><string>${_icon_name}</string>")
+            install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/${_arg_MAC_ICON}" DESTINATION "${_resource_directory}" COMPONENT ${target})
+        endif ()
         configure_file("${PROJECT_SOURCE_DIR}/cmake/Info.plist.in" "${CMAKE_BINARY_DIR}/Info_${target}.plist" @ONLY)
         install(FILES "${CMAKE_BINARY_DIR}/Info_${target}.plist"
             DESTINATION "${target}.app/Contents" COMPONENT ${target} RENAME Info.plist)

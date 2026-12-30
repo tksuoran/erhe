@@ -33,6 +33,13 @@ if (ERHE_TARGET_OS_ANDROID)
     endif ()
 else ()
     add_executable(${_target})
+    if (WIN32)
+        target_sources(${_target} PRIVATE icons/power_deluxe.rc)
+        target_include_directories(${_target} PRIVATE "$<$<COMPILE_LANGUAGE:RC>:${CMAKE_CURRENT_SOURCE_DIR}/icons>")
+        set_property(SOURCE icons/power_deluxe.rc PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/power_deluxe.ico")
+    elseif (ERHE_TARGET_OS_LINUX)
+        install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/src/power_deluxe/icons/install_launcher.py" DESTINATION "." COMPONENT power_deluxe)
+    endif ()
 endif ()
 
 erhe_target_sources_grouped(
@@ -258,6 +265,7 @@ set_target_properties(
 erhe_target_settings(${_target} "erhe-executables")
 erhe_target_windows_manifest(${_target})
 erhe_install_program(${_target}
+    MAC_ICON src/power_deluxe/icons/power_deluxe.icns
     CONFIG
         erhe_graphics.json
         logging.json
