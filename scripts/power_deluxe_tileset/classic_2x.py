@@ -824,6 +824,44 @@ def draw_bridge(tile, result, index):
             dst[p] = palette[192 if p in stripes else 0]
 
 
+def draw_fortress(tile, result):
+    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
+    black, shade, stone, light, ochre = (palette[r] for r in (0, 96, 144, 192, 175))
+    grass, dark = palette[112], palette[48]
+    dst = result.load()
+
+    # Each inset follows the six sides of the hex. The wall top sits NW of its foot.
+    def depth(x, y):
+        return min(y, 24 - y, (28 - abs(2 * x - 28) - abs(y - 12)) / 5**0.5)
+
+    for y in range(24):
+        for x in range(inset(y), 28 - inset(y)):
+            u, v = x + 0.5, y + 0.5
+            top = depth(u + 0.5, v + 0.5)
+            foot = depth(u - 0.5, v - 1.5)
+            horizontal = top == min(v + 0.5, 23.5 - v)
+            lit = v < 12 if horizontal else u < 14
+            along = x if horizontal else y
+            raised = along % 4 < 2
+            if top < 0.65 and not lit:
+                color = black
+            elif top < 2.7:
+                if raised:
+                    color = light if lit and top < 1.7 else stone
+                else:
+                    color = (stone if top < 1.7 else ochre) if lit else shade
+            elif foot < 2.7:
+                color = ochre if raised else shade
+            elif top < 3.8:
+                color = dark if lit else shade
+            else:
+                radius_squared = (u - 14)**2 + (v - 12)**2
+                color = grass
+                if radius_squared < 38 and (x + y) % 2:
+                    color = dark if (x + 2 * y) % 5 < 2 else shade
+            dst[x, y] = color
+
+
 def draw_city(tile, result):
     src, dst = tile.load(), result.load()
     palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
@@ -908,6 +946,10 @@ def enlarge(tile, index, baseline):
     result = nearest_hex(tile)
     src, dst = tile.load(), result.load()
 
+    if index == 19:
+        draw_fortress(tile, result)
+        return result
+
     if 15 <= index <= 18:
         draw_city(tile, result)
         return result
@@ -938,8 +980,7 @@ def enlarge(tile, index, baseline):
                     for dx in range(2):
                         if (dx, dy) != (j % 2, i % 2):
                             dst[2 * i + dx, 2 * j + dy] = background
-            # Keep the square walls and windows of the fortress.
-            elif index < BASE_COUNT and index != 19:
+            elif index < BASE_COUNT:
                 refine_base(src, dst, i, j)
             elif index >= WATER_START:
                 # Round a corner only when the two sides and their diagonal agree.
