@@ -124,6 +124,7 @@ erhe_target_sources_grouped(
     game/sound_player.cpp
     game/sound_player.hpp
     game/touch_city.cpp
+    game/touch_drag.cpp
     game/touch_panel.cpp
     game/touch_panel.hpp
     game/ui_style.cpp

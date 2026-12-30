@@ -1671,6 +1671,16 @@ on the map and a text field do not.
 
 #### Orders by touch
 
+A drag starting outside buttons and scrolling regions previews an order after 24 dp. The direction from finger down
+selects one of six sectors clockwise from north. The arrow at the selected unit shows the direction and a label gives
+the reason for a blocked step or the kind of risk. Release uses the direction button's order. Terrain damage and fuel
+risk require confirmation for a drag. A second finger changes the gesture to a pinch and drops the preview.
+
+For a city, right or down goes forward through the available products and left or up goes backward, wrapping at the
+ends. The product name appears over the map. Lifting the finger acts like tapping that product, including the question
+about lost progress. For either order, moving back 24 dp from the greatest distance or returning within 12 dp of
+the start cancels the gesture until release.
+
 Each direction button shows what a tap does (`Direction_state`, made by `Player_control::find_direction_state()` with the checks of the rules that the desktop uses; `Touch_panel` asks for
 all six when the view or the selection changes). The button is a small map of the hex, in the order from below: the terrain tile, dimmed, as the player knows it, or only the dark fill where it is not known; the units that the map shows
 there (`Map_presenter::find_units()`, which the map uses too: one unit, the image of a stack, or the city over all of the button), brighter than the terrain; the arrow at the side of the
@@ -1757,12 +1767,12 @@ With `--headless` a screenshot has exactly the pixels. The two options are indep
 ### The map under fingers
 
 With touch input (`fingers` or `mouse_as_finger`, `Map_pointer::fingers`) the map takes the fingers on it (`Map_window::want_finger_events()`), and
-`Power Deluxe::process_input_events()` gives their gestures to `Map_window::on_gesture()`, which acts on those that begin on the map. A mouse does what it
+`Game::on_gestures()` offers one-finger drags to the touch panel before passing gestures to `Map_window::on_gesture()`. A mouse does what it
 does without touch input.
 
 | Gesture | Does |
 | --- | --- |
-| Drag with one finger | Pans: what is under the finger stays under it (the whole way from the first step) |
+| Drag with one finger | Orders the selected unit or city on its tab during the player's turn. Otherwise pans, including while an order waits for a target. |
 | Pinch | Zooms around the middle of the two fingers and pans with it (`Map_projection::zoom_between()`); from one finger to two and back nothing jumps |
 | Tap | Selects the hex as a left click does (`Game::select_hex_of_player()`); again: the next unit of the stack. While an order waits for its target it names the hex ("Orders by touch"); no other tap on the map sends an order |
 | Double tap | Zooms to the next whole zoom around the tap, and from twice the first zoom, or from the largest one when that is less, back to the first one (`get_double_tap_zoom()`). The first tap has selected, the second one selects nothing, so a double tap on a stack goes one unit on, and two quick taps do not cycle it twice. While an order waits for its target both taps are for it, and nothing zooms |
@@ -2057,6 +2067,7 @@ until no command is on its way. Use `paste` for an invitation: the log has the t
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
 | `{"tap": {"hex": {"x", "y"}}}` | In `tap`, `long_press`, `drag_finger` and `pinch` a hex of the map, scrolled into view, is a place too; what lies over the map there is not looked at |
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
+| `{"finger": {"phase": "move", "x": 350, "y": 260, "id": 0}}` | Sends one finger event in window pixels. Phases are down, move, up and cancel. The optional id distinguishes fingers held across steps. |
 | `{"turn_screen": {}}` | Turns the screen of `--tablet` by 90 degrees, with `--headless`; a screenshot keeps the old shape |
 | `{"map_view": {"x", "y", "zoom", "offset": [x, y]}}` | Puts the hex into the center of the map window, then scrolls by the offset in pixels |
 | `{"point_map": {"x", "y"}}`, `{"click_map": {"x", "y"}}` | Moves the pointer to a pixel of the map window, counted from its top left; the second one clicks there |

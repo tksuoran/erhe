@@ -72,7 +72,7 @@ you get the same land and the same cities as in the pictures.
 You own two cities, Glasgow in the north and Naples in the south, and a unit of Engineers stands in each of them. If your
 land looks different, compare your settings with the steps above: the map, its size, and the seed must be the same.
 
-The map is at the top. Move it with one finger and zoom with two. Tap a hex to select it.
+The map is at the top. Use two fingers to move or zoom the map. Tap a hex to select it.
 
 Below the map is the panel. The **Unit** tab shows the selected unit and everything that it can do:
 
@@ -161,9 +161,18 @@ advice for the next turns:
 | --- | --- |
 | Tap | Select a hex; tap again to select the next unit in it |
 | Double tap | Zoom in by one step, and from close up back out |
-| Drag | Move the map |
-| Two fingers | Zoom |
+| Drag with a unit selected | Aim at one of the six neighboring hexes, then lift to move |
+| Drag with a city selected | Right or down selects the next available product. Left or up selects the previous one |
+| Two fingers | Move the map together or spread and pinch to zoom |
 | Long press | Show what is known of the hex: its terrain, its units, and the odds of an attack |
+
+On the **Unit** or **City** tab, start the drag anywhere clear of buttons and scrolling lists. You can keep your finger
+away from the selected hex. Watch the arrow on the unit or the product name at the city. To cancel, drag back toward
+where you started before lifting your finger.
+
+A red arrow tells you why a move is blocked or marks an attack that needs a second tap. Orange warns of terrain damage
+and purple warns of low fuel. You can cancel a risky move when the game asks for confirmation. A product change that
+costs progress also needs confirmation.
 
 The map has no edge: a unit that leaves it on the right comes back on the left, and the same is true of the top and the
 bottom. The yellow triangles at the edges point to the selected unit. Black hexes are unexplored. Darker hexes are out of

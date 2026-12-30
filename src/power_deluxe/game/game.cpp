@@ -106,7 +106,7 @@ Game::Game(
     , m_hex_info_window {imgui_renderer, imgui_windows, map_window, m_map_presenter}
 {
     if (get_ui_mode() == Ui_mode::touch) {
-        m_touch_panel = std::make_unique<Touch_panel>(imgui_renderer, imgui_windows, *this, m_game_window, m_reports_window, m_selection_window, touch_ui);
+        m_touch_panel = std::make_unique<Touch_panel>(imgui_renderer, imgui_windows, *this, m_game_window, m_map_window, m_reports_window, m_selection_window, touch_ui);
         m_touch_menu  = std::make_unique<Touch_menu> (imgui_renderer, imgui_windows, touch_ui, menu_window);
         m_touch_lists = std::make_unique<Touch_lists>(imgui_renderer, imgui_windows, *this, touch_ui);
         m_touch_end_turn = std::make_unique<Touch_end_turn>(imgui_renderer, imgui_windows, *m_touch_panel, touch_ui);
@@ -293,6 +293,23 @@ void Game::give_aimed_order()
 void Game::center_map(const Tile_coordinate position)
 {
     m_map_window.scroll_to(position);
+}
+
+void Game::on_gestures(const std::span<const erhe::window::Gesture> gestures, const float scale)
+{
+    using erhe::window::Gesture_type;
+    using erhe::window::Gesture_phase;
+    for (std::size_t i = 0; i < gestures.size(); ++i) {
+        const erhe::window::Gesture& gesture = gestures[i];
+        if (m_touch_panel && (gesture.type == Gesture_type::drag)) {
+            // The recognizer ends a drag just before starting a pinch in the same batch.
+            const bool pinch = (gesture.phase == Gesture_phase::end) && ((i + 1) < gestures.size()) && (gestures[i + 1].type == Gesture_type::pinch);
+            if (m_touch_panel->on_drag(pinch ? Gesture_phase::cancel : gesture.phase, gesture.total / scale)) {
+                continue;
+            }
+        }
+        m_map_window.on_gesture(gesture);
+    }
 }
 
 void Game::tap_direction(const direction_t direction)

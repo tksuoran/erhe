@@ -8,6 +8,8 @@
 #include "order_aim.hpp"
 #include "types.hpp"
 #include "unit_commands.hpp"
+#include "touch_drag.hpp"
+#include "erhe_window/gesture_recognizer.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 
@@ -22,6 +24,7 @@ namespace power_deluxe {
 class City_view;
 class Game;
 class Game_window;
+class Map_window;
 class Player_view;
 enum class Search_direction : unsigned int;
 class Product_state;
@@ -94,6 +97,7 @@ public:
         erhe::imgui::Imgui_windows&  imgui_windows,
         Game&                        game,
         Game_window&                 game_window,
+        Map_window&                  map_window,
         Reports_window&              reports_window,
         Selection_window&            selection_window,
         const Touch_ui&              touch_ui
@@ -106,6 +110,7 @@ public:
     auto has_close_button() const -> bool override;
     [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it
 
+    [[nodiscard]] auto on_drag(erhe::window::Gesture_phase phase, glm::vec2 way_dp) -> bool;
     void start          (); // shows the panel for a new game
     void end            (); // the game is left: nothing of it stays on the buttons
     void show_tab       (Touch_tab tab);
@@ -129,6 +134,11 @@ public:
 
 private:
     void turn_question_imgui();
+    void panel_drag_imgui();
+    void drag_imgui();
+    void risk_question_imgui();
+    [[nodiscard]] auto can_drag() const -> bool;
+    [[nodiscard]] auto drag_product() const -> const Product_state*;
     void tabs_imgui      (const Touch_layout& layout);
     [[nodiscard]] auto get_info_padding() const -> float; // dp, above and below the content
     void unit_info_imgui (const Dp_rectangle& whole_region);
@@ -169,6 +179,11 @@ private:
 
     Game&             m_game;
     Game_window&      m_game_window;
+    Map_window&       m_map_window;
+    std::optional<Touch_drag> m_drag;
+    bool m_panel_drag{false};
+    bool m_open_risk{false};
+    std::optional<direction_t> m_risky_direction;
     Reports_window&   m_reports_window;
     Selection_window& m_selection_window;
     const Touch_ui&   m_touch_ui;

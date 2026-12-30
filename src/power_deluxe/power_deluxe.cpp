@@ -807,9 +807,7 @@ public:
         std::vector<erhe::window::Input_event>& input_events = m_window.get_input_events();
         m_imgui_windows.process_events(dt_s, timestamp_ns); // the fingers that ImGui takes are handled then
         m_commands.tick(timestamp_ns, input_events);
-        for (const erhe::window::Gesture& gesture : m_gesture_recognizer.update(input_events, timestamp_ns)) {
-            m_map_window.on_gesture(gesture);
-        }
+        m_menu_window.get_game().on_gestures(m_gesture_recognizer.update(input_events, timestamp_ns), m_window.get_scale_factor());
         input_events.clear(); // the redraw callback ticks again before the next events come
     }
 

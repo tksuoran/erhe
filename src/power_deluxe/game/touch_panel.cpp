@@ -150,6 +150,7 @@ Touch_panel::Touch_panel(
     erhe::imgui::Imgui_windows&  imgui_windows,
     Game&                        game,
     Game_window&                 game_window,
+    Map_window&                  map_window,
     Reports_window&              reports_window,
     Selection_window&            selection_window,
     const Touch_ui&              touch_ui
@@ -157,6 +158,7 @@ Touch_panel::Touch_panel(
     : Imgui_window      {imgui_renderer, imgui_windows, "Panel", "touch_panel"}
     , m_game            {game}
     , m_game_window     {game_window}
+    , m_map_window      {map_window}
     , m_reports_window  {reports_window}
     , m_selection_window{selection_window}
     , m_touch_ui        {touch_ui}
@@ -261,6 +263,10 @@ void Touch_panel::on_change()
     const unit_id_t   unit_id = (unit != nullptr) ? unit->id : no_unit_id;
     const Unit* const city    = m_selection_window.get_selected_city();
     const unit_id_t   city_id = (city != nullptr) ? city->id : no_unit_id;
+    if (!can_drag() || (unit_id != m_shown_unit) || (city_id != m_shown_city)) {
+        m_drag.reset();
+        m_risky_direction.reset();
+    }
     if ((unit_id == m_shown_unit) && (city_id == m_shown_city)) {
         return;
     }
@@ -479,6 +485,7 @@ void Touch_panel::imgui()
             break;
         }
     }
+    panel_drag_imgui();
     if (m_ends_turn) {
         m_ends_turn = false;
         m_game_window.end_turn();
@@ -490,11 +497,13 @@ void Touch_panel::imgui()
     if (m_game.is_turn_to_confirm()) {
         turn_question_imgui(); // alone, before all other questions
     } else {
+        risk_question_imgui();
         m_selection_window.questions_imgui();
         m_game_window     .questions_imgui();
     }
     m_game_window     .map_notices_imgui(layout.map_notices);
     rename_imgui();
+    drag_imgui();
 }
 
 void Touch_panel::turn_question_imgui()

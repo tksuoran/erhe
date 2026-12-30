@@ -3837,6 +3837,7 @@ def check_touch(executable, base_directory):
         ("touch_scroll", "1024x600@1",   scroll),
         ("touch_game",   "1280x800@1.5", check_touch_game),
         ("touch_map",    "1280x800@1.5", check_touch_map),
+        ("touch_drag",   "1280x800@1.5", check_touch_drag),
         ("touch_host",     "1280x800@1.5", check_touch_host),
         ("touch_settings", "1280x800@1.5", check_touch_settings),
         ("touch_join",     "1280x800@1.5", check_touch_join),
@@ -4077,6 +4078,10 @@ def check_touch_city(player):
     check_city_sizes(view, "City tab", ["Rename", "Prev", "Next", "None", "Infantry", "Parachute"])
     check("Skip" not in {item["label"] for item in view["item_rects"] if item["window"] == "Panel"}, "Skip is of a unit and is not there")
     player.screenshot("91_touch_city_idle")
+    for way in ([120, 0], [0, -120], [0, 120], [-120, 0]):
+        view = player.play(drag_order(way))
+        expected = city["products"][1]["type"] if sum(way) > 0 else ""
+        check(city_of(view)["production"] == expected, f"city drag {way} selects {expected or 'None'}")
     check_product_pattern(player)
 
     order = waiting_ids(player.view)
@@ -4209,6 +4214,60 @@ def check_touch_capture(player):
     check(own_unit(view, arrived["id"])["production"] == "Infantry", "a tap chooses it")
 
 
+def finger(phase, x, y, number=0):
+    return {"finger": {"phase": phase, "x": x, "y": y, "id": number}}
+
+
+def drag_order(way, **options):
+    return {"drag_finger": {"x": 350, "y": 380, "by": way, **options}}
+
+
+DRAG_WAYS = ([0, -120], [104, -60], [104, 60], [0, 120], [-104, 60], [-104, -60])
+
+
+def check_touch_drag(player):
+    host_bot_game(player)
+    view = next_unit(player)
+    unit = view["selected_unit"]
+    start = own_unit(view, unit)["location"]
+    for step in (drag_order([0, 20]), drag_order([0, 120], cancel=True),
+                 {"drag_finger": {"item": "North", "window": "Panel", "by": [-350, 130]}},
+                 {"pinch": {"x": 350, "y": 380, "scale": 1.2}}):
+        view = player.play(step)
+        check(own_unit(view, unit)["location"] == start, f"no move from {step}")
+    view = player.play(finger("down", 350, 380), finger("move", 350, 260), finger("move", 454, 320))
+    check(own_unit(view, unit)["location"] == start, "steering the drag previews without moving")
+    player.screenshot("drag_preview")
+    view = player.play(finger("move", 350, 380), finger("move", 350, 500), finger("up", 350, 500))
+    check(own_unit(view, unit)["location"] == start, "reversing past the start cancels the entire move")
+    view = player.play(finger("down", 350, 380), finger("move", 350, 260), finger("down", 450, 260, 1),
+                       finger("up", 450, 260, 1), finger("move", 350, 380), finger("up", 350, 380))
+    check(own_unit(view, unit)["location"] == start, "neither entering nor leaving a pinch commits a move")
+    index = find_direction(view, "move")
+    target = view["touch"]["directions"][index]["position"]
+    view = player.play(drag_order(DRAG_WAYS[index]), {"wait": {"animating": False}})
+    check(own_unit(view, unit)["location"] == target, "a drag away from the unit moves one hex on release")
+    x, y, width, height = view["touch"]["regions"]["honeycomb"]
+    scale = view["touch"]["scale"]
+    # The gap below the honeycomb, between Skip and Disband.
+    gap = {"x": (x + (0.5 * width)) * scale, "y": (y + height + 12) * scale}
+    view = player.play({"drag_finger": {**gap, "by": [0, 120]}}, {"wait": {"animating": False}})
+    check(own_unit(view, unit)["location"] == start, "a drag from empty panel space moves south")
+    blocked = find_direction(view, "blocked")
+    if blocked is None:
+        view = player.play(drag_order(DRAG_WAYS[0]), {"wait": {"animating": False}})
+        blocked = find_direction(view, "blocked")
+    check(blocked is not None, "the engineers lack moves for another step")
+    if blocked is not None:
+        before = own_unit(view, unit)["location"]
+        reason = view["touch"]["directions"][blocked]["reason"]
+        dx, dy = DRAG_WAYS[blocked]
+        player.play(finger("down", 350, 380), finger("move", 350 + dx, 380 + dy))
+        player.screenshot("drag_blocked")
+        view = player.play(finger("up", 350 + dx, 380 + dy))
+        check(own_unit(view, unit)["location"] == before and view["touch"]["notice"] == reason, f"a blocked drag tells why: {reason}")
+
+
 def check_touch_risk(player, type_name, risk, picture):
     """A new unit goes away from its city by taps, until a direction button has the color of the risk."""
     host_bot_game(player, dict(TOUCH_CAPTURE_PARAMETERS, production_factor=1))
@@ -4241,6 +4300,18 @@ def check_touch_risk(player, type_name, risk, picture):
     check_direction_units(player, f"{type_name} with the risk {risk}")
     player.play(map_view(6.0, center=own_unit(player.view, unit_id)["location"]))
     player.screenshot(picture)
+    index = next(i for i, state in enumerate(states) if state["risk"] == risk)
+    start = own_unit(player.view, unit_id)["location"]
+    dx, dy = DRAG_WAYS[index]
+    player.play(finger("down", 350, 380), finger("move", 350 + dx, 380 + dy))
+    player.screenshot("drag_" + risk)
+    view = player.play(finger("up", 350 + dx, 380 + dy))
+    title = "Low on fuel" if risk == "fuel" else "Risky move"
+    check("Cancel" in item_labels(view, title) and own_unit(view, unit_id)["location"] == start, f"{risk} drag asks before moving")
+    view = player.play(tap("Cancel", window=title))
+    check(own_unit(view, unit_id)["location"] == start, f"cancel keeps the unit safe from {risk}")
+    view = player.play(drag_order(DRAG_WAYS[index]), tap("Ignore" if risk == "fuel" else "Move", window=title), {"wait": {"animating": False}})
+    check(own_unit(view, unit_id)["location"] == states[index]["position"], f"confirming the {risk} drag moves to the previewed hex")
 
 
 def find_direction(view, use):
@@ -4832,6 +4903,7 @@ def check_touch_map(player):
 
     icons = view["map_window"]["icons"]
     check(icons["source"] in ("cache", "drawn") and icons["uploads"] == 1, f"the icons of the map are made one time: {icons}")
+    tap_panel(player, "Reports")  # no movement orders on the Reports tab
     way = (-260, 170)
     before = player.play(map_view(6.0, center=home))["map_window"]
     view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way)}})

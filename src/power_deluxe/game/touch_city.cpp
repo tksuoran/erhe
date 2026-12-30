@@ -61,6 +61,9 @@ auto Touch_panel::get_product_question() const -> const Product_question&
 
 void Touch_panel::cancel_waiting()
 {
+    m_drag.reset();
+    m_panel_drag = false;
+    m_risky_direction.reset();
     m_product_question.clear();
 }
 

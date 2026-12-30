@@ -106,6 +106,30 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("join"      )) { return run_join      (step.at("join"      )); }
     if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
     if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
+    if (step.contains("finger")) {
+        using erhe::window::Finger_phase;
+        const nlohmann::json& finger = step.at("finger");
+        const std::string phase = finger.at("phase").get<std::string>();
+        for (const Finger_phase value : {Finger_phase::down, Finger_phase::move, Finger_phase::up, Finger_phase::cancel}) {
+            if (phase == erhe::window::c_str(value)) {
+                m_context.context_window.inject_input_event(erhe::window::Input_event{
+                    .type = erhe::window::Input_event_type::finger_event,
+                    .timestamp_ns = 0,
+                    .u = {.finger_event = {
+                        .id    = {.device = 0x65726865, .finger = finger.value("id", uint64_t{0})},
+                        .phase = value,
+                        .x     = finger.at("x").get<float>(),
+                        .y     = finger.at("y").get<float>(),
+                        .dx    = 0.0f,
+                        .dy    = 0.0f
+                    }}
+                });
+                return Step_state::done;
+            }
+        }
+        m_status = "unknown finger phase " + phase;
+        return Step_state::failed;
+    }
     if (step.contains("turn_screen")) {
         m_context.context_window.turn_emulated_screen();
         return Step_state::done;
