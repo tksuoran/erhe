@@ -179,6 +179,7 @@ attempt and the launch must be retried.
 | `ERHE_TERMINAL_LIBRARY` | Terminal integration | `cpp-terminal`, `none` | `none` |
 | `ERHE_SPIRV` | Enable SPIR-V shader compilation | `ON`, `OFF` | `OFF` |
 | `ERHE_BFXR_FOOTSTEPPR` | The synth Footsteppr of bfxr, whose patches have no licence (`doc/bfxr.md` "Footsteppr"); `ERHE_BUILD_TESTS` needs it | `ON`, `OFF` | `ON` |
+| `ERHE_POWER_DELUXE_LAUNCHER` | Native Linux SDL development builds register Power Deluxe (Development) in the user application menu after linking. GNOME matches the Wayland app ID to `power_deluxe-dev.desktop`. The entry uses the last linked executable and the icon in its source tree. | `ON`, `OFF` | `ON` |
 | `ERHE_PACKAGE_BUILD` | Build for packages ("Release packages"): no path of the machine in the programs, and the debug information that the symbol files need | `ON`, `OFF` | `OFF` |
 | `ERHE_PACKAGE_SOURCE_DIR` | Where the install rules take `res/` and `config/` from ("Release packages") | path | the repository |
 | `ERHE_ANDROID_APP` | The application of an Android build, `libmain.so` (`doc/android.md` "The application"); no effect elsewhere | `editor`, `power_deluxe` | `editor` |

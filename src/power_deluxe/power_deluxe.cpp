@@ -1,5 +1,6 @@
 #include "power_deluxe.hpp"
 #if defined(ERHE_WINDOW_LIBRARY_SDL) && defined(ERHE_OS_LINUX)
+#   include <SDL3/SDL_hints.h>
 #   include <SDL3/SDL_video.h>
 #endif
 #include "erhe_graphics/surface.hpp"
@@ -986,6 +987,11 @@ auto run_power_deluxe(const Run_options& given_options) -> int
         }
         return EXIT_FAILURE;
     }
+#if defined(POWER_DELUXE_DEV_LAUNCHER)
+    if (erhe::file::get_resource_root_kind() == erhe::file::Resource_root_kind::clone) {
+        SDL_SetHint(SDL_HINT_APP_ID, "power_deluxe-dev");
+    }
+#endif
     using erhe::file::Command_line_path_use;
     Run_options options = given_options;
     options.screenshot_path = erhe::file::to_string(erhe::file::get_command_line_path(options.screenshot_path, Command_line_path_use::output));

@@ -38,6 +38,19 @@ else ()
         target_include_directories(${_target} PRIVATE "$<$<COMPILE_LANGUAGE:RC>:${CMAKE_CURRENT_SOURCE_DIR}/icons>")
         set_property(SOURCE icons/power_deluxe.rc PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/power_deluxe.ico")
     elseif (ERHE_TARGET_OS_LINUX)
+        if (NOT ERHE_PACKAGE_BUILD AND NOT CMAKE_CROSSCOMPILING AND ERHE_WINDOW_LIBRARY STREQUAL "sdl")
+            option(ERHE_POWER_DELUXE_LAUNCHER "Register the development build in the Linux application menu" ON)
+            if (ERHE_POWER_DELUXE_LAUNCHER)
+                set(_launcher "${CMAKE_CURRENT_SOURCE_DIR}/icons/install_launcher.py")
+                set_property(TARGET ${_target} APPEND PROPERTY LINK_DEPENDS "${_launcher}")
+                target_compile_definitions(${_target} PRIVATE POWER_DELUXE_DEV_LAUNCHER)
+                add_custom_command(TARGET ${_target} POST_BUILD
+                    COMMAND "${ERHE_PYTHON3_EXECUTABLE}" "${_launcher}" --development "$<TARGET_FILE:${_target}>"
+                    COMMENT "Registering the Power Deluxe development launcher"
+                    VERBATIM
+                )
+            endif ()
+        endif ()
         install(FILES "${ERHE_PACKAGE_SOURCE_DIR}/src/power_deluxe/icons/install_launcher.py" DESTINATION "." COMPONENT power_deluxe)
     endif ()
 endif ()
