@@ -9,6 +9,7 @@ from PIL import Image
 SETS = Path(__file__).resolve().parents[2] / "res/power_deluxe/tilesets"
 BASE_COUNT = 56
 FOREST_START = BASE_COUNT + 2 * 64
+MOUNTAIN_START = BASE_COUNT + 3 * 64
 WATER_START = BASE_COUNT + 5 * 64
 
 
@@ -343,6 +344,64 @@ def refine_forest(tile, result):
             repel(point, 2)
 
 
+def refine_mountain(tile, result):
+    src, dst = tile.load(), result.load()
+    # Classic's red channel distinguishes all mountain pigments.
+    lit = {240, 239, 192, 129}
+    shade = {96, 64, 33, 10, 22, 50}
+    ground = {48, 112}
+    offsets = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v]
+    details = []
+    for j in range(1, 11):
+        for i in range(1, 13):
+            neighbors = {(u, v): src[i + u, j + v] for u, v in offsets}
+            if not all(c[3] for c in neighbors.values()):
+                continue
+            center = src[i, j]
+            links = [p for p, c in neighbors.items() if c == center]
+            if len(links) >= 2 or (links and center[0] in ground):
+                refine_base(src, dst, i, j)
+                continue
+
+            # Tuck highlights toward the NW and cool accents toward the SE.
+            direction = -1 if center[0] in lit else 1
+            u, v = links[0] if links else (direction, direction)
+            corners = [(a, b) for a in (-1, 1) for b in (-1, 1)]
+            corners.sort(key=lambda p: p[0] * u + p[1] * v, reverse=True)
+            for a, b in corners[1 + len(links):]:
+                votes = Counter()
+                for (dx, dy), color in neighbors.items():
+                    if color != center:
+                        votes[color] += (3 + a * dx + b * dy) * (1 if color[0] in ground else 2)
+                x, y = 2 * i + (a > 0), 2 * j + (b > 0)
+                dst[x, y] = votes.most_common(1)[0][0]
+                details.append((x, y, center, dst[x, y]))
+
+    # Keep displaced flecks on nearby rock of the same tone, off the grass and cast shadow.
+    for x, y, color, background in details:
+        if color[0] in ground or background[0] in ground:
+            continue
+        if (color[0] in lit and background[0] in shade) or (color[0] in shade and background[0] in lit):
+            continue
+        candidates = []
+        for a in range(max(1, x - 5), min(27, x + 6)):
+            for b in range(max(1, y - 5), min(23, y + 6)):
+                if dst[a, b] != background or src[a // 2, b // 2] != background:
+                    continue
+                ring = [dst[a + u, b + v] for u, v in offsets]
+                if color in ring or ring.count(background) < 5 or any(not c[3] for c in ring):
+                    continue
+                if sum(c[0] in ground for c in ring) > 2:
+                    continue
+                distance = (a - x)**2 + (b - y)**2
+                if distance > 25:
+                    continue
+                candidates.append((distance, a, b))
+        if candidates:
+            _, a, b = min(candidates)
+            dst[a, b] = color
+
+
 def enlarge(tile, index, baseline):
     result = Image.new("RGBA", (28, 24))
     src = tile.load()
@@ -357,6 +416,10 @@ def enlarge(tile, index, baseline):
             assert color[3] == 255
             dst[x, y] = color
     if baseline:
+        return result
+
+    if MOUNTAIN_START <= index < MOUNTAIN_START + 64:
+        refine_mountain(tile, result)
         return result
 
     if index in (36, 37):
