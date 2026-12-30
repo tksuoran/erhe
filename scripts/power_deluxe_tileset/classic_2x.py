@@ -344,7 +344,38 @@ def refine_forest(tile, result):
             repel(point, 2)
 
 
-def dither_slopes(tile, result):
+def contour_sample(center, neighbors):
+    # Classic uses muted gray and ochre steps where grass meets sunlit rock.
+    grass_steps = {144: {192, 239, 240}, 175: {144, 192, 239}, 192: {239, 240}}
+    if center[0] in (48, 112):
+        return None
+    best_score = (0, 0)
+    edge = None
+    for u, v in ((1, 0), (0, 1), (1, 1), (1, -1)):
+        lo, hi = neighbors[-u, -v], neighbors[u, v]
+        if not lo[3] or not hi[3] or center in (lo, hi) or lo == hi:
+            continue
+        # A patch on each side distinguishes an edge from a scattering of tints.
+        support = [sum(c == endpoint and (a * u + b * v) * sign > 0
+                       for (a, b), c in neighbors.items()) for endpoint, sign in ((lo, -1), (hi, 1))]
+        if min(support) < 2:
+            continue
+        # Project onto the segment between the two colors to estimate edge coverage.
+        delta = [b - a for a, b in zip(lo, hi)]
+        length = sum(d * d for d in delta)
+        fraction = sum((c - a) * d for c, a, d in zip(center, lo, delta)) / length
+        error = sum((c - a - fraction * d)**2 for c, a, d in zip(center, lo, delta))
+        grass = 112 in (lo[0], hi[0]) and max(lo[0], hi[0]) in grass_steps.get(center[0], ())
+        if not grass and (not 0.15 <= fraction <= 0.85 or error > min(0.16 * length, 2400)):
+            continue
+        score = sum(support), length
+        if score > best_score:
+            best_score = score
+            edge = u, v, lo, hi, fraction
+    return edge
+
+
+def dither_slopes(tile, result, contours):
     src, dst = tile.load(), result.load()
     # Gray ramps that border each tint on Classic's slopes, from sun to shadow.
     ramps = {
@@ -355,8 +386,9 @@ def dither_slopes(tile, result):
     samples = defaultdict(list)
     for y in range(12):
         for x in range(14):
-            samples[src[x, y]].append((x, y))
-    anchors = set()
+            if (x, y) not in contours:
+                samples[src[x, y]].append((x, y))
+    anchors = {(2 * i + u, 2 * j + v) for i, j in contours for u in (0, 1) for v in (0, 1)}
     for color, sources in samples.items():
         for i, j in sources:
             quad = [(x, y) for x in (2 * i, 2 * i + 1) for y in (2 * j, 2 * j + 1) if dst[x, y] == color]
@@ -366,7 +398,8 @@ def dither_slopes(tile, result):
         if color[0] not in ramps:
             continue
         ramp = ramps[color[0]]
-        points = {(x, y) for y in range(24) for x in range(inset(y), 28 - inset(y)) if dst[x, y] == color}
+        points = {(x, y) for y in range(24) for x in range(inset(y), 28 - inset(y))
+                  if dst[x, y] == color and (x // 2, y // 2) not in contours}
         fixed = (points - interior) | anchors
         lifted = set()
         # Retain solid color bands. Lift only tint samples interleaved with rock.
@@ -406,7 +439,7 @@ def dither_slopes(tile, result):
             repel(point)
 
 
-def dither_shadow(tile, result):
+def dither_shadow(tile, result, contours):
     src, dst = tile.load(), result.load()
     green = (48, 96, 23, 255)
     shadow = {(i, j) for j in range(12) for i in range(14) if src[i, j] == green}
@@ -437,7 +470,7 @@ def dither_shadow(tile, result):
             for u in range(max(1, x - 5), min(27, x + 6)):
                 for v in range(max(1, y - 5), min(23, y + 6)):
                     a, b = u // 2, v // 2
-                    if (u, v) not in interior or (a, b) in shadow or dst[u, v] == green:
+                    if (u, v) not in interior or (a, b) in shadow or (a, b) in contours or dst[u, v] == green:
                         continue
                     d = (x - u)**2 + (y - v)**2
                     if d > 25 or (limit == 2 and (a, b) not in gaps):
@@ -462,12 +495,29 @@ def refine_mountain(tile, result):
     ground = {48, 112}
     offsets = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1) if u or v]
     details = []
+    contours = set()
     for j in range(1, 11):
         for i in range(1, 13):
             neighbors = {(u, v): src[i + u, j + v] for u, v in offsets}
+            center = src[i, j]
+            edge = contour_sample(center, neighbors) if center[3] else None
+            if edge:
+                contours.add((i, j))
+                # Keep the transition shade on the diagonal or the more covered half.
+                u, v, lo, hi, fraction = edge
+                for a in (-1, 1):
+                    for b in (-1, 1):
+                        x, y = 2 * i + (a > 0), 2 * j + (b > 0)
+                        if not inset(y) < x < 27 - inset(y):
+                            continue
+                        side = a * u + b * v
+                        if side < 0 and (side == -2 or fraction < 0.4):
+                            dst[x, y] = lo
+                        if side > 0 and (side == 2 or fraction > 0.6):
+                            dst[x, y] = hi
+                continue
             if not all(c[3] for c in neighbors.values()):
                 continue
-            center = src[i, j]
             links = [p for p, c in neighbors.items() if c == center]
             if len(links) >= 2 or (links and center[0] in ground):
                 refine_base(src, dst, i, j)
@@ -496,7 +546,7 @@ def refine_mountain(tile, result):
         candidates = []
         for a in range(max(1, x - 5), min(27, x + 6)):
             for b in range(max(1, y - 5), min(23, y + 6)):
-                if dst[a, b] != background or src[a // 2, b // 2] != background:
+                if (a // 2, b // 2) in contours or dst[a, b] != background or src[a // 2, b // 2] != background:
                     continue
                 ring = [dst[a + u, b + v] for u, v in offsets]
                 if color in ring or ring.count(background) < 5 or any(not c[3] for c in ring):
@@ -510,8 +560,8 @@ def refine_mountain(tile, result):
         if candidates:
             _, a, b = min(candidates)
             dst[a, b] = color
-    dither_slopes(tile, result)
-    dither_shadow(tile, result)
+    dither_slopes(tile, result, contours)
+    dither_shadow(tile, result, contours)
 
 
 def enlarge(tile, index, baseline):
