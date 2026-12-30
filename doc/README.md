@@ -411,6 +411,7 @@ flowchart TD
 ### Power Deluxe
 
 - [power_deluxe.md](power_deluxe.md) (experimental): The network strategy game: sources, how to play, running a game of AI agents, the script that drives it
+- [power_deluxe_tilesets.md](power_deluxe_tilesets.md) (experimental) - Classic 2x terrain generation, live comparison, artwork rules and verification
 - [power_deluxe_manual.md](power_deluxe_manual.md) (experimental): The manual of power_deluxe for players, and the source of `manual.html` in its packages
 - [power_deluxe_android_manual.md](power_deluxe_android_manual.md) (experimental): The manual of power_deluxe for players with a touch screen, and the source of `manual.html` in the Android package
 - [power_deluxe_changes_from_powerbattle.md](power_deluxe_changes_from_powerbattle.md) (experimental): What power_deluxe does differently from PowerBattle, the original of 1995: rules, values, additions, what is left out, graphics, sound and controls

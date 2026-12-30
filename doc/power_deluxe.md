@@ -1408,6 +1408,8 @@ error in the log, until the next save. `tileset.json` is not watched; switching 
 The images of terrain in the windows (`Tile_renderer::terrain_image()`) come from the smallest scale of the set whose tile has at least the pixels of the image
 (`get_image_texel_size()`), else from the top one.
 
+[Classic 2x terrain](power_deluxe_tilesets.md) describes the custom generator, the Space shortcut in the map editor and how to check changes on the map.
+
 Scale 1 of the set `classic` is made by `scripts/power_deluxe_tileset/classic.py`
 from `power_deluxe.png`; `scripts/power_deluxe_tileset/enlarge.py <source> <target> --scales 1 2 4 8 [--out <directory of sets>]` makes a set whose scale S is
 scale 1 of the source enlarged S times with the nearest texel; with `--mark` each scale is one color of its own (`MARK_COLORS`). Terrain is sampled from the terrain texture (`Tile_texture::terrain`, `blit_terrain()`),
