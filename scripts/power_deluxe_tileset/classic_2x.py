@@ -698,6 +698,38 @@ def refine_mountain(tile, result, index):
         soften_snowline(tile, result, edges)
 
 
+def draw_bridge(tile, result, index):
+    # The red channel is unique among the opaque bridge colors.
+    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
+    water, shadow, rail, road, stripe = (palette[r] for r in (50, 22, 64, 0, 192))
+    dst = result.load()
+    for y in range(24):
+        for x in range(inset(y), 28 - inset(y)):
+            if index == 11:
+                if 12 <= x < 16:
+                    color = stripe if x == 14 and y % 8 in range(1, 5) else road
+                elif 10 <= x < 18:
+                    color = palette[96] if y < 2 or y >= 22 else rail
+                elif 18 <= x < 20 or ((y < 2 or y >= 22) and 6 <= x < 22):
+                    color = shadow
+                else:
+                    color = water
+            else:
+                # A diagonal span repeats every (22, -12). Mirror it for the other heading.
+                u = x if index == 12 else 27 - x
+                distance = 6 * (u - 13.5) + 11 * (y - 11.5)
+                if abs(distance) < 28:
+                    marked = (3 * (u - 4)) % 22 < 12
+                    color = stripe if marked and -5.5 <= distance < 5.5 else road
+                elif abs(distance) < 50:
+                    color = rail
+                elif 50 <= distance < 80:
+                    color = shadow
+                else:
+                    color = water
+            dst[x, y] = color
+
+
 def enlarge(tile, index, baseline):
     result = Image.new("RGBA", (28, 24))
     src = tile.load()
@@ -712,6 +744,10 @@ def enlarge(tile, index, baseline):
             assert color[3] == 255
             dst[x, y] = color
     if baseline:
+        return result
+
+    if index in (11, 12, 13):
+        draw_bridge(tile, result, index)
         return result
 
     if index in PEAK_TILES or (MOUNTAIN_START <= index < MOUNTAIN_START + 64):
