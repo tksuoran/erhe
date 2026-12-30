@@ -6,7 +6,8 @@ from pathlib import Path
 from PIL import Image
 
 SETS = Path(__file__).resolve().parents[2] / "res/power_deluxe/tilesets"
-WATER_START = 56 + 5 * 64
+BASE_COUNT = 56
+WATER_START = BASE_COUNT + 5 * 64
 
 
 def inset(y):
@@ -14,7 +15,21 @@ def inset(y):
     return (abs(2 * y - 23) + 2) // 4
 
 
-def enlarge(tile, water, baseline):
+def refine_base(src, dst, i, j):
+    center = src[i, j]
+    for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        side = src[i + u, j]
+        if side == center or side != src[i, j + v]:
+            continue
+        if side in (src[i - u, j], src[i, j - v]):
+            continue
+        # Follow a diagonal stroke or a filled bend. Leave checkerboard junctions alone.
+        if side not in (src[i + u, j + v], src[i - u, j + v], src[i + u, j - v]):
+            continue
+        dst[2 * i + (u > 0), 2 * j + (v > 0)] = side
+
+
+def enlarge(tile, index, baseline):
     result = Image.new("RGBA", (28, 24))
     src = tile.load()
     dst = result.load()
@@ -43,7 +58,10 @@ def enlarge(tile, water, baseline):
                     for dx in range(2):
                         if (dx, dy) != (j % 2, i % 2):
                             dst[2 * i + dx, 2 * j + dy] = background
-            elif water:
+            # Keep the square walls and windows of cities and the fortress.
+            elif index < BASE_COUNT and index not in range(15, 20):
+                refine_base(src, dst, i, j)
+            elif index >= WATER_START:
                 # Round a corner only when the two sides and their diagonal agree.
                 for u, v in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
                     side = src[i + u, j]
@@ -65,10 +83,9 @@ def main():
         x, y = index % 8 * 14, index // 8 * 12
         tile = sheet.crop((x, y, x + 14, y + 12))
         colors = {color for _, color in tile.getcolors()}
-        water = index >= WATER_START
-        if water:
+        if index >= WATER_START:
             assert len(colors) <= 3
-        result = enlarge(tile, water, args.baseline)
+        result = enlarge(tile, index, args.baseline)
         assert all(color in colors for _, color in result.getcolors())
         assert result.getchannel("A").histogram()[255] == 528
         output.paste(result, (2 * x, 2 * y))
