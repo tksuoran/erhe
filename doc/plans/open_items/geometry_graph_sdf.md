@@ -9,6 +9,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
+- Mesh report, 2D regions (Clipper2), facet tags and selections, modifier nodes, with kit shapes that use them:
+  `doc/plans/geometry_graph/regions_tags_selections.md`, from its "Start here"; Opus orchestrator, steps in its order.
 - Shadow dots on normalized join and kis meshes (`creation_1`, violet ring and
   "Gyro Kis" sphere, "Warm Key" light): a point shadow lookup extends the plane
   of a sliver triangle over a texel of about 1 cm. The ring is a torus projected

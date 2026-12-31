@@ -1,0 +1,156 @@
+# Geometry graph: mesh report, 2D regions (Clipper2), tags and selections
+
+Status: proposed
+
+This plan extends `doc/editor/geometry_nodes.md`. Orchestrator: Opus. The ideas
+come from Sculta (https://github.com/wrong-nebula/sculta, read as inspiration;
+nothing of it is linked or ported) and the 2D work uses Clipper2
+(https://github.com/PolyClipping/Clipper2, a new dependency).
+
+## Start here (session handoff)
+
+- Nothing is built. No step is started, no source file is changed.
+- The session that picks this up is the orchestrator: read "Read first", then
+  "Harness", then start step A1. A step is Done when its line under "Steps"
+  says so with its figures and commit.
+- The user's answers to "Questions for the user" are not given yet. Each has a
+  default; build on the default and change it if the user answers otherwise.
+- `memory-bank/local/context.md` says where the Sculta and Clipper2 clones and
+  the build tree of the machine are.
+
+## Read first (orchestrator and every coder)
+
+- `AGENTS.md`, `doc/agents/orchestration_harness.md`, `doc/agents/linux.md`, `doc/testing.md`.
+- `doc/editor/geometry_nodes.md` (Architecture, Node types, Verification), `doc/erhe/geometry.md`, `doc/erhe/geogram.md`.
+- `doc/editor/level_kit_graph_shapes.md` and `doc/editor/level_kit_shapes.md` for the steps marked "kit".
+- `doc/cmake_conventions.md` for B1.
+- Reference to read, never to copy: `<sculta clone>/crates/sculta-core/src/` (`invariants.rs`, `selector.rs`, `sketch2d.rs`, `spatial.rs`, `deform.rs`) and `<Clipper2 clone>/CPP/Clipper2Lib/include/clipper2/clipper.h`.
+
+## Requirements
+
+### R1 Mesh report
+- R1.1 For any `Geometry` with edges: closed (yes / no), boundary edge count, non-manifold edge count, component count, genus per closed component, signed volume, area, bounds, count of facets without area.
+- R1.2 `get_geometry_graph` gives the report for every geometry output of every node; the cost is paid only when asked or when a node shows it.
+- R1.3 The Output node and `shape_output` have an option "require closed": an open or non-manifold mesh gives a warning and publishes nothing.
+- R1.4 Nodes `mesh_measure` (volume, area, size x / y / z, closed as bool) and `mesh_clearance` (least distance between two meshes, overlap as bool).
+
+### R2 2D regions
+- R2.1 A region is a set of outer loops with holes, in the xy plane of a frame; no self-intersection after any operation.
+- R2.2 Sources: rectangle (corner radius), circle, ellipse, slot, regular polygon, from a `profile`, from a closed scene Curve.
+- R2.3 Operations: union, difference, intersection, xor (b takes several links); offset (miter, round, bevel joins); fillet and chamfer of corners; transform; simplify.
+- R2.4 Solids from a region: `extrude_region` (holes, both caps, taper), `lathe` and `sweep` accept a region; `extrusion` accepts a region in place of hand-written convex `pieces`, and existing shapes with `pieces` keep their meshes to the bit.
+- R2.5 `region_to_sdf2d` gives the same outline to the SDF function path.
+- R2.6 Equal inputs give equal outputs to the bit, on every platform and thread count.
+- R2.7 Curved edges have a stated tolerance parameter (chord error), not a hidden segment count.
+
+### R3 Tags and selections
+- R3.1 Facets carry a set of named tags that survive transform, join, subdivide, boolean, bevel, inset and extrude; new facets of an operation get that operation's tag (`bevel`, `rim`, `seam`, `cap`, `side`).
+- R3.2 Region solids tag caps (`top`, `bottom`), sides, and holes (`hole`); a region source may name its edges, and the side facets inherit the name.
+- R3.3 A `selection` value: facets or edges by tag, normal direction with tolerance, slope range, dihedral angle (`sharp`), boundary, `between(a, b)`, with and / or / not. It is a description, evaluated against the mesh it is applied to.
+- R3.4 Consumers: bevel edges, inset faces, extrude faces, set material, set crease, delete faces. An empty selection gives the input unchanged and a warning.
+- R3.5 The Geometry Spreadsheet shows the tags of a facet.
+
+### R4 Modifiers
+- R4.1 Nodes: shell / solidify (thickness, open faces by selection), bend, twist, taper (axis, amount, limits), mirror (plane, weld at the plane), decimate (ratio or error).
+- R4.2 Shell of a closed mesh gives a closed mesh; mirror with weld of a mesh cut at the plane gives a closed mesh (checked by R1).
+
+### R5 Tests, demonstrations and kit shapes (every feature step delivers these)
+- R5.1 Unit test cases for each library function and each node (`erhe_geometry` tests, `editor_geometry_graph_tests`).
+- R5.2 A section per feature in `scripts/geometry_nodes_smoke_test.py` (node row in the sweep, parameter undo / redo, save and load), selectable with `--only`.
+- R5.3 A demonstration graph file per feature group under `res/editor/graphs/demo/`, loadable in the editor, and one creation script `scripts/creations/creation_28_region_workshop.py` that builds a scene from all of them and saves images.
+- R5.4 New level kit shapes as graphs in `res/editor/kit_shapes/`, written by an author script in `scripts/kit_shape_authors/`, that need the new features (list under "Kit shapes"); each passes `kit_shape_graph_verify.py` and `kit_shape_files_verify.py`, with "require closed" on.
+- R5.5 `scripts/level_kit_gallery.py` shows the new shapes; its images are the user's review material.
+- R5.6 Documents: `doc/editor/geometry_nodes.md`, `doc/erhe/geometry.md`, a new document `region_2d.md` in `doc/erhe/` (with its line in `doc/README.md`), `CHANGELOG.md`, the licence row.
+
+### R6 Constraints
+- No lock-free code; no allocation rules broken (graph evaluation is off the frame path; the report and triangulation use caller-owned scratch).
+- No band-aids: a Clipper2 or Geogram result that breaks R2.1 is a failed evaluation with a warning, never a silent repair.
+- No asset back compatibility work beyond R2.4; a changed kit shape file bumps its version.
+- Tests wait on reported state, never on time.
+
+## Design
+
+### D1 Mesh report (R1)
+- `erhe_geometry/mesh_report.{hpp,cpp}`: `class Mesh_report` (plain values) and `compute_mesh_report(const Geometry&, Mesh_report_scratch&, Mesh_report&)`. One pass over the edge table for the edge counts, union-find over facets for components, genus from V - E + F per closed component, volume by signed tetrahedra in double.
+- Graph: `Geometry_payload` keeps a lazily computed report beside the geometry pointer (computed on the worker when a consumer or `get_geometry_graph` asks; shared by pass-through nodes, as the render geometry is).
+- `mesh_clearance`: BVH of one mesh through the existing ray tracing / octree helpers, exact triangle-triangle distance on candidate pairs; overlap = any intersection (reuse `self_intersection.hpp` pair test).
+
+### D2 Region library (R2.1 - R2.3, R2.6, R2.7)
+- Dependency: Clipper2 by CPM, upstream `PolyClipping/Clipper2` at a fixed commit, `CLIPPER2_UTILS / EXAMPLES / TESTS` off, `CLIPPER2_USINGZ ON` (the Z value carries the edge name index through booleans, for R3.2). Row in `cmake/third_party_licenses.json` (BSL-1.0).
+- `erhe_geometry/region_2d.{hpp,cpp}`: `class Region_2d` holds `Paths64` on a fixed scale (1 unit = 2^-20 m, stated in the document: range about +-4000 km, far beyond need) plus per-vertex edge name indices. No Clipper2 type in the public header (pimpl or own point type), so only `erhe_geometry` links it.
+- Functions: `region_boolean(op, a, b)`, `region_offset(region, delta, join, chord_error)`, `region_fillet(region, radius, chord_error)` = offset(-r) then offset(+r) round for convex corners and the reverse for concave, `region_chamfer`, `region_simplify`, `region_from_polyline`, `region_to_polylines`.
+- Triangulation: `region_triangulate(region, out_points, out_triangles)` through Geogram's constrained Delaunay in 2D with the loops as constraints, inside test by the hole tree. B1 first proves in a unit test that it is repeatable; if it is not, B1 stops and reports (fallback to decide with the user: ear clipping with bridges, written new).
+
+### D3 Region nodes and solids (R2.2 - R2.5)
+- Payload alternative `shared_ptr<const Region_2d>`, pin key `Geometry_pin_key::region`, own pin colour; multi-link accumulation is a union.
+- Nodes in `src/editor/geometry_graph/nodes/region_nodes.{hpp,cpp}`: `region_rectangle`, `region_circle`, `region_ellipse`, `region_slot`, `region_polygon`, `region_from_profile`, `region_from_curve` (captured on the main thread as `sdf2d_from_curve` does), `region_boolean`, `region_offset`, `region_fillet`, `region_transform`.
+- Preview: the triangulated region as a flat mesh through `Brush_preview`.
+- `extrude_region`: side quads per loop edge, caps from `region_triangulate`, taper as a second offset region when its loop structure is equal (else refuse with a warning). Gives a `part` when used in a kit shape (block call on `Kit_mesh_builder`, texture coordinates and hard edges as `add_extrusion()` gives) and a geometry through `part_to_geometry`.
+- `extrusion`: a `region` input pin; when linked, the convex pieces come from the triangulation merged into convex polygons, and the `pieces` field is ignored with a note on the node.
+- `region_to_sdf2d`: one `sdf2d` polygon function per loop, holes subtracted.
+
+### D4 Tags (R3.1, R3.2, R3.5)
+- Storage: one facet attribute `tags` of type `uint64` (bit per tag) plus a per-geometry table of up to 64 names; merging two geometries merges the tables and remaps bits. Chosen over string attributes: Geogram copies and interpolates plain attributes, and a join stays cheap.
+- Carry: operations built on `Geometry_operation` / `Edit_mesh_operation` already record the source facet of each destination facet: copy the bits there, in one place, then OR the operation's own tag onto its new facets.
+- Booleans: step C1 starts by testing what the Geogram boolean keeps of a facet attribute. If it keeps the operand facet id, map through it; if not, classify each result facet against the operand planes (coplanar and inside the source facet) in `erhe::geometry`, and tag facets on the cut with `seam`.
+
+### D5 Selection (R3.3, R3.4)
+- `geometry_graph/selection.{hpp,cpp}`: an immutable expression tree shared by `shared_ptr` (leaves: tag, normal, slope, sharp, boundary, all; nodes: and, or, not, between), `evaluate_facets()` and `evaluate_edges()` filling caller-owned index vectors. Pin key `selection`.
+- Nodes: `select_tag`, `select_normal`, `select_slope`, `select_sharp`, `select_boundary`, `select_between`, `select_combine` (and / or / not). Consumers: `bevel_edges`, `inset_faces`, `extrude_faces`, `set_material`, `set_crease`, `delete_faces`, each calling the existing library operation.
+- A preview of a selection consumer highlights the selected elements (reuse the component selection overlay of the mesh tools).
+- The planned field system stays possible: a float field thresholded at 0.5 becomes one more selection leaf.
+
+### D6 Modifiers (R4)
+- `erhe_geometry/operation/`: `shell.{hpp,cpp}` (offset copy along angle-weighted vertex normals with miter clamp, reversed, rim quads on boundary or on deleted selection), `deform_simple.{hpp,cpp}` (bend / twist / taper on positions, after an optional edge subdivision), `mirror.{hpp,cpp}` (reflect, reverse, weld on the plane with `merge_by_distance`), `decimate.{hpp,cpp}` (meshoptimizer simplify on the triangulated mesh, tags by source facet).
+- One node per operation in `geometry_graph/nodes/modifier_nodes.{hpp,cpp}`.
+
+### Kit shapes (R5.4)
+- `architecture.window_wall`: a wall region minus arched window regions, extruded; parameters width, height, window count, arch radius. Needs B.
+- `prop.gear`: region polygon teeth by formula, filleted roots, centre bore, extruded; top rim bevelled by selection. Needs B and C.
+- `prop.bracket`: L region with filleted corners and slot holes, extruded, bolt holes; outer vertical edges bevelled. Needs B and C.
+- `architecture.gutter`: an open-top channel: region swept along a path, shelled. Needs B and D.
+- `prop.crate_open`: box, top face deleted by selection, shell, inset panels on the sides by selection. Needs C and D.
+Each has slots, connectors and collision as the kit rules ask, and a seed-free mesh.
+
+### Demonstration graphs (R5.3)
+`res/editor/graphs/demo/`: `mesh_report.json` (open against closed mesh with `mesh_measure`), `region_booleans.json`, `region_offset_fillet.json`, `region_extrude_holes.json`, `tags_and_selection.json`, `selection_bevel_inset.json`, `modifiers.json`.
+
+## Steps
+
+Each step ends with: its unit tests, its smoke section, its demo graph, its documents. "kit" marks the kit shape it delivers.
+
+- **A1 Mesh report library and graph report** (D1; R1.1 - R1.3). Check: box closed genus 0 volume exact; torus genus 1; box without a face open with 4 boundary edges; two boxes sharing an edge non-manifold. (sonnet)
+- **A2 `mesh_measure`, `mesh_clearance`** (R1.4). Check: two unit boxes 0.5 apart give 0.5; overlapping give overlap. (sonnet)
+- **B1 Clipper2 and `Region_2d`** (D2). Check: unit tests of every function, the repeat test on 1 and 8 threads, area identities (area(a) + area(b) = area(union) + area(intersection)), the builds of all targets. Review point. (opus)
+- **B2 Region nodes and preview** (D3 first three bullets). Check: smoke section `region_nodes`; demo graphs. (opus)
+- **B3 Region solids** (D3 rest; R2.4, R2.5). Check: extruded region with holes is closed with genus = hole count (A1); every existing kit shape file gives the same mesh hash as before (`kit_shape_files_verify.py`). kit: `architecture.window_wall`. Review point. (opus)
+- **C1 Tags** (D4). Starts with the Geogram attribute test and reports its finding before building. Check: tags after box -> subdivide -> boolean -> transform; Spreadsheet column. (opus)
+- **C2 Selection values and nodes** (D5 first two bullets, without consumers). Check: unit tests per leaf on known meshes. Review point. (opus)
+- **C3 Selection consumers** (D5 consumers and highlight), one node per coder run. kit: `prop.gear`, `prop.bracket`. (sonnet)
+- **D1 Modifiers** (D6), one operation per coder run. kit: `architecture.gutter`, `prop.crate_open`. (sonnet)
+- **F1 Demonstration scene and gallery.** `creation_28_region_workshop.py`, the gallery images of the five shapes, handed to the user to look at. (sonnet)
+- **F2 Final pass.** Whole `geometry_nodes_smoke_test.py` (also `--jobs 3`), `kit_shape_graph_verify.py`, `kit_shape_files_verify.py`, `sdf_function_verify.py`, `ctest`, builds of editor, example, hello_swap, power_deluxe, bfxr; `check_doc_links.py`, `check_source_rules.py`. Then this plan is reduced to what is left, or deleted.
+
+Order: A1, A2, B1, B2, B3, C1, C2, C3, D1, F1, F2. B and C do not depend on each other; they run in sequence because one coder runs at a time.
+
+## Harness
+
+- Orchestrator: Opus. It writes each brief from this plan's requirement and design ids, reads the whole diff, re-runs the step's riskiest check itself, commits with explicit paths (trailer `Co-Authored-By` only), marks the step Done here with its figures, and starts the next step without asking.
+- Coders: the model named per step, a fresh agent each, one at a time. The brief states: read the "Read first" list items of the step; commit and stage nothing; spawn nothing; run only the step's own checks (`--gtest_filter`, `--only <section>`); scripted editors `--headless` from a scratch working directory; stop only own process ids; leave `config/editor/` and untracked files alone; report in under 50 lines with what was not done.
+- Reviews by Fable (medium), given the diff and the requirement ids, not the coder's report: after B1 (dependency, API, repeatability), B3 (kit mesh identity), C2 (selection language before consumers build on it).
+- The orchestrator stops and asks the user only on: the B1 triangulation fallback, a C1 finding that tags cannot pass a boolean by either route, a kit shape file that changes its mesh.
+- Build tree: a Debug tree with tests on, as the platform's topic document names it; one build at a time; header edits gathered per build.
+
+## Left out
+
+Text-to-graph MCP tool, localized booleans, the content-keyed result cache (step C2 of `evaluation_speed.md`), analytic surface tags and STEP export, print / FEM / sheet metal. Each can be a later plan.
+
+## Questions for the user
+
+Asked on 2027-01-01, not answered. The default is what the steps build.
+
+- The fixed-point scale of regions: default 2^-20 m, fixed. Alternative: a parameter.
+- Tags: default 64 bits per geometry with a name table. Alternative: free text attributes.
+- The five kit shapes and their kits: default as listed under "Kit shapes".
+- Clipper2 source: default upstream at a fixed commit. Alternative: a `tksuoran` fork from the start.
+- `extrusion`: default keeps both forms (pieces and region).

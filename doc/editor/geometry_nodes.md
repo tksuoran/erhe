@@ -1934,6 +1934,8 @@ of `erhe::graph`, unrelated to this feature despite the similar shape.
   analytic 3D SDF function nodes (the Material Maker sdf3d family).
 - [plans/geometry_graph/nanovdb_preview.md](../plans/geometry_graph/nanovdb_preview.md) -
   the raymarched preview of a grid function (NanoVDB).
+- [plans/geometry_graph/regions_tags_selections.md](../plans/geometry_graph/regions_tags_selections.md) -
+  mesh report, 2D regions, facet tags and selections, modifier nodes.
 - [plans/geometry_graph/creation_tools.md](../plans/geometry_graph/creation_tools.md) -
   the authoring tools the AI creations still lack.
 
