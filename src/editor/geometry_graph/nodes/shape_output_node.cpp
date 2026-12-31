@@ -1,5 +1,6 @@
 #include "geometry_graph/nodes/shape_output_node.hpp"
 
+#include "geometry_graph/mesh_reports.hpp"
 #include "geometry_graph/nodes/shape_rows.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_geometry.hpp"
@@ -44,6 +45,7 @@ Shape_output_node::Shape_output_node()
 void Shape_output_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
+    check_closed();
 }
 
 auto Shape_output_node::get_fields() const -> const Kit_shape_fields&
@@ -52,6 +54,37 @@ auto Shape_output_node::get_fields() const -> const Kit_shape_fields&
 }
 
 auto Shape_output_node::get_products() const -> Kit_shape_products
+{
+    Kit_shape_products products = make_unchecked_products();
+    if (products.error.empty()) {
+        products.error = get_closed_problem();
+    }
+    return products;
+}
+
+auto Shape_output_node::get_closed_problem() const -> std::string
+{
+    const bool is_of_input = m_fields.require_closed && (m_checked_part.lock() == get_input(c_mesh_slot).get_part());
+    return is_of_input ? m_closed_problem : std::string{};
+}
+
+void Shape_output_node::check_closed()
+{
+    const std::shared_ptr<const Kit_part_list> part = get_input(c_mesh_slot).get_part();
+    if (!m_fields.require_closed || !part || (m_checked_part.lock() == part) || !make_unchecked_products().error.empty()) {
+        return;
+    }
+    const std::shared_ptr<erhe::geometry::Geometry> mesh = make_mesh();
+    erhe::geometry::Mesh_report report;
+    if (mesh) {
+        erhe::geometry::Mesh_report_scratch scratch;
+        erhe::geometry::compute_mesh_report(*mesh, scratch, report);
+    }
+    m_closed_problem = make_require_closed_problem(report);
+    m_checked_part   = part;
+}
+
+auto Shape_output_node::make_unchecked_products() const -> Kit_shape_products
 {
     Kit_shape_products products{
         .error         = {},
@@ -91,7 +124,7 @@ auto Shape_output_node::get_crease_degrees() const -> float
     return (m_fields.normal_style == Kit_normal_style::smooth) ? c_kit_smooth_crease_angle_degrees : m_fields.hard_edge_angle_degrees;
 }
 
-auto Shape_output_node::get_mesh_output() -> Geometry_payload
+auto Shape_output_node::make_mesh() -> std::shared_ptr<erhe::geometry::Geometry>
 {
     const std::shared_ptr<const Kit_part_list> part           = get_input(c_mesh_slot).get_part();
     const float                                crease_degrees = get_crease_degrees();
@@ -100,7 +133,16 @@ auto Shape_output_node::get_mesh_output() -> Geometry_payload
         m_mesh_part           = part;
         m_mesh_crease_degrees = crease_degrees;
     }
-    return m_mesh ? Geometry_payload{.value = m_mesh, .normal_style = erhe::primitive::Normal_style::corner_normals} : Geometry_payload{};
+    return m_mesh;
+}
+
+auto Shape_output_node::get_mesh_output() -> Geometry_payload
+{
+    if (!get_closed_problem().empty()) {
+        return {};
+    }
+    const std::shared_ptr<erhe::geometry::Geometry> mesh = make_mesh();
+    return mesh ? Geometry_payload{.value = mesh, .normal_style = erhe::primitive::Normal_style::corner_normals} : Geometry_payload{};
 }
 
 auto Shape_output_node::is_mesh_made() const -> bool
@@ -119,6 +161,8 @@ void Shape_output_node::take_evaluation_state(const Geometry_graph_node& from)
     m_mesh                = other.m_mesh;
     m_mesh_part           = other.m_mesh_part;
     m_mesh_crease_degrees = other.m_mesh_crease_degrees;
+    m_checked_part        = other.m_checked_part;
+    m_closed_problem      = other.m_closed_problem;
 }
 
 void Shape_output_node::release_intermediates()
@@ -174,6 +218,9 @@ void Shape_output_node::properties_widgets()
             is_changed = true;
         }
     }
+    graph_parameter_row("Require closed");
+    is_changed = ImGui::Checkbox("##require_closed", &m_fields.require_closed) || is_changed;
+    ImGui::SetItemTooltip("%s", "An open or non-manifold mesh is refused");
     is_changed = wind_rows() || is_changed;
     if (is_changed) {
         mark_dirty();

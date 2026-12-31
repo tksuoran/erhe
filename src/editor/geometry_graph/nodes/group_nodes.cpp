@@ -1618,6 +1618,7 @@ void Group_node::evaluate(Geometry_graph& graph)
         m_subgraph->graph.set_preview_mesh_memory(graph.get_preview_mesh_memory());
     }
     m_subgraph->graph.set_render_geometries(graph.get_render_geometries());
+    m_subgraph->graph.set_mesh_reports(graph.get_mesh_reports());
     m_subgraph->graph.set_sdf_raymarch_renderer(graph.get_sdf_raymarch_renderer());
     if (m_run == Group_run::for_each_index) {
         evaluate_for_each(group_count);

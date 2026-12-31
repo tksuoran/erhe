@@ -5,6 +5,7 @@
 #include "level/kit_shape_products.hpp"
 
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace editor {
@@ -61,6 +62,12 @@ protected:
 private:
     // The rows of the foliage radius and the wind; true on a change.
     [[nodiscard]] auto wind_rows() -> bool;
+    // get_products() without the "require closed" finding.
+    [[nodiscard]] auto make_unchecked_products() const -> Kit_shape_products;
+    // The "require closed" finding of the parts of the last evaluation; empty: none.
+    [[nodiscard]] auto get_closed_problem() const -> std::string;
+    [[nodiscard]] auto make_mesh         () -> std::shared_ptr<erhe::geometry::Geometry>;
+    void check_closed();
     void constants_imgui();
     void members_imgui  ();
 
@@ -68,6 +75,8 @@ private:
     std::shared_ptr<erhe::geometry::Geometry> m_mesh;
     std::shared_ptr<const Kit_part_list>      m_mesh_part;              // what m_mesh was made of
     float                                     m_mesh_crease_degrees{0.0f};
+    std::weak_ptr<const Kit_part_list>        m_checked_part;           // what m_closed_problem is of
+    std::string                               m_closed_problem;
 };
 
 }

@@ -21,6 +21,7 @@
 #include "geometry_graph/geometry_graph_residency.hpp"
 #include "geometry_graph/geometry_graph_level.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
+#include "geometry_graph/mesh_reports.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "level/kit_shape_edits.hpp"
 #include "level/level_kits.hpp"
@@ -129,15 +130,58 @@ namespace {
     };
 }
 
+[[nodiscard]] auto mesh_report_json(const erhe::geometry::Mesh_report& report) -> json
+{
+    json components = json::array();
+    for (const erhe::geometry::Mesh_report_component& component : report.components) {
+        json entry{
+            {"closed",       component.closed},
+            {"facet_count",  component.facet_count},
+            {"vertex_count", component.vertex_count},
+            {"edge_count",   component.edge_count}
+        };
+        if (component.genus.has_value()) {
+            entry["genus"] = component.genus.value();
+        }
+        components.push_back(std::move(entry));
+    }
+    json result{
+        {"closed",                   report.closed},
+        {"boundary_edge_count",      report.boundary_edge_count},
+        {"non_manifold_edge_count",  report.non_manifold_edge_count},
+        {"inconsistent_edge_count",  report.inconsistent_edge_count},
+        {"facet_without_area_count", report.facet_without_area_count},
+        {"component_count",          report.components.size()},
+        {"components",               std::move(components)},
+        {"area",                     report.area}
+    };
+    if (report.facet_count > 0) {
+        result["bounds_min"] = {report.bounds_min.x, report.bounds_min.y, report.bounds_min.z};
+        result["bounds_max"] = {report.bounds_max.x, report.bounds_max.y, report.bounds_max.z};
+    }
+    if (report.genus.has_value()) {
+        result["genus"] = report.genus.value();
+    }
+    if (report.volume.has_value()) {
+        result["volume"] = report.volume.value();
+    }
+    return result;
+}
+
 // Summary of a pin payload: type tag plus the stats that matter for
 // scripted verification (vertex / facet counts, point / instance counts,
 // scalar values).
-[[nodiscard]] auto geometry_payload_json(const Geometry_payload& payload) -> json
+// Geometry payloads carry their mesh report when mesh_reports is given.
+[[nodiscard]] auto geometry_payload_json(const Geometry_payload& payload, Mesh_reports* const mesh_reports) -> json
 {
     const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
-        return json{{"type", "geometry"}, {"vertex_count", mesh.vertices.nb()}, {"facet_count", mesh.facets.nb()}};
+        json result{{"type", "geometry"}, {"vertex_count", mesh.vertices.nb()}, {"facet_count", mesh.facets.nb()}};
+        if (mesh_reports != nullptr) {
+            result["mesh_report"] = mesh_report_json(*mesh_reports->get(geometry));
+        }
+        return result;
     }
     const std::shared_ptr<Point_cloud> points = payload.get_points();
     if (points) {
@@ -260,7 +304,7 @@ namespace {
     };
 }
 
-[[nodiscard]] auto geometry_graph_node_json(const Geometry_graph_node& node) -> json
+[[nodiscard]] auto geometry_graph_node_json(const Geometry_graph_node& node, Mesh_reports* const mesh_reports = nullptr) -> json
 {
     json inputs  = json::array();
     json outputs = json::array();
@@ -271,7 +315,7 @@ namespace {
     std::size_t output_slot = 0;
     for (const erhe::graph::Pin& pin : node.get_output_pins()) {
         outputs.push_back(geometry_graph_pin_json(pin));
-        output_payloads.push_back(geometry_payload_json(node.get_output(output_slot)));
+        output_payloads.push_back(geometry_payload_json(node.get_output(output_slot), mesh_reports));
         ++output_slot;
     }
     json parameters = json::object();
@@ -744,7 +788,6 @@ namespace {
 
 auto Mcp_server::query_geometry_graph(const json& args) -> std::string
 {
-    static_cast<void>(args);
     Geometry_graph_window* window = m_context.geometry_graph_window;
     if (window == nullptr) {
         return make_error_content("Geometry graph window not available");
@@ -773,9 +816,10 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
         return make_json_content(result).dump();
     }
 
+    Mesh_reports* const mesh_reports = args.value("mesh_report", false) ? &window->get_mesh_reports() : nullptr;
     json nodes = json::array();
     for (const std::shared_ptr<Geometry_graph_node>& node : window->get_nodes()) {
-        nodes.push_back(geometry_graph_node_json(*node.get()));
+        nodes.push_back(geometry_graph_node_json(*node.get(), mesh_reports));
     }
 
     json result;
@@ -2612,7 +2656,7 @@ auto Mcp_server::query_graph_meshes(const json& args) -> std::string
                 sdf_function_outputs.push_back({
                     {"name",     output.name},
                     {"node_id",  output.node_id},
-                    {"function", geometry_payload_json(Geometry_payload{.value = output.function})}
+                    {"function", geometry_payload_json(Geometry_payload{.value = output.function}, nullptr)}
                 });
             }
             graph_meshes.push_back({

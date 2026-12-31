@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_group_file.hpp"
 #include "geometry_graph/graph_mesh_serialization.hpp"
+#include "geometry_graph/mesh_reports.hpp"
 #include "geometry_graph/render_geometries.hpp"
 #include "graph_editor/graph_editor_window_base.hpp"
 #include "operations/operation.hpp"
@@ -236,6 +237,8 @@ public:
     // Blocks until none is, for a writer that runs in one call.
     void wait_for_evaluation(const Scene_root& scene_root);
 
+    [[nodiscard]] auto get_mesh_reports() -> Mesh_reports& { return m_mesh_reports; }
+
     // Verification hook (MCP debug_fail_geometry_graph_node): the next run that takes an edit of this node throws at it.
     void debug_fail_node(std::size_t node_id);
 
@@ -440,6 +443,7 @@ private:
     const Geometry_graph_level*                       m_announced_level{nullptr}; // compared, never read
     bool                                              m_drawn{false};
     Preview_primitives                                m_preview_primitives; // before the run, which refers to it
+    Mesh_reports                                      m_mesh_reports;       // the same
     std::shared_ptr<Evaluation_run>                   m_evaluation_run; // non-null while a run is in flight
     std::size_t                                       m_debug_failing_node_id{0};
     int                                               m_spawn_count{0};

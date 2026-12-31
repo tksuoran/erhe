@@ -10,6 +10,7 @@
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/mesh_reports.hpp"
 #include "geometry_graph/render_geometries.hpp"
 #include "scene/scene_root.hpp"
 
@@ -115,6 +116,16 @@ const erhe::property::Property<erhe::physics::Motion_mode> Geometry_output_node:
         mark_node_dirty
     );
 
+const erhe::property::Property<bool> Geometry_output_node::require_closed_property =
+    erhe::property::Property<bool>::register_member(
+        "require_closed", Geometry_output_node::property_owner_type(), &Geometry_output_node::m_require_closed,
+        erhe::property::Property_metadata{
+            .flags  = erhe::property::Property_flags::none,
+            .ui     = erhe::property::Property_ui{.group = "Parameters", .label = "Require closed"}
+        },
+        mark_node_dirty
+    );
+
 Geometry_output_node::Geometry_output_node(App_context& context)
     : Geometry_graph_node{"Output"}
     , m_context          {context}
@@ -196,11 +207,23 @@ void Geometry_output_node::evaluate(Geometry_graph& graph)
     };
     m_mesh_problem.clear();
     Graph_mesh_bake_geometry baked;
+    bool is_refused = false;
     if (has_facets(source) && check_drawable(source)) {
-        baked.geometry     = graph.get_render_geometries()->get(source.get_geometry());
-        baked.normal_style = source.normal_style;
+        if (m_require_closed) {
+            const std::string problem = make_require_closed_problem(*graph.get_mesh_reports()->get(source.get_geometry()));
+            if (!problem.empty()) {
+                m_mesh_problem = problem;
+                is_refused     = true;
+                log_graph_editor->warn("{} node: {}", get_name(), m_mesh_problem);
+            }
+        }
+        if (!is_refused) {
+            baked.geometry     = graph.get_render_geometries()->get(source.get_geometry());
+            baked.normal_style = source.normal_style;
+        }
     }
-    if (has_facets(ghost_source) && check_drawable(ghost_source)) {
+    // The ghost is a viewing aid, not the product: it is not checked, but a refusal publishes nothing.
+    if (!is_refused && has_facets(ghost_source) && check_drawable(ghost_source)) {
         // Never one object for both: an edit of the mesh in the scene reaches every mesh that has its geometry.
         baked.ghost_geometry = (ghost_source.get_geometry() == source.get_geometry())
             ? make_render_geometry(*ghost_source.get_geometry())
@@ -390,6 +413,12 @@ void Geometry_output_node::imgui()
         }
     }
 
+    graph_parameter_row("Require closed");
+    if (ImGui::Checkbox("##require_closed", &m_require_closed)) {
+        mark_dirty();
+    }
+    ImGui::SetItemTooltip("%s", "An open or non-manifold mesh is not published");
+
     const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(0).get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
@@ -407,6 +436,7 @@ void Geometry_output_node::write_parameters(nlohmann::json& out) const
     m_material_parameter.write(out);
     out["physics"] = m_physics_enabled;
     out["physics_motion"] = physics_motion_mode_to_string(m_physics_motion_mode);
+    out["require_closed"] = m_require_closed;
 }
 
 void Geometry_output_node::read_parameters(const nlohmann::json& in)
@@ -419,6 +449,7 @@ void Geometry_output_node::read_parameters(const nlohmann::json& in)
     m_material_parameter.read(in);
     m_physics_enabled = in.value("physics", m_physics_enabled);
     m_physics_motion_mode = physics_motion_mode_from_string(in.value("physics_motion", ""), m_physics_motion_mode);
+    m_require_closed = in.value("require_closed", m_require_closed);
     mark_dirty();
 }
 

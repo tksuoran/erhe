@@ -19,6 +19,8 @@ erhe_target_sources_grouped(
     erhe_geometry/geometry_serialization.cpp
     erhe_geometry/geometry_serialization.hpp
     erhe_geometry/geometry_tangents.cpp
+    erhe_geometry/mesh_report.cpp
+    erhe_geometry/mesh_report.hpp
     erhe_geometry/normal_style.hpp
     erhe_geometry/plane_intersection.cpp
     erhe_geometry/plane_intersection.hpp

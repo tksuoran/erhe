@@ -721,6 +721,7 @@ TEST(Kit_graph_shape, every_field_reads_back)
     fields["mesh_kind"]         = "surface";
     fields["origin_rule"]       = "bounds_contain_origin";
     fields["ceiling_scale"]     = 2.0f;
+    fields["require_closed"]    = true;
     fields["foliage_radius"]    = 0.5f;
     fields["wind"]              = {{"flexibility", 0.5f}, {"c4_share", 0.25f}, {"level1_flexibility", 0.125f}, {"level1_c4_share", 0.75f}, {"leaf_amplitude", 1.5f}, {"data", "branches"}};
     Kit_shape_fields read;

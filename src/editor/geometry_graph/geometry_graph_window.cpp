@@ -1672,6 +1672,7 @@ void Geometry_graph_window::launch_evaluation(const std::shared_ptr<Graph_mesh>&
         run->shadow_graph.set_preview_mesh_memory(m_app_context.mesh_memory);
     }
     run->shadow_graph.set_render_geometries(&run->render_geometries);
+    run->shadow_graph.set_mesh_reports(&m_mesh_reports);
     run->shadow_graph.set_sdf_raymarch_renderer(m_app_context.sdf_raymarch_renderer);
     if (run->publishes) {
         run->bake_inputs  = capture_graph_mesh_bake_inputs(*graph_mesh);
@@ -1948,6 +1949,7 @@ void Geometry_graph_window::update_evaluation()
         if (is_evaluation_run_done()) {
             finish_evaluation();
             m_preview_primitives.remove_expired();
+            m_mesh_reports.remove_expired();
         }
     }
     if (!held && !m_evaluation_run) {
@@ -2203,6 +2205,7 @@ auto Geometry_graph_window::advance_evaluation() -> Evaluation_state
             }
             finish_evaluation();
             m_preview_primitives.remove_expired();
+            m_mesh_reports.remove_expired();
         }
         const std::shared_ptr<Graph_mesh> next = next_graph_needing_evaluation();
         if (!next) {

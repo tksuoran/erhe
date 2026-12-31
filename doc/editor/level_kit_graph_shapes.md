@@ -21,7 +21,8 @@ with one `shape_output` node.
   most 32 parameters, `shading` and `detail` included, as its schematic node has
   a pin for each.
 - `shape_output` states the id, kit, texts, slots, normal style and the other
-  constant fields. Its inputs are the mesh (a `part`), the collision kind, the
+  constant fields; `require_closed` among them refuses a mesh that is not
+  closed (`doc/editor/geometry_nodes.md` "Mesh report"). Its inputs are the mesh (a `part`), the collision kind, the
   ceiling scale and six seam sides; an unlinked input is the constant of its
   field. Its preview is the mesh of the shape.
 - The members of a shape are nodes linked to `shape_output`, each kind to a pin

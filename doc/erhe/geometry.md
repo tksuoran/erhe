@@ -327,6 +327,32 @@ with a vertex at two corners in a row, or with fewer than 3 corners, is
 degenerate, and `sanitize()` removes it from the result of an operation; a
 facet that comes back to a vertex later stays.
 
+## Mesh report
+
+`compute_mesh_report()` (`erhe_geometry/mesh_report.hpp`) describes the topology
+and size of a mesh into a `Mesh_report`, with working memory the caller keeps
+(`Mesh_report_scratch`). It reads the facets alone: the source needs no
+connectivity or edge tables and is not changed. Equal meshes give equal reports.
+
+- Vertices are compared by index, not by position: coincident vertices that are
+  not welded give boundary edges.
+- An edge is a pair of vertices of consecutive corners (a repeated corner is no
+  edge). Used by one facet it is a boundary edge, by more than two
+  non-manifold, twice in the same direction inconsistently oriented. `closed`
+  is true when there is a facet and all three counts are 0; an empty mesh is
+  not closed.
+- Components are facets joined across edges with exactly two uses. A component
+  is closed when all edges of its facets are used once in each direction. Its
+  vertices are vertex fans (corners joined across those edges), so a vertex
+  where two fans touch counts once for each, and `genus = (2 - (V - E + F)) / 2`,
+  with an n-gon as one facet. A closed mesh has `genus`, the sum over its
+  components.
+- `area` is the sum of the lengths of the facets' vector areas (exact for planar
+  facets, convex or not). A facet without area is one whose vector area, fanned
+  from its first corner in double precision, is exactly zero.
+- `volume`, of a closed mesh alone, is signed (negative when the facets face
+  inward): tetrahedra of the fanned facets against the middle of the bounds.
+
 ## Notes
 - Operations that run a Geogram algorithm refuse a mesh it cannot take with `Geogram_input_error` (`doc/erhe/geogram.md` "Input check").
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.

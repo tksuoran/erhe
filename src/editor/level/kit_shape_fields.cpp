@@ -70,6 +70,7 @@ auto read_kit_shape_fields(const json& in, Kit_shape_fields& out_fields) -> std:
     reader.read_names("mirror_planes",   Kit_mirror_plane::z, fields.mirror_planes);
     reader.read_name ("collision",       Kit_collision::box, fields.collision);
     reader.read_float("ceiling_scale",   fields.ceiling_scale);
+    reader.read_bool ("require_closed",  fields.require_closed);
     if (reader.find("seam_sides") != nullptr) {
         std::vector<Kit_side> sides;
         reader.read_names("seam_sides", Kit_side::z_pos, sides);
@@ -113,6 +114,7 @@ void write_kit_shape_fields(const Kit_shape_fields& fields, json& out)
     out["mirror_planes"]     = names_json(fields.mirror_planes);
     out["collision"]         = c_str(fields.collision);
     out["ceiling_scale"]     = fields.ceiling_scale;
+    out["require_closed"]    = fields.require_closed;
     json& seam_sides         = out["seam_sides"];
     seam_sides               = json::array();
     for (std::size_t i = 0; i < c_kit_side_count; ++i) {

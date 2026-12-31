@@ -2407,6 +2407,80 @@ def section_output_physics_edges():
     mutate("set_node_graph_mesh", {"node_name": "Phys Edge Node", "graph_mesh": "", "scene_name": sn})
 
 
+def section_mesh_report():
+    """get_geometry_graph with mesh_report, and "require closed" of the Output node: warning, empty scene mesh, undo, save and load."""
+    S = "mesh_report"
+    sn = scene_name_of_test()
+    fresh_graph()
+    asset_name = _current_graph_name
+    box = add_node("mesh_box")["id"]
+    torus = add_node("mesh_torus")["id"]
+    disc = add_node("mesh_disc")["id"]
+    output = add_node("output")["id"]
+    connect(box, 0, output, 0)
+
+    def report(node_id, graph=None):
+        graph = graph or call("get_geometry_graph", {"mesh_report": True})
+        return node_by_id(graph, node_id)["output_payloads"][0].get("mesh_report", {})
+
+    reported = call("get_geometry_graph", {"mesh_report": True})
+    b, t, d = report(box, reported), report(torus, reported), report(disc, reported)
+    check(S, "a box is closed, of genus 0, with a volume",
+          b.get("closed") is True and b.get("genus") == 0 and b.get("component_count") == 1 and b.get("volume", 0.0) > 0.0 and b.get("boundary_edge_count") == 0, str(b))
+    check(S, "a torus is closed, of genus 1", t.get("closed") is True and t.get("genus") == 1, str(t))
+    boundary = d.get("boundary_edge_count", 0)
+    check(S, "a disc is open, without genus and volume",
+          d.get("closed") is False and boundary > 0 and "genus" not in d and "volume" not in d, str(d))
+    check(S, "without the argument there is no report", "mesh_report" not in out_payload(box), str(out_payload(box)))
+
+    node_name = "Smoke Closed Node"
+    mutate("create_node", {"name": node_name, "scene_name": sn})
+    check(S, "bound scene node created", wait_for_scene_node(sn, node_name))
+    mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": asset_name, "scene_name": sn})
+    get_graph()
+    facets = lambda scene: (controlled_mesh_facets(scene, node_name) or 0)
+    warnings = lambda node_id: node_by_id(get_graph(), node_id).get("warnings", [])
+    check(S, "require_closed is off by default", node_by_id(get_graph(), output)["parameters"].get("require_closed") is False)
+
+    set_param(output, {"require_closed": True})
+    get_graph()
+    check(S, "a closed mesh is published with require_closed", facets(sn) > 0 and warnings(output) == [], f"{facets(sn)} {warnings(output)}")
+    disconnect(box, 0, output, 0)
+    connect(disc, 0, output, 0)
+    get_graph()
+    refusal = f"not closed: {boundary} boundary edges, 0 non-manifold edges"
+    check(S, "an open mesh is refused with the counts", warnings(output) == [refusal], str(warnings(output)))
+    check(S, "and the scene mesh is empty", facets(sn) == 0, str(controlled_mesh(sn, node_name)))
+
+    set_param(output, {"require_closed": False})
+    get_graph()
+    check(S, "off publishes the open mesh", facets(sn) > 0 and warnings(output) == [], f"{facets(sn)} {warnings(output)}")
+    undo()
+    get_graph()
+    check(S, "undo refuses again", facets(sn) == 0 and warnings(output) == [refusal], f"{facets(sn)} {warnings(output)}")
+    redo()
+    get_graph()
+    check(S, "redo publishes", facets(sn) > 0 and warnings(output) == [], f"{facets(sn)} {warnings(output)}")
+    undo()
+    get_graph()
+
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_mesh_report.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_mesh_report"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    outputs = [n for n in get_graph()["nodes"] if n["type"] == "output"]
+    check(S, "the loaded Output node has require_closed and refuses",
+          len(outputs) == 1 and outputs[0]["parameters"].get("require_closed") is True and outputs[0].get("warnings") == [refusal], str(outputs))
+    check(S, "and its scene mesh is empty", facets(loaded) == 0, str(controlled_mesh(loaded, node_name)))
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
+    mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": "", "scene_name": sn})
+
+
 def subdivide_measurement(S):
     fresh_graph()
     box = add_node("mesh_box")["id"]
@@ -6762,6 +6836,7 @@ def main():
         section_incremental,
         section_structural_churn,
         section_output_edge_cases,
+        section_mesh_report,
         section_multilink_partial_disconnect,
         section_invalid_connects,
         section_link_types,

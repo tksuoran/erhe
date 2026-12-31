@@ -67,6 +67,7 @@ public:
     static const erhe::property::Property<std::string>                name_property;
     static const erhe::property::Property<bool>                       physics_property;
     static const erhe::property::Property<erhe::physics::Motion_mode> physics_motion_property;
+    static const erhe::property::Property<bool>                       require_closed_property;
 
     // Publishes the products of the latest evaluate() to the owning
     // Graph_mesh asset. No-op when evaluate() has not run since the last
@@ -89,6 +90,7 @@ private:
     Material_reference_parameter               m_material_parameter;
     std::string                                m_name{"Geometry Graph"};
     bool                                       m_physics_enabled{false};
+    bool                                       m_require_closed{false}; // an open mesh publishes nothing
     erhe::physics::Motion_mode                 m_physics_motion_mode{erhe::physics::Motion_mode::e_static};
 
     // Products of evaluate(), consumed by apply_evaluated_to_scene().

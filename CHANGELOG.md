@@ -12,6 +12,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 #### erhe editor
 
+- A geometry graph can require a closed mesh: turn on **Require closed** on the Output node or on Shape Output, and an open or non-manifold mesh is
+  reported with its edge counts and not published.
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.
@@ -31,6 +33,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `compute_mesh_report()` (`mesh_report.hpp`) gives closedness, boundary and non-manifold edge counts, components with genus,
+  signed volume, area and bounds of a mesh (`doc/erhe/geometry.md` "Mesh report").
 - `erhe::property`: `Sealed_write_scope`, for a reader that finishes items which the file locks (`doc/erhe/item.md` "Locks of a loaded tree").
 - `erhe::usd`: a save writes the locks and the other flags of the user, and `load_usd()` reads them (`doc/erhe/usd.md` "Item flags").
   Version 0.1.0 opens such a file and takes the flags too, but an item with `lock_edit` misses the `erhe:` values that it

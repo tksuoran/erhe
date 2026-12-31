@@ -126,6 +126,16 @@ auto Geometry_graph::get_render_geometries() const -> Render_geometries*
     return m_render_geometries;
 }
 
+void Geometry_graph::set_mesh_reports(Mesh_reports* const mesh_reports)
+{
+    m_mesh_reports = mesh_reports;
+}
+
+auto Geometry_graph::get_mesh_reports() const -> Mesh_reports*
+{
+    return m_mesh_reports;
+}
+
 void Geometry_graph::set_sdf_raymarch_renderer(Sdf_raymarch_renderer* renderer)
 {
     m_sdf_raymarch_renderer = renderer;

@@ -50,6 +50,17 @@ public:
         });
     }
 
+    void read_bool(const char* const key, bool& out)
+    {
+        if (const nlohmann::json* const value = find(key); value != nullptr) {
+            if (value->is_boolean()) {
+                out = value->get<bool>();
+            } else {
+                refuse(key, "true or false");
+            }
+        }
+    }
+
     void read_float(const char* const key, float& out)
     {
         if (const nlohmann::json* const value = find(key); value != nullptr) {

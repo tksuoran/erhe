@@ -668,7 +668,34 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   editable scene node name and optional physics. A source with no facets is
   treated like a disconnected input (primitives cleared, rigid body
   removed) - feeding an empty geometry to `Primitive_builder` otherwise aborts
-  on `ERHE_VERIFY(total_index_count > 0)`.
+  on `ERHE_VERIFY(total_index_count > 0)`. With `require_closed` ("Mesh
+  report" below) a source that is not closed publishes nothing.
+
+### Mesh report
+
+`get_geometry_graph` with `mesh_report: true` gives every geometry output of
+every node a `mesh_report`, the values of `erhe::geometry::Mesh_report`
+(`doc/erhe/geometry.md` "Mesh report"); `genus` and `volume` are absent for a
+mesh that is not closed, the bounds for one without facets. A report is made
+when first asked for and kept per payload geometry (`Mesh_reports`,
+`geometry_graph/mesh_reports.hpp`, a weak map of the window like that of the
+preview primitives, behind a mutex as the worker and the main thread both ask),
+so nodes that pass a geometry on share it.
+
+The Output node and `shape_output` have the option `require_closed` (default
+off). A mesh that is open, non-manifold or inconsistently oriented then gets a
+warning with the counts, for example `not closed: 4 boundary edges, 0
+non-manifold edges`, and nothing is published:
+
+- Output: the source (the wired input or the display node) is checked, and on a
+  refusal the scene mesh, its collision shape and the ghost are empty. The
+  ghost itself is a viewing aid and is not checked. A refused bake is not
+  stored.
+- `shape_output`: the mesh of all its parts is made and checked on the worker,
+  once per part list, and the shape is refused as for its other errors: the
+  kit, an instance's mesh output and the preview have no mesh. Parts share the
+  vertices of their own block and are separate components, so overlapping
+  closed parts are closed.
 
 ### Expression
 
@@ -1587,7 +1614,8 @@ immediately, with no window visibility needed. `get_geometry_graph` and
 per-output vertex / facet / point / instance counts (for an SDF function its
 dimension, exactness, bounds, trusted band `clamp_distance` when finite and the distances at five fixed probe points),
 each pin's `multi_link` flag and, for a node that shows warnings, a
-`warnings` array;
+`warnings` array; with `mesh_report: true` each geometry output also has its
+report ("Mesh report");
 `geometry_graph_set_parameter` accepts the same shape with partial updates
 (an omitted key keeps its current value). A group node also reports `group`:
 `entry` or `path`, `label`, `interface` with the input defaults, `for_each`, `failed`,
@@ -1617,6 +1645,10 @@ on one thread and on two. What a node asks of the editor (undo records,
 scene materials, the node types bound to a scene) goes through
 `IGeometry_graph_services`, which is null there; a node type made by it is
 not available in these tests.
+
+`erhe_geometry_tests` (`Mesh_report.*`) and `editor_geometry_graph_tests`
+(`Mesh_report_nodes.*`) cover the report and the refusals, and the smoke test
+section `mesh_report` the MCP argument and the Output node.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that

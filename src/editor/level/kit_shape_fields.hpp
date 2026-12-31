@@ -36,6 +36,8 @@ public:
     Kit_collision                      collision    {Kit_collision::convex_hull};
     float                              ceiling_scale{1.0f};
     std::array<bool, c_kit_side_count> seam_sides   {}; // by Kit_side
+    // An open or non-manifold mesh is refused (doc/editor/geometry_nodes.md "Mesh report").
+    bool                               require_closed{false};
 };
 
 // Changes the fields in has. Returns the refusal, which leaves out_fields as they were, else empty.
