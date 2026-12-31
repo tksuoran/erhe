@@ -1,6 +1,6 @@
 # Geometry graph: mesh report, 2D regions (Clipper2), tags and selections
 
-Status: proposed
+Status: in progress
 
 This plan extends `doc/editor/geometry_nodes.md`. Orchestrator: Opus. The ideas
 come from Sculta (https://github.com/wrong-nebula/sculta, read as inspiration;
@@ -9,12 +9,16 @@ nothing of it is linked or ported) and the 2D work uses Clipper2
 
 ## Start here (session handoff)
 
-- Nothing is built. No step is started, no source file is changed.
+- The state is the Done lines under "Steps"; a step without one is not finished.
 - The session that picks this up is the orchestrator: read "Read first", then
   "Harness", then start step A1. A step is Done when its line under "Steps"
   says so with its figures and commit.
-- The user's answers to "Questions for the user" are not given yet. Each has a
-  default; build on the default and change it if the user answers otherwise.
+- Rulings of the user (2027-01-01): "Work independently, proceed with your
+  recommended choices, I'll review later. For demonstration / level kit work,
+  use fable". So the defaults under "Questions for the user" are built, the
+  orchestrator decides what the plan leaves open and lists it under "Decisions
+  for review", and demonstration graphs, kit shapes, the creation script and
+  the gallery are units of their own with Fable as the coder.
 - `memory-bank/local/context.md` says where the Sculta and Clipper2 clones and
   the build tree of the machine are.
 
@@ -117,7 +121,7 @@ Each has slots, connectors and collision as the kit rules ask, and a seed-free m
 
 ## Steps
 
-Each step ends with: its unit tests, its smoke section, its demo graph, its documents. "kit" marks the kit shape it delivers.
+Each step ends with: its unit tests, its smoke section, its documents. Demo graphs and the shapes marked "kit" are separate units after the feature they need (fable): A3 the demo of A1 and A2, B4 the demos and kit shape of B, C4 those of C, D2 those of D.
 
 - **A1 Mesh report library and graph report** (D1; R1.1 - R1.3). Check: box closed genus 0 volume exact; torus genus 1; box without a face open with 4 boundary edges; two boxes sharing an edge non-manifold. (sonnet)
 - **A2 `mesh_measure`, `mesh_clearance`** (R1.4). Check: two unit boxes 0.5 apart give 0.5; overlapping give overlap. (sonnet)
@@ -128,17 +132,17 @@ Each step ends with: its unit tests, its smoke section, its demo graph, its docu
 - **C2 Selection values and nodes** (D5 first two bullets, without consumers). Check: unit tests per leaf on known meshes. Review point. (opus)
 - **C3 Selection consumers** (D5 consumers and highlight), one node per coder run. kit: `prop.gear`, `prop.bracket`. (sonnet)
 - **D1 Modifiers** (D6), one operation per coder run. kit: `architecture.gutter`, `prop.crate_open`. (sonnet)
-- **F1 Demonstration scene and gallery.** `creation_28_region_workshop.py`, the gallery images of the five shapes, handed to the user to look at. (sonnet)
+- **F1 Demonstration scene and gallery.** `creation_28_region_workshop.py`, the gallery images of the five shapes, handed to the user to look at. (fable)
 - **F2 Final pass.** Whole `geometry_nodes_smoke_test.py` (also `--jobs 3`), `kit_shape_graph_verify.py`, `kit_shape_files_verify.py`, `sdf_function_verify.py`, `ctest`, builds of editor, example, hello_swap, power_deluxe, bfxr; `check_doc_links.py`, `check_source_rules.py`. Then this plan is reduced to what is left, or deleted.
 
-Order: A1, A2, B1, B2, B3, C1, C2, C3, D1, F1, F2. B and C do not depend on each other; they run in sequence because one coder runs at a time.
+Order: A1, A2, A3, B1, B2, B3, B4, C1, C2, C3, C4, D1, D2, F1, F2. B and C do not depend on each other; they run in sequence because one coder runs at a time.
 
 ## Harness
 
 - Orchestrator: Opus. It writes each brief from this plan's requirement and design ids, reads the whole diff, re-runs the step's riskiest check itself, commits with explicit paths (trailer `Co-Authored-By` only), marks the step Done here with its figures, and starts the next step without asking.
 - Coders: the model named per step, a fresh agent each, one at a time. The brief states: read the "Read first" list items of the step; commit and stage nothing; spawn nothing; run only the step's own checks (`--gtest_filter`, `--only <section>`); scripted editors `--headless` from a scratch working directory; stop only own process ids; leave `config/editor/` and untracked files alone; report in under 50 lines with what was not done.
 - Reviews by Fable (medium), given the diff and the requirement ids, not the coder's report: after B1 (dependency, API, repeatability), B3 (kit mesh identity), C2 (selection language before consumers build on it).
-- The orchestrator stops and asks the user only on: the B1 triangulation fallback, a C1 finding that tags cannot pass a boolean by either route, a kit shape file that changes its mesh.
+- The orchestrator decides these itself and records them under "Decisions for review": the B1 triangulation fallback, a C1 finding that tags cannot pass a boolean by either route. A kit shape file that changes its mesh is a defect to fix (R2.4).
 - Build tree: a Debug tree with tests on, as the platform's topic document names it; one build at a time; header edits gathered per build.
 
 ## Left out
@@ -147,10 +151,14 @@ Text-to-graph MCP tool, localized booleans, the content-keyed result cache (step
 
 ## Questions for the user
 
-Asked on 2027-01-01, not answered. The default is what the steps build.
+Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 
 - The fixed-point scale of regions: default 2^-20 m, fixed. Alternative: a parameter.
 - Tags: default 64 bits per geometry with a name table. Alternative: free text attributes.
 - The five kit shapes and their kits: default as listed under "Kit shapes".
 - Clipper2 source: default upstream at a fixed commit. Alternative: a `tksuoran` fork from the start.
 - `extrusion`: default keeps both forms (pieces and region).
+
+## Decisions for review
+
+- `get_geometry_graph` gives the mesh report only with the argument `mesh_report: true`, because scripts call the tool as an evaluation barrier.
