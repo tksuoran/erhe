@@ -132,8 +132,8 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **A2 `mesh_measure`, `mesh_clearance`**: Done, 671cce2e3. `erhe_geometry_tests` 405 (one skipped, it needs a dump variable), `editor_geometry_graph_tests` 950, smoke sections 1408 of 1408. Two unit boxes 0.5 apart give 0.5.
 - **A3 Demonstration graph of A1 and A2**: Done, f929e2517. `res/editor/graphs/demo/mesh_report.json`, `scripts/graph_demo_author.py` (a later demo adds a module to `graph_demo_authors/`), `scripts/graph_demos_verify.py` 74 of 74.
 - **B1 Clipper2 and `Region_2d`**: Done, 654c99b3b, reviewed by Fable. 35 region cases, `erhe_geometry_tests` 440, all targets build; refusals in random tests: 0 at 10 cm and above (`doc/erhe/region_2d.md` "Refusals").
-- **B1b Offset by `ClipperOffset`** (the ruling above): `region_offset()` keeps its interface (names, source edges, joins, chord error, miter limit). Built in a worktree beside B2. (opus)
-- **B2 Region nodes and preview** (D3 first three bullets). Check: smoke section `region_nodes`; demo graphs. (opus)
+- **B1b Offset by `ClipperOffset`**: Done, 7e5a95806. A taper is made by shrinking the larger outline, as growing can leave extra short edges (`doc/erhe/region_2d.md` "Offset").
+- **B2 Region nodes and preview**: Done, 1eb46707c. `editor_geometry_graph_tests` 968, smoke `region_nodes` 36 of 36, `kit_shape_files_verify.py` 18 and 326. A profile holds at most 256 points, which limits a gear outline made by one formula.
 - **B3 Region solids** (D3 rest; R2.4, R2.5). Check: extruded region with holes is closed with genus = hole count (A1); every existing kit shape file gives the same mesh hash as before (`kit_shape_files_verify.py`). kit: `architecture.window_wall`. Review point. (opus)
 - **C1 Tags** (D4). Starts with the Geogram attribute test and reports its finding before building. Check: tags after box -> subdivide -> boolean -> transform; Spreadsheet column. (opus)
 - **C2 Selection values and nodes** (D5 first two bullets, without consumers). Check: unit tests per leaf on known meshes. Review point. (opus)
