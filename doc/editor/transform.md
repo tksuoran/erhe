@@ -64,15 +64,28 @@ meshes stay smooth and hand-set normals keep their angle.
   capacity.
 - The held bytes are those of the commit's rebuild, except where the commit
   computes more than the step: a slide re-samples its corner texcoords only at
-  the commit, and inset and bevel run their operation again with the final
-  values.
+  the commit, the side faces of extruded faces get their texture coordinates
+  there, and inset and bevel run their operation again with the final values.
 - Extrude: the faces an extrude adds store a zero facet normal until they have
   an area, and show their facet normal. The moved faces keep their corner
   frames, turned with the drag. A vertex normal at the cut takes the smooth
   normal. The commit stores the facet normals on the corners of the new faces.
+- Extrude of faces: the side faces come from
+  `erhe::geometry::operation::detach_facets_with_walls()` and
+  `finish_detached_walls()` (`doc/erhe/geometry.md` "Walls of detached
+  facets"). The first step of the drag builds them with the attributes of the
+  edge they stand on, the tag `side` in a mesh with tags, and the sharpness of
+  each extruded edge on its moved edge. The commit calls
+  `finish_detached_walls()` again for their texture coordinates and normal: a
+  side face that has an area keeps the normal the drag showed, one without
+  has none. New vertices have the attributes of the vertex they are a copy of.
+- An extrude dragged back to its start has side faces without area alone: its
+  release cancels it, and nothing is queued.
 
 `scripts/normal_edit_verify.py --only move` checks the held bytes against the
-committed ones, undo, redo and cancel.
+committed ones, undo, redo and cancel; `scripts/mesh_modeling_verify.py --only
+extrude` the side faces of the three extrude modes, their cancel and their
+release at the start.
 
 `Mesh_edit_target` (`transform/mesh_edit_target.hpp`) is what the vertex edits and
 the frame rotation share per mesh primitive: the hold that keeps an optimized build

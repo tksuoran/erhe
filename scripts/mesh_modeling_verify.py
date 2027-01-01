@@ -76,11 +76,21 @@ the mesh counts unchanged; smooth_mesh_vertices of one vertex of the
 Catmull-Clark box with factor 1 lands it on its neighbours' average, with undo.
 Operations whose result has no facet (merge by distance of the whole
 box, delete of every face) are checked to leave an empty mesh the editor keeps
-rendering, followed by undo. The editor's stderr (where a crash stack goes) is written to
-logs/editor_stderr.txt.
+rendering, followed by undo.
+Extrude (doc/editor/transform.md "Live vertex writes", section `extrude`) is checked on a
+box of a geometry graph, whose faces carry tags: the top face in the transform
+modes extrude, extrude_group_normal and extrude_vertex_normal, each cancelled
+mid-drag (the counts and the selection back, no undo entry), committed (four
+walls with the tag side, a normal and texture coordinates that go on from the
+moved edge; the sharpness of a top edge on the moved edge too; one undo entry
+with the label of the mode), undone and redone, and dragged back to the start
+and released (no undo entry); and one edge and one vertex in each of the three
+modes (the counts, the tag side of the new face, undo).
+The editor's stderr (where a crash stack goes) is written to
+logs/editor_stderr.txt of the working directory.
 
 Usage:
-    py -3 scripts/mesh_modeling_verify.py [--editor <path to editor.exe>] [--only <section>,<section>]
+    py -3 scripts/mesh_modeling_verify.py [--editor <path to editor.exe>] [--cwd <working directory>] [--only <section>,<section>]
 
 Exit code 0 when every check passes; otherwise the failing checks are named.
 """
@@ -100,9 +110,10 @@ DEFAULT_EDITOR = editor_build.default_editor()
 BOX = "mm_box"
 
 
-def launch_editor(editor_exe):
+def launch_editor(editor_exe, working_directory=REPO_ROOT):
     # The cpptrace crash stack goes to stderr; keep it for the post-mortem.
-    return editor_build.launch_editor(editor_exe, stderr_path=STDERR_PATH)
+    stderr_path = STDERR_PATH if (working_directory == REPO_ROOT) else os.path.join(working_directory, "logs", "editor_stderr.txt")
+    return editor_build.launch_editor(editor_exe, working_directory=working_directory, stderr_path=stderr_path)
 
 
 class Editor:
@@ -2593,6 +2604,261 @@ def run_select(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
+TAGGED_BOX = "mm_tagged_box"
+TAGGED_MESH = TAGGED_BOX + " Mesh"  # the child that holds the output of the graph; the selection names it
+EXTRUDE_MODES = [("extrude", "Extrude"), ("extrude_group_normal", "Extrude (Group Normal)"), ("extrude_vertex_normal", "Extrude (Vertex Normal)")]
+
+
+def ensure_tagged_box(e):
+    """A box whose faces carry tags (top, bottom, ...): the output of a geometry graph, out of the way of the pointer."""
+    nodes = e.call("get_scene_nodes", {"scene_name": e.scene})["nodes"]
+    if any(node["name"] == TAGGED_BOX for node in nodes):
+        return
+    e.call("create_graph_mesh", {"name": "mm_tagged_box_graph", "scene_name": e.scene})
+    box = e.call("geometry_graph_add_node", {"type": "mesh_box"})["id"]
+    output = e.call("geometry_graph_add_node", {"type": "output"})["id"]
+    e.call("geometry_graph_set_parameter", {"node_id": box, "parameters": {"subdivisions": [0, 0, 0]}})
+    e.call("geometry_graph_connect", {"source_node_id": box, "source_slot": 0, "sink_node_id": output, "sink_slot": 0})
+    e.call("get_geometry_graph")  # evaluated
+    e.call("create_node", {"name": TAGGED_BOX, "scene_name": e.scene})
+    e.advance(4)
+    e.call("set_node_graph_mesh", {"scene_name": e.scene, "node_name": TAGGED_BOX, "graph_mesh": "mm_tagged_box_graph"})
+    e.call("get_geometry_graph")
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": TAGGED_BOX, "translation": [0.0, -300.0, 0.0]})
+    wait_idle(e)
+
+
+def elements_of(e, node_name, domain, indices, attributes=None):
+    args = {"scene_name": e.scene, "node_name": node_name, "domain": domain, "indices": list(indices)}
+    if attributes is not None:
+        args["attributes"] = attributes
+    return e.call("get_mesh_attribute_values", args)["elements"]
+
+
+def sharpness_by_edge(e, node_name):
+    """{(low vertex, high vertex): sharpness} of the edges that have one."""
+    count = geometry_counts(e, node_name)[1]
+    return {
+        tuple(sorted(element["vertices"])): element["attributes"]["edge_sharpness"]
+        for element in elements_of(e, node_name, "edge", range(count)) if "edge_sharpness" in element["attributes"]
+    }
+
+
+def drag_component_selection(e, offset, end_edit, **more):
+    """Moves the gizmo of the component selection by offset (world) from where the edit started."""
+    args = {"space": "global", "translation": [a + b for a, b in zip(drag_component_selection.anchor, offset)], "end_edit": end_edit}
+    args.update(more)
+    e.call("transform_selection", args)
+    if end_edit:
+        wait_idle(e)
+    else:
+        e.advance(2)
+
+
+def begin_component_drag(e):
+    e.advance(2)
+    state = e.call("get_transform_state")
+    drag_component_selection.anchor = state["anchor_frame"]["translation"]
+    return state
+
+
+def live_entry(e, node_name):
+    return entry_of(e.call("get_mesh_component_selection"), node_name)
+
+
+def check_extrude_walls(e, label, top, walls, node_name=TAGGED_BOX):
+    """The walls of a committed face extrude of the facet `top`: tag, normal, texture."""
+    facets = elements_of(e, node_name, "facet", [top] + list(walls), ["facet_normal"])
+    if node_name == TAGGED_BOX:
+        expect(f"{label}: the moved face keeps its tag", facets[0].get("tags"), ["top"])
+        expect(f"{label}: every wall has the tag side alone", [facet.get("tags") for facet in facets[1:]], [["side"]] * len(walls))
+    else:
+        expect(f"{label}: a mesh without tags gets none", [facet.get("tags") for facet in facets], [None] * len(facets))
+    top_texcoords = {}
+    for corner in elements_of(e, node_name, "corner", facets[0]["corners"], ["corner_texcoord_0"]):
+        top_texcoords[corner["vertex"]] = corner["attributes"]["corner_texcoord_0"].get("value")
+    vertices = sorted({vertex for facet in facets[1:] for vertex in facet["vertices"]})
+    p = vertex_positions(e, node_name, vertices)
+    normals_right = True
+    textures_right = True
+    detail = ""
+    for facet in facets[1:]:
+        corners = elements_of(e, node_name, "corner", facet["corners"], ["corner_normal", "corner_texcoord_0", "corner_tangent"])
+        # Newell
+        q = [p[vertex] for vertex in facet["vertices"]]
+        area = [0.0, 0.0, 0.0]
+        for i in range(len(q)):
+            area = [a + b for a, b in zip(area, cross3(q[i], q[(i + 1) % len(q)]))]
+        # A wall that crosses itself can have a vector area of 0: it has no normal.
+        normal = normalize3(area) if (math.sqrt(dot3(area, area)) > 1e-5) else None
+        texcoords = []
+        for corner in corners:
+            stored = corner["attributes"]["corner_normal"]
+            if (stored.get("present", False) != (normal is not None)) or ((normal is not None) and not near(stored["value"], normal)):
+                normals_right = False
+                detail = f"facet {facet['index']}: {stored} against {normal}"
+            texcoord = corner["attributes"]["corner_texcoord_0"]
+            textures_right = textures_right and texcoord.get("present", False)
+            texcoords.append(texcoord.get("value"))
+        if textures_right:
+            # Corners 2 and 3 are on the moved edge, 0 and 1 on the edge that stays.
+            textures_right = (
+                near(texcoords[2], top_texcoords.get(facet["vertices"][2], [9.0, 9.0])) and
+                near(texcoords[3], top_texcoords.get(facet["vertices"][3], [9.0, 9.0])) and
+                (distance(texcoords[0], texcoords[3]) > 0.01) and (distance(texcoords[1], texcoords[2]) > 0.01)
+            )
+            if not textures_right:
+                detail = f"facet {facet['index']}: {texcoords} against {top_texcoords}"
+    check_true(f"{label}: every wall corner has the normal of its wall, or none where the wall has no area", normals_right, detail)
+    check_true(f"{label}: the texture of every wall goes on from the moved edge", textures_right, detail)
+
+
+def run_extrude(e):
+    """The extrude transform modes (doc/editor/transform.md "Live vertex writes") on a box with tagged faces."""
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    ensure_tagged_box(e)
+    base = (8, 12, 6)
+    expect("extrude: the tagged box at its base counts", geometry_counts(e, TAGGED_BOX), base)
+    facets = elements_of(e, TAGGED_BOX, "facet", range(6), ["facet_normal"])
+    top = next(facet["index"] for facet in facets if facet.get("tags") == ["top"])
+    top_vertices = facets[top]["vertices"]
+    sharp_edge = tuple(sorted(top_vertices[0:2]))
+    e.call("set_edge_sharpness", {"scene_name": e.scene, "node_name": TAGGED_BOX, "edges": [list(sharp_edge)], "sharpness": 2.0})
+    wait_idle(e)
+    expect("extrude: a top edge has sharpness 2", sharpness_by_edge(e, TAGGED_BOX), {sharp_edge: 2.0})
+    up = [0.0, 0.5, 0.0]
+
+    for mode, description in EXTRUDE_MODES:
+        label = f"extrude face, {mode}"
+        e.call("set_mesh_component_mode", {"mode": "face"})
+        select_on(e, TAGGED_BOX, mode="face", facets=[top])
+        e.call("set_transform_mode", {"mode": mode})
+        state = begin_component_drag(e)
+        expect(f"{label}: the face selection drives the gizmo in this mode", (state["component_mode"], state["transform_mode"]), (True, mode))
+        before = undo_count(e)
+
+        # Escape mid-drag.
+        drag_component_selection(e, up, False)
+        expect(f"{label}: mid-drag the mesh has four walls", geometry_counts(e, TAGGED_BOX), (12, 20, 10))
+        expect(f"{label}: mid-drag the face is selected", live_entry(e, TAGGED_MESH)["facets"], [top])
+        expect(f"{label}: cancel_component_edit cancels", e.call("cancel_component_edit").get("cancelled"), True)
+        e.advance(2)
+        expect(f"{label}: cancelled -> the counts are back", geometry_counts(e, TAGGED_BOX), base)
+        expect(f"{label}: cancelled -> no undo entry", undo_count(e), before)
+        entry = live_entry(e, TAGGED_MESH)
+        expect(f"{label}: cancelled -> the selection is back", (entry["facets"], sorted(entry["vertices"])), ([top], sorted(top_vertices)))
+
+        # Dragged out and back to the start, then released: nothing to commit.
+        begin_component_drag(e)
+        drag_component_selection(e, up, False)
+        drag_component_selection(e, [0.0, 0.0, 0.0], False)
+        expect(f"{label}: dragged back -> the walls are still there mid-drag", geometry_counts(e, TAGGED_BOX), (12, 20, 10))
+        drag_component_selection(e, [0.0, 0.0, 0.0], True)
+        expect(f"{label}: released at the start -> the counts are back", geometry_counts(e, TAGGED_BOX), base)
+        expect(f"{label}: released at the start -> no undo entry", undo_count(e), before)
+        expect(f"{label}: released at the start -> the selection is back", live_entry(e, TAGGED_MESH)["facets"], [top])
+
+        # Committed.
+        begin_component_drag(e)
+        drag_component_selection(e, up, False)
+        held = vertex_positions(e, TAGGED_BOX, range(12))
+        drag_component_selection(e, up, True)
+        expect(f"{label}: committed -> four walls", geometry_counts(e, TAGGED_BOX), (12, 20, 10))
+        committed = vertex_positions(e, TAGGED_BOX, range(12))
+        check_true(f"{label}: the commit has the vertices of the drag", all(committed[v] == held[v] for v in range(12)), f"{held} / {committed}")
+        stack = e.call("get_undo_redo_stack")["undo"]
+        expect(f"{label}: one undo entry with the label of the mode", (len(stack), stack[-1]["description"]), (before + 1, description))
+        expect(f"{label}: the face stays selected", live_entry(e, TAGGED_MESH)["facets"], [top])
+        check_extrude_walls(e, label, top, range(6, 10))
+        moved_edge = tuple(sorted(elements_of(e, TAGGED_BOX, "facet", [top], ["facet_normal"])[0]["vertices"][0:2]))
+        check_true(f"{label}: the face has new vertices", all(vertex >= 8 for vertex in moved_edge), str(moved_edge))
+        expect(f"{label}: the sharpness is on the moved edge and on the edge that stays", sharpness_by_edge(e, TAGGED_BOX), {sharp_edge: 2.0, moved_edge: 2.0})
+
+        e.call("undo")
+        wait_idle(e)
+        expect(f"{label}: undo -> the counts are back", geometry_counts(e, TAGGED_BOX), base)
+        expect(f"{label}: undo -> the sharpness of the box", sharpness_by_edge(e, TAGGED_BOX), {sharp_edge: 2.0})
+        expect(f"{label}: undo -> the selection is back", live_entry(e, TAGGED_MESH)["facets"], [top])
+        e.call("redo")
+        wait_idle(e)
+        expect(f"{label}: redo -> four walls", geometry_counts(e, TAGGED_BOX), (12, 20, 10))
+        check_extrude_walls(e, f"{label}, redone", top, range(6, 10))
+        e.call("undo")
+        wait_idle(e)
+        expect(f"{label}: the second undo -> the counts are back", (geometry_counts(e, TAGGED_BOX), undo_count(e)), (base, before))
+
+    # Edge and vertex mode: a quad on the edge, a two-cornered face on the vertex.
+    for component_mode, selection, grown in (("edge", {"edges": [list(sharp_edge)]}, (10, 15, 7)), ("vertex", {"vertices": [top_vertices[0]]}, (9, 13, 7))):
+        for mode, description in EXTRUDE_MODES:
+            label = f"extrude {component_mode}, {mode}"
+            e.call("set_mesh_component_mode", {"mode": component_mode})
+            select_on(e, TAGGED_BOX, mode=component_mode, **selection)
+            e.call("set_transform_mode", {"mode": mode})
+            begin_component_drag(e)
+            before = undo_count(e)
+            drag_component_selection(e, up, False)
+            expect(f"{label}: mid-drag counts", geometry_counts(e, TAGGED_BOX), grown)
+            drag_component_selection(e, up, True)
+            expect(f"{label}: committed counts", geometry_counts(e, TAGGED_BOX), grown)
+            stack = e.call("get_undo_redo_stack")["undo"]
+            expect(f"{label}: one undo entry with the label of the mode", (len(stack), stack[-1]["description"]), (before + 1, description))
+            expect(f"{label}: the new face has the tag side", elements_of(e, TAGGED_BOX, "facet", [6], ["facet_normal"])[0].get("tags"), ["side"])
+            undo_and_check(e, label, TAGGED_BOX, base)
+
+    # The free drag of two meshes at once, one under a node scale that is not uniform: moved off the normal, turned
+    # (the walls are skew quads) and scaled. The numeric edit takes one of the three at a time.
+    pair = ["mm_extrude_a", "mm_extrude_b"]
+    for index, name in enumerate(pair):
+        e.call("create_shape", {"scene_name": e.scene, "shape": "box", "name": name, "steps": [0, 0, 0], "motion_mode": "none"})
+        e.advance(4)
+        e.call("set_node_transform", {
+            "scene_name": e.scene, "node_name": name, "translation": [(4.0 * index) - 2.0, -320.0, 0.0], "scale": [1.0, 1.0, 1.0] if (index == 0) else [2.0, 1.0, 0.5]
+        })
+    e.advance(2)
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    tops = []
+    for index, name in enumerate(pair):
+        facets = elements_of(e, name, "facet", range(6), ["facet_normal"])
+        tops.append(next(facet["index"] for facet in facets if facet["attributes"]["facet_normal"]["value"][1] > 0.9))
+    e.call("set_transform_mode", {"mode": "extrude"})
+    start = [vertex_positions(e, name, range(8)) for name in pair]
+    for kind, edit in (
+        ("moved", {"translation": [0.3, -319.0, 0.2]}),
+        ("turned", {"rotation_xyzw": [math.sin(0.2), 0.0, 0.0, math.cos(0.2)]}),
+        ("scaled", {"scale": [0.5, 1.0, 0.75]})
+    ):
+        label = f"extrude face of two meshes, {kind}"
+        for index, name in enumerate(pair):
+            select_on(e, name, mode="face", facets=[tops[index]], extend=(index > 0))
+        e.advance(2)
+        before = undo_count(e)
+        e.call("transform_selection", dict(edit, space="global", end_edit=False))
+        e.advance(2)
+        held = [vertex_positions(e, name, range(12)) for name in pair]
+        e.call("transform_selection", dict(edit, space="global", end_edit=True))
+        wait_idle(e)
+        expect(f"{label}: both have four walls", [geometry_counts(e, name) for name in pair], [(12, 20, 10), (12, 20, 10)])
+        committed = [vertex_positions(e, name, range(12)) for name in pair]
+        check_true(f"{label}: the commit has the vertices of the drag", committed == held, f"{held} / {committed}")
+        check_true(
+            f"{label}: the faces of both moved and nothing else did",
+            all((committed[i][v] == start[i][v]) for i in range(2) for v in range(8)) and all(distance(committed[i][v], start[i][w]) > 0.01 for i in range(2) for v in range(8, 12) for w in range(8)),
+            str(committed)
+        )
+        expect(f"{label}: one undo entry", undo_count(e), before + 1)
+        for index, name in enumerate(pair):
+            check_extrude_walls(e, f"{label}, {name}", tops[index], range(6, 10), name)
+        e.call("undo")
+        wait_idle(e)
+        expect(f"{label}: undo -> the counts of both are back", [geometry_counts(e, name) for name in pair], [base, base])
+        expect(f"{label}: undo -> both faces are selected", [entry_of(e.call("get_mesh_component_selection"), name)["facets"] for name in pair], [[tops[0]], [tops[1]]])
+
+    e.call("set_transform_mode", {"mode": "move"})
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
 # In the order of the whole run: region_select first, while nothing is object-selected (it moves the box).
 SECTIONS = {
     "region_select":   run_region_select,
@@ -2612,13 +2878,15 @@ SECTIONS = {
     "fill_connect":    run_fill_connect,
     "bridge":          run_bridge,
     "normals_smooth":  run_normals_smooth,
-    "empty_results":   run_empty_results
+    "empty_results":   run_empty_results,
+    "extrude":         run_extrude
 }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
+    parser.add_argument("--cwd", default=REPO_ROOT, help="working directory of the editor (default: the repository root)")
     parser.add_argument("--only", help="comma separated sections to run alone: " + ", ".join(SECTIONS))
     args = parser.parse_args()
     names = args.only.split(",") if args.only else list(SECTIONS)
@@ -2626,7 +2894,7 @@ def main():
     if unknown:
         parser.error(f"no section {', '.join(unknown)}; the sections are {', '.join(SECTIONS)}")
 
-    process, port = launch_editor(args.editor)
+    process, port = launch_editor(args.editor, os.path.abspath(args.cwd))
     try:
         client = McpClient(port)
         scene = client.call("list_scenes")["scenes"][0]["name"]

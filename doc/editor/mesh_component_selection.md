@@ -903,7 +903,9 @@ in place of the object selection:
   box, a torus and a one-sided rectangle, including the boundary cycle, and
   the edge and vertex slides (`slide_mesh_components`, the `edge_slide`
   transform mode, the G key with cancel and confirm) on a Catmull-Clark box, and
-  loop cut (`doc/editor/mesh_modeling.md` "Verification"); it
+  loop cut (`doc/editor/mesh_modeling.md` "Verification"), and the extrude
+  transform modes (`doc/editor/mesh_modeling.md` "Extrude"); `--cwd <dir>`
+  names the working directory of the editor; it
   writes the editor's stderr to `logs/editor_stderr.txt`; the `Mcp_test`
   case `mesh_component_flush_and_select_all` covers the face-to-vertex flush
   and select all in CI.

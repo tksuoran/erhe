@@ -10363,7 +10363,7 @@
     "name": "get_mesh_geometry_info"
   },
   {
-    "description": "Read attribute presence and values for specific mesh elements of a node's render geometry. Pick a domain (vertex / corner / facet / edge) and pass the element indices; each element reports its per-attribute {present, value}. vertex elements also report position; corner elements report their vertex + facet; facet elements report their corner + vertex lists; edge elements report endpoint vertices + adjacent facets plus edge_sharpness when present (see set_edge_sharpness). Optionally restrict to named attributes; default returns all attributes of the domain.",
+    "description": "Read attribute presence and values for specific mesh elements of a node's render geometry. Pick a domain (vertex / corner / facet / edge) and pass the element indices; each element reports its per-attribute {present, value}. vertex elements also report position; corner elements report their vertex + facet; facet elements report their corner + vertex lists and, in a mesh that carries facet tags, tags (the names of the tags of the facet); edge elements report endpoint vertices + adjacent facets plus edge_sharpness when present (see set_edge_sharpness). Optionally restrict to named attributes; default returns all attributes of the domain.",
     "inputSchema": {
       "properties": {
         "attributes": {

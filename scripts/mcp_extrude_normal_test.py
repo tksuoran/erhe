@@ -43,11 +43,8 @@ def make_box(client: McpClient, scene: str, name: str) -> tuple[int, str]:
 
 
 def geometry_counts(client: McpClient, scene: str, node_name: str) -> tuple[int, int]:
-    details = client.call("get_node_details", {"scene_name": scene, "node_name": node_name})
-    for att in details.get("attachments", []):
-        if "vertex_count" in att:
-            return int(att["vertex_count"]), int(att["facet_count"])
-    raise RuntimeError(f"no mesh attachment with counts for node {node_name}: {details}")
+    counts = client.call("get_mesh_geometry_info", {"scene_name": scene, "node_name": node_name})["counts"]
+    return int(counts["vertices"]), int(counts["facets"])
 
 
 def undo_descriptions(client: McpClient) -> list[str]:

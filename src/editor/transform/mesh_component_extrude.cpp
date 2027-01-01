@@ -354,9 +354,10 @@ auto extrude_mesh_components(
             erhe::geometry::operation::Detached_facets detached = erhe::geometry::operation::detach_facets_with_walls(
                 source, *result.geometry, selected_facets, erhe::geometry::operation::Extrude_sharing::vertex
             );
-            result.moved_vertices = std::move(detached.moved_vertices);
-            moved_origin          = std::move(detached.origins);
+            result.moved_vertices   = detached.moved_vertices;
+            moved_origin            = detached.origins;
             result.selection_facets = selected_facets;
+            result.detached         = std::move(detached);
             break;
         }
         case Mesh_component_mode::object:
@@ -369,7 +370,7 @@ auto extrude_mesh_components(
         result.geometry.reset();
         return result;
     }
-    if (source.has_facet_tags()) {
+    if ((mode != Mesh_component_mode::face) && source.has_facet_tags()) {
         static_cast<void>(result.geometry->add_facet_tag({.first = source.get_mesh().facets.nb(), .end = mesh.facets.nb()}, erhe::geometry::c_tag_side));
     }
 
@@ -404,13 +405,16 @@ auto extrude_mesh_components(
         }
     }
 
-    // Rebuild editor-side connectivity (for get_vertex_corners() during the live drag)
-    // and edges / centroids for rendering. Positions are still coincident, so
-    // the new faces are degenerate.
-    result.geometry->process({.flags =
-        Geometry::process_flag_build_edges |
-        Geometry::process_flag_compute_facet_centroids
-    });
+    // Connectivity, edges and centroids. The walls of a face extrude get attributes, tag and
+    // sharpness now; normal and texture at the commit, when they have an area.
+    if (mode == Mesh_component_mode::face) {
+        erhe::geometry::operation::finish_detached_walls(source, *result.geometry, selected_facets, result.detached);
+    } else {
+        result.geometry->process({.flags =
+            Geometry::process_flag_build_edges |
+            Geometry::process_flag_compute_facet_centroids
+        });
+    }
 
     // A stored facet normal is what the live move recomputes (Frame_carry).
     erhe::geometry::Mesh_attributes& result_attributes = result.geometry->get_attributes();
@@ -438,6 +442,32 @@ void finalize_extrude_normals(Geometry& geometry)
             if (!attributes.corner_normal.has(corner)) {
                 attributes.corner_normal.set(corner, facet_normal.value());
             }
+        }
+    }
+}
+
+void finish_extrude_walls(Geometry& geometry, const Extrude_walls& walls)
+{
+    const std::unique_lock<std::shared_mutex> content_lock = geometry.lock_content_for_edit();
+    erhe::geometry::Mesh_attributes&          attributes   = geometry.get_attributes();
+    const GEO::Mesh&                          mesh         = geometry.get_mesh();
+
+    // The drag showed the stored facet normal of each wall.
+    std::vector<GEO::vec3f> shown;
+    shown.reserve(walls.detached.walls.size());
+    for (const erhe::geometry::operation::Extrude_wall& wall : walls.detached.walls) {
+        shown.push_back(attributes.facet_normal.try_get(wall.facet).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f}));
+    }
+    erhe::geometry::operation::finish_detached_walls(*walls.source, geometry, walls.facets, walls.detached);
+    // The library's normal is the shown one but for the last bit: the commit keeps the bits of the drag.
+    for (std::size_t i = 0, end = walls.detached.walls.size(); i < end; ++i) {
+        const GEO::index_t facet = walls.detached.walls[i].facet;
+        if ((length2(shown[i]) < 1e-20f) || !attributes.corner_normal.has(mesh.facets.corners_begin(facet))) {
+            continue;
+        }
+        attributes.facet_normal.set(facet, shown[i]);
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            attributes.corner_normal.set(corner, shown[i]);
         }
     }
 }

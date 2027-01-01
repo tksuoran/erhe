@@ -197,8 +197,10 @@ mode.
 The extrude modes of the transform tool are no modal tool of this page
 (`doc/editor/transform.md` "Live vertex writes",
 `doc/editor/mesh_component_selection.md`): they build the side faces once
-with `detach_facets_with_walls()` and move the new vertices with the gizmo
-(`doc/erhe/geometry.md` "Extruding facets"). A vertex that faces outside the
+with `detach_facets_with_walls()`, move the new vertices with the gizmo, and
+give the side faces their attributes, tag, normal and texture with
+`finish_detached_walls()`, the code that the Extrude Faces node runs
+(`doc/erhe/geometry.md` "Walls of detached facets"). A vertex that faces outside the
 selection use too stays with them, also where two parts touch in that vertex
 alone and every face of one of them there is selected. The drag keeps the topology, so
 the distance has no limit here: past the room of the faces
@@ -206,6 +208,9 @@ the distance has no limit here: past the room of the faces
 the mesh goes through its far side. The Extrude Faces node of the geometry
 graph limits the distance and warns of side faces that lie on their
 neighbours (`doc/editor/geometry_nodes.md` "Nodes that change a selection").
+`py -3 scripts/mesh_modeling_verify.py --only extrude` checks the three modes
+on a face (cancel, release at the start, commit, undo, redo, the side faces),
+on an edge and a vertex, and the free drag of faces of two meshes at once.
 
 ## Bevel
 

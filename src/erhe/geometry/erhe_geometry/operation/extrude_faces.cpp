@@ -42,7 +42,8 @@ using surface::Weighted_normal;
 
 namespace {
 
-constexpr double c_max_miter = 1000.0; // times the distance: an edge of 0.12 degrees still reaches its planes
+constexpr double c_max_miter          = 1000.0; // times the distance: an edge of 0.12 degrees still reaches its planes
+constexpr double c_wall_area_rounding = 4.0;    // times epsilon, place and perimeter: above what the rounding of the places adds to a vector area
 
 // The edge has no second facet of the set.
 [[nodiscard]] auto is_region_boundary(const Geometry& source, const GEO::index_t edge, const std::set<GEO::index_t>& facets) -> bool
@@ -52,6 +53,22 @@ constexpr double c_max_miter = 1000.0; // times the distance: an edge of 0.12 de
     }
     const std::span<const GEO::index_t> edge_facets = source.get_edge_facets(edge);
     return std::ranges::count_if(edge_facets, [&facets](const GEO::index_t facet) { return facets.contains(facet); }) < 2;
+}
+
+// The normal of a wall from its places; none where its area is what the rounding of float places can make.
+[[nodiscard]] auto get_wall_normal(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dvec3
+{
+    const glm::dvec3 vector_area = surface::get_vector_area(mesh, facet);
+    const double     length      = glm::length(vector_area);
+    double           perimeter   = 0.0;
+    double           place_size  = 0.0;
+    for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+        const glm::dvec3 place = get_position(mesh, mesh.facet_corners.vertex(corner));
+        perimeter += glm::length(get_position(mesh, mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner))) - place);
+        place_size = std::max(place_size, glm::length(place));
+    }
+    const double rounding = c_wall_area_rounding * static_cast<double>(std::numeric_limits<float>::epsilon()) * place_size * perimeter;
+    return (length > rounding) ? (vector_area / length) : glm::dvec3{0.0};
 }
 
 // A wall with the attributes of the edge it stands on, as if the facet were folded over that edge.
@@ -66,7 +83,7 @@ void fill_wall_attributes(const Geometry& source, Geometry& destination, const E
     }
 
     Mesh_attributes& attributes = destination.get_attributes();
-    const glm::dvec3 normal     = get_unit_normal(mesh, wall.facet);
+    const glm::dvec3 normal     = get_wall_normal(mesh, wall.facet);
     attributes.facet_normal   .unset(wall.facet);
     attributes.facet_tangent  .unset(wall.facet);
     attributes.facet_bitangent.unset(wall.facet);
@@ -101,6 +118,19 @@ void fill_wall_attributes(const Geometry& source, Geometry& destination, const E
         if (const std::optional<GEO::vec2f> base = attributes.corner_texcoord_0.try_get(top); base.has_value()) {
             attributes.corner_texcoord_0.set(first + i, base.value() + (static_cast<float>(along_share / length) * edge) + (static_cast<float>(down_share / length) * outward.value()));
         }
+    }
+}
+
+void fill_walls(const Geometry& source, Geometry& destination, const std::span<const Extrude_wall> walls)
+{
+    GEO::Mesh&         mesh               = destination.get_mesh();
+    const GEO::index_t source_facet_count = source.get_mesh().facets.nb();
+    for (const Extrude_wall& wall : walls) {
+        fill_wall_attributes(source, destination, wall);
+    }
+    if (tags_new_facets(source)) {
+        std::ranges::fill(edit_facet_tags(mesh).subspan(source_facet_count), uint64_t{0});
+        static_cast<void>(destination.add_facet_tag({.first = source_facet_count, .end = mesh.facets.nb()}, c_tag_side));
     }
 }
 
@@ -707,7 +737,7 @@ public:
     }
     for (std::size_t i = 0, end = result.origins.size(); i < end; ++i) {
         const GEO::index_t copy = first_copy + static_cast<GEO::index_t>(i);
-        set_pointf(mesh.vertices, copy, get_pointf(mesh.vertices, result.origins[i]));
+        mesh.vertices.attributes().copy_item(copy, result.origins[i]); // the place too
         result.moved_vertices.push_back(copy);
     }
 
@@ -749,6 +779,33 @@ auto detach_facets_with_walls(
         return detach(source, io_geometry, facets, sharing, &flat_faces);
     }
     return detach(source, io_geometry, facets, sharing, nullptr);
+}
+
+void finish_detached_walls(
+    const Geometry&               source,
+    Geometry&                     io_geometry,
+    const std::set<GEO::index_t>& facets,
+    const Detached_facets&        detached
+)
+{
+    const GEO::Mesh& source_mesh = source.get_mesh();
+    const GEO::Mesh& mesh        = io_geometry.get_mesh();
+    fill_walls(source, io_geometry, detached.walls);
+    io_geometry.process({.flags = Geometry_operation::structural_post_process_flags});
+
+    // The edges that moved have new vertices; those that stay keep their sharpness.
+    for (const GEO::index_t facet : facets) {
+        for (const GEO::index_t corner : source_mesh.facets.corners(facet)) {
+            const GEO::index_t next = get_next_corner(source_mesh, facet, corner);
+            const GEO::index_t edge = source.get_edge(source_mesh.facet_corners.vertex(corner), source_mesh.facet_corners.vertex(next));
+            if (edge == GEO::NO_EDGE) {
+                continue;
+            }
+            if (const std::optional<float> sharpness = source.get_attributes().edge_sharpness.try_get(edge); sharpness.has_value()) {
+                io_geometry.set_edge_sharpness(mesh.facet_corners.vertex(corner), mesh.facet_corners.vertex(next), sharpness.value());
+            }
+        }
+    }
 }
 
 void extrude_faces(
@@ -810,9 +867,6 @@ void extrude_faces(
         if (offset.is_limited) {
             ++limited_vertex_count;
         }
-        if (vertex != detached.origins[i]) {
-            mesh.vertices.attributes().copy_item(vertex, detached.origins[i]);
-        }
         directions[vertex] = direction;
     }
 
@@ -834,7 +888,7 @@ void extrude_faces(
     const bool          is_over    = is_clamp && has_limit && (options.distance != 0.0f) && (std::abs(options.distance) > (limit * c_reach_stop));
     const bool          is_at_room = is_over && !is_reach && !(std::abs(options.distance) < (limit * (1.0f - c_limit_snap)));
 
-    // The places and what follows from them; the topology is that of every distance.
+    // The places of the moved vertices and what the facets hold there; the topology is that of every distance.
     Facet_reshaper reshaper;
     const auto place = [&](const float distance) {
         for (std::size_t i = 0, end = detached.moved_vertices.size(); i < end; ++i) {
@@ -848,32 +902,10 @@ void extrude_faces(
                 reshaper.reshape(source, destination, facet, directions, static_cast<double>(distance));
             }
         }
-        for (const Extrude_wall& wall : detached.walls) {
-            fill_wall_attributes(source, destination, wall);
-        }
-        if (tags_new_facets(source)) {
-            std::ranges::fill(edit_facet_tags(mesh).subspan(source_facet_count), uint64_t{0});
-            static_cast<void>(destination.add_facet_tag({.first = source_facet_count, .end = mesh.facets.nb()}, c_tag_side));
-        }
     };
     float distance_used = is_over ? (is_reach ? at_stop : at_limit) : options.distance;
     place(distance_used);
-
-    destination.process({.flags = Geometry_operation::structural_post_process_flags});
-
-    // The edges that moved have new vertices; those that stay keep their sharpness.
-    for (const GEO::index_t facet : facets) {
-        for (const GEO::index_t corner : source_mesh.facets.corners(facet)) {
-            const GEO::index_t next = get_next_corner(source_mesh, facet, corner);
-            const GEO::index_t edge = source.get_edge(source_mesh.facet_corners.vertex(corner), source_mesh.facet_corners.vertex(next));
-            if (edge == GEO::NO_EDGE) {
-                continue;
-            }
-            if (const std::optional<float> sharpness = source.get_attributes().edge_sharpness.try_get(edge); sharpness.has_value()) {
-                destination.set_edge_sharpness(mesh.facet_corners.vertex(corner), mesh.facet_corners.vertex(next), sharpness.value());
-            }
-        }
-    }
+    finish_detached_walls(source, destination, facets, detached);
 
     std::vector<GEO::index_t> wall_facets(mesh.facets.nb() - source_facet_count);
     std::iota(wall_facets.begin(), wall_facets.end(), source_facet_count);
@@ -916,12 +948,21 @@ void extrude_faces(
             corner_origins.clear();
             distance_used = is_sound ? options.distance : at_stop;
             place(distance_used);
+            fill_walls(source, destination, detached.walls);
             destination.process({.flags = Geometry::process_flag_compute_facet_centroids}); // of the new places
         }
     }
     if (result != nullptr) {
         const bool is_welded = !facet_origins.empty();
         result->distance_used = distance_used;
+        result->moved_vertices .clear();
+        result->move_directions.clear();
+        if (!is_welded) {
+            result->moved_vertices = detached.moved_vertices;
+            for (const GEO::index_t vertex : detached.moved_vertices) {
+                result->move_directions.push_back(GEO::vec3{directions[vertex].x, directions[vertex].y, directions[vertex].z});
+            }
+        }
         result->wall_facets   = std::move(wall_facets);
         result->facet_sources .resize(mesh.facets.nb());
         result->corner_sources.resize(mesh.facet_corners.nb());

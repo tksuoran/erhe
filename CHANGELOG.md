@@ -68,6 +68,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - A glTF scene keeps the folders you make in the scene, with all that is in them, and every instance of a USD file: before, a folder was gone, and an
   instance of a part of a file or of several files came back as the whole of the first file.
 
+- The **Extrude** modes of the transform tool give the side faces of extruded faces texture coordinates that go on from the extruded edge, the
+  colours of that edge, and the tag `side` in a mesh with tags; a crease on an extruded edge goes along with it and stays on the edge left
+  behind, and the new vertices keep the colours and bone weights of the ones they come from. An extrude dragged back to its start and released
+  leaves the mesh as it was, with no undo entry.
+
 #### power_deluxe
 
 - The windows and their spacing follow the scale of the display and UI Font Size, also at the first start.
@@ -81,6 +86,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `operation::finish_detached_walls(source, io_geometry, facets, detached)` gives the walls of
+  `detach_facets_with_walls()` what `extrude_faces()` gives its walls, after a caller has moved the vertices itself: the attributes
+  of the edge, texture coordinates, the normal, the tag `side`, and the sharpness of the moved edges (`doc/erhe/geometry.md`
+  "Walls of detached facets"). `Extrude_faces_result::moved_vertices` and `move_directions` name the vertices that move and
+  their move per unit of distance, for a caller that drags at a fixed topology.
 - `erhe::geometry`: `operation::inset_faces()` with edge rail takes a rail only where the rim of every outline edge at its
   vertex keeps a width on it (its dot product with each of their tangents is at least 0.1), in one plane or two; otherwise
   the vertex moves as without edge rail. `Inset_faces_result::bent_vertices` counts the vertices that take no rail and bend
@@ -264,6 +274,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::geometry`: the vertex copies of `operation::detach_facets_with_walls()` have the attributes of their vertices, not the
+  position alone. A wall of `extrude_faces()` whose area is within the rounding of its float places has no normal.
 - `erhe::gltf`: `Gltf_export_arguments::external_assets` maps a node to a `Gltf_export_instance`.
 - `erhe::gltf`: `instance_overrides_to_json()` takes the overrides that `erhe::scene::collect_instance_overrides()` gives.
 - `erhe::scene`: `collect_instance_override_items()` and `collect_instance_overrides()` take an `Instance_flag_overrides` (`doc/erhe/scene.md`).

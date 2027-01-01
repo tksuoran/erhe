@@ -44,14 +44,24 @@ public:
 };
 
 // io_geometry is a copy of source, which has edges. Its facets and vertices keep their indices, walls and copies of vertices
-// follow them. The copies lie on their originals, have the position alone, and the walls no attributes. Process it afterwards.
-// A vertex that facets outside the set use too stays with them, also where no wall stands at it.
+// follow them. The copies lie on their originals and have their attributes; the walls have none: move the vertices,
+// then call finish_detached_walls(). A vertex that facets outside the set use too stays with them, also where no wall stands at it.
 [[nodiscard]] auto detach_facets_with_walls(
     const Geometry&               source,
     Geometry&                     io_geometry,
     const std::set<GEO::index_t>& facets,
     Extrude_sharing               sharing
 ) -> Detached_facets;
+
+// After the moved vertices of detach_facets_with_walls() have their places: the walls get the attributes of the edge they
+// stand on, their normal, texture coordinates and the tag `side`, io_geometry its edges, and the moved edges the sharpness
+// of the source (doc/erhe/geometry.md "Walls of detached facets"). A wall without area has no normal.
+void finish_detached_walls(
+    const Geometry&               source,
+    Geometry&                     io_geometry,
+    const std::set<GEO::index_t>& facets,
+    const Detached_facets&        detached
+);
 
 enum class Extrude_mode : unsigned int {
     region = 0, // along the normals, facets that share an edge stay joined
@@ -85,6 +95,8 @@ public:
     std::vector<GEO::index_t>             wall_facets;             // ascending; without what a weld removed, with its pieces
     std::vector<GEO::index_t>             facet_sources;           // by facet of the destination: the facet of the source it is, or that its wall stands at
     std::vector<GEO::index_t>             corner_sources;          // by corner of the destination: the corner of the source it has its values of; none at a wall
+    std::vector<GEO::index_t>             moved_vertices;          // of the destination; empty after a clamp that welded
+    std::vector<GEO::vec3>                move_directions;         // by moved vertex, per unit of distance: its place is that of distance 0 plus the distance times this, rounded to float
     std::size_t                           unmoved_vertex_count{0}; // the normals at these give no direction
     std::size_t                           limited_vertex_count{0}; // held at 1000 distances, short of the planes of their facets
     std::size_t                           along_facet_count   {0}; // Extrude_mode::vector: facets taken that lie along the direction and stay

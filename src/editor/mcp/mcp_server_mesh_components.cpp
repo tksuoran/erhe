@@ -919,6 +919,17 @@ auto Mcp_server::query_mesh_attribute_values(const json& args) -> std::string
             }
             elem["corners"]  = corners;
             elem["vertices"] = vertices;
+            if (geometry->has_facet_tags()) {
+                const std::span<const std::string> names = geometry->get_facet_tag_names().get_names();
+                const uint64_t                     bits  = geometry->get_facet_tags()[idx];
+                json tags = json::array();
+                for (std::size_t i = 0; i < names.size(); ++i) {
+                    if ((bits & (uint64_t{1} << i)) != 0) {
+                        tags.push_back(names[i]);
+                    }
+                }
+                elem["tags"] = tags;
+            }
             attributes.for_each_facet_attribute([&](const char* name, auto& ap){ if (wanted(name)) { attrs[name] = attribute_value_json(ap, idx); } });
         } else { // edge
             if (idx >= geo_mesh.edges.nb()) {

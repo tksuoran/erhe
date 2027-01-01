@@ -1,6 +1,7 @@
 #pragma once
 
 #include "transform/live_vertex_writer.hpp"
+#include "transform/mesh_component_extrude.hpp"
 #include "transform/mesh_edit_target.hpp"
 
 #include "erhe_geometry/corner_frame.hpp"
@@ -235,6 +236,7 @@ private:
         bool                          extruded{false};
         erhe::scene::Mesh_primitive   extrude_before; // original primitive (for undo)
         erhe::scene::Mesh_primitive   extrude_after;  // extruded primitive (for redo)
+        std::optional<Extrude_walls>  extrude_walls;  // of a face extrude, until the commit
 
         // Scalar path: this group's slide vertices are
         // m_slide_vertices[slide_offset + i], parallel to `vertices`.

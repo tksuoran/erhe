@@ -2,6 +2,8 @@
 
 #include "tools/mesh_component_selection.hpp" // Mesh_component_mode, Mesh_edge_key
 
+#include "erhe_geometry/operation/extrude_faces.hpp"
+
 #include <geogram/basic/numeric.h>
 #include <geogram/basic/geometry.h> // GEO::vec3f
 
@@ -24,6 +26,15 @@ enum class Extrude_normal_mode
     vertex
 };
 
+// The walls of a face extrude, for finish_extrude_walls() at the commit.
+class Extrude_walls
+{
+public:
+    std::shared_ptr<const erhe::geometry::Geometry> source; // what the extrusion was built from; it stays as it is
+    std::set<GEO::index_t>                          facets; // of the source: the moved ones
+    erhe::geometry::operation::Detached_facets      detached;
+};
+
 // Result of building an extruded copy of a Geometry from a mesh component selection.
 class Extrude_result
 {
@@ -38,6 +49,7 @@ public:
     std::set<GEO::index_t>                    selection_vertices;  // selection sets to carry onto the new geometry
     std::set<Mesh_edge_key>                   selection_edges;
     std::set<GEO::index_t>                    selection_facets;
+    erhe::geometry::operation::Detached_facets detached;           // face mode: the walls
 
     [[nodiscard]] auto is_valid() const -> bool
     {
@@ -59,6 +71,8 @@ public:
 // (is_valid() == false) when there is nothing to extrude. The result geometry has its
 // connectivity / edges / centroids rebuilt. Positions are coincident here, so the new
 // faces are degenerate: they store a zero facet normal, which the live move recomputes.
+// The new faces of an edge or vertex extrude have the tag `side` in a tagged mesh; the
+// walls of a face extrude get theirs from finish_extrude_walls().
 //
 // When `normal_mode` is `group`, the selection is additionally partitioned into disjoint
 // connected subsets (face: facets joined across shared selected edges; edge: edges
@@ -77,8 +91,12 @@ public:
     Extrude_normal_mode             normal_mode
 ) -> Extrude_result;
 
-// After the move: stores the facet normal on the corners that carry no normal (the new
-// walls), which is what they show. Degenerate facets are skipped.
+// After the move of an edge or vertex extrude: stores the facet normal on the corners that
+// carry no normal (the new faces), which is what they show. Degenerate facets are skipped.
 void finalize_extrude_normals(erhe::geometry::Geometry& geometry);
+
+// After the move of a face extrude: the walls get what erhe::geometry::operation::extrude_faces()
+// gives its walls (doc/erhe/geometry.md "Walls of detached facets").
+void finish_extrude_walls(erhe::geometry::Geometry& geometry, const Extrude_walls& walls);
 
 }

@@ -657,6 +657,12 @@ void Mesh_component_transform::commit(App_context& context)
         cancel(context);
         return;
     }
+    // An extrude dragged back to its start has walls without area alone: nothing to commit.
+    const bool is_extruded = std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.extruded; });
+    if (m_extrude && is_extruded && std::none_of(m_groups.begin(), m_groups.end(), [this](const Group& group) { return has_moved_vertex(group); })) {
+        cancel(context);
+        return;
+    }
     m_active = false;
     const bool scalar = m_scalar;
     m_scalar = false;
@@ -741,6 +747,9 @@ void Mesh_component_transform::commit(App_context& context)
                 if (has_moved_vertex(group)) {
                     finalize_extrude_normals(*group.geometry);
                 }
+            } else if (group.extrude_walls.has_value()) {
+                finish_extrude_walls(*group.geometry, group.extrude_walls.value());
+                group.extrude_walls.reset();
             } else {
                 finalize_extrude_normals(*group.geometry);
             }
@@ -966,6 +975,11 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     if (!extrude.is_valid()) {
         return;
     }
+    // Taken now: the selection entry and group.geometry are about to change.
+    std::optional<Extrude_walls> walls;
+    if (mode == Mesh_component_mode::face) {
+        walls = Extrude_walls{.source = group.geometry, .facets = entry->facets, .detached = std::move(extrude.detached)};
+    }
 
     const erhe::primitive::Normal_style normal_style = original_mesh_primitive.primitive->render_shape->get_normal_style();
     const erhe::primitive::Build_info   build_info   = make_geometry_edit_build_info(context, *mesh);
@@ -1018,7 +1032,8 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
         }
     }
 
-    group.extruded = true;
+    group.extrude_walls = std::move(walls);
+    group.extruded      = true;
 }
 
 auto c_str(const Scalar_edit_kind kind) -> const char*

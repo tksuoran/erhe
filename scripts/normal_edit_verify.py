@@ -838,7 +838,8 @@ def move_styles(e):
 
 def move_extrude_and_slide(e):
     print("\n[move] extrude, slide")
-    check_drag(e, "box face extrude", BOX, "face", MOVE_STEPS, "extrude", in_place=False, facets=[2])
+    # The walls get their texture at the commit (doc/editor/transform.md "Live vertex writes").
+    check_drag(e, "box face extrude", BOX, "face", MOVE_STEPS, "extrude", in_place=False, commit_only=("tex_coord",), facets=[2])
     view = Mesh_view(e, BOX)
     check_true("box face extrude: flat walls and cap", view.flat_error(e.gpu(BOX)) < 0.01)
     e.undo()

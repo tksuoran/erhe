@@ -61,6 +61,7 @@ add_executable(${_target}
     test_timing_harness.cpp
     test_topology_walkers.cpp
     test_transform_mesh.cpp
+    test_unify_cases.cpp
 )
 
 target_link_libraries(${_target}
