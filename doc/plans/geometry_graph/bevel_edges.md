@@ -164,13 +164,13 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
    - Step 6: a solid that is used up as a whole at its limit (a tetrahedron with a path of three bevelled edges) leaves one facet: the node
      refuses when a closed mesh does not stay closed. Measure the cost on large n-gons and caps: it is quadratic in the corners of a facet.
    - Step 7: a weld into an edge leaves a straight corner in the facet across it.
-5. **Sharp edges between two bevelled ones** (R3), option `Bevel_edges_options::between` (`Bevel_between::one_vertex` =
-   today, default; `planar`), the node passes `planar`:
-   - two or more sharp edges between: a vertex on each (the first and last where the offset lines cross them, as an end
-     does today; inner ones at the amount along), the vertex facet takes them. This is the end rule (619 - 638) applied
-     to a span. Green: C1, and the attempt's J.
-   - one sharp edge, no slide, lines that do not intersect: a vertex for each line on the edge and a triangle with the
-     vertex of the face across (decision 3). When the two coincide (prisms), the code of today. Green: C2, C12.
+5. **Sharp edges between two bevelled ones**: Done, 903056971. How it works: `doc/erhe/geometry.md` "Bevel corners". The corner of decision 3 is not the pair of
+   vertices on the edge, which makes a ridge: one bevel cuts the end of the other, which at a convex vertex is the solid behind the two bevel planes.
+   Left, as `DISABLED_` cases:
+   - C13, E5: with loop slide the one vertex can be at 4.5 amounts where the lines reach the edge at 1 and 8, so an edge facet twists, crosses itself
+     with segments, or turns over below the limit, which looks at the rebuilt facets alone.
+   - C17: a vertex facet of more than three corners is in no plane, and at star apexes crosses itself seen along its normal. `one_vertex` has the same.
+   - Slivers: on a round hole whose wall slopes the triangle at every vertex is a thousandth to a hundredth of the amount wide without slide.
 6. **Node, documents.** `selection_consumer_nodes.cpp:103 - 117`: options above, warnings (limit, skipped edges with the
    reason per kind). `bevel_edges.hpp` keeps a short contract; the rules move to `doc/erhe/geometry.md` "bevel_edges"
    and "Flat faces"; `doc/editor/geometry_nodes.md` "Bevel, inset and delete" (what a flat edge is for a bevel, the
@@ -236,7 +236,7 @@ Taken by the orchestrator as recommended, for the user's review:
    node (C4), and the selection rules already say that a flat edge is no edge.
 2. The planar corners of step 5 are an option that the node uses; the mesh tool keeps the single vertex, which looks better on
    smooth quad meshes.
-3. No loop slide at one sharp edge: two vertices and a triangle, so that planes and widths are exact.
+3. No loop slide at one sharp edge: two vertices and a triangle in the plane of one of the two bevels, so that planes and widths are exact.
 4. A bevel that ends in the middle of a straight crease has the hip end of B9.
 5. Over the limit the node clamps the width and warns, so that a dragged number keeps giving a mesh.
 6. Steps 2 and 3 change the results of every caller where they were wrong (attributes of C6) or missing (skipped edges of B8).
