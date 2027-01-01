@@ -21,18 +21,36 @@ namespace erhe::geometry::operation::surface {
 [[nodiscard]] auto get_next_corner    (const GEO::Mesh& mesh, GEO::index_t facet, GEO::index_t corner) -> GEO::index_t;
 [[nodiscard]] auto get_previous_corner(const GEO::Mesh& mesh, GEO::index_t facet, GEO::index_t corner) -> GEO::index_t;
 [[nodiscard]] auto get_position       (const GEO::Mesh& mesh, GEO::index_t vertex) -> glm::dvec3;
+[[nodiscard]] auto get_vector_area    (const GEO::Mesh& mesh, GEO::index_t facet) -> glm::dvec3; // twice the area, along the normal
 [[nodiscard]] auto get_unit_normal    (const GEO::Mesh& mesh, GEO::index_t facet) -> glm::dvec3; // 0 for a facet without area
 [[nodiscard]] auto get_corner_angle   (const GEO::Mesh& mesh, GEO::index_t facet, GEO::index_t corner) -> double;
+
+// The faces of a facet set: its facets joined across flat edges without sharpness (doc/erhe/geometry.md "Flat faces").
+class Flat_faces
+{
+public:
+    Flat_faces(const Geometry& source, const std::set<GEO::index_t>& facets); // source has edges
+
+    [[nodiscard]] auto is_inside_face(GEO::index_t edge) const -> bool;        // false for GEO::NO_EDGE
+    [[nodiscard]] auto get_normal    (GEO::index_t facet) const -> glm::dvec3; // of the face of a facet of the set; 0 without area
+
+private:
+    std::vector<unsigned char> m_is_inside_face; // by edge
+    std::vector<GEO::index_t>  m_face;           // by facet: a facet of its face, which holds the normal
+    std::vector<glm::dvec3>    m_normal;         // by facet
+};
 
 using Group_of_facet = std::map<GEO::index_t, GEO::index_t>;
 
 // The facets of the set at the vertex, each with the lowest facet of those it shares a copy of the vertex with.
+// Extrude_sharing::face needs flat_faces, of the same set.
 void group_facets_at_vertex(
     const Geometry&               source,
     GEO::index_t                  vertex,
     const std::set<GEO::index_t>& facets,
     Extrude_sharing               sharing,
-    Group_of_facet&               out_groups
+    Group_of_facet&               out_groups,
+    const Flat_faces*             flat_faces = nullptr
 );
 
 class Weighted_normal

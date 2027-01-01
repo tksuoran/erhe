@@ -131,8 +131,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::geometry`: `operation::slice()` cuts a mesh at planes, `operation::deform_simple()` bends, twists and tapers it, and
   `operation::decimate_by_simplification()` simplifies it with meshoptimizer, keeps a closed mesh closed and gives corner normals where
   the source has them; `Edit_mesh_operation::write_emitted_facets()` is a hook of `emit()`.
-- `erhe::geometry`: `operation::extrude_faces()` (`operation/extrude_faces.hpp`) moves facets along their normals, together or each by itself, or along a
-  direction, and adds side walls; `operation::detach_facets_with_walls()` is its change of the topology alone.
+- `erhe::geometry`: `operation::extrude_faces()` (`operation/extrude_faces.hpp`) moves facets along their normals, together or each flat face by
+  itself, or along a direction, and adds side walls; `operation::detach_facets_with_walls()` is its change of the topology alone, with
+  `Extrude_sharing::face` for flat faces. A region over a fold keeps the size of its textures, a vertex moves up to 1000 distances
+  (`Extrude_faces_result::limited_vertex_count`), and facets along the direction stay (`along_facet_count`); `doc/erhe/geometry.md`
+  "Extruding facets".
 - `erhe::geometry`: `compute_mesh_clearance()` and `compute_triangle_clearance()` (`mesh_clearance.hpp`) give the least distance between two
   meshes, whether they overlap, and the closest points (`doc/erhe/geometry.md` "Mesh clearance").
 - `erhe::property`: `Sealed_write_scope`, for a reader that finishes items which the file locks (`doc/erhe/item.md` "Locks of a loaded tree").

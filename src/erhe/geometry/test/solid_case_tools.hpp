@@ -1,6 +1,6 @@
 #pragma once
 
-// Solids with one tag per plane and the checks of a right result, shared by test_bevel_cases.cpp and test_inset_cases.cpp.
+// Solids with one tag per plane and the checks of a right result, shared by test_bevel_cases.cpp, test_inset_cases.cpp and test_extrude_cases.cpp.
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/facet_tags.hpp"
@@ -25,7 +25,8 @@ namespace solid_case {
 
 using erhe::geometry::Geometry;
 
-using Edge_set = std::set<std::pair<GEO::index_t, GEO::index_t>>;
+using Edge_set  = std::set<std::pair<GEO::index_t, GEO::index_t>>;
+using Facet_set = std::set<GEO::index_t>;
 using Vec3     = GEO::vec3;  // double
 using Vec2     = GEO::vec2;
 using Outline  = std::vector<Vec2>;
@@ -695,6 +696,85 @@ public:
             shape.add({vertex(0, a, b), vertex(0, a, b + 1), vertex(0, a + 1, b + 1), vertex(0, a + 1, b)}, "s3");
         }
     }
+    return shape;
+}
+
+// The facets with a tag of the prefix (select_tag).
+[[nodiscard]] inline auto facets_of(const Shape& shape, const std::string& prefix) -> Facet_set
+{
+    Facet_set facets;
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        if (has_tag_prefix(shape.tags[f], prefix)) {
+            facets.insert(static_cast<GEO::index_t>(f));
+        }
+    }
+    return facets;
+}
+
+[[nodiscard]] inline auto both(Facet_set a, const Facet_set& b) -> Facet_set
+{
+    a.insert(b.begin(), b.end());
+    return a;
+}
+
+// Every facet as a fan of triangles from its first corner: one flat edge or more ends at that corner.
+[[nodiscard]] inline auto triangulated(const Shape& shape) -> Shape
+{
+    Shape result;
+    result.points = shape.points;
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        const std::vector<int>& facet = shape.facets[f];
+        for (std::size_t i = 1; (i + 1) < facet.size(); ++i) {
+            result.facets.push_back({facet[0], facet[i], facet[i + 1]});
+            result.tags.push_back(shape.tags[f]);
+        }
+    }
+    return result;
+}
+
+// The top of a prism of n sides drawn in toward its middle: a frustum, whose sides slope.
+[[nodiscard]] inline auto tapered(Shape shape, const int n, const double factor) -> Shape
+{
+    Vec3 centre{0.0, 0.0, 0.0};
+    for (int i = 0; i < n; ++i) {
+        centre += shape.points[n + i] / static_cast<double>(n);
+    }
+    for (int i = 0; i < n; ++i) {
+        shape.points[n + i] = centre + (factor * (shape.points[n + i] - centre));
+    }
+    return shape;
+}
+
+// A box of 2 whose top is two rectangles with a tag each (foot, leg), joined by a flat edge.
+[[nodiscard]] inline auto make_two_tag_box() -> Shape
+{
+    Shape     shape = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    const int m1    = split_edge(shape, 4, 5);
+    const int m2    = split_edge(shape, 6, 7);
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        if (shape.tags[f].contains("top")) {
+            shape.facets[f] = {4, m1, m2, 7};
+            shape.tags[f]   = {"foot"};
+        }
+    }
+    shape.add({m1, 5, 6, m2}, "leg");
+    return shape;
+}
+
+// A plate of 2 x 2 x 1 whose top is four squares around a middle vertex, with the tags q0 .. q3 (counter-clockwise).
+[[nodiscard]] inline auto make_four_square_plate() -> Shape
+{
+    Shape shape;
+    shape.points = {
+        {0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {2, 1, 0}, {2, 2, 0}, {1, 2, 0}, {0, 2, 0}, {0, 1, 0},
+        {0, 0, 1}, {1, 0, 1}, {2, 0, 1}, {2, 1, 1}, {2, 2, 1}, {1, 2, 1}, {0, 2, 1}, {0, 1, 1}, {1, 1, 1}
+    };
+    for (int i = 0; i < 8; ++i) {
+        const int j = (i + 1) % 8;
+        shape.add({i, j, 8 + j, 8 + i}, "s" + std::to_string(i / 2));
+    }
+    shape.add({7, 6, 5, 4, 3, 2, 1, 0}, "bottom");
+    shape.add({8, 9, 16, 15}, "q0"); shape.add({9, 10, 11, 16}, "q1"); shape.add({16, 11, 12, 13}, "q2"); shape.add({15, 16, 13, 14}, "q3");
     return shape;
 }
 

@@ -1,6 +1,7 @@
 #include "erhe_geometry/operation/surface_tools.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/selection_rule.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -27,12 +28,107 @@ auto get_previous_corner(const GEO::Mesh& mesh, const GEO::index_t facet, const 
     return ((corner == mesh.facets.corners_begin(facet)) ? mesh.facets.corners_end(facet) : corner) - 1;
 }
 
+namespace {
+
+// The facet has b right after a.
+[[nodiscard]] auto is_directed_in_facet(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t a, const GEO::index_t b) -> bool
+{
+    for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+        if ((mesh.facet_corners.vertex(corner) == a) && (mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner)) == b)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // anonymous namespace
+
+Flat_faces::Flat_faces(const Geometry& source, const std::set<GEO::index_t>& facets)
+    : m_is_inside_face(source.get_mesh().edges.nb(), 0)
+    , m_face          (source.get_mesh().facets.nb(), GEO::NO_INDEX)
+    , m_normal        (source.get_mesh().facets.nb(), glm::dvec3{0.0})
+{
+    const GEO::Mesh&        mesh = source.get_mesh();
+    std::vector<glm::dvec3> flat_normals(mesh.facets.nb(), glm::dvec3{0.0}); // as the selection rules see them
+    for (const GEO::index_t facet : facets) {
+        double squared_edge_lengths = 0.0;
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const glm::dvec3 along = get_position(mesh, mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner))) - get_position(mesh, mesh.facet_corners.vertex(corner));
+            squared_edge_lengths += glm::dot(along, along);
+        }
+        m_face[facet]       = facet;
+        m_normal[facet]     = get_vector_area(mesh, facet);
+        flat_normals[facet] = get_facet_normal_or_zero(m_normal[facet], squared_edge_lengths);
+    }
+    const auto find = [this](GEO::index_t facet) -> GEO::index_t {
+        while (m_face[facet] != facet) {
+            m_face[facet] = m_face[m_face[facet]];
+            facet         = m_face[facet];
+        }
+        return facet;
+    };
+    for (const GEO::index_t facet : facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t a    = mesh.facet_corners.vertex(corner);
+            const GEO::index_t b    = mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner));
+            const GEO::index_t edge = source.get_edge(a, b);
+            if ((edge == GEO::NO_EDGE) || (m_is_inside_face[edge] != 0)) {
+                continue;
+            }
+            const std::span<const GEO::index_t> edge_facets = source.get_edge_facets(edge);
+            if ((edge_facets.size() != 2) || (edge_facets[0] == edge_facets[1])) {
+                continue;
+            }
+            const GEO::index_t other = (edge_facets[0] == facet) ? edge_facets[1] : edge_facets[0];
+            if (
+                (m_face[other] == GEO::NO_INDEX) || // not of the set
+                !is_directed_in_facet(mesh, other, b, a) ||
+                (flat_normals[facet] == glm::dvec3{0.0}) ||
+                (flat_normals[other] == glm::dvec3{0.0}) ||
+                !is_flat_edge_angle(get_angle_degrees(flat_normals[facet], flat_normals[other])) ||
+                source.get_attributes().edge_sharpness.has(edge)
+            ) {
+                continue;
+            }
+            m_is_inside_face[edge] = 1;
+            const GEO::index_t lower  = std::min(find(facet), find(other));
+            const GEO::index_t higher = std::max(find(facet), find(other));
+            m_face[higher] = lower;
+        }
+    }
+    // The normal of a face is that of its summed vector areas; a face of one facet has get_unit_normal() of it.
+    for (const GEO::index_t facet : facets) {
+        const GEO::index_t face = find(facet);
+        m_face[facet] = face;
+        if (face != facet) {
+            m_normal[face] += m_normal[facet];
+        }
+    }
+    for (const GEO::index_t facet : facets) {
+        if (m_face[facet] == facet) {
+            const double length = glm::length(m_normal[facet]);
+            m_normal[facet] = (length > 0.0) ? (m_normal[facet] / length) : glm::dvec3{0.0};
+        }
+    }
+}
+
+auto Flat_faces::is_inside_face(const GEO::index_t edge) const -> bool
+{
+    return (edge != GEO::NO_EDGE) && (m_is_inside_face[edge] != 0);
+}
+
+auto Flat_faces::get_normal(const GEO::index_t facet) const -> glm::dvec3
+{
+    return m_normal[m_face[facet]];
+}
+
 void group_facets_at_vertex(
     const Geometry&               source,
     const GEO::index_t            vertex,
     const std::set<GEO::index_t>& facets,
     const Extrude_sharing         sharing,
-    Group_of_facet&               out_groups
+    Group_of_facet&               out_groups,
+    const Flat_faces* const       flat_faces
 )
 {
     out_groups.clear();
@@ -58,6 +154,9 @@ void group_facets_at_vertex(
         return;
     }
     for (const GEO::index_t edge : source.get_vertex_edges(vertex)) {
+        if ((sharing == Extrude_sharing::face) && !flat_faces->is_inside_face(edge)) {
+            continue;
+        }
         std::optional<GEO::index_t> first;
         for (const GEO::index_t facet : source.get_edge_facets(edge)) {
             if (!out_groups.contains(facet)) {
@@ -78,7 +177,7 @@ auto get_position(const GEO::Mesh& mesh, const GEO::index_t vertex) -> glm::dvec
     return glm::dvec3{p.x, p.y, p.z};
 }
 
-auto get_unit_normal(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dvec3
+auto get_vector_area(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dvec3
 {
     const GEO::index_t first  = mesh.facets.corners_begin(facet);
     const glm::dvec3   origin = get_position(mesh, mesh.facet_corners.vertex(first));
@@ -86,7 +185,13 @@ auto get_unit_normal(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dv
     for (GEO::index_t corner = first + 1, end = mesh.facets.corners_end(facet); (corner + 1) < end; ++corner) {
         sum += glm::cross(get_position(mesh, mesh.facet_corners.vertex(corner)) - origin, get_position(mesh, mesh.facet_corners.vertex(corner + 1)) - origin);
     }
-    const double length = glm::length(sum);
+    return sum;
+}
+
+auto get_unit_normal(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dvec3
+{
+    const glm::dvec3 sum    = get_vector_area(mesh, facet);
+    const double     length = glm::length(sum);
     return (length > 0.0) ? (sum / length) : glm::dvec3{0.0};
 }
 

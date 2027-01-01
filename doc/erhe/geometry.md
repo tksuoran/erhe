@@ -492,21 +492,40 @@ walls, one quad on each edge where the facets end. The facets and vertices of th
 copies of vertices follow them.
 
 - **Modes**: `region` along the normals, `vector` along one direction, both with the facets joined where they share an
-  edge; `individual` with a copy of its vertices and walls all around for each facet.
-- **Distance**: in `region` and `individual` the plane of each facet moves by the distance: a vertex goes to where the
+  edge; `individual` moves each face by itself. A face is the facets taken that are joined across edges inside a face:
+  flat ("Flat faces") and without a sharpness. It ends where the facets taken end, it has its walls at its outline and at
+  its holes alone, and it moves along the normal of its summed vector areas. A facet without area is a face of its own
+  that stays, and an edge of more than two facets is inside no face.
+- **Distance**: in `region` and `individual` the plane of each face moves by the distance: a vertex goes to where the
   moved planes meet, however the surface is triangulated. Where more planes meet than can, it is the best fit, near the mean
-  direction. A vertex moves at most 10 times the distance. Where the normals cancel each other it stays
-  and is counted in the result.
+  direction. A vertex moves at most 1000 times the distance (an edge of 0.12 degrees); the result counts the vertices that
+  this holds short of their planes (`limited_vertex_count`). Where the normals cancel each other a vertex stays and is
+  counted (`unmoved_vertex_count`).
+- **Facets along the direction**: in `vector` a facet whose normal is square to the direction, within the slack of the
+  selection rules (0.1 degrees), would slide in its own plane. It stays and is not part of what moves: the facets beside it
+  get a wall at the common edge. The result counts these facets (`along_facet_count`); with every facet taken among them
+  the destination is the source.
 - **Closed and open**: a closed mesh stays closed. Two facets that touch in a point alone have a copy of it each, so that
   no edge has four facets. An edge at the boundary of the mesh gets a wall and stays a boundary. All facets of a
   closed mesh have no walls.
 - **Attributes**: the facets keep theirs, and a wall has those of its facet and of the two corners it
-  stands at, also ones the library does not know, but for the normal, which is its own, and the tags. Texture coordinate 0 goes
-  on over the edge, as if the facet were folded there. The sharpness of an edge stays and goes along with the facet.
+  stands at, also ones the library does not know, but for the normal, which is its own, the tangent, which it has none of,
+  and the tags. The sharpness of an edge stays and goes along with the facet; the uprights of a wall have none.
+- **Textures keep their size**: a facet of a region over a fold grows or shrinks in its plane. A corner that moves in
+  the plane of its facet takes the value of its new place: its own value plus the gradient of the facet times the move.
+  The gradient is the least squares fit of a linear function to the corners of the source facet, so a linear texture is
+  exact at any distance outside the facet, and one that is not linear changes by the mean gradient of the facet and no
+  more. Texture coordinates 0 to 2 take the value as it is; colours and the anisotropy control are held within the values
+  of the corners of their facet. Normals and tangents stay, since the plane and the directions of the texture do. Corners
+  that do not move in their plane keep their values bit for bit, which is every corner in `individual` and `vector`.
+  Texture coordinate 0 of a wall goes on from the moved corners over the edge, as if the facet were folded there,
+  measured against the edge of the source: its length and its texture vector.
 
 `operation::detach_facets_with_walls()` is the step that changes the topology alone. The extrude modes of the transform
 tool (`src/editor/transform/mesh_component_extrude.hpp`) use it for faces and move the vertices with the gizmo; facets that touch in
-a point share its copy there (`Extrude_sharing::vertex`).
+a point share its copy there (`Extrude_sharing::vertex`). `Extrude_sharing::face` is the sharing of `individual`: the
+facets of one face share a copy, and walls stand at the outline of each face (`surface::Flat_faces` of
+`erhe_geometry/operation/surface_tools.hpp` finds the faces of a facet set).
 
 ## Shell
 

@@ -17,7 +17,8 @@ namespace erhe::geometry::operation {
 enum class Extrude_sharing : unsigned int {
     vertex = 0, // all at the vertex; the walls of facets that touch there alone then meet in one edge of four facets
     fan,        // those joined by edges at the vertex
-    none        // each facet has its own, and walls all around
+    none,       // each facet has its own, and walls all around
+    face        // those of one flat face at the vertex, and walls around each face (doc/erhe/geometry.md "Flat faces")
 };
 
 // The quad (a, b, copy of b, copy of a) on the edge from corner_a to corner_b of a detached facet.
@@ -49,8 +50,8 @@ public:
 
 enum class Extrude_mode : unsigned int {
     region = 0, // along the normals, facets that share an edge stay joined
-    individual, // each facet along its own normal
-    vector      // along one direction, joined as in region
+    individual, // each flat face along its own normal
+    vector      // along one direction, joined as in region; facets along the direction stay
 };
 
 class Extrude_faces_options
@@ -66,6 +67,8 @@ class Extrude_faces_result
 public:
     std::vector<GEO::index_t> wall_facets;
     std::size_t               unmoved_vertex_count{0}; // the normals at these give no direction
+    std::size_t               limited_vertex_count{0}; // held at 1000 distances, short of the planes of their facets
+    std::size_t               along_facet_count   {0}; // Extrude_mode::vector: facets taken that lie along the direction and stay
 };
 
 // source has edges and is not changed. Its facets keep their indices in the destination.

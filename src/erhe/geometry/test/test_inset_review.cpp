@@ -28,8 +28,6 @@ using namespace solid_case;
 
 namespace {
 
-using Facet_set = std::set<GEO::index_t>;
-
 const std::string rim_tag{erhe::geometry::c_tag_rim};
 
 class Review_run
@@ -53,17 +51,6 @@ public:
     run.result   = to_shape(result);
     run.remapped = result_selection.facets;
     return run;
-}
-
-[[nodiscard]] auto facets_of(const Shape& shape, const std::string& prefix) -> Facet_set
-{
-    Facet_set facets;
-    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
-        if (has_tag_prefix(shape.tags[f], prefix)) {
-            facets.insert(static_cast<GEO::index_t>(f));
-        }
-    }
-    return facets;
 }
 
 [[nodiscard]] auto facet_area(const Shape& shape, const std::size_t f) -> double
