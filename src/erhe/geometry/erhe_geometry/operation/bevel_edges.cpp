@@ -2005,14 +2005,12 @@ private:
         for (const Boundary_vertex& boundary : m_boundary) {
             new_vertices.push_back(Limit_vertex{.vertex = boundary.scratch_vertex, .direction = to_dvec3(boundary.direction)});
         }
-        if (!operation::weld_at_limit(m_edit_mesh, new_vertices, static_cast<double>(m_amount_used))) {
+        std::vector<Limit_piece> pieces;
+        if (!operation::weld_at_limit(m_edit_mesh, new_vertices, static_cast<double>(m_amount_used), pieces)) {
             log_operation->warn("bevel_edges: the weld at the limit {} did not end in {} passes", m_amount_used, c_max_weld_passes);
         }
-        const auto drop_dead = [this](std::vector<GEO::index_t>& facets) {
-            std::erase_if(facets, [this](const GEO::index_t facet) -> bool { return !m_edit_mesh.is_facet_alive(facet); });
-        };
-        drop_dead(m_edge_facets);
-        drop_dead(m_vertex_facets);
+        follow_weld(m_edit_mesh, pieces, m_edge_facets);
+        follow_weld(m_edit_mesh, pieces, m_vertex_facets);
     }
 
     class Edge_facet_sides

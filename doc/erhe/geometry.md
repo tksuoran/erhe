@@ -300,6 +300,23 @@ primitive that replaced it (`doc/erhe/primitive_shape_locking.md` "Builds and
 in-place edits"). Hold the edit lock around the writes only, and never two at a
 time: the lock is not recursive. Edge sharpness feeds no build and takes no lock.
 
+## Mean value weights
+
+`compute_mean_value_weights()` and `compute_precise_mean_value_weights()` (`erhe_geometry/edit_mesh.hpp`) give the
+weights of a point with respect to the corners of a planar polygon, by which the inset, the bevel, the knife and the edge
+net sample corner attributes. Both first look at the point in plane coordinates, in double precision: the polygon and the
+point are projected along the normal, so what the point is off the plane does not count.
+
+- A point closer to a corner than a millionth of the largest coordinate of the polygon, which is about ten steps of the
+  float grid that the corners lie on, gets that corner alone. A point that close to an edge, between its ends, gets the two
+  ends by its place along the edge. So a vertex that an operation puts on a corner or an edge gets exactly the attributes
+  there, at any size of the facet and any distance from the origin.
+- A point that sees an edge under an angle within 0.045 radians of a straight one gets its weights from the plane
+  coordinates in double, with tan(angle / 2) taken as (1 - cos) / sin: the float arithmetic loses them there, by up to the
+  whole value. `compute_precise_mean_value_weights()` leaves this to its own double arithmetic, which holds.
+- Every other point gets the weights of the arithmetic that each function had: float in the first, double in the second,
+  in space. So results away from corners and edges keep their bits.
+
 ## Flat data
 
 `geometry_to_flat_data()` and `geometry_from_flat_data()`
@@ -765,7 +782,11 @@ with a corner at a bevel vertex, and each triangle that joins a flat edge to a c
 straight lines in its plane. `Bevel_edges_result::amount_limit` is the least amount above zero at which one of them
 degenerates: two of its corners meet, or a corner reaches an edge that it is no end of. Each is a root of a linear or
 quadratic function of the amount, found in double precision from positions and directions alone, so the limit is the same
-for every amount asked for, also for 0. Three corners that stay on one line count only when two of them meet. An edge facet,
+for every amount asked for, also for 0. Three corners that stay on one line count only when two of them meet. The places
+and directions are float values, each off by up to a millionth of the largest one of its facet, and each coefficient of
+the function is judged against what that leaves open in it: a coefficient below its rounding is zero, so a corner that
+starts on the line of an edge and leaves along it gives no root on a turned solid, and a coefficient above it is kept as
+it is. An edge facet,
 and each quad of its strip with segments, is looked at too: it is in no plane where loop slide or a vertex shared by two
 places twists it, and its limit is the least amount at which it stops being convex seen along its own normal (the product of
 its vector area and the vector area of a corner triangle, a quadratic function of the amount once the square of the amount
@@ -789,7 +810,8 @@ room for once an edge or a piece of it is gone, are outside of it.
   distance at amount 0 plus the amount times the difference of their directions), and in any case closer than a millionth
   of the size of the mesh, below which float positions tell nothing. Where an edge facet sets the limit nothing meets, and
   nothing is welded. The result is closed as the source is, has no facet without area, and does not depend on the amount
-  asked for. A solid that is used up as a whole (a tetrahedron with a path of three beveled
+  asked for. A piece that the weld cuts off an edge facet or a vertex facet is in the list of that facet
+  (`follow_weld()`, `erhe_geometry/operation/polygon_limit.hpp`). A solid that is used up as a whole (a tetrahedron with a path of three beveled
   edges) is left as one facet.
 
 ## Inset
@@ -815,9 +837,11 @@ behaviour reference. A face is the facets joined across the edges inside a face:
   thickness from the outline edges at a corner of any angle.
 - **Edge rail.** With `edge_rail` a fan that holds exactly one rail at the vertex moves along it instead, toward the
   original position of the neighbour vertex; even offset scales it by the reciprocal of its mean dot product with the
-  tangents. A rail is an edge between facets of the fan that is not inside a face. A rail whose dot product with a tangent
-  of the fan is below -1e-5 runs outside the face of that outline edge and is not taken, in one plane or two: the vertex
-  then moves as it does without edge rail.
+  tangents. A rail is an edge between facets of the fan that is not inside a face. The dot product of a rail with the
+  tangent of an outline edge is the sine of the angle between the two, and the share of the thickness that the rim of that
+  edge keeps at the vertex. A rail is taken where it is at least 0.1 (about 6 degrees) for every outline edge of the fan,
+  in one plane or two. A rail that runs along an outline edge (the fold between a top and a front goes on past the face
+  taken) or outside its face is not taken: the vertex then moves as it does without edge rail.
 - **The outline turns back.** Where the two outline edges lie in different planes and their tangents t1, t2 have a negative
   dot product c (a reflex corner of a prism top taken with one side there), no point is at the thickness from both edges.
   The vertex moves by (t1 + t2) / (1 - c): the exact miter at c = 0 and nothing for opposite tangents, so the rim narrows to
@@ -825,15 +849,23 @@ behaviour reference. A face is the facets joined across the edges inside a face:
   c = 0.
 - **One outline edge** (the fan ends at a mesh boundary edge that is no outline edge, `boundary` off): along that unsplit
   mesh boundary edge, so the inset stays flush with the mesh boundary; even offset scales it by the reciprocal of its dot
-  product with the tangent.
+  product c with the tangent. That holds for c of 0.1 and more. Where the mesh boundary edge runs nearer along the outline,
+  flush would take the vertex far along it, and the vertex moves by the tangent plus c / 0.01 times the part of the unit
+  vector of the mesh boundary edge that is at a right angle to the tangent: the same place at c = 0.1, less of the slide
+  below it, and the tangent alone for c of 0 and less (a mesh boundary edge that continues the outline, or turns out of the
+  face). The vertex is at the thickness from the outline edge for every c and at most ten thicknesses from its place; uneven
+  offset takes the unit vector of that sum. The mesh boundary edge can lie in another plane than the outline edge.
 - **Three or more outline edges** in one fan (only at a non-manifold vertex): the normalized sum of all their tangents, even
   offset scaling it by the reciprocal of the mean dot product with them.
 - **Relative offset** further scales the direction by the mean length of the fan's outline edges at the vertex. Every
   scaling reciprocal is taken of a cosine of at least 0.001.
-- **Bent vertices.** `Inset_faces_result::bent_vertices` counts the inset vertices whose fan has outline edges in two planes
-  and takes no rail. Their facets leave their planes, and where the outline turns back the rim is narrower than the
-  thickness. Edge rail takes such a vertex where one rail lies between the two outline edges; with two or more rails
-  between (three sides at the apex of a pyramid) no vertex keeps every face flat.
+- **Bent vertices.** `Inset_faces_result::bent_vertices` counts the inset vertices that take no rail and bend a face or
+  narrow a rim: the thickness direction leaves the plane of a facet of the fan (a sine over 0.001), or the outline turns
+  back. A vertex over a fold whose direction lies in every plane of its fan is not counted: the four sides of a box as a
+  region move each corner along its upright, and the top and one side of a box move the ends of their edge along it.
+  Edge rail takes a bent vertex where one rail lies between its outline edges; with two or more rails between (three sides
+  at the apex of a pyramid) no vertex keeps every face flat. `bent_rail_vertices` counts, with edge rail off, the bent
+  vertices that edge rail would take.
 - **Depth** moves every vertex of the region facets (the inset vertices and the unsplit vertices inside the region) to the
   point at the depth in front of the planes of its faces: one plane moves along its normal, two along the sum of their
   normals, three to the meet of the three moved planes. The normalized sum of the normals of the facets at the vertex,
@@ -850,7 +882,8 @@ behaviour reference. A face is the facets joined across the edges inside a face:
   areas.
 - **Attributes and tags.** An inset vertex copies its vertex. A moved facet keeps its source facet and corners; with
   `interpolate` the corners at moved vertices sample their provenance, and so every corner attribute, from the facet's
-  corners before the move, by mean value coordinates of the moved position in the plane that the facet had. A rim facet
+  corners before the move, by mean value coordinates of the moved position in the plane that the facet had ("Mean value
+  weights"). A rim facet
   takes the source facet of its region facet: its outer corners copy that facet's corners before the move, its inner
   corners the facet's moved ones. The sharpness of each edge of a region facet goes to its moved copy, and an outline edge
   keeps its own. A rim facet has the tag `rim` beside the tags of its face ("Facet tags").
@@ -887,7 +920,9 @@ thickness 0. A region without an outline has no limit.
 - **Bent vertices.** Where `bent_vertices` counts a vertex, its facets leave their planes, and a facet is looked at
   along the normal that it had before the inset. The limit is then the least thickness at which a facet degenerates
   seen along that normal: vertices that meet there are apart in space, the facet still has area, and it can fold in
-  its own mean plane a little earlier or later.
+  its own mean plane a little earlier or later. Of 14.5 thousand random insets with bent vertices, or with a depth over
+  a fold, 585 were still sound at 1.02 of the limit, and of 39 thousand results at 0.3 to 0.98 of it about 140 were not
+  sound.
 - **Depth over a fold.** A rim that ends at a vertex whose depth direction is not the normal of its face (a region over
   a fold, with a depth) stands askew on its face. It is still looked at without the depth, which is an estimate: of
   2240 random regions of a top and one side with a depth, 20 had a rim that crossed itself within 2 % below the limit,
@@ -901,8 +936,19 @@ thickness 0. A region without an outline has no limit.
   facets left with fewer than three corners go. So the copies that lie on their vertices where the outline turns back
   are welded below the limit too, and at thickness and depth 0 the result is the source. Of an input without coincident
   vertices the result is closed as the source is and has no facet without area. `inset_vertices`, `inset_facets` and
-  `rim_facets` leave out what the weld removed; a piece that the weld cut off a facet is in no list. Where vertices are
-  bent nothing meets in space, and nothing is welded there.
+  `rim_facets` leave out what the weld removed, and a piece that the weld cut off a facet is in the list of that facet:
+  a piece of a rim is a rim, which the remap leaves out. Where vertices are bent nothing meets in space, and nothing is
+  welded there. Where two pairs of vertices meet at thicknesses within a ten-thousandth of each other (a rail between
+  unequal slopes is that far off the exact offset), the second pair is still apart at the limit by more than the measure
+  of the weld, and an edge of about 1e-5 of the size of the mesh stays.
+- **Turned rims.** With `outset` and a depth the outline edges move with the faces taken while the copies stay on the
+  region, and a depth that moves the faces past the copies turns the rims over: the top of a box with outset, thickness
+  0.05 and depth -0.2 sinks below the copies on the sides. A region over a fold with a depth can do the same at its
+  ends. `turned_rims` counts the rim facets of the result whose normal has a cosine below -0.0001 with the normal of
+  their face (a wall, from depth alone, is not turned). `thickness_least` is the thickness above which every rim has a
+  width at both ends, seen in its face: the largest ratio of what the depth takes from the width at an end to what a
+  unit of thickness adds there, 0 where the depth takes nothing, and infinity where no thickness serves. The thickness
+  is not raised to it: the caller says it.
 - **Tangents.** The tangent of an outline edge lies in the plane of its face: the normal of the summed vector areas of
   the facets of the face where there are several, in double precision, and the normal of the facet where the face is
   that facet alone. The float normal of a thin facet of a face is off by up to 1e-4 and is not used for it: vertices

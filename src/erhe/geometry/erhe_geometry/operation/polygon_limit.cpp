@@ -96,6 +96,15 @@ void get_polygon_limit(const std::span<const Limit_point> points, Limit_event& e
             offer(amount, ((is_next || is_wrap) && points[edge].is_edge) ? Limit_event_kind::edge : Limit_event_kind::facet, edge);
         }
     }
+    // What float places and directions leave open in a difference of two of them (doc/erhe/geometry.md "Bevel limit").
+    double origin_size    = 0.0;
+    double direction_size = 0.0;
+    for (const Limit_point& point : points) {
+        origin_size    = std::max(origin_size,    glm::length(point.origin));
+        direction_size = std::max(direction_size, glm::length(point.direction));
+    }
+    const double origin_rounding    = c_limit_rounding * origin_size;
+    const double direction_rounding = c_limit_rounding * direction_size;
     std::array<double, 2> roots{};
     for (std::size_t i = 0; i < n; ++i) {
         const std::size_t j       = (i + 1) % n;
@@ -115,16 +124,28 @@ void get_polygon_limit(const std::span<const Limit_point> points, Limit_event& e
             const double k0_size = glm::length(k0);
             const double k1_size = glm::length(k1);
             double       c0      = cross_2d(s0, k0);
-            const double c1      = cross_2d(s0, k1) + cross_2d(s1, k0);
-            const double c2      = cross_2d(s1, k1);
-            const bool   is_c0   = std::abs(c0) > (c_limit_straight * s0_size * k0_size);
-            const bool   is_c1   = std::abs(c1) > (c_limit_straight * ((s0_size * k1_size) + (s1_size * k0_size)));
-            const bool   is_c2   = std::abs(c2) > (c_limit_straight * s1_size * k1_size);
-            if (!is_c0 && !is_c1 && !is_c2) {
+            double       c1      = cross_2d(s0, k1) + cross_2d(s1, k0);
+            double       c2      = cross_2d(s1, k1);
+            // A coefficient below its rounding is zero, and so is the first one of three points on a line.
+            const double c0_rounding = origin_rounding * (s0_size + k0_size);
+            const double c1_rounding = (origin_rounding * (s1_size + k1_size)) + (direction_rounding * (s0_size + k0_size));
+            const double c2_rounding = direction_rounding * (s1_size + k1_size);
+            const bool   is_c0   = std::abs(c0) > std::max(c0_rounding, c_limit_straight * s0_size * k0_size);
+            const bool   is_c1   = std::abs(c1) > c1_rounding;
+            const bool   is_c2   = std::abs(c2) > c2_rounding;
+            const bool   is_straight_c1 = !(std::abs(c1) > (c_limit_straight * ((s0_size * k1_size) + (s1_size * k0_size))));
+            const bool   is_straight_c2 = !(std::abs(c2) > (c_limit_straight * s1_size * k1_size));
+            if (!is_c0 && (!is_c1 || is_straight_c1) && (!is_c2 || is_straight_c2)) {
                 continue; // on one line for every amount: only a meeting of two points counts
             }
             if (!is_c0) {
                 c0 = 0.0; // the point starts on the line
+            }
+            if (!is_c1) {
+                c1 = 0.0;
+            }
+            if (!is_c2) {
+                c2 = 0.0;
             }
             const int count = get_positive_roots(c0, c1, c2, roots);
             for (int r = 0; r < count; ++r) {
@@ -149,8 +170,24 @@ void get_polygon_limit(const std::span<const Limit_point> points, Limit_event& e
     }
 }
 
-auto weld_at_limit(Edit_mesh& edit_mesh, const std::span<const Limit_vertex> new_vertices, const double amount) -> bool
+void follow_weld(const Edit_mesh& edit_mesh, const std::span<const Limit_piece> pieces, std::vector<GEO::index_t>& facets)
 {
+    std::vector<bool> is_listed(edit_mesh.get_facet_slot_count(), false);
+    for (const GEO::index_t facet : facets) {
+        is_listed[facet] = true;
+    }
+    for (const Limit_piece& piece : pieces) {
+        if (is_listed[piece.cut_from] && !is_listed[piece.facet]) {
+            is_listed[piece.facet] = true;
+            facets.push_back(piece.facet);
+        }
+    }
+    std::erase_if(facets, [&edit_mesh](const GEO::index_t facet) -> bool { return !edit_mesh.is_facet_alive(facet); });
+}
+
+auto weld_at_limit(Edit_mesh& edit_mesh, const std::span<const Limit_vertex> new_vertices, const double amount, std::vector<Limit_piece>& out_pieces) -> bool
+{
+    std::vector<std::pair<GEO::index_t, GEO::index_t>> cuts;
     std::vector<bool> is_new(edit_mesh.get_vertex_slot_count(), false);
     for (const Limit_vertex& entry : new_vertices) {
         is_new[entry.vertex] = true;
@@ -252,7 +289,11 @@ auto weld_at_limit(Edit_mesh& edit_mesh, const std::span<const Limit_vertex> new
         }
         is_done = targets.empty();
         merges.assign(targets.begin(), targets.end());
-        edit_mesh.weld_vertices(merges);
+        cuts.clear();
+        edit_mesh.weld_vertices(merges, &cuts);
+        for (const std::pair<GEO::index_t, GEO::index_t>& cut : cuts) {
+            out_pieces.push_back(Limit_piece{.facet = cut.first, .cut_from = cut.second});
+        }
     }
     return is_done;
 }

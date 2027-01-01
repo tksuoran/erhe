@@ -228,8 +228,13 @@ public:
 
     // The weld core of doc/plans/mesh_modeling.md section 4.4. merges holds
     // (vertex, survivor) pairs; chains resolve transitively. Survivor
-    // positions are unchanged.
-    void weld_vertices(std::span<const std::pair<GEO::index_t, GEO::index_t>> merges);
+    // positions are unchanged. out_pieces (optional) gets a pair for every
+    // facet that the weld cut in two: the new facet and the facet it was cut
+    // from, in the order of the cuts.
+    void weld_vertices(
+        std::span<const std::pair<GEO::index_t, GEO::index_t>> merges,
+        std::vector<std::pair<GEO::index_t, GEO::index_t>>*    out_pieces = nullptr
+    );
 
     // Rip: separates the vertex into one vertex per fan of facets, where two
     // facets are in one fan when they share an edge at the vertex that is

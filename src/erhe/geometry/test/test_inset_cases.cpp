@@ -729,7 +729,7 @@ TEST(InsetCases, C1_blade_corner)
 // at that corner are edges of the side s2, which is left out; the rim of the one lies in the top, of the other in s3,
 // on opposite sides of the corner, so no single vertex is at the thickness from both lines. The inset vertex stays
 // on the corner: both rims narrow to nothing there (an edge without length), every face stays in its plane, and the
-// result counts the vertex (and, without edge rail, the other end of the fold). The same at a reflex corner of the
+// result counts the vertex, and not the other end of the fold, which moves along the fold. The same at a reflex corner of the
 // cross, and for the outset of s2 where the top is a fan: there the rim of the upright edge has no area.
 TEST(InsetCases, C2_outline_turns_back_over_a_fold)
 {
@@ -751,15 +751,15 @@ TEST(InsetCases, C2_outline_turns_back_over_a_fold)
         SCOPED_TRACE(edge_rail);
         const Case_run of_l = inset(l, both(facets_of(l, "top"), facets_of(l, "s3")), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f});
         expect_tapered_rims(of_l, 2);
-        EXPECT_EQ(of_l.report.bent_vertices, edge_rail ? 1u : 2u);
+        EXPECT_EQ(of_l.report.bent_vertices, 1u);
         EXPECT_NEAR(tag_area(of_l, "top", Part::rim), 0.05 + 0.095 + 0.19 + 0.19 + 0.09, 1e-4);
         EXPECT_NEAR(tag_area(of_l, "top", Part::inner), 3.0 - 0.615, 1e-4);
         const Case_run of_cross = inset(cross, both(facets_of(cross, "top"), facets_of(cross, "s2")), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f});
         expect_tapered_rims(of_cross, 2);
-        EXPECT_EQ(of_cross.report.bent_vertices, edge_rail ? 1u : 2u);
+        EXPECT_EQ(of_cross.report.bent_vertices, 1u);
         const Case_run outset = inset(fan, facets_of(fan, "s2"), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f, .outset = true});
         expect_tapered_rims(outset, 4);
-        EXPECT_EQ(outset.report.bent_vertices, edge_rail ? 2u : 4u);
+        EXPECT_EQ(outset.report.bent_vertices, 2u);
         // With the clamp the copy on the corner is welded to its vertex at any thickness: no rim is left without area.
         const Case_run welded_l      = inset(l, both(facets_of(l, "top"), facets_of(l, "s3")), clamped(Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f}));
         const Case_run welded_cross  = inset(cross, both(facets_of(cross, "top"), facets_of(cross, "s2")), clamped(Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f}));

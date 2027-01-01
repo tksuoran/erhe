@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
@@ -31,9 +32,21 @@ namespace {
 // cosine below this (a degenerate corner) is clamped to it.
 constexpr float c_min_cosine = 0.001f;
 
-// A rail whose dot product with the tangent of an outline edge is below minus this leaves the face of that edge. The
-// tangents and the rail are float unit vectors, so a dot product that is zero by geometry is within 1e-6 of zero.
-constexpr double c_rail_outside = 1.0e-5;
+// A rail is taken where its dot product with the tangent of every outline edge of its fan is at least this, the sine of
+// their angle: the rim of each edge keeps a tenth of the thickness at the vertex.
+constexpr float c_rail_least_sine = 0.1f;
+
+// Flush with a mesh boundary edge is exact where the dot product of that edge with the tangent is at least this.
+constexpr float c_flush_least_cosine = 0.1f;
+
+// A rim whose normal has a cosine below minus this with the normal of its face is turned over: a wall is not.
+constexpr double c_rim_turned = 1.0e-4;
+
+// A depth moves the two ends of a rim apart along its tangent where the difference is over this share of the depth.
+constexpr float c_rim_depth_slack = 1.0e-5f;
+
+// An inset vertex whose direction has a larger sine than this with the plane of a facet of its fan bends that facet.
+constexpr float c_bend_sine = 1.0e-3f;
 
 // A depth direction is at distance 1 from the planes at its vertex within this.
 constexpr double c_depth_distance_tolerance = 1.0e-6;
@@ -208,7 +221,8 @@ public:
         result->depth_directions.clear();
         result->inset_facets.clear();
         result->rim_facets.clear();
-        result->bent_vertices = 0;
+        result->bent_vertices      = 0;
+        result->bent_rail_vertices = 0;
         result->thickness_limit   = static_cast<float>(m_limit.amount);
         result->thickness_used    = m_thickness_used;
         result->limit_cause       = m_limit_cause;
@@ -225,13 +239,16 @@ public:
             result->inset_directions.push_back(entry.second.direction);
             result->depth_directions.push_back(entry.second.depth_direction);
         }
-        for (const Facet_record& record : m_records) {
-            if (facet_to_dst[record.facet] != GEO::NO_INDEX) {
-                result->inset_facets.push_back(facet_to_dst[record.facet]);
+        for (const GEO::index_t facet : m_moved_facets) {
+            if (facet_to_dst[facet] != GEO::NO_INDEX) {
+                result->inset_facets.push_back(facet_to_dst[facet]);
             }
         }
+        result->turned_rims     = m_turned_rims;
+        result->thickness_least = m_thickness_least;
         result->rim_facets.assign(m_dst_rim_facets.begin(), m_dst_rim_facets.end());
-        result->bent_vertices = m_bent_vertices;
+        result->bent_vertices      = m_bent_vertices;
+        result->bent_rail_vertices = m_bent_rail_vertices;
         std::sort(result->inset_facets.begin(), result->inset_facets.end());
     }
 
@@ -523,10 +540,24 @@ private:
                 new_vertices.push_back(Limit_vertex{.vertex = entry.first, .direction = to_dvec3(entry.second.direction)});
             }
         }
-        if (!weld_at_limit(m_edit_mesh, new_vertices, static_cast<double>(m_thickness_used))) {
+        std::vector<Limit_piece> pieces;
+        if (!weld_at_limit(m_edit_mesh, new_vertices, static_cast<double>(m_thickness_used), pieces)) {
             log_operation->warn("inset_faces: the weld at the thickness {} did not end in {} passes", m_thickness_used, c_max_weld_passes);
         }
-        std::erase_if(m_rim_facets, [this](const GEO::index_t facet) -> bool { return !m_edit_mesh.is_facet_alive(facet); });
+        // A piece of a rim is a rim of the same face; a piece of a moved facet is a moved facet.
+        std::vector<std::size_t> record_of_rim(m_edit_mesh.get_facet_slot_count(), s_no_record);
+        for (std::size_t i = 0; i < m_rim_facets.size(); ++i) {
+            record_of_rim[m_rim_facets[i]] = m_rim_records[i];
+        }
+        for (const Limit_piece& piece : pieces) {
+            const std::size_t record = record_of_rim[piece.cut_from];
+            if (record != s_no_record) {
+                record_of_rim[piece.facet] = record;
+                m_rim_records.push_back(record);
+                m_rim_facets.push_back(piece.facet);
+            }
+        }
+        follow_weld(m_edit_mesh, pieces, m_moved_facets);
     }
 
     // Every vertex of the region facets (records from first_record on); the unsplit ones have no thickness direction.
@@ -570,28 +601,26 @@ private:
             }
             return x;
         };
-        // Interior edges at the vertex: every facet in one region. A rail is one that is not inside a face.
-        const bool                use_rails = m_options.edge_rail && !m_options.individual;
-        std::vector<GEO::index_t> rail_edges;
-        for (const GEO::index_t edge : m_edit_mesh.get_vertex_edges(vertex)) {
+        // Interior edges at the vertex: every facet in one region.
+        const bool use_rails = m_options.edge_rail && !m_options.individual;
+        const auto is_interior = [this](const GEO::index_t edge) -> bool {
             const std::vector<GEO::index_t>& edge_facets = m_edit_mesh.get_edge(edge).facets;
             if (edge_facets.size() < 2) {
-                continue;
+                return false;
             }
-            const GEO::index_t region     = m_region[edge_facets.front()];
-            bool               all_region = (region != 0);
+            const GEO::index_t region = m_region[edge_facets.front()];
             for (const GEO::index_t facet : edge_facets) {
                 if (m_region[facet] != region) {
-                    all_region = false;
-                    break;
+                    return false;
                 }
             }
-            if (!all_region) {
+            return region != 0;
+        };
+        for (const GEO::index_t edge : m_edit_mesh.get_vertex_edges(vertex)) {
+            if (!is_interior(edge)) {
                 continue;
             }
-            if (use_rails && !m_flat_edges.is_inside_face(edge)) {
-                rail_edges.push_back(edge);
-            }
+            const std::vector<GEO::index_t>& edge_facets = m_edit_mesh.get_edge(edge).facets;
             for (std::size_t i = 1; i < edge_facets.size(); ++i) {
                 const std::size_t root_a = find_root(local_index(edge_facets[0]));
                 const std::size_t root_b = find_root(local_index(edge_facets[i]));
@@ -636,6 +665,31 @@ private:
                 }
                 return sum / static_cast<float>(fan_boundary.size());
             };
+            // The one rail of the fan, a unit vector, where the rims of all its outline edges keep a width on it.
+            const auto find_rail = [&]() -> std::optional<GEO::vec3f> {
+                GEO::index_t rail_edge  = GEO::NO_INDEX;
+                std::size_t  rail_count = 0;
+                for (const GEO::index_t edge : m_edit_mesh.get_vertex_edges(vertex)) {
+                    if (is_interior(edge) && in_fan(m_edit_mesh.get_edge(edge).facets.front()) && !m_flat_edges.is_inside_face(edge)) {
+                        rail_edge = edge;
+                        ++rail_count;
+                    }
+                }
+                if (rail_count != 1) {
+                    return std::nullopt;
+                }
+                const GEO::index_t other = m_edit_mesh.get_edge_other_vertex(rail_edge, vertex);
+                const GEO::vec3f   along = safe_normalize(m_edit_mesh.get_position(other) - vertex_position, GEO::vec3f{0.0f, 0.0f, 0.0f});
+                for (const Boundary_edge* edge : fan_boundary) {
+                    if (GEO::dot(along, edge->tangent) < c_rail_least_sine) {
+                        return std::nullopt;
+                    }
+                }
+                return along;
+            };
+            bool is_over_fold = false;
+            bool turns_back   = false;
+            bool railed       = false;
             if (fan_boundary.size() == 1) {
                 // Flush: along the fan's unsplit mesh boundary edge.
                 const GEO::vec3f& tangent = fan_boundary.front()->tangent;
@@ -649,46 +703,38 @@ private:
                     direction = safe_normalize(m_edit_mesh.get_position(other) - vertex_position, tangent);
                     break;
                 }
-                if (m_options.even_offset) {
-                    scale = reciprocal_cosine(GEO::dot(direction, tangent));
+                const float cosine = GEO::dot(direction, tangent);
+                if (cosine < c_flush_least_cosine) {
+                    // The mesh boundary edge runs along the outline: less of the slide, none where the two are in line.
+                    const float share = std::max(cosine, 0.0f) / (c_flush_least_cosine * c_flush_least_cosine);
+                    direction = tangent + (share * (direction - (cosine * tangent)));
+                    if (!m_options.even_offset) {
+                        direction = safe_normalize(direction, tangent);
+                    }
+                } else if (m_options.even_offset) {
+                    scale = reciprocal_cosine(cosine);
                 }
+                is_over_fold = true; // looked at below: the mesh boundary edge can lie in another plane
             } else {
                 GEO::vec3f sum{0.0f, 0.0f, 0.0f};
                 for (const Boundary_edge* edge : fan_boundary) {
                     sum += edge->tangent;
                 }
                 direction = safe_normalize(sum, fan_boundary.front()->tangent);
-                bool is_bent = false;
                 {
                     const glm::dvec3 first_normal = to_dvec3(m_records[fan_boundary.front()->record].normal);
                     for (const Boundary_edge* edge : fan_boundary) {
-                        is_bent = is_bent || !is_one_plane(first_normal, to_dvec3(m_records[edge->record].normal));
+                        is_over_fold = is_over_fold || !is_one_plane(first_normal, to_dvec3(m_records[edge->record].normal));
                     }
                 }
                 // The outline turns back over a fold: doc/erhe/geometry.md "Inset".
                 const float tangent_cosine = GEO::dot(fan_boundary[0]->tangent, fan_boundary[1]->tangent);
-                const bool  turns_back     = is_bent && (fan_boundary.size() == 2) && (tangent_cosine < 0.0f);
-                bool        railed         = false;
+                turns_back = is_over_fold && (fan_boundary.size() == 2) && (tangent_cosine < 0.0f);
                 if (use_rails) {
-                    GEO::index_t rail_edge  = GEO::NO_INDEX;
-                    std::size_t  rail_count = 0;
-                    for (const GEO::index_t edge : rail_edges) {
-                        if (in_fan(m_edit_mesh.get_edge(edge).facets.front())) {
-                            rail_edge = edge;
-                            ++rail_count;
-                        }
-                    }
-                    if (rail_count == 1) {
-                        const GEO::index_t other = m_edit_mesh.get_edge_other_vertex(rail_edge, vertex);
-                        const GEO::vec3f   along = safe_normalize(m_edit_mesh.get_position(other) - vertex_position, direction);
-                        bool               leaves_a_face = false;
-                        for (const Boundary_edge* edge : fan_boundary) {
-                            leaves_a_face = leaves_a_face || (glm::dot(to_dvec3(along), to_dvec3(edge->tangent)) < -c_rail_outside);
-                        }
-                        if (!leaves_a_face) {
-                            direction = along;
-                            railed    = true;
-                        }
+                    const std::optional<GEO::vec3f> rail = find_rail();
+                    if (rail.has_value()) {
+                        direction = rail.value();
+                        railed    = true;
                     }
                 }
                 if (turns_back && !railed) {
@@ -698,8 +744,18 @@ private:
                 } else if (m_options.even_offset || railed) {
                     scale = m_options.even_offset ? reciprocal_cosine(mean_cosine(direction)) : 1.0f;
                 }
-                if (is_bent && !railed) {
+            }
+            // Bent: a facet of the fan leaves its plane, or the rim is narrower than the thickness.
+            if (is_over_fold && !railed) {
+                bool bends = turns_back;
+                for (std::size_t i = 0; (i < facets.size()) && !bends; ++i) {
+                    bends = (find_root(i) == root) && (std::abs(GEO::dot(direction, m_records[m_record_of_facet[facets[i]]].normal)) > (c_bend_sine * GEO::length(direction)));
+                }
+                if (bends) {
                     ++m_bent_vertices;
+                    if (!m_options.individual && !use_rails && (fan_boundary.size() > 1) && find_rail().has_value()) {
+                        ++m_bent_rail_vertices;
+                    }
                 }
             }
             if (m_options.relative_offset) {
@@ -1117,6 +1173,7 @@ private:
             }
             m_edit_mesh.set_facet_tag(rim, c_tag_rim, Facet_tag_carry::from_sources);
             m_rim_facets.push_back(rim);
+            m_rim_records.push_back(edge.record);
         }
 
         // Sharpness: each facet edge's to its moved copy, and back onto the
@@ -1137,8 +1194,63 @@ private:
                 }
             }
         }
+        for (const Facet_record& record : m_records) {
+            m_moved_facets.push_back(record.facet);
+        }
+        if (m_wants_limit) {
+            compute_least_thickness();
+        }
         if (m_options.overlap == Inset_overlap::clamp) {
             weld_met_vertices();
+        }
+        count_turned_rims();
+    }
+
+    // The thickness above which every rim has a width at both ends, seen in its face (doc/erhe/geometry.md "Inset limit").
+    void compute_least_thickness()
+    {
+        const float depth = m_options.depth;
+        m_thickness_least = 0.0f;
+        for (const Boundary_edge& edge : m_boundary) {
+            const Facet_record& record  = m_records[edge.record];
+            const std::size_t   n       = record.vertices.size();
+            const GEO::vec3f    tangent = (GEO::length2(edge.tangent) > 0.0f) ? edge.tangent : edge_tangent(record, edge.corner);
+            for (const std::size_t corner : {edge.corner, (edge.corner + 1) % n}) {
+                if (record.moved_vertices[corner] == record.vertices[corner]) {
+                    continue;
+                }
+                const Inset_vertex&                                          inset = m_inset_vertices.at(record.moved_vertices[corner]);
+                const std::map<GEO::index_t, Inset_vertex>::const_iterator   kept  = m_inset_vertices.find(record.vertices[corner]);
+                const GEO::vec3f kept_depth = (kept != m_inset_vertices.end()) ? kept->second.depth_direction : GEO::vec3f{0.0f, 0.0f, 0.0f};
+                // The width of the rim at this end is thickness * gain + drop.
+                const float gain = GEO::dot(inset.direction, tangent);
+                const float drop = depth * GEO::dot(inset.depth_direction - kept_depth, tangent);
+                if (!(drop < (-c_rim_depth_slack * std::abs(depth)))) {
+                    continue;
+                }
+                m_thickness_least = (gain > c_min_cosine) ? std::max(m_thickness_least, -drop / gain) : std::numeric_limits<float>::infinity();
+            }
+        }
+    }
+
+    // The rims whose side faces away from the face they lie in.
+    void count_turned_rims()
+    {
+        m_turned_rims = 0;
+        for (std::size_t i = 0; i < m_rim_facets.size(); ++i) {
+            if (!m_edit_mesh.is_facet_alive(m_rim_facets[i])) {
+                continue;
+            }
+            glm::dvec3                         area{0.0};
+            const std::span<const Edit_corner> corners = m_edit_mesh.get_facet_corners(m_rim_facets[i]);
+            const glm::dvec3                   first   = to_dvec3(m_edit_mesh.get_position(corners[0].vertex));
+            for (std::size_t c = 1; (c + 1) < corners.size(); ++c) {
+                area += glm::cross(to_dvec3(m_edit_mesh.get_position(corners[c].vertex)) - first, to_dvec3(m_edit_mesh.get_position(corners[c + 1].vertex)) - first);
+            }
+            const double length = glm::length(area);
+            if ((length > 0.0) && (glm::dot(area, to_dvec3(m_records[m_rim_records[i]].normal)) < (-c_rim_turned * length))) {
+                ++m_turned_rims;
+            }
         }
     }
 
@@ -1165,11 +1277,16 @@ private:
     std::map<GEO::index_t, GEO::vec3f>   m_split_directions; // region inset vertex -> scaled direction
     std::map<GEO::index_t, Inset_vertex> m_inset_vertices;   // keyed by scratch vertex
     std::vector<GEO::index_t>            m_rim_facets;       // scratch facets
+    std::vector<std::size_t>             m_rim_records;      // per rim facet: the record of its face
+    std::vector<GEO::index_t>            m_moved_facets;     // scratch facets: the records' and the pieces the weld cut off them
+    std::size_t                          m_turned_rims{0};
+    float                                m_thickness_least{0.0f};
     std::vector<GEO::index_t>            m_face;             // per scratch facet that depth moves: a facet of its face
     Face_normals                         m_faces;            // of m_face
     Face_normals                         m_outline_faces;    // outset: the faces of the region, for the tangents of its outline
     std::vector<Depth_use>               m_depth_uses;
     std::size_t                          m_bent_vertices{0};
+    std::size_t                          m_bent_rail_vertices{0}; // of these, the ones that edge rail, which is off, would take
     std::set<GEO::index_t>               m_dst_rim_facets;
 };
 

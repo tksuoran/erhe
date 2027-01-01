@@ -672,6 +672,33 @@ TEST(Selection_consumers, thickness_of_an_inset_is_limited)
     EXPECT_TRUE(get_report(*test.get_mesh(out)).closed);
 }
 
+TEST(Selection_consumers, inset_of_the_sides_of_a_box_bends_nothing)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box   = test.add("mesh_box");
+    Geometry_graph_node& sides = test.add("select_slope");
+    ASSERT_GT(test.get_facets(sides, *test.get_mesh(box)).size(), 0u);
+    // The outline crosses the four uprights, and every inset vertex moves along its upright: no face bends.
+    Geometry_graph_node& out   = test.add("inset_faces", {{"thickness", 0.05f}, {"edge_rail", false}}, {{"geometry", &box}, {"selection", &sides}});
+    EXPECT_EQ(test.get_warnings(out), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(out)).closed);
+}
+
+TEST(Selection_consumers, inset_warns_of_rims_that_the_depth_turns_over)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box   = test.add("mesh_box");
+    Geometry_graph_node& top   = test.add("select_tag");
+    const Links          links = {{"geometry", &box}, {"selection", &top}};
+    // Outset: the rims lie on the sides, 0.05 under the old top, and the top sinks by 0.2, past them.
+    EXPECT_EQ(
+        test.get_warnings(test.add("inset_faces", {{"thickness", 0.05f}, {"depth", -0.2f}, {"outset", true}}, links)),
+        (Texts{"The depth turns 8 rim faces over: the faces move past the inner edge of the rim. Set the thickness above 0.2, or the depth nearer to 0"})
+    );
+    EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.25f}, {"depth", -0.2f}, {"outset", true}}, links)), Texts{});
+    EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.05f}, {"depth", -0.2f}}, links)), Texts{});
+}
+
 TEST(Selection_consumers, inset_over_a_fold_warns_of_bent_faces)
 {
     Selection_graph      test;
@@ -680,12 +707,13 @@ TEST(Selection_consumers, inset_over_a_fold_warns_of_bent_faces)
     Geometry_graph_node& front = test.add("select_normal", {{"direction", {0.0f, 0.0f, 1.0f}}, {"tolerance", 1.0f}});
     ASSERT_GT(test.get_facets(front, *test.get_mesh(box)).size(), 0u);
     const Links          fold  = {{"geometry", &box}, {"selection", &top}, {"selection", &front}};
-    // The outline of the top and one side crosses their edge at its two ends: the rail is the edge.
+    // The outline of the top and one side of a box crosses their edge at its two ends, and the two tangents there run along
+    // that edge: the vertex moves along it with edge rail and without, and no face bends.
     const std::string    bend  = "The outline crosses a fold at 2 vertices: the faces bend there, or the rim is narrower than the thickness";
     Geometry_graph_node& rail  = test.add("inset_faces", {{"thickness", 0.05f}}, fold);
     EXPECT_EQ(test.get_warnings(rail), Texts{});
     Geometry_graph_node& plain = test.add("inset_faces", {{"thickness", 0.05f}, {"edge_rail", false}}, fold);
-    EXPECT_EQ(test.get_warnings(plain), (Texts{bend + ". Turn edge rail on to keep them flat"}));
+    EXPECT_EQ(test.get_warnings(plain), Texts{});
     EXPECT_TRUE(get_report(*test.get_mesh(plain)).closed);
     // The depth alone bends nothing, and each face by itself is flat.
     EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.0f}, {"depth", -0.05f}, {"edge_rail", false}}, fold)), Texts{});
@@ -700,6 +728,11 @@ TEST(Selection_consumers, inset_over_a_fold_warns_of_bent_faces)
         Geometry_graph_node& side = test.add("select_normal", {{"direction", {0.0f, std::cos(turn), std::sin(turn)}}, {"tolerance", 60.0f}});
         ASSERT_EQ(test.get_facets(side, *test.get_mesh(pyramid)).size(), 1u) << degrees;
         sides.emplace_back("selection", &side);
+        if (sides.size() == 3) {
+            // Two sides: their edge is the rail at the apex and at the base, and without it the faces bend at both.
+            EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.02f}}, sides)), Texts{});
+            EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.02f}, {"edge_rail", false}}, sides)), (Texts{bend + ". Turn edge rail on to keep them flat"}));
+        }
     }
     const std::string    apex    = "The outline crosses a fold at 1 vertex: the faces bend there, or the rim is narrower than the thickness. Take the faces of one plane, or set the mode to individual";
     EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.02f}}, sides)), Texts{apex});

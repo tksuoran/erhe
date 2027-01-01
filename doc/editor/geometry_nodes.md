@@ -928,10 +928,15 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     shows a depth that goes through the solid.
   - **`outset`** puts the rim around the faces taken, into their neighbours, whose room limits the thickness. With a `depth` the faces
     taken move and the rim slopes: the top of a box with `outset` and a depth is a box higher by the depth, with a sloped shoulder.
-  - **Folds.** Where the faces taken go around a sharp edge of the mesh, as the top and one side of a box, the outline crosses that
+    A depth that sinks the faces past the inner edge of the rim turns the rim over (the top of a box with `outset`, thickness 0.05 and
+    depth -0.2): the node warns with the count of such rim faces and the thickness above which none is turned, and changes neither
+    amount.
+  - **Folds.** Where the faces taken go around a sharp edge of the mesh, as the top and one side of a prism, the outline crosses that
     edge. With `edge_rail` the corner of the rim slides along the edge, and every face stays flat. Without it the corner moves between the
-    two faces, and they bend. The node warns with the count of the vertices where faces bend or the rim is narrower than the thickness,
-    and names `edge_rail` when it is off and would keep them flat. Edge rail has nothing to slide along where two or more sharp edges
+    two faces, and they bend, unless the outline meets the edge at a right angle in both faces, as on a box: there the corner moves along
+    the edge either way. The node warns with the count of the vertices where faces bend or the rim is narrower than the thickness,
+    and names `edge_rail` when it is off and would keep them flat. An edge that runs along the outline is no rail: the rim would have no
+    width there. Edge rail has nothing to slide along where two or more sharp edges
     run into the vertex between the outline (three sides at the apex of a pyramid) or where the outline turns back over the fold (the
     top of an L with the one side at its inner corner): take the faces of one plane there, or the mode `individual`.
   - **`edge_rail` in files.** A new node has it on. A graph file holds the value of each node, so a stored graph keeps what it had; a

@@ -336,6 +336,19 @@ namespace {
     return fmt::format("{}. Edge rail keeps them flat at {} of these", what, bent_count - bent_with_rail_count);
 }
 
+// The rims that the depth turned over, with the thickness that keeps them right where one does.
+[[nodiscard]] auto describe_turned_rims(const std::size_t turned_count, const float thickness_least, const float thickness_used) -> std::string
+{
+    const std::string what = fmt::format(
+        "The depth turns {} rim {} over: the faces move past the inner edge of the rim",
+        turned_count, (turned_count == 1) ? "face" : "faces"
+    );
+    if (std::isfinite(thickness_least) && (thickness_least > thickness_used)) {
+        return fmt::format("{}. Set the thickness above {:.4g}, or the depth nearer to 0", what, thickness_least);
+    }
+    return what + ". Set the depth nearer to 0";
+}
+
 } // anonymous namespace
 
 auto Inset_faces_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
@@ -343,7 +356,7 @@ auto Inset_faces_node::make(const Geometry& source, const Taken_elements& taken)
     const Fields                                   used = get_used();
     const std::set<GEO::index_t>                   facets{taken.facets.begin(), taken.facets.end()};
     const std::shared_ptr<Geometry>                result = std::make_shared<Geometry>("inset_faces");
-    erhe::geometry::operation::Inset_faces_options options{
+    const erhe::geometry::operation::Inset_faces_options options{
         .boundary        = used.boundary,
         .even_offset     = used.even_offset,
         .relative_offset = used.relative_offset,
@@ -378,17 +391,10 @@ auto Inset_faces_node::make(const Geometry& source, const Taken_elements& taken)
         made.warnings.push_back(describe_limit(limit));
     }
     if ((report.bent_vertices > 0) && (report.thickness_used > 0.0f)) { // depth alone bends nothing
-        std::size_t bent_with_rail_count = report.bent_vertices;
-        if (!used.edge_rail) {
-            // The count does not depend on the amounts: a second inset, only to see what edge rail would take.
-            Geometry                                      trial{"inset_faces_edge_rail"};
-            erhe::geometry::operation::Inset_faces_result trial_report;
-            options.edge_rail = true;
-            options.overlap   = Inset_overlap::allow;
-            erhe::geometry::operation::inset_faces(source, trial, facets, options, &trial_report);
-            bent_with_rail_count = trial_report.bent_vertices;
-        }
-        made.warnings.push_back(describe_bent_vertices(report.bent_vertices, bent_with_rail_count, used.edge_rail));
+        made.warnings.push_back(describe_bent_vertices(report.bent_vertices, report.bent_vertices - report.bent_rail_vertices, used.edge_rail));
+    }
+    if (report.turned_rims > 0) {
+        made.warnings.push_back(describe_turned_rims(report.turned_rims, report.thickness_least, report.thickness_used));
     }
     finish_operation_geometry(*result);
     made.geometry = result;

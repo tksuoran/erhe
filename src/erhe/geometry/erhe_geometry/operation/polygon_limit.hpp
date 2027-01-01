@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <limits>
 #include <span>
+#include <vector>
 
 namespace erhe::geometry { class Edit_mesh; }
 
@@ -16,6 +17,9 @@ namespace erhe::geometry::operation {
 
 // Three points whose sines are below this for every amount stay on one line.
 inline constexpr double c_limit_straight = 1e-5;
+
+// A float place or direction is off by less than this share of the largest one of its polygon.
+inline constexpr double c_limit_rounding = 1e-6;
 
 // Two points closer than this share of the way they came have met.
 inline constexpr double c_limit_meet = 1e-5;
@@ -71,8 +75,20 @@ public:
     glm::dvec3   direction{0.0};
 };
 
+// A facet that the weld cut off another one.
+class Limit_piece
+{
+public:
+    GEO::index_t facet   {GEO::NO_INDEX};
+    GEO::index_t cut_from{GEO::NO_INDEX};
+};
+
 // Welds the new vertices that met another vertex or an edge of their facet at the amount, which drops the facets left
-// without area. False when the passes did not end it.
-[[nodiscard]] auto weld_at_limit(Edit_mesh& edit_mesh, std::span<const Limit_vertex> new_vertices, double amount) -> bool;
+// without area. out_pieces gets the facets that the weld cut off, in the order of the cuts. False when the passes did not
+// end it.
+[[nodiscard]] auto weld_at_limit(Edit_mesh& edit_mesh, std::span<const Limit_vertex> new_vertices, double amount, std::vector<Limit_piece>& out_pieces) -> bool;
+
+// Adds to `facets` every piece that was cut from one of them, and removes the facets that are gone.
+void follow_weld(const Edit_mesh& edit_mesh, std::span<const Limit_piece> pieces, std::vector<GEO::index_t>& facets);
 
 } // namespace erhe::geometry::operation

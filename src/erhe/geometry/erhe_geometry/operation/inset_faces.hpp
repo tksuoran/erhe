@@ -45,9 +45,10 @@ public:
 
 // Destination indices, ascending. inset_vertices[i] is at its place of thickness and depth 0 plus thickness times
 // inset_directions[i] plus depth times depth_directions[i], exact at fixed topology. bent_vertices counts the inset vertices
-// over a fold that take no rail: their facets leave their planes. thickness_limit is the least thickness at which a facet
-// degenerates, whatever the thickness asked for, and thickness_used the thickness of the result
-// (doc/erhe/geometry.md "Inset", "Inset limit").
+// that take no rail and bend a face or narrow a rim, bent_rail_vertices those of them that edge rail, when off, would take.
+// thickness_limit is the least thickness at which a facet degenerates, whatever the thickness asked for, thickness_used the
+// thickness of the result, turned_rims the rims that the depth turned over and thickness_least the thickness above which
+// none is (doc/erhe/geometry.md "Inset", "Inset limit").
 class Inset_faces_result
 {
 public:
@@ -57,6 +58,9 @@ public:
     std::vector<GEO::index_t>             inset_facets;
     std::vector<GEO::index_t>             rim_facets;
     std::size_t                           bent_vertices    {0};
+    std::size_t                           bent_rail_vertices{0};
+    std::size_t                           turned_rims      {0};
+    float                                 thickness_least  {0.0f};
     float                                 thickness_limit  {std::numeric_limits<float>::infinity()};
     float                                 thickness_used   {0.0f};
     Limit_cause                           limit_cause      {Limit_cause::none};

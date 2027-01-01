@@ -114,6 +114,112 @@ void compute_weights(
     }
 }
 
+// A point closer to a corner or an edge than this share of the size of the polygon lies on it: float positions tell no less.
+constexpr double c_weight_on = 1.0e-6;
+
+// Float arithmetic loses the weights of a point that sees an edge under an angle whose cosine is within this of -1.
+constexpr double c_weight_near_edge = 1.0e-3;
+
+enum class Weight_near : unsigned int
+{
+    on_only, // only a point on a corner or an edge is answered here
+    edges    // also a point close to an edge
+};
+
+// The weights of a point on or close to a corner or an edge, in plane coordinates and double (doc/erhe/geometry.md
+// "Mean value weights"). False where the point is neither: out_weights is then not written.
+[[nodiscard]] auto compute_weights_near(
+    const std::span<const GEO::vec3f> polygon,
+    const GEO::vec3f&                 normal,
+    const GEO::vec3f&                 p,
+    const Weight_near                 near_kind,
+    std::vector<float>&               out_weights
+) -> bool
+{
+    const std::size_t n = polygon.size();
+    const GEO::vec3   normal_d{normal.x, normal.y, normal.z};
+    const double      normal_length = GEO::length(normal_d);
+    if ((n < 3) || !(normal_length > 0.0)) {
+        return false;
+    }
+    const GEO::vec3 unit_normal = normal_d / normal_length;
+    const GEO::vec3 axis_u      = GEO::normalize(GEO::cross(unit_normal, (std::abs(unit_normal.x) < 0.9) ? GEO::vec3{1.0, 0.0, 0.0} : GEO::vec3{0.0, 1.0, 0.0}));
+    const GEO::vec3 axis_v      = GEO::cross(unit_normal, axis_u);
+    const GEO::vec3 origin{p.x, p.y, p.z};
+
+    static thread_local std::vector<GEO::vec2> d;
+    static thread_local std::vector<double>    r;
+    static thread_local std::vector<double>    tan_half;
+    d.resize(n);
+    r.resize(n);
+    double size = 0.0; // the largest coordinate: the float grid of the corners is a share of it
+    for (std::size_t i = 0; i < n; ++i) {
+        const GEO::vec3 corner{polygon[i].x, polygon[i].y, polygon[i].z};
+        const GEO::vec3 offset = corner - origin;
+        d[i] = GEO::vec2{GEO::dot(offset, axis_u), GEO::dot(offset, axis_v)};
+        r[i] = GEO::length(d[i]);
+        size = std::max({size, std::abs(corner.x), std::abs(corner.y), std::abs(corner.z)});
+    }
+    const double on_distance = c_weight_on * size;
+
+    std::size_t nearest = 0;
+    for (std::size_t i = 1; i < n; ++i) {
+        if (r[i] < r[nearest]) {
+            nearest = i;
+        }
+    }
+    if (r[nearest] <= on_distance) {
+        out_weights.assign(n, 0.0f);
+        out_weights[nearest] = 1.0f;
+        return true;
+    }
+    bool is_near = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t j      = (i + 1) % n;
+        const GEO::vec2   edge   = d[j] - d[i];
+        const double      length = GEO::length(edge);
+        if (!(length > 0.0)) {
+            continue;
+        }
+        const double t = -GEO::dot(d[i], edge) / (length * length);
+        if ((t <= 0.0) || (t >= 1.0)) {
+            continue;
+        }
+        const double cross = (d[i].x * d[j].y) - (d[i].y * d[j].x);
+        if (std::abs(cross) <= (on_distance * length)) {
+            out_weights.assign(n, 0.0f);
+            out_weights[i] = static_cast<float>(1.0 - t);
+            out_weights[j] = static_cast<float>(t);
+            return true;
+        }
+        is_near = is_near || ((r[i] * r[j]) + GEO::dot(d[i], d[j]) < (c_weight_near_edge * r[i] * r[j]));
+    }
+    if ((near_kind != Weight_near::edges) || !is_near) {
+        return false;
+    }
+    // tan(angle / 2) as (1 - cos) / sin where the angle is over 90 degrees: no difference of nearly equal numbers.
+    tan_half.resize(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t j      = (i + 1) % n;
+        const double      sin_rr = (d[i].x * d[j].y) - (d[i].y * d[j].x);
+        const double      cos_rr = GEO::dot(d[i], d[j]);
+        const double      rr     = r[i] * r[j];
+        tan_half[i] = (cos_rr < 0.0) ? ((rr - cos_rr) / sin_rr) : (sin_rr / (rr + cos_rr));
+    }
+    double sum = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        sum += (tan_half[(i + n - 1) % n] + tan_half[i]) / r[i];
+    }
+    if (!std::isfinite(sum) || (sum == 0.0)) {
+        return false;
+    }
+    out_weights.resize(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        out_weights[i] = static_cast<float>(((tan_half[(i + n - 1) % n] + tan_half[i]) / r[i]) / sum);
+    }
+    return true;
+}
+
 } // anonymous namespace
 
 void compute_mean_value_weights(
@@ -123,6 +229,9 @@ void compute_mean_value_weights(
     std::vector<float>&               out_weights
 )
 {
+    if (compute_weights_near(polygon, normal, p, Weight_near::edges, out_weights)) {
+        return;
+    }
     compute_weights<float>(polygon, normal, p, out_weights);
 }
 
@@ -133,6 +242,9 @@ void compute_precise_mean_value_weights(
     std::vector<float>&               out_weights
 )
 {
+    if (compute_weights_near(polygon, normal, p, Weight_near::on_only, out_weights)) {
+        return;
+    }
     const GEO::vec3 n{normal.x, normal.y, normal.z};
     GEO::vec3       in_plane{p.x, p.y, p.z};
     in_plane = in_plane - (GEO::dot(in_plane - GEO::vec3{polygon[0].x, polygon[0].y, polygon[0].z}, n) * n);
@@ -1060,7 +1172,10 @@ auto Edit_mesh::collapse_vertex(const GEO::index_t vertex) -> Collapse_result
     return Collapse_result::collapsed;
 }
 
-void Edit_mesh::weld_vertices(const std::span<const std::pair<GEO::index_t, GEO::index_t>> merges)
+void Edit_mesh::weld_vertices(
+    const std::span<const std::pair<GEO::index_t, GEO::index_t>> merges,
+    std::vector<std::pair<GEO::index_t, GEO::index_t>>* const    out_pieces
+)
 {
     if (merges.empty()) {
         return;
@@ -1135,6 +1250,9 @@ void Edit_mesh::weld_vertices(const std::span<const std::pair<GEO::index_t, GEO:
         }
         const GEO::index_t new_facet = split_facet(facet, split_a, split_b);
         ERHE_VERIFY(new_facet != GEO::NO_INDEX);
+        if (out_pieces != nullptr) {
+            out_pieces->emplace_back(new_facet, facet);
+        }
         worklist.push_back(facet);
         worklist.push_back(new_facet);
     }

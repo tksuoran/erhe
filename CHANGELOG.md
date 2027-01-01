@@ -70,9 +70,21 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
-- `erhe::geometry`: `operation::inset_faces()` with edge rail takes a rail only when it runs inside the faces of the outline
-  edges at its vertex (its dot product with each of their tangents is not below -1e-5), in one plane or two; otherwise the
-  vertex moves as without edge rail. `Inset_faces_result::bent_vertices` counts the vertices over a fold that take no rail.
+- `erhe::geometry`: `operation::inset_faces()` with edge rail takes a rail only where the rim of every outline edge at its
+  vertex keeps a width on it (its dot product with each of their tangents is at least 0.1), in one plane or two; otherwise
+  the vertex moves as without edge rail. `Inset_faces_result::bent_vertices` counts the vertices that take no rail and bend
+  a face or narrow a rim, and `bent_rail_vertices` those of them that edge rail, when off, would take.
+- `erhe::geometry`: `Inset_faces_result::turned_rims` counts the rims that a depth turned over, and `thickness_least` is the
+  thickness above which none is (`doc/erhe/geometry.md` "Inset limit"). With `boundary` off, a vertex whose mesh boundary
+  edge runs along the outline no longer moves far along it ("Inset", one outline edge).
+- `erhe::geometry`: `compute_mean_value_weights()` and `compute_precise_mean_value_weights()` give a point on a corner or
+  an edge of the polygon exactly the weights of that corner or edge, by a measure that follows the size of the coordinates,
+  and the first is right close to an edge (`doc/erhe/geometry.md` "Mean value weights"). Corner attributes of
+  `inset_faces()`, `bevel_edges()`, the knife and the edge net change where a vertex lies there.
+- `erhe::geometry`: `Edit_mesh::weld_vertices()` takes an optional list for the facets it cuts in two; `weld_at_limit()`
+  passes it on as `Limit_piece`s, and `follow_weld()` adds the pieces to a list of facets. `Inset_faces_result::rim_facets`
+  and `inset_facets`, and `Bevel_edges_result::edge_facets` and `vertex_facets`, hold the pieces of their facets after a
+  clamp. `get_polygon_limit()` takes a coefficient below its float rounding as zero (`c_limit_rounding`).
 - `erhe::geometry`: `operation::inset_faces()` reports the least thickness at which a moved facet or a rim facet degenerates,
   and the edge or facet of the source that sets it (`Inset_faces_result::thickness_limit`, `limit_cause`, `limit_edge`,
   `limit_edge_length`, `limit_facet`, `thickness_used`). `Inset_faces_options::overlap` = `Inset_overlap::clamp` gives the result
