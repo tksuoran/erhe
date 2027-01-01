@@ -374,6 +374,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/compare_node.hpp
     geometry_graph/nodes/conway_node.cpp
     geometry_graph/nodes/conway_node.hpp
+    geometry_graph/nodes/curve_outline_node.cpp
+    geometry_graph/nodes/curve_outline_node.hpp
     geometry_graph/nodes/expression_node.cpp
     geometry_graph/nodes/expression_node.hpp
     geometry_graph/nodes/extrusion_node.cpp
@@ -448,6 +450,11 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/point_at_node.hpp
     geometry_graph/nodes/random_node.cpp
     geometry_graph/nodes/random_node.hpp
+    geometry_graph/nodes/region_from_curve_node.cpp
+    geometry_graph/nodes/region_from_curve_node.hpp
+    geometry_graph/nodes/region_nodes.cpp
+    geometry_graph/nodes/region_nodes.hpp
+    geometry_graph/nodes/region_outline.hpp
     geometry_graph/nodes/sdf_curve_profile_node.cpp
     geometry_graph/nodes/sdf_curve_profile_node.hpp
     geometry_graph/nodes/sdf_function_node.cpp

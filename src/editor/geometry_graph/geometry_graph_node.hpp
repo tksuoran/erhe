@@ -47,6 +47,8 @@ void process_for_graph(erhe::geometry::Geometry& geometry);
 
 // The mesh the part list makes, processed for the graph; null for a list of no parts or more than c_max_kit_part_count.
 [[nodiscard]] auto make_part_geometry(const Kit_part_list& part, float hard_edge_degrees) -> std::shared_ptr<erhe::geometry::Geometry>;
+// The region as a flat mesh in the xy plane, with a front and a back.
+[[nodiscard]] auto make_region_geometry(const erhe::geometry::Region_2d& region, std::shared_ptr<erhe::geometry::Geometry>& out_geometry) -> erhe::geometry::Region_status;
 // Adds the reason of a refused part, of this node or of one before it.
 void add_part_refusal(const std::shared_ptr<const Kit_part_list>& part, std::vector<std::string>& out_warnings);
 
@@ -116,7 +118,7 @@ public:
     virtual void evaluate(Geometry_graph& graph);
 
     // Residency (doc/editor/geometry_nodes.md "Residency"). Releasing drops the preview and the payloads
-    // that hold meshes, points, instances or grids; numbers, materials and functions stay.
+    // that hold meshes, points, instances, grids or regions; numbers, materials and functions stay.
     virtual void release_intermediates();
     virtual void start_with_released_intermediates();
     [[nodiscard]] auto has_released_input () const -> bool;
@@ -347,7 +349,7 @@ protected:
     // instead.
     void after_node_content(App_context& context) override;
 
-    // What the preview shows: the first geometry or part output, a part as its mesh. On the evaluation worker.
+    // What the preview shows: the first geometry, part or region output, the last two as a mesh. On the evaluation worker.
     [[nodiscard]] virtual auto make_preview_payload() -> Geometry_payload;
 
     // Whether a mesh can be drawn; if not, sets the mesh problem.

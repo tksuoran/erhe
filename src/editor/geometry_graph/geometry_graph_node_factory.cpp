@@ -33,6 +33,7 @@
 #include "geometry_graph/nodes/passthrough_node.hpp"
 #include "geometry_graph/nodes/point_at_node.hpp"
 #include "geometry_graph/nodes/random_node.hpp"
+#include "geometry_graph/nodes/region_nodes.hpp"
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "geometry_graph/nodes/sdf_nodes.hpp"
 #   include "geometry_graph/nodes/sdf_function_from_grid_node.hpp"
@@ -151,6 +152,18 @@ constexpr Node_type c_node_types[] = {
     { "pointed_leaf",            &make_node<Pointed_leaf_node> },
     { "wind_branch",             &make_node<Wind_branch_node> },
     { "leaf_coordinate",         &make_node<Leaf_coordinate_node> },
+    { "region_rectangle",       &make_node<Region_rectangle_node> },
+    { "region_circle",          &make_node<Region_circle_node> },
+    { "region_ellipse",         &make_node<Region_ellipse_node> },
+    { "region_slot",            &make_node<Region_slot_node> },
+    { "region_polygon",         &make_node<Region_polygon_node> },
+    { "region_from_profile",    &make_node<Region_from_profile_node> },
+    { "region_from_curve",      nullptr },  // binds a scene curve
+    { "region_boolean",         &make_node<Region_boolean_node> },
+    { "region_offset",          &make_node<Region_offset_node> },
+    { "region_fillet",          &make_node<Region_fillet_node> },
+    { "region_transform",       &make_node<Region_transform_node> },
+    { "region_simplify",        &make_node<Region_simplify_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },
@@ -225,7 +238,7 @@ constexpr Node_type c_node_types[] = {
     return nullptr;
 }
 
-// Per-type switch types ("switch_float" ... "switch_part").
+// Per-type switch types ("switch_float" ... "switch_region").
 [[nodiscard]] auto find_switch_type(const std::string_view type_name) -> const Switch_node::Type_info*
 {
     for (const Switch_node::Type_info& info : Switch_node::c_type_infos) {

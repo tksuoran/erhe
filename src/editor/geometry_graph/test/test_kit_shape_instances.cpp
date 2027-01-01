@@ -813,6 +813,22 @@ TEST(Kit_graph_shape, a_formula_without_a_result_refuses_the_shape)
     EXPECT_NE(broken.refuse().find("syntax error near position 3 in 'a +'"), std::string::npos) << broken.refuse();
 }
 
+TEST(Kit_graph_shape, a_shape_holds_region_nodes_but_not_one_that_reads_the_scene)
+{
+    Block_builder     block;
+    const std::size_t outline = block.builder.add_node("region_rectangle", {{"edge_name", "rim"}});
+    const std::size_t hole    = block.builder.add_node("region_circle",    {{"radius", 0.25f}});
+    const std::size_t plate   = block.builder.add_node("region_boolean",   {{"operation", "difference"}});
+    block.builder.add_link(block.width, outline, 0);
+    block.builder.add_link(outline,     plate,   0);
+    block.builder.add_link(hole,        plate,   1);
+    EXPECT_EQ(make_values(make_shape(block, 1), 1.0f, 2.5f, 1.0f).validate(), "");
+
+    Block_builder curve;
+    curve.builder.add_node("region_from_curve");
+    EXPECT_NE(curve.refuse().find("which a kit shape cannot hold"), std::string::npos) << curve.refuse();
+}
+
 TEST(Kit_graph_shape, a_point_that_is_not_in_its_list_refuses_the_values)
 {
     Block_builder     block;

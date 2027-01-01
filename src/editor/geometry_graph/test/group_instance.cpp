@@ -161,6 +161,8 @@ auto Group_instance::get_result(const Mesh_comparison comparison) const -> Resul
         const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
         if (geometry) {
             result.meshes.push_back((comparison == Mesh_comparison::exact) ? get_mesh_content(*geometry) : get_facet_set(*geometry));
+        } else if (const std::shared_ptr<const erhe::geometry::Region_2d> region = payload.get_region(); region) {
+            result.regions.push_back(*region);
         } else {
             result.numbers.push_back(payload.get_float(payload.get_bool() ? 1.0f : 0.0f));
         }
@@ -454,6 +456,47 @@ auto make_part_definition() -> std::shared_ptr<const Embedded_group>
     builder.add_link(chosen, mesh, 0);
     builder.add_output("mesh", "geometry", mesh);
     return builder.make("test_parts");
+}
+
+auto make_region_definition() -> std::shared_ptr<const Embedded_group>
+{
+    Group_builder     builder;
+    const std::size_t size      = builder.add_input("size",   1.0f);
+    const std::size_t offset    = builder.add_input("offset", 0.5f);
+    const std::size_t rectangle = builder.add_node("region_rectangle", {{"size_y", 1.5f}, {"corner_radius", 0.125f}, {"edge_name", "rim"}});
+    const std::size_t circle    = builder.add_node("region_circle",    {{"edge_name", "bore"}});
+    const std::size_t ellipse   = builder.add_node("region_ellipse");
+    const std::size_t slot      = builder.add_node("region_slot",      {{"length", 4.0f}});
+    const std::size_t polygon   = builder.add_node("region_polygon",   {{"sides", 7}});
+    const std::size_t points    = builder.add_node("formula_profile",  {{"rows", {"r = 1 + 0.2 * (i % 2)", "r * cos(2 * pi * i / n); r * sin(2 * pi * i / n)"}}, {"count", 40}});
+    const std::size_t outline   = builder.add_node("region_from_profile");
+    const std::size_t turned    = builder.add_node("region_transform", {{"rotation", 30.0f}, {"mirror", "x"}});
+    const std::size_t boolean   = builder.add_node("region_boolean",   {{"operation", "difference"}});
+    const std::size_t grown     = builder.add_node("region_offset",    {{"delta", 0.05f}, {"join", "round"}});
+    const std::size_t rounded   = builder.add_node("region_fillet",    {{"radius", 0.01f}});
+    const std::size_t simple    = builder.add_node("region_simplify");
+    const std::size_t chosen    = builder.add_node("switch_region",    {{"index", 1}});
+    builder.add_link(size,      rectangle, 0);
+    builder.add_link(offset,    circle,    0);
+    builder.add_link(offset,    ellipse,   0);
+    builder.add_link(offset,    slot,      1);
+    builder.add_link(size,      polygon,   1);
+    builder.add_link(points,    outline,   0);
+    builder.add_link(outline,   turned,    0);
+    builder.add_link(offset,    turned,    1);
+    builder.add_link(polygon,   boolean,   0);
+    builder.add_link(circle,    boolean,   1);
+    builder.add_link(ellipse,   boolean,   1);
+    builder.add_link(slot,      boolean,   1);
+    builder.add_link(rectangle, grown,     0);
+    builder.add_link(turned,    rounded,   0);
+    builder.add_link(boolean,   simple,    0);
+    builder.add_link(rounded,   chosen,    1);
+    builder.add_link(simple,    chosen,    2);
+    builder.add_output("grown",   "region", grown);
+    builder.add_output("rounded", "region", rounded);
+    builder.add_output("chosen",  "region", chosen);
+    return builder.make("test_regions");
 }
 
 auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>

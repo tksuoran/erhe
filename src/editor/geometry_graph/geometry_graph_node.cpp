@@ -22,6 +22,8 @@
 #include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/operation_timing.hpp"
+#include "erhe_geometry/region_2d.hpp"
+#include "erhe_geometry/region_triangulate.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -75,6 +77,7 @@ auto get_geometry_pin_color(const std::size_t key) -> ImU32
         case Geometry_pin_key::kit_seed:         return IM_COL32(178, 214,  90, 255); // lime
         case Geometry_pin_key::kit_check:        return IM_COL32(232, 100,  96, 255); // coral
         case Geometry_pin_key::kit_light_frame:  return IM_COL32(255, 232, 140, 255); // candle
+        case Geometry_pin_key::region:      return IM_COL32(226, 226, 232, 255); // chalk
         default:                            return IM_COL32( 68,  68,  68, 255);
     }
 }
@@ -158,6 +161,37 @@ auto make_part_geometry(const Kit_part_list& part, const float hard_edge_degrees
     process_for_graph(*geometry);
     set_crease_corner_normals(*geometry, hard_edge_degrees); // as a piece of a shape with that crease angle has them
     return geometry;
+}
+
+auto make_region_geometry(const erhe::geometry::Region_2d& region, std::shared_ptr<erhe::geometry::Geometry>& out_geometry) -> erhe::geometry::Region_status
+{
+    std::vector<erhe::geometry::Region_triangle> triangles;
+    const erhe::geometry::Region_status          status = erhe::geometry::region_triangulate(region, triangles);
+    if (status != erhe::geometry::Region_status::ok) {
+        return status;
+    }
+    const std::span<const erhe::geometry::Region_point> points      = region.get_points();
+    const GEO::index_t                                  point_count = static_cast<GEO::index_t>(points.size());
+    const GEO::index_t                                  facet_count = static_cast<GEO::index_t>(triangles.size());
+    const std::shared_ptr<erhe::geometry::Geometry>     geometry    = std::make_shared<erhe::geometry::Geometry>("region");
+    GEO::Mesh&                                          mesh        = geometry->get_mesh();
+    mesh.vertices.create_vertices(2 * point_count); // each side has its own, for its normals
+    for (GEO::index_t i = 0; i < point_count; ++i) {
+        const glm::vec2  position{erhe::geometry::region_to_meters(points[i])};
+        const GEO::vec3f vertex{position.x, position.y, 0.0f};
+        erhe::geometry::set_pointf(mesh.vertices, i,               vertex);
+        erhe::geometry::set_pointf(mesh.vertices, point_count + i, vertex);
+    }
+    mesh.facets.create_triangles(2 * facet_count);
+    for (GEO::index_t i = 0; i < facet_count; ++i) {
+        for (GEO::index_t corner = 0; corner < 3; ++corner) {
+            mesh.facets.set_vertex(i,               corner, triangles[i][corner]);
+            mesh.facets.set_vertex(facet_count + i, corner, point_count + triangles[i][2 - corner]);
+        }
+    }
+    process_for_graph(*geometry);
+    out_geometry = geometry;
+    return status;
 }
 
 void write_vec3(nlohmann::json& out, const char* key, const glm::vec3& value)
@@ -650,6 +684,18 @@ auto Geometry_graph_node::make_preview_payload() -> Geometry_payload
             return part
                 ? Geometry_payload{.value = make_part_geometry(*part, c_kit_default_hard_edge_degrees), .normal_style = erhe::primitive::Normal_style::corner_normals}
                 : Geometry_payload{};
+        }
+        if (pins[slot].get_key() == Geometry_pin_key::region) {
+            const std::shared_ptr<const erhe::geometry::Region_2d> region = get_output(slot).get_region();
+            std::shared_ptr<erhe::geometry::Geometry>              geometry;
+            if (region) {
+                const erhe::geometry::Region_status status = make_region_geometry(*region, geometry);
+                if (status != erhe::geometry::Region_status::ok) {
+                    m_mesh_problem = fmt::format("Not drawn: {}", erhe::geometry::c_str(status));
+                    log_graph_editor->warn("{} node: {}", get_name(), m_mesh_problem);
+                }
+            }
+            return geometry ? Geometry_payload{.value = geometry} : Geometry_payload{};
         }
     }
     return {}; // value and math nodes

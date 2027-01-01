@@ -6,6 +6,8 @@
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
 
+#include "erhe_geometry/region_2d.hpp"
+#include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 
 #include <fmt/format.h>
@@ -14,7 +16,9 @@
 #include <imgui/misc/cpp/imgui_stdlib.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <utility>
 
@@ -32,10 +36,28 @@ constexpr std::size_t c_part_output = 0;
         case Block_input_type::profile: return Geometry_pin_key::profile;
         case Block_input_type::points:  return Geometry_pin_key::points;
         case Block_input_type::arc:     return Geometry_pin_key::leaf_arc;
+        case Block_input_type::region:
+        case Block_input_type::regions: return Geometry_pin_key::region;
         case Block_input_type::number:  return Geometry_pin_key::float_value;
         case Block_input_type::count:   return Geometry_pin_key::int_value;
         default:                        return Geometry_pin_key::vec3_value;
     }
+}
+
+// Why the links of a region input give no region; empty for an input without links.
+[[nodiscard]] auto check_region_input(const erhe::graph::Pin& pin, const Geometry_payload& payload) -> std::string
+{
+    if (payload.region_status != erhe::geometry::Region_status::ok) {
+        return fmt::format("The regions of the input {} cannot be united: {}", pin.get_name(), erhe::geometry::c_str(payload.region_status));
+    }
+    for (const erhe::graph::Link* const link : pin.get_links()) {
+        const erhe::graph::Pin&    source_pin = *link->get_source();
+        const Geometry_graph_node& source     = static_cast<const Geometry_graph_node&>(*source_pin.get_owner_node());
+        if (!source.get_output(source_pin.get_slot()).get_region()) {
+            return fmt::format("The input {} is linked to {}, which gives no region", pin.get_name(), source.get_name());
+        }
+    }
+    return {};
 }
 
 } // anonymous namespace
@@ -46,7 +68,7 @@ Block_part_node::Block_part_node(const char* const label, const Block_table& tab
     , m_table        {table}
 {
     for (const Block_input& input : m_table.inputs) {
-        make_input_pin(get_pin_key(input.type), input.name, input.type == Block_input_type::part);
+        make_input_pin(get_pin_key(input.type), input.name, (input.type == Block_input_type::part) || (input.type == Block_input_type::regions));
         m_fields.values.push_back(input.value);
         m_fields.counts.push_back(static_cast<int>(input.value.x));
     }
@@ -57,12 +79,23 @@ Block_part_node::Block_part_node(const char* const label, const Block_table& tab
         make_output_pin(output.key, output.name);
     }
     m_fields.streams.resize(m_table.streams.size());
+    m_fields.texts  .resize(m_table.texts  .size());
     if (makes_draws()) {
         make_input_pin (Geometry_pin_key::int_value, "seed");
         make_input_pin (Geometry_pin_key::int_value, "first draw");
         make_output_pin(Geometry_pin_key::int_value, "next draw");
         m_fields.counts.insert(m_fields.counts.end(), {1, 0});
     }
+}
+
+auto describe_region(const erhe::geometry::Region_2d& region) -> std::string
+{
+    if (region.is_empty()) {
+        return "= empty: no area is left";
+    }
+    const std::span<const erhe::geometry::Region_loop> loops      = region.get_loops();
+    const std::ptrdiff_t                               hole_count = std::ranges::count(loops, erhe::geometry::Region_loop_kind::hole, &erhe::geometry::Region_loop::kind);
+    return fmt::format("= outlines {}, holes {}, points {}", static_cast<std::ptrdiff_t>(loops.size()) - hole_count, hole_count, region.get_points().size());
 }
 
 auto Block_part_node::makes_draws() const -> bool
@@ -82,7 +115,9 @@ auto Block_part_node::get_evaluation_problem() const -> std::string
 
 void Block_part_node::take_evaluation_state(const Geometry_graph_node& from)
 {
-    m_problem = static_cast<const Block_part_node&>(from).m_problem;
+    const Block_part_node& node = static_cast<const Block_part_node&>(from);
+    m_problem  = node.m_problem;
+    m_warnings = node.m_warnings;
 }
 
 auto Block_part_node::get_number(const std::size_t row) const -> float
@@ -98,6 +133,11 @@ auto Block_part_node::get_count(const std::size_t row) const -> int
 auto Block_part_node::get_vector(const std::size_t row) const -> glm::vec3
 {
     return get_input(row).get_vec3(m_fields.values[row]);
+}
+
+auto Block_part_node::get_text(const std::size_t row) const -> const std::string&
+{
+    return m_fields.texts[row];
 }
 
 auto Block_part_node::get_random() const -> Kit_random
@@ -130,6 +170,11 @@ auto Block_part_node::check_inputs() const -> std::string
         if ((input.type == Block_input_type::frame) && !is_kit_part_transform(get_input(row).get_mat4())) {
             return "The frame mirrors or flattens";
         }
+        if ((input.type == Block_input_type::region) || (input.type == Block_input_type::regions)) {
+            if (std::string refusal = check_region_input(get_input_pins()[row], get_input(row)); !refusal.empty()) {
+                return refusal;
+            }
+        }
     }
     if (makes_draws() && (get_count(m_table.inputs.size() + 1) < 0)) {
         return fmt::format("The first draw is {}, and draws count from 0", get_count(m_table.inputs.size() + 1));
@@ -141,6 +186,7 @@ void Block_part_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     const bool takes_parts = m_table.inputs.front().type == Block_input_type::part;
+    m_warnings.clear();
     if (takes_parts && !get_input(0).get_part()) {
         set_output(c_part_output, Geometry_payload{});
         return;
@@ -153,6 +199,7 @@ void Block_part_node::evaluate(Geometry_graph&)
     if (made.refusal.empty() && made.block) {
         made.parts = make_kit_part(made.block, make_kit_frame(get_input(0).get_mat4()), static_cast<uint32_t>(m_fields.slot));
     }
+    m_warnings = std::move(made.warnings);
     std::size_t output = 0;
     m_problem.clear();
     if (has_part_output()) {
@@ -200,6 +247,12 @@ void Block_part_node::make_shown(Shown& out) const
                 text = arc ? fmt::format("{:.3g} m", arc->length) : std::string{"none"};
                 break;
             }
+            case Block_input_type::region:
+            case Block_input_type::regions: {
+                const std::shared_ptr<const erhe::geometry::Region_2d> region = get_input(row).get_region();
+                text = region ? fmt::format("{} points", region->get_points().size()) : std::string{"none"};
+                break;
+            }
             default: {
                 break; // the row shows the value
             }
@@ -207,6 +260,10 @@ void Block_part_node::make_shown(Shown& out) const
     }
     if (!m_problem.empty()) {
         out.warnings.push_back(fmt::format("No output: {}", m_problem));
+    }
+    out.warnings.insert(out.warnings.end(), m_warnings.begin(), m_warnings.end());
+    if (const std::shared_ptr<const erhe::geometry::Region_2d> region = get_output(c_part_output).get_region(); region) {
+        out.title = describe_region(*region);
     }
     add_part_refusal(get_output(c_part_output).get_part(), out.warnings);
 }
@@ -217,8 +274,11 @@ void Block_part_node::imgui()
     for (std::size_t row = 0, end = m_table.inputs.size(); row < end; ++row) {
         const Block_input&      input = m_table.inputs[row];
         const erhe::graph::Pin& pin   = get_input_pins()[row];
+        if (!is_pin_shown(pin)) {
+            continue;
+        }
         switch (input.type) {
-            case Block_input_type::number: is_changed = graph_input_row(pin, input.name, m_fields.values[row].x, get_number(row)) || is_changed; break;
+            case Block_input_type::number: is_changed = graph_input_row(pin, input.name, m_fields.values[row].x, get_number(row), Graph_drag{.speed = input.drag_speed, .format = input.format}) || is_changed; break;
             case Block_input_type::count:  is_changed = graph_input_row(pin, input.name, m_fields.counts[row],   get_count (row)) || is_changed; break;
             case Block_input_type::vector: is_changed = graph_input_row(pin, input.name, m_fields.values[row],   get_vector(row)) || is_changed; break;
             default:                       show_input_text(row); break;
@@ -248,6 +308,14 @@ void Block_part_node::imgui()
         is_changed = imgui_enum_combo(choice.key, m_fields.choices[i], choice.names.data(), static_cast<int>(choice.names.size()), content_scale()) || is_changed;
         ImGui::SetItemTooltip("%s", choice.tooltip);
     }
+    for (std::size_t i = 0; i < m_table.texts.size(); ++i) {
+        const Block_text& text = m_table.texts[i];
+        graph_parameter_row(text.label);
+        ImGui::PushID(text.key);
+        is_changed = ImGui::InputText("##text", &m_fields.texts[i]) || is_changed;
+        ImGui::PopID();
+        ImGui::SetItemTooltip("%s", text.tooltip);
+    }
     if (m_table.slot == Block_slot::own) {
         graph_parameter_row("Slot");
         is_changed = ImGui::DragInt("##slot", &m_fields.slot, 0.05f, 0, c_last_kit_part_slot, "%d", ImGuiSliderFlags_AlwaysClamp) || is_changed;
@@ -256,7 +324,12 @@ void Block_part_node::imgui()
     if (is_changed) {
         mark_dirty();
     }
-    graph_show_warnings(get_shown().warnings);
+    const Shown& shown = get_shown();
+    if (!shown.title.empty()) {
+        graph_text_line();
+        ImGui::TextUnformatted(shown.title.c_str());
+    }
+    graph_show_warnings(shown.warnings);
 }
 
 void Block_part_node::write_parameters(nlohmann::json& out) const
@@ -280,6 +353,9 @@ void Block_part_node::write_parameters(nlohmann::json& out) const
         for (std::size_t i = 0; i < m_table.streams.size(); ++i) {
             out[m_table.streams[i].key] = m_fields.streams[i];
         }
+    }
+    for (std::size_t i = 0; i < m_table.texts.size(); ++i) {
+        out[m_table.texts[i].key] = m_fields.texts[i];
     }
     if (m_table.slot == Block_slot::own) {
         out["slot"] = m_fields.slot;
@@ -320,6 +396,9 @@ auto Block_part_node::read_fields(const nlohmann::json& in, Fields& out_fields) 
         for (std::size_t i = 0; i < m_table.streams.size(); ++i) {
             reader.read_text(m_table.streams[i].key, fields.streams[i]);
         }
+    }
+    for (std::size_t i = 0; i < m_table.texts.size(); ++i) {
+        reader.read_text(m_table.texts[i].key, fields.texts[i]);
     }
     if (m_table.slot == Block_slot::own) {
         reader.read_int_in("slot", 0, c_last_kit_part_slot, fields.slot);

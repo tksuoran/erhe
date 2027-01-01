@@ -42,6 +42,7 @@ private:
         std::uint64_t graph_change_count{0};
         std::uint64_t dirty_mark_count  {0}; // of the node and those linked to its inputs, which the graph's count tells
         std::uint64_t output_revision   {0};
+        bool          is_released       {false}; // a payload is missing until a run restores it, which is no new revision
     };
     Shown                      m_shown;
     std::optional<Shown_state> m_shown_state; // that m_shown is of

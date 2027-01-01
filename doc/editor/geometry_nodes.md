@@ -34,7 +34,8 @@ carrying `shared_ptr<erhe::geometry::Geometry>`, float, `glm::vec3`,
 `glm::vec4`, `glm::mat4`, int, bool, `shared_ptr<erhe::primitive::Material>`,
 `Point_cloud` (parallel position and normal arrays), `Geometry_instances`
 (entries of shared source geometry plus per-instance transforms), the arc of a leaf
-(`leaf_arc`), an SDF grid and an SDF function (see "SDF" below). Each payload
+(`leaf_arc`), an SDF grid, an SDF function (see "SDF" below) and a 2D region
+("Regions" below). Each payload
 type has its own pin key, and `erhe::graph::Graph::connect()` enforces key
 equality, so a geometry pin only connects to a geometry pin.
 
@@ -210,7 +211,7 @@ published output mesh. `Geometry_graph_residency` decides:
 - Any other graph is **released** 60 frames after its last run. Until then
   the next edit finds its inputs, so a drag of a transform driver evaluates
   incrementally. The release drops the payloads that hold meshes, points,
-  instances or grids, the preview primitives and the preview textures; numbers,
+  instances, grids or regions, the preview primitives and the preview textures; numbers,
   materials and SDF function trees stay (a tree over a grid keeps that grid).
 - A run of a released graph evaluates the edited nodes and their dependents as
   always, and before them the clean nodes whose released output those read
@@ -638,6 +639,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Point lists**: `formula_points` gives points in space by rows of formulas
   ("Formula points" below), on the `points` pins of `distribute`; `point_at` gives
   one of them as numbers ("Point at" below).
+- **Regions**: outlines with holes in the xy plane, from `region_rectangle` and the other sources, with
+  booleans, offsets, fillets and named edges ("Regions" below); `switch_region` picks one.
 - **Normal style**: a geometry payload says whether its corner normals fit its
   surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
   normals; transform, passthrough, realize and a join of like geometry keep
@@ -672,6 +675,43 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   removed) - feeding an empty geometry to `Primitive_builder` otherwise aborts
   on `ERHE_VERIFY(total_index_count > 0)`. With `require_closed` ("Mesh
   report" below) a source that is not closed publishes nothing.
+
+### Regions
+
+A `region` pin carries a `std::shared_ptr<const erhe::geometry::Region_2d>` (`doc/erhe/region_2d.md`): outlines with holes in the xy
+plane, on a grid of 2^-20 m. The nodes are in the palette category "Regions", and a level kit shape can hold all of them but
+`region_from_curve`, which reads the scene. Lengths are in meters, angles in degrees, and each number has an input pin.
+
+| Node | Gives | Parameters |
+|---|---|---|
+| `region_rectangle` | a rectangle about 0 | `size_x`, `size_y`, `corner_radius` (up to half of the shorter side) |
+| `region_circle`, `region_ellipse` | a circle, an ellipse about 0 | `radius`; `radius_x`, `radius_y` |
+| `region_slot` | a rectangle with half circles as its ends, along x | `length` (both ends included), `width` |
+| `region_polygon` | a regular polygon about 0, its first corner on the x axis | `sides` (3 to 1024), `circumradius`, `corner_radius` (up to the distance of a side) |
+| `region_from_profile` | the inside of a closed `profile`, whose points are (x, y) in either direction | |
+| `region_from_curve` | the inside of a closed scene Curve | `curve`, its name |
+| `region_boolean` | `a` and `b` combined; `b` takes several links | `operation`: `union`, `difference`, `intersection`, `xor` |
+| `region_offset` | each edge moved out by `delta`, in below 0 | `delta`, `join` (`miter`, `round`, `bevel`), `miter_limit` |
+| `region_fillet` | round or cut corners | `radius`, `mode` (`fillet`, `chamfer`), `corners` (`all`, `convex`, `concave`), `least_turn` |
+| `region_transform` | mirrored, then scaled, turned and moved | `mirror` (`none`, `x`, `y`), `scale_x`, `scale_y`, `rotation`, `x`, `y` |
+| `region_simplify` | fewer points, the outline within `tolerance` of those it drops | `tolerance` |
+
+- **Chord error**: a node that makes curved edges has `chord_error`, the largest distance of an edge from its curve. There is no count of segments.
+- **Edge name**: a source gives all of its edges one `edge_name`, or none when it is empty. Later nodes keep the names (`doc/erhe/region_2d.md`
+  "Edge names"). A profile has no names of its own, so an outline of several names is a boolean of several sources.
+- **A formula outline** is a `formula_profile` into `region_from_profile`, for example the teeth of a gear, with up to 256 points. Where
+  an outline crosses itself, all that it winds around is inside. Sines of a formula are the platform's, rounded to the grid.
+- **A curve** is read in its own xy plane, as `sdf2d_from_curve` does (`Curve_outline_node` is the base of both), and the region
+  follows each edit of its path, its undo too. Its spans are captured on the main thread and divided by the chord error on the worker.
+- **Several links** into one region pin are united. When a union fails, the payload has no region and the reason (`Geometry_payload::region_status`),
+  which no further link hides, and the node that reads the pin refuses its input with it.
+- **Missing inputs**: a link whose source gives no region is refused, also beside links that give one. `region_boolean`
+  with one input unlinked passes the other on.
+- **Problems**: a wrong value, or a `Region_status` other than `ok`, gives no output and a warning (`get_evaluation_problem()`), which refuses a level
+  kit shape that uses the output. A region without loops, as of a shrinking offset, is a value: the node says that it is empty.
+  Corners that `region_fillet` leaves sharp, as their edges are too short, are a warning with their count, beside the region.
+- **Preview**: the triangulated region as a flat mesh with a front and a back (`make_region_geometry()`), drawn as other meshes are.
+- **MCP** gives `loop_count` (the holes too), `hole_count`, `point_count`, `area`, `bounds_min`, `bounds_max` and `edge_names`.
 
 ### Mesh report
 
@@ -1410,7 +1450,7 @@ An entry in the graph JSON, and an instance of it:
 - **Interface.** Each `group_input` / `group_output` node of the definition is
   one pin of the group node: `name`, `type` (`geometry`, `float`, `int`,
   `bool`, `vec3`, `vec4`, `mat4`, `material`, `points`, `instances`, `sdf`,
-  `sdf_function`, `part`, `profile`) and `order`. The pins sort by `order`,
+  `sdf_function`, `part`, `profile`, `leaf_arc`, `region`) and `order`. The pins sort by `order`,
   equal orders by node index, at most 32 inputs and 32 outputs
   (`erhe::graph::max_pin_count`). The `shape_output` of a level kit shape gives
   the output `mesh` when no `group_output` gives a mesh or parts
@@ -1695,7 +1735,9 @@ not available in these tests.
 (`Mesh_report_nodes.*`) cover the report and the refusals, and the smoke test
 section `mesh_report` the MCP argument and the Output node.
 `Mesh_clearance.*`, `Mesh_measure_nodes.*` and the smoke test section
-`mesh_measure` cover `mesh_measure` and `mesh_clearance`.
+`mesh_measure` cover `mesh_measure` and `mesh_clearance`. `Region_nodes.*` and
+the section `region_nodes` cover the region nodes; with `--shots` the section
+saves pictures of them and their previews.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
@@ -1954,6 +1996,7 @@ src/editor/geometry_graph/
     nodes/
         block_part_node                   -- base of the nodes that are one block call with a table of inputs
         boolean_node                      -- CSG union / intersection / difference
+        curve_outline_node                -- base of the nodes that read a closed scene curve
         conway_node                       -- all 9 Conway operators via enum + per-operator ratio
         extrusion_node                    -- an outline moved along an axis, as a kit part
         faces_nodes                       -- facets over a list of points, and the weld of parts
@@ -1974,6 +2017,9 @@ src/editor/geometry_graph/
         mesh_measure_nodes                -- mesh_measure and mesh_clearance
         nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, stem, tube, rock piece, wind branch, leaf coordinate
         passthrough_node
+        region_from_curve_node            -- region_from_curve: the inside of a scene curve
+        region_nodes                      -- the other region sources and operations ("Regions")
+        region_outline                    -- what the two share
         sdf_curve_profile_node            -- sdf2d_from_curve: a scene curve as a 2D profile
         sdf_function_from_grid_node       -- sdf grid -> SDF function; ERHE_VOXEL_LIBRARY=openvdb only
         sdf_function_node                 -- one class for every erhe::sdf function descriptor

@@ -66,6 +66,7 @@
 #include "windows/editor_windows.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/region_2d.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_graphics/image_writer.hpp"
@@ -271,6 +272,24 @@ namespace {
     }
     if (const std::shared_ptr<const Kit_leaf_arc> arc = payload.get_leaf_arc(); arc) {
         return json{{"type", "leaf_arc"}, {"length", arc->length}};
+    }
+    if (const std::shared_ptr<const erhe::geometry::Region_2d> region = payload.get_region(); region) {
+        const std::span<const erhe::geometry::Region_loop> loops = region->get_loops();
+        json result{
+            {"type",        "region"},
+            {"loop_count",  loops.size()}, // the holes too
+            {"hole_count",  std::ranges::count(loops, erhe::geometry::Region_loop_kind::hole, &erhe::geometry::Region_loop::kind)},
+            {"point_count", region->get_points().size()},
+            {"area",        erhe::geometry::region_area(*region)},
+            {"edge_names",  std::vector<std::string>(region->get_names().begin(), region->get_names().end())}
+        };
+        glm::dvec2 bounds_min{0.0};
+        glm::dvec2 bounds_max{0.0};
+        if (erhe::geometry::region_bounds(*region, bounds_min, bounds_max)) {
+            result["bounds_min"] = {bounds_min.x, bounds_min.y};
+            result["bounds_max"] = {bounds_max.x, bounds_max.y};
+        }
+        return result;
     }
     if (!payload.has_value()) {
         return json{{"type", "empty"}};

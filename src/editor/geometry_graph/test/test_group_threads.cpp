@@ -147,6 +147,11 @@ TEST(Detached_group_threads, two_part_instances)
     check_two_instances(editor::test::make_part_definition(), {"width", "height", "depth", "lean"}, 300);
 }
 
+TEST(Detached_group_threads, two_region_instances)
+{
+    check_two_instances(editor::test::make_region_definition(), {"size", "offset"}, 30);
+}
+
 TEST(Detached_group_threads, two_boolean_instances)
 {
     check_two_instances(editor::test::make_boolean_definition(), {"size", "offset"}, 50);

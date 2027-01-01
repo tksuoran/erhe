@@ -16,6 +16,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   reported with its edge counts and not published.
 - Geometry graph nodes **Mesh Measure** (volume, area, size and closed) and **Mesh Clearance** (least distance of two meshes and whether they
   overlap).
+- Geometry graph **Regions**: outlines with holes in a plane, from rectangles, circles, ellipses, slots, polygons, profiles and closed scene curves,
+  with Boolean, Offset, Fillet, Transform and Simplify nodes and names for edges.
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.

@@ -66,7 +66,7 @@ using Geometry_group_materials = std::map<std::string, std::shared_ptr<erhe::pri
 // The type names of Geometry_pin_key values in graph JSON, in key order.
 [[nodiscard]] auto get_geometry_pin_type_names() -> const std::vector<std::string>&;
 [[nodiscard]] auto geometry_pin_type_name(std::size_t key) -> const std::string&;
-// Those that a pin of a group can have, the first of the names above: a member of a kit shape and a seed go through no group.
+// Those that a pin of a group can have, in the same order: a member of a kit shape and a seed go through no group.
 [[nodiscard]] auto get_geometry_group_pin_type_names() -> const std::vector<std::string>&;
 [[nodiscard]] auto is_geometry_group_pin_type(std::size_t key) -> bool;
 [[nodiscard]] auto geometry_group_pin_key_from_type_name(std::string_view name) -> std::optional<std::size_t>;

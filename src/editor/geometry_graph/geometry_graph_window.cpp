@@ -1429,6 +1429,24 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "geometry_part",    .label = "Geometry Part"}
             }
         },
+        // Outlines with holes in the xy plane.
+        Palette_category{
+            .name    = "Regions",
+            .entries = {
+                Palette_entry{.type_name = "region_rectangle",    .label = "Region Rectangle"},
+                Palette_entry{.type_name = "region_circle",       .label = "Region Circle"},
+                Palette_entry{.type_name = "region_ellipse",      .label = "Region Ellipse"},
+                Palette_entry{.type_name = "region_slot",         .label = "Region Slot"},
+                Palette_entry{.type_name = "region_polygon",      .label = "Region Polygon"},
+                Palette_entry{.type_name = "region_from_profile", .label = "Region from Profile"},
+                Palette_entry{.type_name = "region_from_curve",   .label = "Region from Curve"},
+                Palette_entry{.type_name = "region_boolean",      .label = "Region Boolean"},
+                Palette_entry{.type_name = "region_offset",       .label = "Region Offset"},
+                Palette_entry{.type_name = "region_fillet",       .label = "Region Fillet"},
+                Palette_entry{.type_name = "region_transform",    .label = "Region Transform"},
+                Palette_entry{.type_name = "region_simplify",     .label = "Region Simplify"}
+            }
+        },
         // The pieces of trees, leaves and rocks, and the wind data of parts.
         Palette_category{
             .name    = "Nature",

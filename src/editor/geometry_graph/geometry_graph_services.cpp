@@ -13,6 +13,7 @@
 #include "geometry_graph/nodes/geometry_source_nodes.hpp"
 #include "geometry_graph/nodes/lattice_node.hpp"
 #include "geometry_graph/nodes/material_node.hpp"
+#include "geometry_graph/nodes/region_from_curve_node.hpp"
 #include "geometry_graph/nodes/sdf_curve_profile_node.hpp"
 #include "geometry_graph/nodes/sdf_function_output_node.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
@@ -51,6 +52,7 @@ auto Geometry_graph_services::make_node(const std::string_view type_name) -> std
     if (type_name == "sdf_raymarch")        { return std::make_shared<Sdf_raymarch_node>       (); }
     if (type_name == "sdf_function_output") { return std::make_shared<Sdf_function_output_node>(m_context); }
     if (type_name == "sdf2d_from_curve")    { return std::make_shared<Sdf_curve_profile_node>  (m_context); }
+    if (type_name == "region_from_curve")   { return std::make_shared<Region_from_curve_node>  (m_context); }
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
     if (type_name == "sdf_grid_from_function") { return std::make_shared<Sdf_rasterize_node>(); } // plans its box with the raymarch node's code
 #endif

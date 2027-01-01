@@ -429,6 +429,17 @@ def section_every_node_type():
     check(S, "mesh_measure reads a closed box", closed is True, f"closed={closed}")
     check(S, "mesh_clearance of a box with itself overlaps", overlap is True, f"overlap={overlap}")
 
+    # Regions: a plate with a hole, offset.
+    fresh_graph()
+    plate, hole, cut, grown = [add_node(name)["id"] for name in ("region_rectangle", "region_circle", "region_boolean", "region_offset")]
+    set_param(hole, {"radius": 0.25})
+    set_param(cut, {"operation": "difference"})
+    connect(plate, 0, cut, 0)
+    connect(hole, 0, cut, 1)
+    connect(cut, 0, grown, 0)
+    region = out_payload(grown)
+    check(S, "region nodes give a plate with a hole", region.get("type") == "region" and region.get("hole_count") == 1 and 1.0 < region.get("area", 0.0) < 1.44, str(region))
+
     # Groups: author the asset file directly, then use it.
     ensure_group_assets()
     fresh_graph()
@@ -1717,8 +1728,8 @@ def section_linked_inputs():
                 covered.setdefault((type_name, name), False)
             if not pins:
                 continue
-            if type_name in ("switch_geometry", "switch_part", "switch_profile"):  # the index reaches a linked option
-                option = add_node({"switch_geometry": "mesh_box", "switch_part": "box", "switch_profile": "profile"}[type_name])["id"]
+            if type_name in ("switch_geometry", "switch_part", "switch_profile", "switch_region"):  # the index reaches a linked option
+                option = add_node({"switch_geometry": "mesh_box", "switch_part": "box", "switch_profile": "profile", "switch_region": "region_circle"}[type_name])["id"]
                 connect(option, 0, node_id, 6)
             checked_types += 1
             settle()
@@ -2555,6 +2566,177 @@ def section_mesh_measure():
     mutate("set_geometry_graph_target", {"graph_mesh": ""})
     mutate("close_scene", {"scene_name": loaded})
     scene_path.unlink(missing_ok=True)
+
+
+def section_region_nodes():
+    """The region nodes: what each gives, undo and redo of every parameter, several links, edge names, warnings, the previews, a
+    group, a scene curve that an edit changes, save and load."""
+    S = "region_nodes"
+    sn = scene_name_of_test()
+    types = ["region_rectangle", "region_circle", "region_ellipse", "region_slot", "region_polygon", "region_from_profile", "region_from_curve",
+             "region_boolean", "region_offset", "region_fillet", "region_transform", "region_simplify"]
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    check(S, "the palette has each type", all(palette.get(name) == "Regions" for name in types) and palette.get("switch_region") == "Switch", str({name: palette.get(name) for name in types}))
+
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    fresh_graph()
+    asset_name = _current_graph_name
+    node = {name: add_node(name)["id"] for name in types}
+    rows, choice, size = add_node("formula_profile")["id"], add_node("switch_region")["id"], add_node("float")["id"]
+
+    def corners(half):
+        return [{"position": [x, y, 0.0], "in": [0.0, 0.0, 0.0], "out": [0.0, 0.0, 0.0], "kind": "corner"} for x, y in ((-half, -half), (half, -half), (half, half), (-half, half))]
+
+    def near(x, expected, tolerance=1.0e-4):
+        return x is not None and abs(x - expected) <= tolerance
+
+    def area(name):
+        return out_payload(node[name]).get("area")
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    def wait_area(node_id, expected):
+        for _ in range(600):  # an edit of a curve reaches the graph by a message
+            if near(out_payload(node_id).get("area"), expected):
+                return True
+            wait_frames(1)
+        return False
+
+    check(S, "a node without its region tells so", warnings(node["region_offset"]) == ["No output: The input region has no link"], str(warnings(node["region_offset"])))
+    curve = call("create_curve", {"scene_name": sn, "name": "region outline", "closed": True, "points": corners(0.5)})
+    set_param(size, {"value": 0.25})
+    set_param(rows, {"rows": ["r = 0.5 - 0.1 * (floor(i / 2) % 2)", "r * cos(-2 * pi * i / n); r * sin(-2 * pi * i / n)"], "count": 48})
+    connect(rows, 0, node["region_from_profile"], 0)
+    connect(node["region_rectangle"], 0, node["region_boolean"], 0)
+    connect(node["region_circle"], 0, node["region_boolean"], 1)
+    connect(node["region_slot"], 0, node["region_boolean"], 1)
+    connect(size, 0, node["region_circle"], 0)
+    for name in ("region_offset", "region_fillet", "region_transform"):
+        connect(node["region_boolean"], 0, node[name], 0)
+    connect(node["region_from_profile"], 0, node["region_simplify"], 0)
+    connect(node["region_transform"], 0, choice, 1)
+    connect(node["region_ellipse"], 0, choice, 2)
+
+    # Each parameter of each type: a value, undo, redo. The second values all give a region.
+    sweeps = {
+        "region_rectangle": {"size_x": 2.0, "size_y": 1.5, "corner_radius": 0.25, "chord_error": 0.01, "edge_name": "rim"},
+        "region_circle": {"radius": 0.75, "chord_error": 0.01, "edge_name": "bore"},
+        "region_ellipse": {"radius_x": 0.75, "radius_y": 0.5, "chord_error": 0.01, "edge_name": "oval"},
+        "region_slot": {"length": 1.75, "width": 0.125, "chord_error": 0.01, "edge_name": "slot"},
+        "region_polygon": {"sides": 5, "circumradius": 0.75, "corner_radius": 0.125, "chord_error": 0.01, "edge_name": "side"},
+        "region_from_profile": {"edge_name": "teeth"},
+        "region_from_curve": {"curve": "region outline", "chord_error": 0.01, "edge_name": "curve"},
+        "region_boolean": {"operation": "difference"},
+        "region_offset": {"delta": 0.05, "miter_limit": 2.0, "chord_error": 0.01, "join": "round"},
+        "region_fillet": {"radius": 0.02, "least_turn": 40.0, "chord_error": 0.002, "mode": "chamfer", "corners": "convex"},
+        "region_transform": {"x": 0.5, "y": -0.5, "rotation": 30.0, "scale_x": 2.0, "scale_y": 0.5, "mirror": "x"},
+        "region_simplify": {"tolerance": 0.01},
+    }
+    parameters = lambda node_id: node_by_id(get_graph(), node_id)["parameters"]
+    same = lambda a, b: near(a, b, 1.0e-6) if isinstance(b, float) else (a == b)
+    for name, values in sweeps.items():
+        before = parameters(node[name])
+        wrong = [] if set(values) == set(before) else [f"keys {sorted(before)}"]
+        for key, value in values.items():
+            set_param(node[name], {key: value})
+            set_one = parameters(node[name])
+            undo()
+            undone = parameters(node[name])
+            redo()
+            if not (same(set_one[key], value) and undone == before and parameters(node[name]) == set_one):
+                wrong.append(key)
+            before = set_one
+        check(S, f"{name}: each parameter with undo and redo, and a region", not wrong and out_payload(node[name]).get("type") == "region" and warnings(node[name]) == [],
+              f"{wrong}, {out_payload(node[name])}, {warnings(node[name])}")
+
+    plate = out_payload(node["region_boolean"])
+    rim, hole = 3.0 - (0.0625 * (4.0 - 3.14159265)), 3.14159265 * 0.0625
+    cross = 0.125 * (1.75 - 0.5)  # of the slot beside the round hole, roughly
+    check(S, "two links into b are one hole with both names", plate.get("hole_count") == 1 and plate.get("loop_count") == 2 and sorted(plate.get("edge_names", [])) == ["bore", "rim", "slot"], str(plate))
+    check(S, "its area and bounds", near(plate.get("area"), rim - hole - cross, 0.02) and plate.get("bounds_min") == [-1.0, -0.75] and plate.get("bounds_max") == [1.0, 0.75], str(plate))
+    check(S, "a linked radius wins over the constant", near(area("region_circle"), hole, 0.02), str(area("region_circle")))
+    check(S, "a transform scales the area and moves it", near(area("region_transform"), plate["area"]), f"{area('region_transform')}")
+    disconnect(node["region_slot"], 0, node["region_boolean"], 1)
+    check(S, "without one link the other is cut", near(area("region_boolean"), rim - hole, 0.02) and sorted(out_payload(node["region_boolean"])["edge_names"]) == ["bore", "rim"], str(out_payload(node["region_boolean"])))
+    undo()
+    check(S, "undo of the disconnect", out_payload(node["region_boolean"]) == plate)
+    check(S, "a switch gives a region on", out_payload(choice) == out_payload(node["region_transform"]), str(out_payload(choice)))
+    error = connect_expect_error(node["region_circle"], 0, rows, 0)
+    check(S, "a region does not link to a profile", error is not None, str(error))
+    error = call_expect_error("geometry_graph_set_parameter", {"node_id": node["region_boolean"], "parameters": {"operation": "both"}})
+    check(S, "an unknown operation is refused", error is not None and "union" in str(error), str(error))
+
+    set_param(node["region_fillet"], {"radius": 1.0, "corners": "convex"})
+    kept = warnings(node["region_fillet"])
+    check(S, "corners a fillet keeps are a warning with their count", len(kept) == 1 and kept[0].endswith("corners stay sharp: their edges are too short for the radius") and out_payload(node["region_fillet"]).get("type") == "region", str(kept))
+    undo()
+    set_param(node["region_circle"], {"chord_error": 0.0})
+    check(S, "a wrong value gives no region and its reason, here and after it",
+          warnings(node["region_circle"]) == ["No output: The chord error is 0 m; it takes 0.000001 or more"] and out_payload(node["region_circle"]) == {"type": "empty"}
+          and warnings(node["region_boolean"]) == ["No output: The input b is linked to Region Circle, which gives no region"], f"{warnings(node['region_circle'])} {warnings(node['region_boolean'])}")
+    undo()
+    set_param(node["region_offset"], {"delta": -2.0})
+    nothing = out_payload(node["region_offset"])
+    check(S, "nothing left is a region without loops and no warning", nothing.get("type") == "region" and nothing.get("loop_count") == 0 and nothing.get("area") == 0.0 and warnings(node["region_offset"]) == [], str(nothing))
+    undo()
+
+    for k, node_id in enumerate([*node.values(), choice, rows, size]):
+        place(node_id, (k % 5) * 400, (k // 5) * 640)
+    preview_zoom(0.5)
+    previews = preview_settle()[2]
+    check(S, "every region node has a preview", all(node_id in previews for node_id in (*node.values(), choice)), str(sorted(previews)))
+    screenshot("logs/smoke_regions.png")
+    if SHOTS:
+        call("geometry_graph_select_nodes", {"node_ids": [node["region_fillet"]]})
+        mutate("set_window_visibility", {"title": "Node Properties", "visible": True, "focus": True})
+        wait_frames(10)
+        screenshot("logs/smoke_region_properties.png")
+        mutate("set_window_visibility", {"title": "Node Properties", "visible": False})
+
+    check(S, "a curve gives the region in it", near(area("region_from_curve"), 1.0), str(area("region_from_curve")))
+    call("set_curve", {"scene_name": sn, "curve_id": curve["id"], "points": corners(0.75)})
+    check(S, "an edit of the curve reaches the region", wait_area(node["region_from_curve"], 2.25), str(area("region_from_curve")))
+    undo()
+    check(S, "its undo too", wait_area(node["region_from_curve"], 1.0), str(area("region_from_curve")))
+    round_points = corners(0.5)
+    handle = 0.5 * 0.5522847498
+    for point, (x, y, dx, dy) in zip(round_points, ((0.5, 0.0, 0.0, handle), (0.0, 0.5, -handle, 0.0), (-0.5, 0.0, 0.0, -handle), (0.0, -0.5, handle, 0.0))):
+        point.update({"position": [x, y, 0.0], "in": [-dx, -dy, 0.0], "out": [dx, dy, 0.0], "kind": "smooth"})
+    call("set_curve", {"scene_name": sn, "curve_id": curve["id"], "points": round_points})
+    set_param(node["region_from_curve"], {"chord_error": 0.0001})
+    quarter = 3.14159265 * 0.25
+    check(S, "a round curve keeps within the chord error", wait_area(node["region_from_curve"], quarter), str(area("region_from_curve")))  # a fourth of a thousandth too
+    fine = out_payload(node["region_from_curve"])["point_count"]
+    set_param(node["region_from_curve"], {"chord_error": 0.01})
+    coarse = out_payload(node["region_from_curve"])
+    check(S, "a larger chord error gives fewer points", coarse["point_count"] < fine and 0.0 <= quarter - coarse["area"] <= 0.01 * 3.15, f"{fine}, {coarse}")
+
+    before = graph_shape()
+    values = {name: out_payload(node[name]) for name in types}
+    members = [node[name] for name in types if name not in ("region_circle", "region_from_curve")]
+    instance = group_selected(members)
+    pins = node_by_id(get_graph(), instance["id"])["group"]["interface"]
+    check(S, "a group of the nodes gives the region on", out_payload(choice) == values["region_transform"] and {"name": "b", "type": "region"}.items() <= next(pin for pin in pins["inputs"] if pin["type"] == "region").items(), f"{pins}, {out_payload(choice)}")
+    undo()
+    check(S, "undo gives the graph back", graph_shape() == before, first_difference(graph_shape(), before))
+
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_region_nodes.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_region_nodes"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
+    wait_area(by_type["region_from_curve"], values["region_from_curve"]["area"])
+    after = {name: out_payload(by_type[name]) for name in types}
+    check(S, "the loaded nodes give the same regions", after == values, str([name for name in types if after[name] != values[name]]))
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
+    # Behind another tab, as in the default layout: the sections after this one build no previews.
+    call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
 def subdivide_measurement(S):
@@ -6914,6 +7096,7 @@ def main():
         section_output_edge_cases,
         section_mesh_report,
         section_mesh_measure,
+        section_region_nodes,
         section_multilink_partial_disconnect,
         section_invalid_connects,
         section_link_types,

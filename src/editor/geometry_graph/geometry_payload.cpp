@@ -4,6 +4,7 @@
 #include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/region_2d.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_sdf/sdf_function.hpp"
 #include "erhe_verify/verify.hpp"
@@ -23,7 +24,7 @@ auto Geometry_payload::has_value() const -> bool
 
 auto Geometry_payload::is_intermediate() const -> bool
 {
-    return get_geometry() || get_points() || get_instances() || get_sdf();
+    return get_geometry() || get_points() || get_instances() || get_sdf() || get_region();
 }
 
 auto Geometry_payload::get_geometry() const -> std::shared_ptr<erhe::geometry::Geometry>
@@ -114,6 +115,12 @@ auto Geometry_payload::get_leaf_arc() const -> std::shared_ptr<const Kit_leaf_ar
 {
     const std::shared_ptr<const Kit_leaf_arc>* arc = std::get_if<std::shared_ptr<const Kit_leaf_arc>>(&value);
     return (arc != nullptr) ? *arc : std::shared_ptr<const Kit_leaf_arc>{};
+}
+
+auto Geometry_payload::get_region() const -> std::shared_ptr<const erhe::geometry::Region_2d>
+{
+    const std::shared_ptr<const erhe::geometry::Region_2d>* region = std::get_if<std::shared_ptr<const erhe::geometry::Region_2d>>(&value);
+    return (region != nullptr) ? *region : std::shared_ptr<const erhe::geometry::Region_2d>{};
 }
 
 auto are_geometry_pin_keys_compatible(const std::size_t source_key, const std::size_t sink_key) -> bool
@@ -305,6 +312,27 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
         if (rhs_part) {
             value = join_kit_parts(lhs_part, rhs_part);
         }
+        return *this;
+    }
+
+    if (std::holds_alternative<std::shared_ptr<const erhe::geometry::Region_2d>>(value) &&
+        std::holds_alternative<std::shared_ptr<const erhe::geometry::Region_2d>>(rhs.value)
+    ) {
+        if (region_status != erhe::geometry::Region_status::ok) {
+            return *this;
+        }
+        const std::shared_ptr<const erhe::geometry::Region_2d> lhs_region = get_region();
+        const std::shared_ptr<const erhe::geometry::Region_2d> rhs_region = rhs.get_region();
+        if (!lhs_region || (rhs.region_status != erhe::geometry::Region_status::ok)) {
+            *this = rhs;
+            return *this;
+        }
+        if (!rhs_region) {
+            return *this;
+        }
+        const std::shared_ptr<erhe::geometry::Region_2d> combined = std::make_shared<erhe::geometry::Region_2d>();
+        region_status = erhe::geometry::region_boolean(erhe::geometry::Region_operation::union_, *lhs_region, *rhs_region, *combined);
+        value = (region_status == erhe::geometry::Region_status::ok) ? std::shared_ptr<const erhe::geometry::Region_2d>{combined} : std::shared_ptr<const erhe::geometry::Region_2d>{};
         return *this;
     }
 

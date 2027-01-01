@@ -113,7 +113,8 @@ All three are driven by the change, never by a poll:
   profile: it captures the path in the curve's local xy plane and re-captures
   on each `curve_changed` message with a path change, so an edit, its undo
   and its redo re-evaluate the graph; a move of the curve changes nothing
-  (`doc/editor/geometry_nodes.md` "Node types").
+  (`doc/editor/geometry_nodes.md` "Node types"). `region_from_curve` makes a 2D
+  region of it in the same way ("Regions" there).
 
 ## Creating a curve
 

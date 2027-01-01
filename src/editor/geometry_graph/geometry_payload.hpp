@@ -9,7 +9,11 @@
 #include <variant>
 #include <vector>
 
-namespace erhe::geometry  { class Geometry; }
+namespace erhe::geometry {
+    class Geometry;
+    class Region_2d;
+    enum class Region_status : unsigned int;
+}
 namespace erhe::primitive { class Material; }
 namespace erhe::sdf       { class Sdf_function; }
 namespace erhe::voxel     { class Grid; }
@@ -50,6 +54,7 @@ public:
     static constexpr std::size_t kit_seed         = 21;
     static constexpr std::size_t kit_check        = 22; // members of a kit shape, as 16 to 20
     static constexpr std::size_t kit_light_frame  = 23;
+    static constexpr std::size_t region           = 24; // a value again, as 1 to 15
 };
 
 // Points on "points" pins, scattered on a surface or by formulas; normals are parallel to them, or empty.
@@ -101,11 +106,12 @@ public:
         std::shared_ptr<const erhe::sdf::Sdf_function>,
         std::shared_ptr<const Kit_part_list>,
         std::shared_ptr<const Kit_profile>,
-        std::shared_ptr<const Kit_leaf_arc>
+        std::shared_ptr<const Kit_leaf_arc>,
+        std::shared_ptr<const erhe::geometry::Region_2d>
     >;
 
     [[nodiscard]] auto has_value    () const -> bool;
-    // Holds a mesh, points, instances or a grid: what a graph no window shows releases.
+    // Holds a mesh, points, instances, a grid or a region: what a graph no window shows releases.
     [[nodiscard]] auto is_intermediate() const -> bool;
     [[nodiscard]] auto get_geometry () const -> std::shared_ptr<erhe::geometry::Geometry>;
     [[nodiscard]] auto get_float    (float fallback = 0.0f) const -> float;
@@ -122,6 +128,7 @@ public:
     [[nodiscard]] auto get_part     () const -> std::shared_ptr<const Kit_part_list>;
     [[nodiscard]] auto get_profile  () const -> std::shared_ptr<const Kit_profile>;
     [[nodiscard]] auto get_leaf_arc () const -> std::shared_ptr<const Kit_leaf_arc>;
+    [[nodiscard]] auto get_region   () const -> std::shared_ptr<const erhe::geometry::Region_2d>; // null too for a failed union
 
     // Accumulation used when multiple links feed one input pin:
     // - empty += x adopts x
@@ -131,16 +138,19 @@ public:
     // - SDF grids union into a newly allocated grid (matching voxel sizes only)
     // - SDF functions union into a new tree node referencing both trees
     // - part lists join in link order, sharing both lists
+    // - regions union into a new region; a failed union leaves no region and its region_status, which later links keep
     // - materials, profiles and leaf arcs keep the first connected value
     auto operator+=(const Geometry_payload& rhs) -> Geometry_payload&;
 
-    // Meshes, points, instances, grids, functions, part lists, profiles, leaf arcs and materials are equal when they are the same object.
+    // Meshes, points, instances, grids, functions, part lists, profiles, leaf arcs, regions and materials are equal when they are the same object.
     [[nodiscard]] auto operator==(const Geometry_payload& rhs) const -> bool = default;
 
     Variant value{};
     // Of a geometry: corner_normals only where its corner normals fit its surface, as those of the level kit's parts do. A
     // node that makes another surface leaves it at point_normals: the operators interpolate or copy the corner normals.
     erhe::primitive::Normal_style normal_style{erhe::primitive::Normal_style::point_normals};
+    // Of a region: why operator+=() could not unite the links. The node that reads the pin refuses its input with it.
+    erhe::geometry::Region_status region_status{};
 };
 
 // Whether an output of the one type feeds an input of the other: the same type, int to float, and bool to int.

@@ -94,6 +94,7 @@ with one `shape_output` node.
   points of the outline, and `i`, from 0 to the `piece count`, for which the pieces
   repeat: `i i+1 n-2-i n-1-i` are the quads of a band whose outline runs along
   one side and back along the other, and `0 i+1 i+2` a fan.
+- The region nodes but `region_from_curve` may be used (`doc/editor/geometry_nodes.md` "Regions").
 - `formula_points` makes the points of a `loft` or a `sweep` by formulas
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
   index to the next, such as a length summed over stations, is a named row there or

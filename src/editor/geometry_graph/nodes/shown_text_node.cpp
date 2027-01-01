@@ -11,7 +11,12 @@ namespace editor {
 
 auto Shown_text_node::get_shown() -> const Shown&
 {
-    Shown_state state{.graph_change_count = get_graph_change_count(), .dirty_mark_count = get_dirty_mark_count(), .output_revision = get_output_revision()};
+    Shown_state state{
+        .graph_change_count = get_graph_change_count(),
+        .dirty_mark_count   = get_dirty_mark_count(),
+        .output_revision    = get_output_revision(),
+        .is_released        = has_released_input() || has_released_output()
+    };
     for (const erhe::graph::Pin& pin : get_input_pins()) {
         for (const erhe::graph::Link* const link : pin.get_links()) {
             state.dirty_mark_count += static_cast<const Geometry_graph_node*>(link->get_source()->get_owner_node())->get_dirty_mark_count();

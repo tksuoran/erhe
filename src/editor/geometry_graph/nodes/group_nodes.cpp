@@ -273,10 +273,11 @@ void Group_interface_node::pin_imgui()
         graph_text_line();
         ImGui::Text("Type: %s", geometry_pin_type_name(m_pin.key).c_str());
     } else {
-        int type_index = static_cast<int>(m_pin.key) - 1;
+        const std::vector<std::string>& type_names = get_geometry_group_pin_type_names();
+        int type_index = static_cast<int>(std::ranges::find(type_names, geometry_pin_type_name(m_pin.key)) - type_names.begin());
         graph_parameter_row("Type");
-        if (imgui_enum_combo("type", type_index, get_geometry_group_pin_type_names(), content_scale())) {
-            read_parameters(nlohmann::json{{"type", get_geometry_group_pin_type_names().at(static_cast<std::size_t>(type_index))}});
+        if (imgui_enum_combo("type", type_index, type_names, content_scale())) {
+            read_parameters(nlohmann::json{{"type", type_names.at(static_cast<std::size_t>(type_index))}});
         }
     }
     graph_parameter_row("Order");
