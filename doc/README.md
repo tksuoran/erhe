@@ -290,6 +290,7 @@ flowchart TD
 - [erhe/property_inventory.md](erhe/property_inventory.md) (stable): Inventory of every property-system registration per item type
 - [erhe/property_system.md](erhe/property_system.md) (stable): erhe::property dependency-property system design record (D-labels cited from code)
 - [erhe/raytrace.md](erhe/raytrace.md) (stable): GPU ray-query raytracing
+- [erhe/region_2d.md](erhe/region_2d.md) (experimental): 2D regions with holes: fixed-point grid, canonical form, booleans, offsets, fillets, edge names, triangulation
 - [erhe/renderer.md](erhe/renderer.md) (stable): GPU rendering utilities for debug visualization and text overlay in 3D viewports
 - [erhe/rendergraph.md](erhe/rendergraph.md) (stable): A directed acyclic graph (DAG) framework for organizing rendering operations
 - [erhe/ring_buffer_memory.md](erhe/ring_buffer_memory.md) (mostly stable): Bounded ring-buffer memory for scene loads

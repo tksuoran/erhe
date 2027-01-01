@@ -84,6 +84,9 @@ Guarded choke points (each takes the lock internally):
   (mesh-local loops + attribute binds; mesh.cpp `connect()`/`copy()` are
   serial at the pin) and runs UNLOCKED, so per-facet unwraps of different
   meshes parallelize across workers
+- `region_triangulate()`: the constrained Delaunay `GEO::CDT2d`, which runs on
+  the calling thread alone but takes random numbers from
+  `GEO::Numeric::random_int32()`, one generator for the whole process
 - `Json_library` polyhedron load (mesh_repair) in the editor
 - editor `Mesh_operation::make_entries` additionally wraps the whole
   geometry-operation callback (belt and suspenders for operations not listed

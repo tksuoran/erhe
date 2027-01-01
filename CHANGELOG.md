@@ -37,6 +37,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::geometry`: `compute_mesh_report()` (`mesh_report.hpp`) gives closedness, boundary and non-manifold edge counts, components with genus,
   signed volume, area and bounds of a mesh (`doc/erhe/geometry.md` "Mesh report").
+- `erhe::geometry`: `Region_2d` (`region_2d.hpp`), outlines with holes on a fixed-point grid, with named edges: `region_from_polylines()`,
+  `region_boolean()`, `region_offset()`, `region_fillet()`, `region_chamfer()`, `region_simplify()`, `region_transform()`, area and bounds,
+  `region_shared_points()`, and `region_triangulate()` (`region_triangulate.hpp`), all with equal results on every platform (`doc/erhe/region_2d.md`).
 - `erhe::geometry`: `compute_mesh_clearance()` and `compute_triangle_clearance()` (`mesh_clearance.hpp`) give the least distance between two
   meshes, whether they overlap, and the closest points (`doc/erhe/geometry.md` "Mesh clearance").
 - `erhe::property`: `Sealed_write_scope`, for a reader that finishes items which the file locks (`doc/erhe/item.md` "Locks of a loaded tree").

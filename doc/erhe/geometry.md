@@ -381,6 +381,12 @@ runs (so `geogram_lock()` is not needed).
 - The result is false when a mesh has no triangle. Equal inputs give equal
   results to the bit, and swapped arguments the same distance.
 
+## 2D regions
+
+`Region_2d` (`erhe_geometry/region_2d.hpp`) holds outlines with holes in a
+plane, with booleans, offsets, fillets and a triangulation
+([region_2d.md](region_2d.md)).
+
 ## Notes
 - Operations that run a Geogram algorithm refuse a mesh it cannot take with `Geogram_input_error` (`doc/erhe/geogram.md` "Input check").
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.

@@ -31,6 +31,8 @@ add_executable(${_target}
     test_mesh_clearance.cpp
     test_mesh_report.cpp
     test_plane_intersection.cpp
+    test_region_2d.cpp
+    test_region_triangulate.cpp
     test_selective_operation_normals.cpp
     test_remesh.cpp
     test_repair.cpp

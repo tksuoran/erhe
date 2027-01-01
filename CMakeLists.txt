@@ -1146,6 +1146,27 @@ CPMAddPackage(
 
 erhe_optimize_target_in_debug(meshoptimizer)
 
+# Polygon booleans of erhe::geometry (doc/erhe/region_2d.md).
+CPMAddPackage(
+    NAME              clipper2
+    GIT_TAG           f7b9c8b0fa665fbe07f71b1ea02d5caa77712274 # main 2026-12-30: 3.0.0 and 15 fixes, several of them for rounded crossings
+    GITHUB_REPOSITORY PolyClipping/Clipper2
+    SOURCE_SUBDIR     CPP
+    EXCLUDE_FROM_ALL  TRUE
+    SYSTEM            TRUE
+    OPTIONS
+        "CLIPPER2_UTILS OFF"
+        "CLIPPER2_EXAMPLES OFF"
+        "CLIPPER2_TESTS OFF"
+        "CLIPPER2_USINGZ OFF"
+)
+# Clipper2 makes its own warnings errors, which a newer compiler than upstream's then fails on.
+get_target_property(_clipper2_compile_options Clipper2 COMPILE_OPTIONS)
+list(REMOVE_ITEM _clipper2_compile_options -Werror /WX)
+set_target_properties(Clipper2 PROPERTIES COMPILE_OPTIONS "${_clipper2_compile_options}")
+
+erhe_optimize_target_in_debug(Clipper2)
+
 CPMAddPackage(
     NAME              wuffs
     GIT_TAG           f2828ab7f9c1df8ae4a0494ca623e69e0d99ef1e # main 2026-12-23

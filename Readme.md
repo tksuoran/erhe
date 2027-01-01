@@ -229,6 +229,7 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [bfxr2 port and data](https://github.com/increpare/bfxr2) | MIT | sound synthesizers |
 | [box3d](https://github.com/erincatto/box3d) | MIT | physics (Box3D backend) |
 | [bvh](https://github.com/madmann91/bvh) | MIT | CPU ray tracing |
+| [clipper2](https://github.com/PolyClipping/Clipper2) | BSL-1.0 | polygon booleans |
 | [concurrentqueue](https://github.com/cameron314/concurrentqueue) | BSD-2-Clause OR BSL-1.0 | lock-free queue of buffer transfers |
 | [cpp-terminal](https://github.com/jupyter-xeus/cpp-terminal) | MIT | terminal input |
 | [cpptrace](https://github.com/jeremy-rifkin/cpptrace) | MIT | stack traces in error reports |

@@ -19,6 +19,7 @@ erhe_target_sources_grouped(
     erhe_geometry/geometry_serialization.cpp
     erhe_geometry/geometry_serialization.hpp
     erhe_geometry/geometry_tangents.cpp
+    erhe_geometry/int128.hpp
     erhe_geometry/mesh_clearance.cpp
     erhe_geometry/mesh_clearance.hpp
     erhe_geometry/mesh_report.cpp
@@ -26,6 +27,12 @@ erhe_target_sources_grouped(
     erhe_geometry/normal_style.hpp
     erhe_geometry/plane_intersection.cpp
     erhe_geometry/plane_intersection.hpp
+    erhe_geometry/region_2d.cpp
+    erhe_geometry/region_2d.hpp
+    erhe_geometry/region_builder.cpp
+    erhe_geometry/region_builder.hpp
+    erhe_geometry/region_triangulate.cpp
+    erhe_geometry/region_triangulate.hpp
     erhe_geometry/self_intersection.cpp
     erhe_geometry/self_intersection.hpp
     erhe_geometry/topology.cpp
@@ -159,6 +166,7 @@ target_link_libraries(${_target}
         glm::glm-header-only
         erhe::math
     PRIVATE
+        Clipper2
         erhe::log
         erhe::profile
         erhe::verify

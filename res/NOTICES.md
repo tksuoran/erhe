@@ -28,9 +28,9 @@ one. Shader files and icons hold code of others, which `License.txt` lists.
 | `res/fonts/SourceSansPro-Regular.otf` | Copyright 2010, 2012, 2014 Adobe Systems Incorporated | OFL-1.1 (`res/fonts/OFL.txt`) | <http://www.adobe.com/type> | editor, power_deluxe, bfxr |
 | `res/fonts/SourceSansPro-Semibold.otf` | Copyright 2010, 2012, 2014 Adobe Systems Incorporated | OFL-1.1 (`res/fonts/OFL.txt`) | <http://www.adobe.com/type> | power_deluxe |
 | `res/power_deluxe/*.json` | Timo Suoranta (PowerBattle values) | no licence stated | <https://github.com/tksuoran/erhe> | power_deluxe |
-| `res/power_deluxe/power_deluxe.png, mask.png` | Timo Suoranta (PowerBattle) | no licence stated | <https://github.com/tksuoran/erhe> | power_deluxe |
 | `res/power_deluxe/images` | not stated | no licence stated | <https://github.com/tksuoran/erhe> | none |
 | `res/power_deluxe/map_new` | Timo Suoranta (PowerBattle) | no licence stated | <https://github.com/tksuoran/erhe> | power_deluxe |
+| `res/power_deluxe/power_deluxe.png, mask.png` | Timo Suoranta (PowerBattle) | no licence stated | <https://github.com/tksuoran/erhe> | power_deluxe |
 | `res/power_deluxe/shaders` | Timo Suoranta | no licence stated | <https://github.com/tksuoran/erhe> | power_deluxe |
 | `res/power_deluxe/sounds` | Timo Suoranta (PowerBattle) | no licence stated | <https://github.com/tksuoran/erhe> | power_deluxe |
 | `res/power_deluxe/store` | not stated | no licence stated | <https://github.com/tksuoran/erhe> | none |

@@ -92,6 +92,14 @@ Used by editor, power_deluxe or bfxr; which ones depends on the build options.
         Copyright: Copyright 2022 Arsene Perard-Gayot
         File:      LICENSE.txt of the package
 
+ * clipper2
+        Origin:    <https://github.com/PolyClipping/Clipper2>
+        Comes in:  fetched by CMake (CPM)
+        Used for:  polygon booleans
+        License:   BSL-1.0
+        Copyright: Copyright (c) 2010-2026 Angus Johnson
+        File:      LICENSE of the package
+
  * concurrentqueue
         Origin:    <https://github.com/cameron314/concurrentqueue>
         Comes in:  fetched by CMake (CPM)
