@@ -138,8 +138,10 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **B4 Region demonstrations and the window wall**: Done, eda0b1025 and 3b691348c. The shape is `architecture.window_row`, as `architecture.window_wall` is a shipped shape. `graph_demos_verify.py` 344 of 344, `editor_level_tests` 1343, `kit_shape_graph_verify.py --only-region` 13 of 13.
 - **C1 Tags**: Done, a2b65e3fa. `erhe_geometry_tests` 463, `editor_geometry_graph_tests` 998, `editor_level_tests` 1341, gltf 165, kit meshes against the earlier editor 0 of 1818 differ. Geogram's boolean keeps no facet attribute, so a cut with tags makes the same calls and carries them (`doc/erhe/geometry.md` "Facet tags").
 - **C2 Selection values and nodes**: Done, 1f0da5e64, reviewed by Fable. `erhe_geometry_tests` 481, `editor_geometry_graph_tests` 1008, smoke `tags,selections,every_node_type,linked_inputs` 1545 of 1545. The next nodes derive from `Selection_consumer_node`.
-- **C3 Selection consumers** (D5 consumers and highlight), in two coder runs: bevel, inset, delete; then extrude, material, crease and the highlight. kit: `prop.gear`, `prop.bracket`. (sonnet)
-- **D1 Modifiers** (D6), one operation per coder run. kit: `architecture.gutter`, `prop.crate_open`. (sonnet)
+- **C3 Selection consumers**: Done, 9221318a5 (bevel, inset, delete) and 587d7c70c (extrude, material, crease, highlight). `erhe_geometry_tests` 488, `editor_geometry_graph_tests` 1019, smoke `selection_consumers,linked_inputs,every_node_type` 1568 of 1568, `kit_shape_files_verify.py` 18 and 326, `normal_edit_verify.py --only move --only held` 359.
+- **C4 Selection demonstrations and shapes**: demos `tags_and_selection`, `selection_bevel_inset`; kit `prop.gear` (it must differ from the shipped `machine.gear`), `prop.bracket`. (fable)
+- **D1 Modifiers** (D6), in two coder runs: shell and mirror; then bend, twist, taper and decimate. (sonnet)
+- **D2 Modifier demonstration and shapes**: demo `modifiers`; kit `architecture.gutter`, `prop.crate_open`. (fable)
 - **F1 Demonstration scene and gallery.** `creation_28_region_workshop.py`, the gallery images of the five shapes, handed to the user to look at. (fable)
 - **F2 Final pass.** Whole `geometry_nodes_smoke_test.py` (also `--jobs 3`), `kit_shape_graph_verify.py`, `kit_shape_files_verify.py`, `sdf_function_verify.py`, `ctest`, builds of editor, example, hello_swap, power_deluxe, bfxr; `check_doc_links.py`, `check_source_rules.py`. Then this plan is reduced to what is left, or deleted.
 
@@ -186,3 +188,7 @@ Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 - A linked selection without a value refuses the node that reads it; an unlinked one means all, but for `delete_faces`.
 - The file format of the selection nodes (names, parameters, pins) is fixed from the first saved file on.
 - `architecture.window_row` refuses a sill and window too high for the wall, as `architecture.window_wall` does, and adapts the count and width of windows to the length.
+- `set_material` sets the kit's material slot of the faces. The Output node still publishes one material per mesh: several need a primitive and a material per slot in the published products, the bake and the node push, and a list of materials on the Output node. Bevel, inset, subdivide and boolean drop the slots, so materials are set last, by tag.
+- The preview of a node with a selection shows the result with what was taken in the highlight colour; without a link nothing is highlighted.
+- The Extrude tool keeps one copy of a vertex where two groups of faces touch only in that point, which makes a non-manifold edge; the node makes separate copies.
+- A bevel, inset or extrusion too large for the faces makes them cross, and no node tells it.
