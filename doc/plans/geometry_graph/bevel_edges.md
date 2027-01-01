@@ -182,12 +182,13 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
    - `clamp` welds by the measure with which the limit calls two vertices met.
    - A vertex facet that is in no plane is divided: along convex diagonals at a convex vertex, else as a fan around a centre (C17).
    - New facets have the tag `bevel` also when the source has no tags.
+   - Two or more edges between (found in step 6): the vertex on an inner edge "at the amount along it" leaves a point sticking out when the sides are
+     inset before the rim is bevelled. It goes where the plane of a bevel cuts that edge.
    - The limit depends on how a face is divided (down to two thirds), the solid does not.
-6. **Node, documents.** `selection_consumer_nodes.cpp:103 - 117`: options above, warnings (limit, skipped edges with the
-   reason per kind). `bevel_edges.hpp` keeps a short contract; the rules move to `doc/erhe/geometry.md` "bevel_edges"
-   and "Flat faces"; `doc/editor/geometry_nodes.md` "Bevel, inset and delete" (what a flat edge is for a bevel, the
-   limit, the idiom "uprights, then `top`" and why `between(top, side)` after uprights is limited);
-   `doc/editor/mesh_modeling.md`; `CHANGELOG.md`. Smoke `selection_consumers`; scripts x2 - x4 again with images.
+6. **Node, documents**: Done, 0d2040ad4. `loop_slide` is off for a new node. The library call takes 73 ms for the top rims of a plate with 100 round holes and
+   187 ms for an n-gon of 1000 corners. Left: the rules in `bevel_edges.hpp` move to `doc/erhe/geometry.md` (with step 5b), and counts of skipped edges
+   by reason in `Bevel_edges_result`, which the node now counts itself.
+   Inset Faces: `individual` takes each piece of a divided face for itself, thin pieces fold, and neither mode has a limit or a warning.
 7. **Concave facets of a result** (defect 4), outside the bevel: the attempt's `Flat_faces` division and
    `planar_mesh.*` as a function of its own (`divide_concave_facets(geometry)`), called by the nodes' finish for what goes
    to `geometry_part`, never inside `bevel_edges()`. `inset_faces` gets the ring-by-faces treatment in a plan of its own
