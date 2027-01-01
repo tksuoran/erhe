@@ -1399,7 +1399,11 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "set_material", .label = "Set Material"},
                 Palette_entry{.type_name = "set_crease",   .label = "Set Crease"},
                 Palette_entry{.type_name = "shell",        .label = "Shell"},
-                Palette_entry{.type_name = "mirror",       .label = "Mirror"}
+                Palette_entry{.type_name = "mirror",       .label = "Mirror"},
+                Palette_entry{.type_name = "bend",         .label = "Bend"},
+                Palette_entry{.type_name = "twist",        .label = "Twist"},
+                Palette_entry{.type_name = "taper",        .label = "Taper"},
+                Palette_entry{.type_name = "decimate",     .label = "Decimate"}
             }
         },
         // The "Conway" category is inserted below, built from the operator

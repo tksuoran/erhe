@@ -2,6 +2,8 @@
 
 #include "geometry_graph/nodes/selection_consumer_node.hpp"
 
+#include "erhe_geometry/operation/decimate.hpp"
+#include "erhe_geometry/operation/deform_simple.hpp"
 #include "erhe_geometry/operation/shell.hpp"
 
 #include <glm/glm.hpp>
@@ -62,6 +64,74 @@ private:
         glm::vec3 normal       {1.0f, 0.0f, 0.0f};
         bool      keep_original{true};
         float     weld_distance{0.0001f};
+    };
+
+    [[nodiscard]] static auto read_fields(const nlohmann::json& in, Fields& io_fields) -> std::string;
+    [[nodiscard]] static auto check_fields(const Fields& fields) -> std::string;
+    [[nodiscard]] auto get_used() const -> Fields;
+    void refuse(std::string&& reason);
+
+    Fields m_fields;
+};
+
+// A mesh bent, twisted or tapered along an axis; one node type for each.
+class Deform_node : public Mesh_value_node
+{
+public:
+    explicit Deform_node(erhe::geometry::operation::Deform_mode mode);
+
+    void evaluate(Geometry_graph& graph) override;
+    void imgui   () override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+private:
+    class Fields
+    {
+    public:
+        erhe::geometry::operation::Mesh_axis axis              {erhe::geometry::operation::Mesh_axis::y};
+        erhe::geometry::operation::Mesh_axis toward            {erhe::geometry::operation::Mesh_axis::x};
+        glm::vec3                            center            {0.0f, 0.0f, 0.0f};
+        bool                                 limits_from_bounds{true};
+        float                                low               {0.0f};
+        float                                high              {1.0f};
+        int                                  cuts              {8};
+        float                                angle             {90.0f};
+        float                                scale_a           {0.5f};
+        float                                scale_b           {0.5f};
+    };
+
+    [[nodiscard]] auto read_fields(const nlohmann::json& in, Fields& io_fields) const -> std::string;
+    [[nodiscard]] auto check_fields(const Fields& fields) const -> std::string;
+    [[nodiscard]] auto get_used() const -> Fields;
+    [[nodiscard]] auto make_options(const Fields& fields) const -> erhe::geometry::operation::Deform_options;
+    void refuse(std::string&& reason);
+
+    erhe::geometry::operation::Deform_mode m_mode;
+    Fields                                 m_fields;
+};
+
+// A mesh of fewer triangles.
+class Decimate_node : public Mesh_value_node
+{
+public:
+    Decimate_node();
+
+    void evaluate(Geometry_graph& graph) override;
+    void imgui   () override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+private:
+    class Fields
+    {
+    public:
+        erhe::geometry::operation::Decimate_target target      {erhe::geometry::operation::Decimate_target::ratio};
+        float                                      ratio       {0.5f};
+        float                                      error       {0.01f};
+        bool                                       lock_borders{false};
     };
 
     [[nodiscard]] static auto read_fields(const nlohmann::json& in, Fields& io_fields) -> std::string;

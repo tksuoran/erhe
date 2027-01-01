@@ -102,7 +102,7 @@ with one `shape_output` node.
   - A `lathe` of a region with a hole off the axis has a closed hollow, which the checks refuse too: it is for geometry, not for a shape.
   - A region whose loops touch in a point makes a closed mesh with two vertices at one place, which the checks of a kit mesh refuse: a shape keeps
     such loops apart.
-- `tag_faces`, `bevel_edges`, `inset_faces`, `delete_faces`, `extrude_faces`, `set_material`, `set_crease`, `shell`, `mirror` and the selection nodes may be used
+- `tag_faces`, `bevel_edges`, `inset_faces`, `delete_faces`, `extrude_faces`, `set_material`, `set_crease`, `shell`, `mirror`, `bend`, `twist`, `taper` and the selection nodes may be used
   (`doc/editor/geometry_nodes.md` "Selections"). `set_material` gives faces a slot, which `geometry_part` takes with `slots` `of_facets`.
 - `formula_points` makes the points of a `loft` or a `sweep` by formulas
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one

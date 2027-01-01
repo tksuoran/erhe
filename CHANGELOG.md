@@ -28,6 +28,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   of each shows what its selection takes.
 - Geometry graph nodes **Shell** (a thickness for a surface, with the faces of a selection left open) and **Mirror** (a mesh reflected over a
   plane and welded there).
+- Geometry graph nodes **Bend**, **Twist**, **Taper** (along an axis, within limits, with cuts so that flat faces follow the curve) and
+  **Decimate** (fewer triangles, to a share or a distance).
 - Level kit shape **Wall with a row of windows** (`architecture.window_row`): as many windows as you ask for and the wall has room for, with flat
   heads, rounded corners or round arches by one radius, and sill boards if you give them a depth.
 - Three more demonstration graphs to load in a Group node and change: `res/editor/graphs/demo/region_booleans.json`, `region_offset_fillet.json`
@@ -65,6 +67,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `Geometry::add_facet_tag()` also takes a list of facets.
 - `erhe::geometry`: `operation::shell()` (`operation/shell.hpp`) gives a surface a thickness, and `operation::mirror()`
   (`operation/mirror.hpp`) reflects a mesh over a plane and welds it there; facet tags `inner` and `mirrored`.
+- `erhe::geometry`: `operation::slice()` cuts a mesh at planes, `operation::deform_simple()` bends, twists and tapers it, and
+  `operation::decimate_by_simplification()` simplifies it with meshoptimizer; `Edit_mesh_operation::write_emitted_facets()` is a
+  hook of `emit()`.
 - `erhe::geometry`: `operation::extrude_faces()` (`operation/extrude_faces.hpp`) moves facets along their normals, together or each by itself, or along a
   direction, and adds side walls; `operation::detach_facets_with_walls()` is its change of the topology alone.
 - `erhe::geometry`: `compute_mesh_clearance()` and `compute_triangle_clearance()` (`mesh_clearance.hpp`) give the least distance between two

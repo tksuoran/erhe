@@ -2935,10 +2935,10 @@ def section_selection_consumers():
 
 
 def section_modifiers():
-    """Shell and mirror: what each does to a box, undo and redo of every parameter, warnings, refusals, the previews, save and load."""
+    """The modifier nodes: what each does to a box, undo and redo of every parameter, warnings, refusals, the previews, save and load."""
     S = "modifiers"
     sn = scene_name_of_test()
-    types = ["shell", "mirror"]
+    types = ["shell", "mirror", "bend", "twist", "taper", "decimate"]
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
     check(S, "the palette has each type", all(palette.get(name) == "Mesh Operations" for name in types), str({name: palette.get(name) for name in types}))
     fresh_graph()
@@ -2950,6 +2950,13 @@ def section_modifiers():
     set_param(open_side, {"direction": [-1.0, 0.0, 0.0]})
     for src, dst, slot in ((box, shell, 0), (box, move, 0), (move, cut, 0), (open_side, cut, 1), (cut, mirror, 0)):
         connect(src, 0, dst, slot)
+
+    bar, bend, twist, taper, dense, decimate = [add_node(name)["id"] for name in ("mesh_box", "bend", "twist", "taper", "mesh_box", "decimate")]
+    set_param(bar, {"size": [1.0, 4.0, 1.0], "subdivisions": [0, 0, 0]})
+    set_param(dense, {"size": [2.0, 2.0, 2.0], "subdivisions": [4, 4, 4]})
+    for src, dst in ((bar, bend), (bar, twist), (bar, taper), (dense, decimate)):
+        connect(src, 0, dst, 0)
+    set_param(decimate, {"target": "error", "error": 0.001})
 
     def warnings(node_id):
         return node_by_id(get_graph(), node_id).get("warnings", [])
@@ -2969,7 +2976,23 @@ def section_modifiers():
     mirrored = report(mirror)
     check(S, "a mirror of a box cut at the plane is closed", mirrored.get("closed") is True and near(mirrored.get("volume"), 16.0) and warnings(mirror) == [], f"{mirrored} {warnings(mirror)}")
 
+    for node_id, name in ((bend, "bend"), (twist, "twist"), (taper, "taper")):
+        values = report(node_id)
+        check(S, f"{name}: a box stays closed", values.get("closed") is True and warnings(node_id) == [] and geometry_counts(node_id)[1] > 6, f"{values} {geometry_counts(node_id)} {warnings(node_id)}")
+    bent = report(bend)
+    check(S, "a bend keeps the volume of a bar", abs(bent.get("volume", 0.0) - 4.0) < 0.05, str(bent))
+    for node_id, parameters in ((bend, {"angle": 0.0}), (twist, {"angle": 0.0}), (taper, {"scale_a": 1.0, "scale_b": 1.0})):
+        set_param(node_id, parameters)
+        check(S, f"{node_by_id(get_graph(), node_id)['type']}: nothing to do gives the input", geometry_counts(node_id) == geometry_counts(bar), str(geometry_counts(node_id)))
+        undo()
+    few = report(decimate)
+    check(S, "a decimated box keeps its shape with fewer triangles", few.get("closed") is True and near(few.get("volume"), 8.0) and geometry_counts(decimate)[1] < 150, f"{few} {geometry_counts(decimate)}")
+
     edits = {
+        bend:     [{"angle": 45.0}, {"axis": "z"}, {"toward": "z"}, {"center": [0.5, 0.0, 0.0]}, {"limits_from_bounds": False}, {"cuts": 3}],
+        twist:    [{"angle": 45.0}, {"axis": "x"}, {"center": [0.5, 0.0, 0.0]}, {"cuts": 3}],
+        taper:    [{"scale_a": 2.0}, {"scale_b": 2.0}, {"axis": "z"}, {"cuts": 0}],
+        decimate: [{"target": "ratio"}, {"error": 1.0}, {"lock_borders": True}],
         shell:  [{"thickness": 0.2}, {"side": "outward"}, {"side": "both"}, {"miter_limit": 1.0}],
         mirror: [{"point": [0.5, 0.0, 0.0]}, {"normal": [0.0, 1.0, 0.0]}, {"keep_original": False}, {"weld_distance": 2.5}],
     }
@@ -2993,7 +3016,9 @@ def section_modifiers():
         check(S, f"{node_by_id(get_graph(), node_id)['type']}: each parameter with undo and redo", not wrong, str(wrong))
 
     for node_id, parameters in ((shell, {"thickness": 0.0}), (shell, {"side": "in"}), (shell, {"miter_limit": 0.5}),
-                                (mirror, {"normal": [0.0, 0.0, 0.0]}), (mirror, {"weld_distance": -1.0})):
+                                (mirror, {"normal": [0.0, 0.0, 0.0]}), (mirror, {"weld_distance": -1.0}),
+                                (bend, {"toward": "y"}), (bend, {"cuts": -1}), (twist, {"axis": "w"}), (taper, {"scale_a": 0.0}),
+                                (bend, {"limits_from_bounds": False, "low": 2.0, "high": 1.0}), (decimate, {"ratio": 0.0}), (decimate, {"error": -1.0})):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
         check(S, f"refused: {parameters}", error is not None, str(error))
 
@@ -3004,9 +3029,14 @@ def section_modifiers():
     check(S, "a mesh across the plane is told", any("both sides" in warning for warning in warnings(mirror)), str(warnings(mirror)))
     undo()
 
-    expected = [geometry_counts(shell), geometry_counts(mirror)]
-    parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in (shell, mirror)]
-    for k, node_id in enumerate((box, top, shell, move, open_side, cut, mirror)):
+    set_param(bend, {"angle": 720.0})
+    check(S, "a bend past its center is told", any("crosses itself" in warning for warning in warnings(bend)), str(warnings(bend)))
+    undo()
+
+    checked = (shell, mirror, bend, twist, taper, decimate)
+    expected = [geometry_counts(node_id) for node_id in checked]
+    parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in checked]
+    for k, node_id in enumerate((box, top, shell, move, open_side, cut, mirror, bar, bend, twist, taper, dense, decimate)):
         place(node_id, (k % 4) * 420, (k // 4) * 420)
     mutate("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
     wait_frames(5)
@@ -3022,7 +3052,7 @@ def section_modifiers():
     check(S, "the saved scene loads", wait_for_scene(loaded))
     mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
     by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
-    nodes = [by_type[name] for name in types]
+    nodes = [by_type[name] for name in types]  # one node of each type
     loaded_parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in nodes]
     counts = [geometry_counts(node_id) for node_id in nodes]
     check(S, "the loaded nodes give the same meshes", counts == expected and loaded_parameters == parameters, f"{counts} {expected}")

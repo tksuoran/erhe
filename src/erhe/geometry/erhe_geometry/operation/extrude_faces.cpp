@@ -194,7 +194,7 @@ void extrude_faces(
     for (std::size_t i = 0, end = detached.moved_vertices.size(); i < end; ++i) {
         const GEO::index_t vertex    = detached.moved_vertices[i];
         const glm::dvec3   position  = get_position(mesh, vertex);
-        const glm::dvec3   direction = (options.mode == Extrude_mode::vector) ? given_direction : surface::get_offset_direction(normals[vertex], c_max_miter);
+        const glm::dvec3   direction = (options.mode == Extrude_mode::vector) ? given_direction : surface::get_offset_direction(normals[vertex], c_max_miter).direction;
         if (direction == glm::dvec3{0.0}) {
             ++unmoved_vertex_count;
         }

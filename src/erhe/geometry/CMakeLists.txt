@@ -90,6 +90,10 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/connect_vertices.hpp
     erhe_geometry/operation/dissolve.cpp
     erhe_geometry/operation/dissolve.hpp
+    erhe_geometry/operation/decimate.cpp
+    erhe_geometry/operation/decimate.hpp
+    erhe_geometry/operation/deform_simple.cpp
+    erhe_geometry/operation/deform_simple.hpp
     erhe_geometry/operation/edit_mesh_operation.cpp
     erhe_geometry/operation/edit_mesh_operation.hpp
     erhe_geometry/operation/extrude_faces.cpp
@@ -118,6 +122,8 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/merge_vertices.hpp
     erhe_geometry/operation/subdivide_edges.cpp
     erhe_geometry/operation/subdivide_edges.hpp
+    erhe_geometry/operation/slice.cpp
+    erhe_geometry/operation/slice.hpp
     erhe_geometry/operation/smooth_vertices.cpp
     erhe_geometry/operation/smooth_vertices.hpp
     erhe_geometry/operation/split_components.cpp
@@ -184,6 +190,7 @@ target_link_libraries(${_target}
         erhe::log
         erhe::profile
         erhe::verify
+        meshoptimizer
 )
 
 erhe_target_settings(${_target} "erhe")

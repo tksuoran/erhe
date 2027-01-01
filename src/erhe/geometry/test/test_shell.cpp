@@ -204,4 +204,7 @@ TEST(Shell, sharpness_and_miter_limit)
     EXPECT_EQ(report.limited_vertex_count, 0u);
     shell(*box, result, {}, {.thickness = 0.1f, .miter_limit = 1.0f}, &report);
     EXPECT_EQ(report.limited_vertex_count, 8u);
+    // A flat face reaches the thickness with a move of exactly one thickness: nothing is held.
+    shell(*box, result, {0, 2, 3, 4, 5}, {.thickness = 0.1f, .miter_limit = 1.0f}, &report);
+    EXPECT_EQ(report.limited_vertex_count, 0u);
 }

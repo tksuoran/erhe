@@ -68,6 +68,8 @@ void Edit_mesh_operation::emit()
         }
     }
 
+    write_emitted_facets();
+
     const uint64_t process_flags = structural_post_process_flags;
     {
         Scoped_phase_timer phase_timer{"interpolate"};

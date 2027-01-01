@@ -204,3 +204,54 @@ TEST(Modifier_nodes, mirror_closes_a_cut_box)
     EXPECT_EQ(test.get_warnings(zero), Texts{"The normal is 0, 0, 0 or not finite, which is no direction"});
     EXPECT_FALSE(zero.get_output(0).has_value());
 }
+
+TEST(Modifier_nodes, deformations_give_the_input_back_at_zero_and_keep_a_box_closed)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box = test.add("mesh_box", {{"size", {1.0f, 4.0f, 1.0f}}, {"subdivisions", {0, 0, 0}}});
+    for (const auto& [type, none] : {std::pair{"bend", json{{"angle", 0.0f}}}, std::pair{"twist", json{{"angle", 0.0f}}}, std::pair{"taper", json{{"scale_a", 1.0f}, {"scale_b", 1.0f}}}}) {
+        Geometry_graph_node& same = test.add(type, none, {{"geometry", &box}});
+        EXPECT_EQ(test.get_mesh(same), test.get_mesh(box)) << type;
+        Geometry_graph_node& moved = test.add(type, json::object(), {{"geometry", &box}});
+        EXPECT_EQ(test.get_warnings(moved), Texts{}) << type;
+        EXPECT_NE(test.get_mesh(moved), test.get_mesh(box)) << type;
+        EXPECT_TRUE(get_report(*test.get_mesh(moved)).closed) << type;
+        EXPECT_EQ(count_facets(*test.get_mesh(moved), "top"), 1u) << type;
+        EXPECT_EQ(count_facets(*test.get_mesh(moved), "right"), 9u) << type;
+    }
+    Geometry_graph_node& folded = test.add("bend", {{"angle", 720.0f}}, {{"geometry", &box}});
+    ASSERT_EQ(test.get_warnings(folded).size(), 1u);
+    EXPECT_NE(test.get_warnings(folded).front().find("crosses itself"), std::string::npos);
+}
+
+TEST(Modifier_nodes, a_cut_deformation_keeps_the_material_slots)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box     = test.add("mesh_box", {{"size", {1.0f, 4.0f, 1.0f}}, {"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& painted = test.add("set_material", {{"slot", 3}}, {{"geometry", &box}, {"selection", &test.add("select_tag", {{"tag", "right"}})}});
+    Geometry_graph_node& twisted = test.add("twist", {{"cuts", 3}}, {{"geometry", &painted}});
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(twisted);
+    const GEO::Attribute<GEO::index_t> slots{mesh->get_mesh().facets.attributes(), "kit_slot"};
+    std::size_t painted_count = 0;
+    for (const GEO::index_t facet : mesh->get_mesh().facets) {
+        painted_count += (slots[facet] == 3) ? 1 : 0;
+    }
+    EXPECT_EQ(painted_count, 4u);
+}
+
+TEST(Modifier_nodes, decimate_keeps_a_box_closed_and_its_tags)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box  = test.add("mesh_box", {{"size", {2.0f, 2.0f, 2.0f}}, {"subdivisions", {4, 4, 4}}});
+    Geometry_graph_node& few  = test.add("decimate", {{"target", "error"}, {"error", 0.001f}}, {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(few), Texts{});
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(few);
+    EXPECT_TRUE(get_report(*mesh).closed);
+    EXPECT_NEAR(get_report(*mesh).volume.value_or(0.0), 8.0, 1.0e-4);
+    EXPECT_LT(mesh->get_mesh().facets.nb(), 6u * 25u);
+    EXPECT_GT(count_facets(*mesh, "top"), 0u);
+    Geometry_graph_node& all = test.add("decimate", {{"ratio", 1.0f}}, {{"geometry", &box}});
+    EXPECT_EQ(test.get_mesh(all), test.get_mesh(box));
+    Geometry_graph_node& wrong = test.add("decimate", json::object(), {{"geometry", &box}, {"ratio", &test.add("float", {{"value", 2.0f}})}});
+    EXPECT_EQ(test.get_warnings(wrong), Texts{"The ratio is 2; it takes more than 0 and at most 1"});
+}

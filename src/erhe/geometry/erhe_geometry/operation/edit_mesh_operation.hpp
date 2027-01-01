@@ -30,6 +30,10 @@ protected:
     // edge (no facets) has no destination edge; a loose vertex is emitted.
     void emit();
 
+    // Called by emit() when the destination facets exist, one for each live scratch facet in slot order, before
+    // anything renumbers them: a facet attribute written here stays with its facet.
+    virtual void write_emitted_facets() {}
+
     // After emit(): the destination vertex of a live scratch vertex
     // (GEO::NO_INDEX for a deleted one).
     [[nodiscard]] auto get_emitted_vertex(GEO::index_t scratch_vertex) const -> GEO::index_t;

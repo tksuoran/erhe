@@ -48,7 +48,7 @@ constexpr std::string_view c_node_types[] = {
     "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part", "switch_profile", "switch_region", "switch_selection",
     "passthrough", "group_input", "group_output", c_for_each_index_node_type,
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",
-    "join", "mesh_boolean", "tag_faces", "bevel_edges", "inset_faces", "delete_faces", "extrude_faces", "set_material", "set_crease", "shell", "mirror", "select_all", "select_tag", "select_normal", "select_slope", "select_sharp", "select_boundary", "select_between", "select_outline", "select_combine", "transform", "distribute", "instance", "repeat", "realize",
+    "join", "mesh_boolean", "tag_faces", "bevel_edges", "inset_faces", "delete_faces", "extrude_faces", "set_material", "set_crease", "shell", "mirror", "bend", "twist", "taper", "select_all", "select_tag", "select_normal", "select_slope", "select_sharp", "select_boundary", "select_between", "select_outline", "select_combine", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
     "box", "prism", "lathe", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "profile", "formula_profile", "formula_points", c_point_at_node_type, "transform_part", "repeat_part", "part_to_geometry", "geometry_part", "kit_map",
     "region_rectangle", "region_circle", "region_ellipse", "region_slot", "region_polygon", "region_from_profile", "region_boolean", "region_offset", "region_fillet", "region_transform", "region_simplify", "extrude_region",

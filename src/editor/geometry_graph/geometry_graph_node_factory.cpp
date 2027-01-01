@@ -78,6 +78,12 @@ template <typename T>
     return std::make_shared<T>();
 }
 
+template <erhe::geometry::operation::Deform_mode mode>
+[[nodiscard]] auto make_deform_node(App_context&) -> Node
+{
+    return std::make_shared<Deform_node>(mode);
+}
+
 template <typename T>
 [[nodiscard]] auto make_context_node(App_context& context) -> Node
 {
@@ -206,6 +212,10 @@ constexpr Node_type c_node_types[] = {
     { "set_crease",             &make_node<Set_crease_node> },
     { "shell",                  &make_node<Shell_node> },
     { "mirror",                 &make_node<Mirror_node> },
+    { "bend",                   &make_deform_node<erhe::geometry::operation::Deform_mode::bend>  },
+    { "twist",                  &make_deform_node<erhe::geometry::operation::Deform_mode::twist> },
+    { "taper",                  &make_deform_node<erhe::geometry::operation::Deform_mode::taper> },
+    { "decimate",               &make_node<Decimate_node> },
     { "select_all",             &make_node<Select_all_node> },
     { "select_tag",             &make_node<Select_tag_node> },
     { "select_normal",          &make_node<Select_normal_node> },

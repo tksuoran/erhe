@@ -29,8 +29,6 @@ using surface::Weighted_normal;
 
 namespace {
 
-constexpr double c_limit_slack = 1.0e-9;
-
 // The vertex of the destination at each corner of the surface, and where it goes.
 class Fan
 {
@@ -191,10 +189,11 @@ void shell(
     for (std::size_t i = 0, end = fans.size(); i < end; ++i) {
         const Fan&       fan       = fans[i];
         const glm::dvec3 position  = get_position(source_mesh, fan.source_vertex);
-        const glm::dvec3 direction = surface::get_offset_direction(normals[i], static_cast<double>(options.miter_limit));
+        const surface::Offset_direction offset    = surface::get_offset_direction(normals[i], static_cast<double>(options.miter_limit));
+        const glm::dvec3                direction = offset.direction;
         if (direction == glm::dvec3{0.0}) {
             ++report.unmoved_vertex_count;
-        } else if (glm::length(direction) >= (static_cast<double>(options.miter_limit) - c_limit_slack)) {
+        } else if (offset.is_limited) {
             ++report.limited_vertex_count;
         }
         for (const auto& [vertex, move] : {std::pair{fan.outer, outward_move}, std::pair{fan.inner, -inward_move}}) {

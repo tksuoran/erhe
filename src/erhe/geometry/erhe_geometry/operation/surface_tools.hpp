@@ -42,9 +42,15 @@ public:
     double     weight{0.0};
 };
 
-// Where a vertex goes when the plane of each facet moves by 1: exact where such a point is, else the best fit; 0 without one.
-// The length is at most max_miter.
-[[nodiscard]] auto get_offset_direction(std::span<const Weighted_normal> normals, double max_miter) -> glm::dvec3;
+class Offset_direction
+{
+public:
+    glm::dvec3 direction{0.0};   // 0 without one
+    bool       is_limited{false}; // cut to max_miter, so the planes are not reached
+};
+
+// Where a vertex goes when the plane of each facet moves by 1: exact where such a point is, else the best fit.
+[[nodiscard]] auto get_offset_direction(std::span<const Weighted_normal> normals, double max_miter) -> Offset_direction;
 
 // The side of (a, b) where the facet is not, in texture space, of the length of (a, b); (a, b) runs as the facet does.
 [[nodiscard]] auto get_texture_outward(const GEO::Mesh& mesh, const Attribute_present<GEO::vec2f>& texcoords, GEO::index_t facet, const GEO::vec2f& edge) -> std::optional<GEO::vec2f>;

@@ -495,7 +495,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   intersection / difference), transform and lattice deform
   (`doc/editor/lattice_deform_geometry_node.md`), and `bevel_edges`, `inset_faces`,
   `delete_faces`, `extrude_faces`, `set_material` and `set_crease` on the edges or faces
-  of a selection ("Nodes that change a selection"), and `shell` and `mirror` ("Modifiers").
+  of a selection ("Nodes that change a selection"), and `shell`, `mirror`, `bend`, `twist`, `taper` and `decimate`
+  ("Modifiers").
 - **Values**: `material` (no inputs, one `material` output on pin key
   `Geometry_pin_key::material`). Its parameter is a material of the owning
   scene's content library, picked and saved by name as the output node's
@@ -909,18 +910,34 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
 
 ### Modifiers
 
-`shell` and `mirror` of the category "Mesh Operations" (`geometry_graph/nodes/modifier_nodes.hpp`) change a whole mesh
-(`doc/erhe/geometry.md` "Shell" and "Mirror"); a level kit shape can hold them, and both keep the material slots.
+`shell`, `mirror`, `bend`, `twist`, `taper` and `decimate` of the category "Mesh Operations"
+(`geometry_graph/nodes/modifier_nodes.hpp`) change a whole mesh (`doc/erhe/geometry.md` "Shell", "Mirror", "Bend, twist and
+taper", "Decimate"); they keep the material slots. A level kit shape can hold all but `decimate`, whose mesh is not the
+same bits on every platform.
 
 | Node | Inputs | Parameters |
 |---|---|---|
 | `shell` | geometry, selection of the faces to open (no link: none), `thickness` | `thickness` (0.1, over 0), `side` (`inward`, `outward`, `both`), `miter_limit` (4, 1 to 100) |
 | `mirror` | geometry, `point`, `normal` | `point` (0, 0, 0), `normal` (1, 0, 0, of any length), `keep_original` (true), `weld_distance` (0.0001, 0 or more) |
+| `bend` | geometry, `center`, `angle` | `axis` (`y`), `toward` (`x`, not the axis), `angle` (90, degrees), and the range parameters |
+| `twist` | geometry, `center`, `angle` | `axis` (`y`), `angle` (90), and the range parameters |
+| `taper` | geometry, `center`, `scale_a`, `scale_b` | `axis` (`y`), `scale_a`, `scale_b` (0.5, over 0; of the two other axes in the order x, y, z), and the range parameters |
+| `decimate` | geometry, `ratio`, `error` | `target` (`ratio` or `error`), `ratio` (0.5, over 0 to 1), `error` (0.01, 0 or more), `lock_borders` (false) |
+
+The range parameters of `bend`, `twist` and `taper` are `center` (0, 0, 0), `limits_from_bounds` (true), `low` (0) and
+`high` (1, over `low`, used when the limits are not from the bounds) and `cuts` (8, 0 to 512).
 
 - **Shell** is a node with a selection input. A selection that takes no face opens nothing, with the warnings of such a
   selection, and the node still gives the thickness. The result shows the normals the input shows. It warns when the
   thickness is more than the mesh has in places, when the miter limit holds vertices short, and when every face is open.
   The preview highlights the outline of the opened faces.
+- **Bend, twist and taper** give the input object back at an angle of 0 or scales of 1. The result shows the normals the
+  input shows, turned with the surface. A bend past the center of its arc warns.
+- **Decimate** gives the input object back at a ratio of 1. The normals are made anew: smooth where the input shows smooth
+  normals, else flat.
+- **Shell and the box**: the sides of `mesh_box` are `top`, `bottom`, `left`, `right`, `front` and `back` (there is no `side`
+  tag). After a shell the outer side walls of a box are `select_combine` `without` of `or` of `left`, `right`, `front`,
+  `back` and the tag `inner`.
 - **Mirror** keeps the normal style of its input. It warns when the mesh is on both sides of the plane, when edges have more
   than two faces, and when every face lay in the plane.
 
@@ -2246,7 +2263,7 @@ src/editor/geometry_graph/
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         mesh_measure_nodes                -- mesh_measure and mesh_clearance
         selection_consumer_node           -- The base of the nodes with a selection input ("A node with a selection input")
-        modifier_nodes                    -- shell and mirror ("Modifiers")
+        modifier_nodes                    -- shell, mirror, bend, twist, taper, decimate ("Modifiers")
         selection_consumer_nodes          -- bevel_edges, inset_faces, delete_faces, extrude_faces, set_material, set_crease ("Nodes that change a selection")
         selection_nodes                   -- select_tag and the other selections ("Selections")
         tag_faces_node                    -- tag_faces ("Facet tags")

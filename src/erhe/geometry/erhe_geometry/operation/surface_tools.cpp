@@ -13,6 +13,7 @@ namespace erhe::geometry::operation::surface {
 namespace {
 
 constexpr double c_normal_solve_slack = 1.0e-6; // below it normals are one direction
+constexpr double c_miter_round_off    = 1.0e-9; // a length this much over the limit is the limit, rounded
 
 } // anonymous namespace
 
@@ -97,7 +98,7 @@ auto get_corner_angle(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO
     return std::atan2(glm::length(glm::cross(before, after)), glm::dot(before, after));
 }
 
-auto get_offset_direction(const std::span<const Weighted_normal> normals, const double max_miter) -> glm::dvec3
+auto get_offset_direction(const std::span<const Weighted_normal> normals, const double max_miter) -> Offset_direction
 {
     glm::dvec3 sum{0.0};
     double     weight_sum = 0.0;
@@ -107,7 +108,7 @@ auto get_offset_direction(const std::span<const Weighted_normal> normals, const 
     }
     const double length = glm::length(sum);
     if (!(length > (c_normal_solve_slack * weight_sum))) {
-        return glm::dvec3{0.0};
+        return {};
     }
     // The mean direction, long enough on average; then the least change that meets the planes.
     const glm::dvec3 mean  = sum / length;
@@ -121,7 +122,10 @@ auto get_offset_direction(const std::span<const Weighted_normal> normals, const 
     }
     const glm::dvec3 direction        = guess + (glm::inverse(matrix) * rest);
     const double     direction_length = glm::length(direction);
-    return (direction_length > max_miter) ? (direction * (max_miter / direction_length)) : direction;
+    if (direction_length > (max_miter + c_miter_round_off)) {
+        return Offset_direction{.direction = direction * (max_miter / direction_length), .is_limited = true};
+    }
+    return Offset_direction{.direction = direction};
 }
 
 auto get_texture_outward(const GEO::Mesh& mesh, const Attribute_present<GEO::vec2f>& texcoords, const GEO::index_t facet, const GEO::vec2f& edge) -> std::optional<GEO::vec2f>

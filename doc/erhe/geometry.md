@@ -434,6 +434,8 @@ any stays so. Give a mesh a tag first to have the seam of its cut tagged.
 | `bridge_loops` | keep; the two ends are removed | `side` |
 | `shell` | keep; the opened ones are removed; those of the inner surface also `inner` | `rim` alone |
 | `mirror` | keep; those in the plane are removed; the reflections also `mirrored` | none |
+| `slice`, `deform_simple` | each piece has the tags of its facet | none |
+| `decimate_by_simplification` | each triangle has the tags of the facets of its group | none |
 | `extrude_faces` | keep | `side` |
 | `fill_selection` | keep | `cap`; facets joined into one have the tags of all |
 | `merge_faces`, `dissolve_faces`, `dissolve_edges`, `dissolve_vertices`, `dissolve_limited` | keep | a joined facet has the tags of all it joins |
@@ -516,6 +518,49 @@ facets turned so that they look outward. Destination facets are those of the sou
 - **Crossing the plane**: the mesh is not cut. A source on both sides overlaps its reflection, and the result says so
   (`halves_overlap`). An edge at which the mesh only touches the plane has four facets after the weld; the result counts them.
 - **Attributes**: kept, corner and vertex normals reflected; the reflections have the tag `mirrored` beside their tags.
+
+## Slice
+
+`operation::slice()` (`erhe_geometry/operation/slice.hpp`) cuts a mesh at planes across one axis, on `Edit_mesh`. Every edge
+that crosses a plane gets a vertex on it, and every facet that spans a plane is split along it; a facet that is not convex
+gets one cut for each part of the plane's line inside of it. A vertex within 0.00001 of the mesh's extent of a plane is on
+it, so no edge of no length is made. Positions of the old vertices, attributes, tags and edge sharpness stay, and a closed
+mesh stays closed. The result gives the source facet of each facet.
+
+## Bend, twist and taper
+
+`operation::deform_simple()` (`erhe_geometry/operation/deform_simple.hpp`) moves the points of a mesh by their coordinate
+along an axis (x, y or z). The range runs from `low` to `high` on that axis, by default the bounds of the mesh. Beyond the
+range the mesh moves rigidly with the end of the range, so it stays continuous. The line along the axis through `center`
+stays in place.
+
+- **Bend**: the line becomes an arc of the same length that turns by `angle` degrees toward the axis `toward`. Each cross
+  section turns with it. A bend about the middle line of a mesh keeps its volume nearly; points farther from the line
+  toward the center of the arc than its radius are folded over, and the result counts them.
+- **Twist**: the cross sections turn about the line, from 0 at `low` to `angle` degrees at `high` (right handed about the
+  axis).
+- **Taper**: the cross sections scale about the line, from 1 at `low` to `end_scale` (over 0) at `high`; the two scales
+  are of the two other axes in the order x, y, z.
+- **Cuts**: with `cuts` over 0 the facets are first cut (`slice`) at `low`, `high` and `cuts` planes between them. Flat
+  faces then follow the curve; without cuts only the existing vertices move. The volume of a twisted mesh approaches that of
+  the source as the cuts go up.
+- **Normals**: corner normals turn by the cofactor matrix of the derivative, taken inside or beyond the range as the facet
+  is; vertex normals are unset. An angle of 0 and scales of 1 change nothing (`is_identity()`).
+- **Repeatability**: sines and cosines are `region_direction()` (`doc/erhe/region_2d.md`), so equal inputs give equal
+  bits on every platform.
+
+## Decimate
+
+`operation::decimate_by_simplification()` (`erhe_geometry/operation/decimate.hpp`) makes a mesh of fewer triangles with
+`meshopt_simplifyWithAttributes()` of meshoptimizer. The facets are triangulated by ear clipping (no point is added), and
+collapses keep the topology. The target is either a share of the triangles (`ratio`) or a distance (`error`, in the units
+of the mesh); the borders can be locked. A vertex is one point as seen by one tag set, one facet group (the material slots
+in the editor) and one texture coordinate, so the boundaries between them stay as seams; texture coordinates also weigh in
+the error. Normals are unset, and edge sharpness stays on the edges that survive. A closed source whose result is open is
+refused. A result is repeatable for one build of the editor; across compilers and processors the bits may differ.
+
+Geogram's `decimate()` (`remesh.hpp`) is the vertex clustering of the mesh tools: it takes a grid resolution instead of a
+count or a distance and does not keep a mesh closed.
 
 ## Selection rules
 
