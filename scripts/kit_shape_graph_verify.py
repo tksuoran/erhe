@@ -22,6 +22,10 @@ Each headless editor runs in a working directory with its own copy of the files 
   selection  shapes whose meshes a selection changes (prop.cog_wheel, prop.bracket: region solids with bevelled edges, the bracket with
         holes cut by a boolean): placed at values within their ranges and at every corner of them; saved, prepared and loaded; a
         misspelt tag in the graph gives no shape, names its node and leaves the pieces the last good one
+  modifier  shapes made with the modifiers (architecture.gutter: a swept region shelled to a sheet, with brackets as instances;
+        prop.crate_open: a box opened by a selection, shelled, its sides inset, with mirrored posts): placed at values within their
+        ranges and at every corner of them; the stop ends of the gutter; saved, prepared and loaded; a shell that opens no face
+        gives no shape and leaves the pieces the last good one
   safe  what is not lost: the file of a deleted shape once the undo history is gone; the declaration a saved scene's records are of,
         when the editor ends without an exit; what holds a deleted or renamed shape
   preview  the inputs of an open graph have the defaults a piece gets at the lengths of the scene of the Level Kit window: after
@@ -29,7 +33,7 @@ Each headless editor runs in a working directory with its own copy of the files 
   home  the user's own shapes: New Shape, a copy, a kit of its own, taken ids, Save As, the next start, Delete and its undo; a scene
         without the files of its shapes; shipped files that are read-only and a directory that cannot be made
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-nested] [--only-late] [--only-geometry] [--only-region] [--only-selection] [--only-safe] [--only-preview] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-nested] [--only-late] [--only-geometry] [--only-region] [--only-selection] [--only-modifier] [--only-safe] [--only-preview] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -57,6 +61,7 @@ CODE_SHAPE, CODE_LABEL = "nature.rock", "Rock"  # made by code here: make_workdi
 OPENING_WALL = "architecture.opening_wall"
 WINDOW_ROW = "architecture.window_row"
 COG_WHEEL, BRACKET = "prop.cog_wheel", "prop.bracket"
+GUTTER, CRATE_OPEN = "architecture.gutter", "prop.crate_open"
 GEAR = "machine.gear"
 MEMBER_TYPES = ("handle", "map_property", "detail_count")
 KIT_WINDOW = "Level Kit"
@@ -1340,6 +1345,84 @@ def run_selection(exe, work, screenshot):
     check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
 
 
+def run_modifier(exe, work, screenshot):
+    """architecture.gutter and prop.crate_open: meshes that shell, mirror, delete_faces, inset_faces and instances make. Both ask for a closed
+    mesh."""
+    workdir, _ = make_workdir(work, "modifier")
+    scene_path = os.path.join(work, "modifier.gltf")
+    rows = {"gutter": (GUTTER, {}), "stops": (GUTTER, {"ends": "both", "brackets": 3, "width": 0.3, "wall": 0.02}),
+            "run": (GUTTER, {"length": 6.0, "brackets": 6, "ends": "start"}),
+            "crate": (CRATE_OPEN, {}), "long": (CRATE_OPEN, {"width": 2.0, "height": 0.4, "depth": 0.5, "frame": 0.1}),
+            "tall": (CRATE_OPEN, {"width": 0.5, "height": 1.2, "depth": 0.5, "wall": 0.06, "frame": 0.3})}
+    pieces = [{"shape": shape, "name": name, "position": [8.0 * (i % 3) - 8.0, 0.0, -4.0 * (i // 3)], "parameters": values} for i, (name, (shape, values)) in enumerate(rows.items())]
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = make_saved_scene(editor, pieces, scene_path)
+    placed = files.pieces_of(editor, scene)
+    names = tuple(rows)
+    sizes = {name: sizes_of(placed[name]) for name in names}
+    # A gutter is as long as stated; across it reaches from the plates, 1.15 of the radius behind the axis, to the straps, 1.1 before it.
+    check("the gutters have their length, and their width with the plates and the straps", sizes["gutter"][::2] == [2.0, 0.1687] and sizes["stops"][::2] == [2.0, 0.3375] and sizes["run"][0] == 6.0,
+          json.dumps(sizes))
+    check("the crates have their width, height and depth over the posts", sizes["crate"] == [0.8, 0.5, 0.6] and sizes["long"] == [2.0, 0.4, 0.5] and sizes["tall"] == [0.5, 1.2, 0.5], json.dumps(sizes))
+    counts = {name: triangles_of(placed[name]) for name in names}
+    check("more brackets are more triangles, a stop end adds its wall, and every crate has the same count",
+          counts["run"] > counts["stops"] > counts["gutter"] > 0 and counts["crate"] == counts["long"] == counts["tall"] > 0, json.dumps(counts))
+    check("every piece has a body that keeps the channel and the inside open", all(placed[name]["collision"] == "triangle_mesh" and placed[name]["problem"] == "" for name in names), "")
+    connectors = editor.call("level_get_connectors", {"scene_name": scene, "node_ids": [placed[name]["id"] for name in names[:3]]})["pieces"]
+    ends = {name: sorted(connector["name"] for connector in piece["connectors"]) for name, piece in zip(names, connectors)}
+    check("an open end of a gutter has its connector, and a stop end has none", ends == {"gutter": ["back", "base", "end", "start"], "stops": ["back", "base"], "run": ["back", "base", "end"]},
+          json.dumps(ends))
+    exported = editor.export(scene)
+    check("the scene is prepared", exported.get("state") == "done" and editor.status(scene)["matches"], json.dumps(exported)[:300])
+    keys = set(pav.mesh_items(editor.status(scene)["prepared_asset"]))
+    if screenshot:
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot)})
+    editor.stop()
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = editor.load(scene_path)
+    status = editor.status(scene)
+    check("a later session makes the same meshes: the prepared scene matches", status["matches"] and set(pav.mesh_items(status["prepared_asset"])) == keys and len(keys) >= 6, json.dumps(status.get("mismatch")))
+
+    # At every corner of their ranges, but for the detail, and for the gutter with each of its ends: every size that has no handle
+    # is a share of those that have one, so no value is refused.
+    for shape_id, parameter_count, forms in ((GUTTER, 4, [{"ends": label} for label in ("open", "start", "end", "both")]), (CRATE_OPEN, 5, [{}])):
+        shape = shape_of(editor, scene, shape_id)
+        ranges = [(parameter["name"], parameter["min"], parameter["max"]) for parameter in shape["parameters"] if "min" in parameter and parameter["name"] not in ("seed", "detail")]
+        corners = [{**form, **{name: (high if (corner >> bit) & 1 else low) for bit, (name, low, high) in enumerate(ranges)}} for corner in range(2 ** len(ranges)) for form in forms]
+        editor.call("create_scene")
+        editor.wait_idle()
+        sweep = editor.scene_names()[-1]
+        error = files.call_error(editor, "level_place_pieces", {"scene_name": sweep, "pieces": [
+            {"shape": shape_id, "name": f"corner {i}", "position": [20.0 * (i % 8), 0.0, 10.0 * (i // 8)], "parameters": values} for i, values in enumerate(corners)]})
+        editor.wait_idle()
+        swept = files.pieces_of(editor, sweep)
+        refused = [piece["parameters_text"] for piece in swept.values() if piece["problem"] != "" or triangles_of(piece) == 0]
+        check(f"{shape_id}: the {len(corners)} corners of its ranges are pieces", error == "" and len(ranges) == parameter_count and len(swept) == len(corners) and not refused,
+              f"{error}; {len(ranges)} ranges; {len(swept)} pieces; {refused[:3]}")
+        most = max(triangles_of(piece) for piece in swept.values())
+        check(f"{shape_id}: none of them has more triangles than the kit's ceiling", most <= 2000, str(most))
+        editor.close(sweep)
+
+    show_graph(editor, scene, CRATE_OPEN, zoom=0.4)
+    check("the shape asks for a closed mesh", session.output()["parameters"]["require_closed"] is True, "")
+    good = Everything(editor, session, (scene,), with_graph=False)
+    # Without the faces that delete_faces takes the box stays whole, and its shell is a hollow with the walls inside: no crate.
+    top = next(node for node in session.nodes("select_tag") if node["parameters"]["tag"] == "top")
+    session.set(top, tag="tpo")
+    editor.wait_idle()
+    message = problems(editor, scene).get(CRATE_OPEN, "")
+    warned = [node["type"] for node in session.graph()["nodes"] if any("tpo" in warning for warning in node.get("warnings", []))]
+    check("a misspelt tag gives no shape: the node that reads the selection names the tag, and the pieces keep the last good shape",
+          message != "" and "delete_faces" in warned and good == Everything(editor, session, (scene,), with_graph=False),
+          f"{message}; {warned}; {good.difference(Everything(editor, session, (scene,), with_graph=False))}")
+    step(editor, "undo")
+    check("its undo gives the shape back", CRATE_OPEN not in problems(editor, scene) and good == Everything(editor, session, (scene,), with_graph=False), good.difference(Everything(editor, session, (scene,), with_graph=False)))
+    editor.stop()
+    check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+
 def catalog(editor, scene):
     return editor.call("level_get_kits", {"scene_name": scene, "shapes": []})
 
@@ -1996,7 +2079,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "nested": run_nested, "late": run_late, "geometry": run_geometry, "region": run_region, "selection": run_selection, "safe": run_safe, "preview": run_preview, "home": run_home}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "nested": run_nested, "late": run_late, "geometry": run_geometry, "region": run_region, "selection": run_selection, "modifier": run_modifier, "safe": run_safe, "preview": run_preview, "home": run_home}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()

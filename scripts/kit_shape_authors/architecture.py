@@ -4218,4 +4218,113 @@ def author_window_row(editor):
     return shape
 
 
-AUTHORS = {"architecture.column": author_column, "architecture.tower": author_tower, "architecture.tunnel": author_tunnel, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.window_row": author_window_row, "architecture.timber_bay": author_timber_bay}
+def author_gutter(editor):
+    shape = Shape_author(editor, "Gutter", part="sweep")
+    shape.image_zoom = 0.4
+    length = shape.length((0, 0), "length", "Size along X", 2.0, (1.0, 16.0), (1.0, 4.0, 0.5))
+    width = shape.length((0, 260), "width", "Width of the channel over its rims", 0.15, (0.08, 0.4), (0.12, 0.2, 0.02), scale="meters")
+    wall = shape.length((0, 520), "wall", "Thickness of the sheet; at least 0.06 and at most 0.3 of half the width", 0.008, (0.003, 0.05),
+                        (0.006, 0.012, 0.002), scale="meters")
+    brackets = shape.seeded_int((0, 780), "brackets", "Brackets along the piece, at even distances that go on in the next piece", 2, (1, 8), (2, 4))
+    ends = shape.choice((0, 1040), "ends", "A stop end closes the channel at the start (-X), at the end (+X) or at both; an open end goes on in the next piece",
+                        ("open", "start", "end", "both"))
+    shape.seed((-300, 0))
+    arc = shape.add("detail", (0, 1300), own=8, least=4, most=16)  # edges of a quarter turn of the channel and of a bracket
+
+    # Every size of the section is a share of the width, so every value in range gives a gutter. The strap of a bracket begins
+    # inside the sheet, and its plate stands behind the channel.
+    sizes = shape.formulas((340, 0), {"length": length, "width": width, "wall": wall, "ends": ("int", ends), "arc": ("int", (arc, "count"))}, [
+        "radius = width / 2",
+        "sheet = clamp(wall, 0.06 * radius, 0.3 * radius)",
+        "quarter_chord = 1.05 * (1 - cos(pi / (4 * arc)))",     # the chord error of a quarter turn of the radius 1 with `arc` edges
+        "chord = radius * quarter_chord",
+        "strap = 1.1 * radius",                                # the outside of a bracket's strap
+        "strap_chord = strap * quarter_chord",
+        "seat = 0.97 * radius",                                # its inside
+        "seat_chord = seat * quarter_chord",
+        "axis = strap",                                        # height of the rims: the straps stand on the base
+        "low = -radius / 2",                                   # the middle of what the section keeps of the circle
+        "cut = 4 * radius",
+        "clip_at = 0.08 * radius - radius",                    # a strap ends over the rim
+        "cut_y = 2 * radius",
+        "plate_x = 0.16 * radius",                             # the plate: from 0.99 to 1.15 of the radius behind the axis
+        "plate_y = 0.9 * radius",
+        "plate_at_x = -1.07 * radius",
+        "plate_at_y = 0.15 * radius",
+        "back = -1.15 * radius",
+        "band = 0.15 * radius",                                # half the width of a strap along the piece
+        "band_back = -band",
+        "half = length / 2",
+        "start = -half",
+        "bool open_start = or(eq(ends, 0), eq(ends, 2))",
+        "bool open_end = or(eq(ends, 0), eq(ends, 1))",
+    ], width=600)
+
+    # The section, seen from the end: region x is z and region y is up from the axis. The lower half of a circle, whose flat side
+    # has the name top; the ends of the solid have the tags start and end.
+    circle = shape.part_node("region_circle", (1060, 0), {"radius": sizes["radius"], "chord error": sizes["chord"]}, edge_name="round")
+    lower = shape.part_node("region_rectangle", (1060, 420), {"size x": sizes["cut"], "size y": sizes["radius"]}, edge_name="top")
+    lower_at = shape.part_node("region_transform", (1400, 380), {"region": lower, "y": sizes["low"]})
+    section = shape.part_node("region_boolean", (1740, 0), {"a": circle, "b": lower_at}, operation="intersection")
+    path = shape.formula_points((1400, 940), sizes.take("start", "half", "axis"), ["start; axis; 0", "half; axis; 0"], width=320)
+    solid = shape.part_node("sweep", (2080, 0), {"centers": path, "region": section}, node=shape.part)
+    mesh = shape.part_node("part_to_geometry", (2420, 0), {"part": solid})
+
+    # What the shell opens: the flat top, and each end that has no stop. A stop end is the end of the solid, with the sheet's thickness.
+    top = shape.add("select_tag", (2080, 620), tag="top")
+    start = shape.add("select_tag", (2080, 780), tag="start")
+    end = shape.add("select_tag", (2080, 940), tag="end")
+    top_start = shape.part_node("select_combine", (2420, 620), {"a": top, "b": start}, operation="or")
+    top_end = shape.part_node("select_combine", (2420, 860), {"a": top, "b": end}, operation="or")
+    all_open = shape.part_node("select_combine", (2420, 1100), {"a": top_start, "b": end}, operation="or")
+    opened = shape.part_node("switch_selection", (2760, 620), {"index": ends, "option 0": all_open, "option 1": top_end, "option 2": top_start, "option 3": top})
+    channel = shape.part_node("shell", (2760, 0), {"geometry": mesh, "selection": opened, "thickness": sizes["sheet"]})
+    # Each face maps in its own plane, so the faces of the round sheet are flat shaded.
+    mapped = shape.part_node("kit_map", (3100, 0), {"in": channel})
+    part = shape.part_node("geometry_part", (3440, 0), {"geometry": mapped}, edges="hard")
+
+    # A bracket: a strap under the channel that ends over both rims, and a plate behind it for the wall.
+    outside = shape.part_node("region_circle", (1060, 1500), {"radius": sizes["strap"], "chord error": sizes["strap_chord"]})
+    clip = shape.part_node("region_rectangle", (1060, 1920), {"size x": sizes["cut"], "size y": sizes["cut_y"]})
+    clip_at = shape.part_node("region_transform", (1400, 1920), {"region": clip, "y": sizes["clip_at"]})
+    cradle = shape.part_node("region_boolean", (1740, 1500), {"a": outside, "b": clip_at}, operation="intersection")
+    plate = shape.part_node("region_rectangle", (1060, 2340), {"size x": sizes["plate_x"], "size y": sizes["plate_y"]})
+    plate_at = shape.part_node("region_transform", (1400, 2340), {"region": plate, "x": sizes["plate_at_x"], "y": sizes["plate_at_y"]})
+    held = shape.part_node("region_boolean", (2080, 1500), {"a": cradle, "b": plate_at}, operation="union")
+    inside = shape.part_node("region_circle", (1740, 2340), {"radius": sizes["seat"], "chord error": sizes["seat_chord"]})
+    outline = shape.part_node("region_boolean", (2420, 1500), {"a": held, "b": inside}, operation="difference")
+    bracket = shape.part_node("extrude_region", (2760, 1500), {"region": outline, "front": sizes["band"], "back": sizes["band_back"]}, axis="x")
+    bracket_mesh = shape.part_node("part_to_geometry", (3100, 1500), {"part": bracket})
+    # One at the middle of each of `brackets` equal stretches, so the distance goes on over the joint to the next piece.
+    places = shape.formula_points((2420, 2340), {"length": length, "axis": sizes["axis"]}, ["length * ((i + 0.5) / n - 0.5); axis; 0"], count=brackets, width=420)
+    copies = shape.part_node("instance", (3440, 1500), {"points": places, "instance": bracket_mesh}, align=False)
+    hung = shape.part_node("realize", (3780, 1500), {"instances": copies})
+    bracket_part = shape.part_node("geometry_part", (4120, 1500), {"geometry": hung})
+
+    shape.shape_output(
+        (4800, 0), (4460, 0), part,
+        id="architecture.gutter", kit="architecture", display_name="Gutter",
+        description="Half round roof gutter along X on brackets: the lower half of a circle as a 2D region, swept along the piece and "
+                    "shelled to a sheet, open at the top and at each end that has no stop. A bracket is a strap under the channel with a "
+                    "plate behind it, at -Z, for the wall. The ends connect piece to piece, and the brackets keep their distance "
+                    "over the joint.",
+        tags=["decoration", "roof", "gutter", "size:2x0.15"], material_slots=["metal"], collision="triangle_mesh",
+        hard_edge_angle=40.0, default_shading="smooth", require_closed=True, origin_rule="bounds_contain_origin"
+    )
+    shape.show_parts(bracket_part)
+    x, y = 4120, 620
+    for row, (name, side, along, is_open) in enumerate((("start", "-x", "start", "open_start"), ("end", "+x", "half", "open_end"))):
+        connector = shape.connector((x, y + 210 * row), name, SIDES[side], at=("x", sizes[along]), only_if=sizes[is_open])
+        shape.link(sizes["axis"], connector, "y")
+    shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    behind = shape.connector((x, y + 630), "back", SIDES["-z"], at=("z", sizes["back"]))
+    shape.link(sizes["axis"], behind, "y")
+    # The ends of the channel at its lowest line, and the rims, which the plates and the straps stand out of.
+    for side in ("+x", "-x"):
+        shape.handle(length, side, at=(0.5, (0.05, width), (0.0, None)))
+    for side in ("+z", "-z"):
+        shape.handle(width, side, kind="line", at=(0.5, (0.55, width), 0.5))
+    return shape
+
+
+AUTHORS = {"architecture.gutter": author_gutter, "architecture.column": author_column, "architecture.tower": author_tower, "architecture.tunnel": author_tunnel, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.window_row": author_window_row, "architecture.timber_bay": author_timber_bay}

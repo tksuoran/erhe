@@ -340,11 +340,11 @@ NOMINAL_DEFAULT_SIZES = {
     "nature.bush":      (1.0, 0.6, 1.0),
 }
 NOMINAL_SHARE = 0.35
-SHAPE_COUNT = 108
+SHAPE_COUNT = 110
 # The parameters every shape has, carried by a replace (doc/editor/level_tools.md "Replace").
 COMMON_PARAMETERS = ("seed", "shading", "detail")
 # The kits in catalog order and their shape counts.
-KIT_SHAPE_COUNTS = [("basic", 5), ("architecture", 23), ("nature", 25), ("prop", 10), ("ruin", 5), ("traversal", 4),
+KIT_SHAPE_COUNTS = [("basic", 5), ("architecture", 24), ("nature", 25), ("prop", 11), ("ruin", 5), ("traversal", 4),
                     ("harbour", 8), ("light", 4), ("industrial", 6), ("machine", 18)]
 
 

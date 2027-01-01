@@ -39,6 +39,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   selection says which edges are bevelled.
 - Two more demonstration graphs: `res/editor/graphs/demo/tags_and_selection.json` shows the faces of each tag of a solid in a colour of their own, and
   `selection_bevel_inset.json` what selections are for: bevelled rims and corners, inset sides and a deleted top that follow the count of sides.
+- Level kit shapes **Gutter** (`architecture.gutter`), a half round roof gutter on brackets whose pieces join end to end, with a stop end where you
+  ask for one, and **Open crate** (`prop.crate_open`), a box of boards between corner posts with a sunk panel on each side, which stacks.
+- One more demonstration graph: `res/editor/graphs/demo/modifiers.json` shows shell, mirror, bend, twist, taper and decimate, each beside the mesh
+  it takes.
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.

@@ -1557,4 +1557,84 @@ def author_bracket(editor):
     return shape
 
 
-AUTHORS = {"prop.signpost": author_signpost, "prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well, "prop.barrel": author_barrel, "prop.cog_wheel": author_cog_wheel, "prop.bracket": author_bracket}
+def author_crate_open(editor):
+    shape = Shape_author(editor, "Open crate", part="extrude_region")
+    shape.image_zoom = 0.4
+    width = shape.length((0, 0), "width", "Size along X, over the corner posts", 0.8, (0.3, 3.0), (0.6, 1.2, 0.1), scale="meters")
+    height = shape.length((0, 260), "height", "Size along Y, to the tops of the corner posts", 0.5, (0.2, 2.0), (0.4, 0.8, 0.1), scale="meters")
+    depth = shape.length((0, 520), "depth", "Size along Z, over the corner posts", 0.6, (0.3, 3.0), (0.5, 0.9, 0.1), scale="meters")
+    wall = shape.length((0, 780), "wall", "Thickness of the boards of the sides and the floor", 0.03, (0.01, 0.1), (0.02, 0.04, 0.01), scale="meters")
+    frame = shape.length((0, 1040), "frame", "Width of the flat frame around the sunk panel of a side; at most what leaves a panel", 0.06, (0.02, 0.3),
+                         (0.04, 0.08, 0.02), scale="meters")
+    shape.seed((-300, 0))
+
+    # Every size without a handle is a share of those that have one, so every value in range gives a crate. The box stands between
+    # the posts: they reach under it as feet and over its rim, and stand out of its sides.
+    sizes = shape.formulas((340, 0), {"width": width, "height": height, "depth": depth, "wall": wall, "frame": frame}, [
+        "least = min(min(width, depth), height)",
+        "post = clamp(0.1 * least, 0.03, 0.09)",               # a corner post's width and depth
+        "lip = 0.25 * post",                                   # how far the posts stand out of the sides
+        "foot = 0.5 * post",                                   # the floor over the ground
+        "rim = height - 0.2 * post",                           # the upper edge of the sides
+        "box_x = width - 2 * lip",
+        "box_z = depth - 2 * lip",
+        "cover = post - lip",                                  # what a post covers of each end of a side
+        "room = 0.35 * min(min(box_x, box_z), rim - foot) - cover",
+        "rail = min(frame, room)",                             # the frame beside a post
+        "margin = cover + rail",                               # the first inset: from the edge of a side to its panel
+        "slope = min(0.4 * wall, 0.5 * rail)",                 # the second one: how deep the panel is sunk, and its slope as wide
+        "sunk = -slope",
+        "vec3 post_at = width / 2 - post / 2; height / 2; depth / 2 - post / 2",
+        "vec3 across = 0; 0; 1",
+        "vec3 top_at = 0; height; 0",
+    ], width=600)
+
+    # The box: a rectangle extruded along y, whose sides have the tag side and whose upper end has the tag top.
+    outline = shape.part_node("region_rectangle", (1060, 0), {"size x": sizes["box_x"], "size y": sizes["box_z"]})
+    solid = shape.part_node("extrude_region", (1400, 0), {"region": outline, "front": sizes["rim"], "back": sizes["foot"]}, node=shape.part, axis="y")
+    mesh = shape.part_node("part_to_geometry", (1740, 0), {"part": solid})
+    top = shape.add("select_tag", (1740, 420), tag="top")
+    opened = shape.part_node("delete_faces", (2080, 0), {"geometry": mesh, "selection": top})
+    boards = shape.part_node("shell", (2420, 0), {"geometry": opened, "thickness": wall})
+
+    # The outer sides: the shell gives its inner surface the tag inner. One inset leaves a flat frame around each, whose faces get
+    # the tag rim; a second one sinks what is no rim, and that panel gets the second material.
+    side = shape.add("select_tag", (2080, 620), tag="side")
+    inner = shape.add("select_tag", (2080, 780), tag="inner")
+    outer = shape.part_node("select_combine", (2420, 620), {"a": side, "b": inner}, operation="without")
+    framed = shape.part_node("inset_faces", (2760, 0), {"geometry": boards, "selection": outer, "thickness": sizes["margin"]}, mode="individual")
+    rim = shape.add("select_tag", (2420, 860), tag="rim")
+    panels = shape.part_node("select_combine", (2760, 620), {"a": outer, "b": rim}, operation="without")
+    sunk = shape.part_node("inset_faces", (3100, 0), {"geometry": framed, "selection": panels, "thickness": sizes["slope"], "depth": sizes["sunk"]}, mode="individual")
+    panelled = shape.part_node("set_material", (3440, 0), {"geometry": sunk, "selection": panels}, slot=1)
+    mapped = shape.part_node("kit_map", (3780, 0), {"in": panelled})
+    part = shape.part_node("geometry_part", (4120, 0), {"geometry": mapped}, edges="hard", slots="of_facets")
+
+    # The posts: one at the corner of +x and +z, mirrored over the plane of x and then over that of z.
+    post = shape.part_node("mesh_box", (1060, 1300), {"x size": sizes["post"], "y size": height, "z size": sizes["post"]}, subdivisions=[0, 0, 0])
+    post_at = shape.part_node("transform", (1400, 1300), {"in": post, "translation": sizes["post_at"]})
+    pair = shape.part_node("mirror", (1740, 1300), {"geometry": post_at})
+    four = shape.part_node("mirror", (2080, 1300), {"geometry": pair, "normal": sizes["across"]})
+    posts_mapped = shape.part_node("kit_map", (2420, 1300), {"in": four})
+    posts = shape.part_node("geometry_part", (2760, 1300), {"geometry": posts_mapped}, edges="hard")
+
+    shape.shape_output(
+        (5140, 0), (4800, 0), part,
+        id="prop.crate_open", kit="prop", display_name="Open crate",
+        description="Open box of boards between four corner posts, which are its feet and stand over its rim: a box whose top a "
+                    "selection deletes, shelled to the thickness of the boards, with a sunk panel in a flat frame on each outer "
+                    "side. It holds goods, earth or tools, and the posts carry the next one.",
+        tags=["obstacle", "decoration", "prop", "crate", "container", "stack", "size:0.8x0.5"], material_slots=["wood", "trim"],
+        collision="triangle_mesh", hard_edge_angle=40.0, default_shading="smooth", require_closed=True, mirror_planes=["x", "z"]
+    )
+    shape.show_parts(posts)
+    shape.connector((4460, 620), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((4460, 830), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("position", sizes["top_at"]))
+    # Each grip is on the outer edge of a post of its own, as the sides stand back from the bounds.
+    for parameter, side_name, along in ((width, "+x", (0.5, 0.5, 1.0)), (width, "-x", (0.5, 0.5, 0.0)), (depth, "+z", (0.0, 0.5, 0.5)), (depth, "-z", (1.0, 0.5, 0.5))):
+        shape.handle(parameter, side_name, at=along)
+    shape.from_base_handle(height, "+y", at=(1.0, 0.5, 1.0))
+    return shape
+
+
+AUTHORS = {"prop.signpost": author_signpost, "prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well, "prop.barrel": author_barrel, "prop.cog_wheel": author_cog_wheel, "prop.bracket": author_bracket, "prop.crate_open": author_crate_open}

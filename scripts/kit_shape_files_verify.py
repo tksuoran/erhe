@@ -690,7 +690,11 @@ GRAPH_SHAPES = {
     "prop.bracket": [{}, {"width": 0.6, "holes": 3, "height": 0.15, "thickness": 0.012}, {"height": 0.6, "depth": 0.4, "thickness": 0.06, "holes": 1, "bolt": 0.05, "detail": 1.0},
                      {"seed": 17, "derive": ["width", "height", "depth", "thickness", "holes", "bolt", "bevel"]}],
     "prop.cog_wheel": [{}, {"diameter": 0.4, "teeth": 9, "spokes": 3}, {"diameter": 2.0, "teeth": 24, "spokes": 6, "thickness": 0.2, "detail": 1.0},
-                       {"seed": 17, "derive": ["diameter", "teeth", "thickness", "bore", "spokes", "bevel"]}]
+                       {"seed": 17, "derive": ["diameter", "teeth", "thickness", "bore", "spokes", "bevel"]}],
+    "architecture.gutter": [{}, {"length": 6.0, "brackets": 6, "ends": "start"}, {"width": 0.3, "wall": 0.02, "brackets": 3, "ends": "both", "detail": 1.0},
+                            {"seed": 17, "derive": ["length", "width", "wall", "brackets", "ends"]}],
+    "prop.crate_open": [{}, {"width": 2.0, "height": 0.4, "depth": 0.5, "frame": 0.1}, {"width": 0.5, "height": 1.2, "depth": 0.5, "wall": 0.06, "frame": 0.3},
+                        {"seed": 17, "derive": ["width", "height", "depth", "wall", "frame"]}]
 }
 
 

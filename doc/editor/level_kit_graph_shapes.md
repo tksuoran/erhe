@@ -111,6 +111,10 @@ with one `shape_output` node.
     `weld` of the two parts (`prop.cog_wheel`). A bevel of edges between sides cuts corners of the ends off and needs none of this.
   - `kit_map` maps each face in its own plane, which is continuous across a flat edge alone. A part with round faces therefore has
     `edges` `hard`, as the texture checks ask for continuous coordinates across every smooth edge.
+  - `shell` keeps the texture coordinates of its source on both surfaces, so the inner one is mirrored, which the texture checks
+    refuse: a `kit_map` goes after a shell (`architecture.gutter`, `prop.crate_open`).
+  - Parts that stand in one another, such as a post in a box, have no face in the plane of a face of the other: a post ends over
+    the rim and under the floor, and a strap begins inside the sheet it holds.
 - `formula_points` makes the points of a `loft` or a `sweep` by formulas
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
   index to the next, such as a length summed over stations, is a named row there or
@@ -273,9 +277,10 @@ of one size and 4.4 ms with 500 sizes; after the release all are final in
 0.08 s and 1.9 s.
 
 `scripts/kit_shape_graph_verify.py` checks this in the headless editor. Its
-groups `geometry`, `region` and `selection` are of the shapes without a C++
-original: one made by geometry nodes, one by region nodes, and two whose edges
-a selection takes for a bevel.
+groups `geometry`, `region`, `selection` and `modifier` are of the shapes
+without a C++ original: one made by geometry nodes, one by region nodes, two
+whose edges a selection takes for a bevel, and two made with `shell` and
+`mirror`.
 
 ## New, copied and deleted shapes
 
@@ -401,7 +406,7 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
-are the files with a C++ shape; `architecture.opening_wall`, `architecture.window_row`, `prop.bracket` and `prop.cog_wheel` are files without one. Block, floor slab, wall, wedge and
+are the files with a C++ shape; `architecture.gutter`, `architecture.opening_wall`, `architecture.window_row`, `prop.bracket`, `prop.cog_wheel` and `prop.crate_open` are files without one. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
 a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike).
 The file runs its graph once at a step. The stone lantern, the arch and the tower are measured so; the other rows are of
@@ -644,3 +649,10 @@ and its rows in `src/editor/level/test/kit_shape_rows_graph.cpp`.
 solids of regions that become meshes, since a selection takes edges of them
 for `bevel_edges`; the holes of the bracket are cut by `mesh_boolean` with
 cutters made of regions. Both ask for a closed mesh.
+
+`architecture.gutter` and `prop.crate_open` have none either
+(`doc/editor/level_kit_shapes.md` "Gutter", "Open crate"). Their meshes are
+made by the modifiers: a swept region and a box with its top deleted, each
+shelled; the sides of the crate inset by selection, its posts mirrored, and
+the brackets of the gutter instances on a list of points. Both ask for a
+closed mesh.

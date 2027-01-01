@@ -64,7 +64,9 @@ the ceiling at its range maxima.
   angle bracket have the points of their outlines from their integers and the
   detail, and their facets from the places of the points too: the ends of a
   region solid are divided into faces anew for each outline, and a boolean
-  divides the faces it cuts. The bridge deck,
+  divides the faces it cuts. So has the gutter, by the ends of its brackets;
+  its counts are `brackets`, `ends` and the detail. The open crate has one
+  topology at every value. The bridge deck,
   buttress, log, shell and blocky tree draw integers only to choose places
   (a side, a face), never a count.
 - Slots at every form: a shape of the prop, ruin, traversal, harbour, light,
@@ -565,7 +567,8 @@ The shapes with detail counts scale their `segments`: `basic.cylinder`,
 `harbour.mooring`, `harbour.buoy`, `harbour.lighthouse`, `light.lamp_post`,
 `industrial.pipe`, `industrial.tank`, `ruin.broken_pillar` and
 `ruin.broken_arch`. `architecture.window_row` scales the edges of its arches
-("Window row"). The vegetation scales counts of its own:
+("Window row"), and `architecture.gutter` those of its channel and brackets
+("Gutter"). The vegetation scales counts of its own:
 
 - `nature.palm` and `nature.palm_clump` (and the trunk sides, `segments`,
   of the palm): a feather frond's steps follow the factor; from 5/3 of the
@@ -1940,6 +1943,65 @@ At the defaults it has 252 triangles; the most at the default detail is 780
 `scripts/kit_shape_graph_verify.py --only-region` places it at the corners of
 its ranges that the check accepts.
 
+### Gutter
+
+`architecture.gutter` is a half round roof gutter along X on brackets, open at
+the top. It has no C++ shape: its section is a 2D region, the lower half of a
+circle, swept along the piece and shelled to a sheet
+(`doc/editor/geometry_nodes.md` "Solids from regions", "Modifiers"), and its
+`shape_output` asks for a closed mesh. Parameters `length` (2 modules,
+1 - 16 m), `width` (of the channel over its rims, 0.15 m, 0.08 - 0.4), `wall`
+(thickness of the sheet, 0.008 m, 0.003 - 0.05), `brackets` (2, 1 - 8), `ends`
+(`open`, `start`, `end`, `both`: where a stop end closes the channel; default
+`open`) and `seed` (draws nothing); slot `metal`; connectors start (-x) and
+end (+x), at the axis of the channel and only at an open end, base, and back
+(-z, at the plates of the brackets, for the face of a wall); a triangle mesh
+body, so the channel stays open; origin rule `bounds_contain_origin`, as the
+piece stands on the lowest line of its straps; tags `decoration`, `roof` and
+`gutter`; flat shaded (every edge hard), as the faces map each in their own
+plane.
+Handles: faces of `length` (x), on the lowest line of the channel at its
+ends, and lines of `width` (z, from the axis to each rim, between the plates
+and straps that stand out of the bounds).
+
+- No value is refused. Every size of the section is a share of half the
+  width, the radius:
+  - The sheet is the `wall`, at least 0.06 and at most 0.3 of the radius.
+  - A strap reaches from 0.97 to 1.1 of the radius, so it begins inside the
+    sheet, and is 0.3 of the radius wide along the piece. It ends 0.08 of the
+    radius over both rims. Its plate stands behind the channel, from 0.99 to
+    1.15 of the radius behind the axis and from 0.3 of the radius under the
+    rims to 0.6 over them.
+  - The rims are 1.1 of the radius over the base, where the straps stand.
+- The section is a `region_circle` cut by a rectangle whose edges have the
+  name `top`. `sweep` takes it along a path of two points, and the ends of the
+  solid have the tags `start` and `end`.
+- `shell` gives the faces it does not open the thickness of the sheet, inward.
+  It opens the faces of `top` and of each end without a stop: a
+  `switch_selection` picks the `select_combine` of the form of `ends`. A stop
+  end is the end of the solid, as thick as the sheet.
+- A bracket is one outline: a circle of the strap's outside cut off over the
+  rims, with the plate, less a circle of its inside. It is extruded along x,
+  and `instance` and `realize` put a copy on each point of a `formula_points`:
+  the middles of `brackets` equal stretches, so brackets keep one distance
+  over the joints of pieces in a row.
+- A quarter turn of the channel and of a strap has 8 edges at the default
+  detail and 4 to 16 by it (`detail`, a count of the shape's own).
+- Texture coordinates: each face in its own plane, in meters (`kit_map`). A
+  shell keeps the coordinates of its source on both sides, mirrored on the
+  inner one, which a kit mesh may not have.
+
+Derive ranges: `length` 1 - 4 modules (step 0.5), `width` 0.12 - 0.2 m (0.02),
+`wall` 0.006 - 0.012 m (0.002), `brackets` 2 - 4, `ends` any. No parameter is
+in the default mask.
+
+At the defaults it has 444 triangles; the most at the default detail is 1380
+(eight brackets) and 2500 at the full detail. Built from
+`res/editor/kit_shapes/architecture.gutter.json`, which
+`scripts/kit_shape_author.py architecture.gutter` makes;
+`scripts/kit_shape_graph_verify.py --only-modifier` places it at every corner
+of its ranges with each form of its ends.
+
 ## Nature kit
 
 ### Rock
@@ -2917,8 +2979,8 @@ most is 264 (four cubes of a cluster).
 
 ## Prop kit
 
-`kit_shapes_extra_01_08.cpp` and `kit_shapes_extra_09_16.cpp`. The cog wheel and
-the angle bracket are files without a C++ shape.
+`kit_shapes_extra_01_08.cpp` and `kit_shapes_extra_09_16.cpp`. The cog wheel,
+the angle bracket and the open crate are files without a C++ shape.
 
 ### Crate
 
@@ -3282,6 +3344,57 @@ At the defaults it has 344 triangles; the most at the default detail is 492
 `res/editor/kit_shapes/prop.bracket.json`, which
 `scripts/kit_shape_author.py prop.bracket` makes;
 `scripts/kit_shape_graph_verify.py --only-selection` places it at every corner
+of its ranges.
+
+### Open crate
+
+`prop.crate_open` is an open box of boards between four corner posts, which
+are its feet and stand over its rim: it holds goods, earth or tools, and the
+posts carry the next one. `prop.crate` is the slatted crate with a lid. It has
+no C++ shape: a box whose top a selection deletes, shelled, with inset sides
+(`doc/editor/geometry_nodes.md` "Selections", "Modifiers"). Parameters `width`
+(x, over the posts, 0.8 m, 0.3 - 3), `height` (to the tops of the posts, 0.5 m,
+0.2 - 2), `depth` (z, over the posts, 0.6 m, 0.3 - 3), `wall` (thickness of
+the boards of the sides and the floor, 0.03 m, 0.01 - 0.1), `frame` (width of
+the flat frame around the sunk panel of a side, 0.06 m, 0.02 - 0.3) and `seed`
+(draws nothing); slots `wood` and `trim` (the panels); connectors base and top
+(+y, at the height); a triangle mesh body, so the inside stays open; mirror
+planes x and z; tags `obstacle`, `decoration`, `prop`, `crate`, `container`
+and `stack`; flat shaded (every edge hard).
+Handles: faces of `width` (x) and `depth` (z), each on the outer edge of a post
+of its own, as the sides stand back from the bounds, and a line of `height`
+(+y, at the post of +x and +z).
+
+- No value is refused. Every size without a handle is a share of those that
+  have one:
+  - A post is 0.1 of the least of width, depth and height wide, from 0.03 to
+    0.09 m, and stands 0.25 of that out of the sides.
+  - The floor is half a post over the ground, and the rim 0.2 of a post under
+    the tops of the posts.
+  - The frame beside a post is the `frame`, and at most what leaves 0.3 of the
+    least size of the box to the panel. Over and under the panel it is wider
+    by what a post covers of a side, 0.75 of a post.
+  - A panel is sunk by 0.4 of the `wall`, and at most half the frame, behind a
+    slope as wide.
+- The box is a `region_rectangle` extruded along y, so its sides have the tag
+  `side` and its upper end the tag `top`. `delete_faces` takes the top, and
+  `shell` gives the open box the thickness of the boards, inward; its inner
+  surface has the tag `inner`.
+- The outer sides are `side` `without` `inner`. One `inset_faces` leaves the
+  frame around each, whose faces have the tag `rim`; a second one sinks what
+  is no rim, and `set_material` gives that panel the slot `trim`.
+- The posts are one `mesh_box` at the corner of +x and +z and two `mirror`
+  nodes, over the plane of x and over that of z.
+- Texture coordinates: each face in its own plane, in meters (`kit_map`).
+
+Derive ranges: `width` 0.6 - 1.2 m (step 0.1), `height` 0.4 - 0.8 m (0.1),
+`depth` 0.5 - 0.9 m (0.1), `wall` 0.02 - 0.04 m (0.01), `frame` 0.04 - 0.08 m
+(0.02). No parameter is in the default mask.
+
+It has 140 triangles at every value. Built from
+`res/editor/kit_shapes/prop.crate_open.json`, which
+`scripts/kit_shape_author.py prop.crate_open` makes;
+`scripts/kit_shape_graph_verify.py --only-modifier` places it at every corner
 of its ranges.
 
 ## Ruin kit
