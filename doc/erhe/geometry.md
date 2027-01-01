@@ -589,8 +589,11 @@ joined by flat edges are one face, so a triangulated solid gets the bevel of the
   the sector (the normal of the summed vector areas of its facets), nothing slides along a flat edge, and no vertex facet
   lies in a face. A sector of one wedge uses that facet's own normal, so a mesh without flat edges keeps its result bit
   for bit. At a vertex with flat edges only (inside one face) every edge stays in the ring.
-- A closed ring of two sectors with one beveled edge is a bevel that ends in a straight crease: the bevel keeps its full
-  width at the vertex, and a triangle runs from there to a point at the amount along the crease.
+- A closed ring of two sectors is a vertex in a crease between two faces, with its two edges only or with flat edges
+  besides. With both edges beveled the bevel runs through: each face gets one new vertex, where its two offset lines meet
+  (on a straight crease, their common point). With one beveled edge the bevel ends there: it keeps its full width at the
+  vertex, and a triangle runs from there to a point at the amount along the crease (with segments, a triangle from that
+  point to each segment of the profile, which is not in one plane with it).
 - A sector's chain of new vertices goes to its wedges. With one new vertex every wedge takes it. With two (A at the
   sector's last edge, B at its first) each flat edge inside is joined to one of them: the wedges before it take B, those
   after it A, and one wedge takes both. That wedge lies between two edges on the inner side of the line from A to B, so

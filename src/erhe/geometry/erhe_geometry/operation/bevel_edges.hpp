@@ -24,7 +24,7 @@ class Component_remap;
 // in opposite directions; a boundary edge (one facet) or a non-manifold edge
 // is skipped with a warning. Every vertex of a beveled edge (a bevel vertex)
 // needs its facets to form one fan (closed, or open at the mesh boundary; a
-// closed fan of at least three facets) with the vertex once in each facet;
+// closed fan of at least two facets) with the vertex once in each facet;
 // otherwise the beveled edges at it are skipped with a warning.
 //
 // Around a bevel vertex v the fan is ordered counter-clockwise about the
@@ -52,6 +52,9 @@ class Component_remap;
 // to them, on every edge further around at the amount along the edge; the
 // wedges W_i and W_i-1 take one of them, every other wedge the two on its
 // edges.
+// A closed fan of two wedges is a vertex in a crease (two edges only, or flat
+// edges besides): with both edges beveled each wedge is a span, with one the
+// bevel ends there (doc/erhe/geometry.md "Flat faces").
 //
 // The result: every facet with a corner at a bevel vertex is rebuilt with
 // that corner replaced by the chain of its wedge's boundary vertices; each

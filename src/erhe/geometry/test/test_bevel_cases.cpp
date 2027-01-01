@@ -282,6 +282,32 @@ enum class Caps : unsigned int
     return shape;
 }
 
+// Adds `count` vertices evenly on edge (a, b): each has two edges only. Returns the first new vertex.
+auto split_edge(Shape& shape, const int a, const int b, const int count = 1) -> int
+{
+    const int first = static_cast<int>(shape.points.size());
+    for (int i = 1; i <= count; ++i) {
+        const double t = static_cast<double>(i) / static_cast<double>(count + 1);
+        shape.points.push_back(((1.0 - t) * shape.points[a]) + (t * shape.points[b]));
+    }
+    for (std::vector<int>& facet : shape.facets) {
+        for (std::size_t i = 0; i < facet.size(); ++i) {
+            const int here = facet[i];
+            const int next = facet[(i + 1) % facet.size()];
+            if (((here != a) || (next != b)) && ((here != b) || (next != a))) {
+                continue;
+            }
+            std::vector<int> added;
+            for (int k = 0; k < count; ++k) {
+                added.push_back((here == a) ? (first + k) : (first + count - 1 - k));
+            }
+            facet.insert(facet.begin() + static_cast<std::ptrdiff_t>(i + 1), added.begin(), added.end());
+            break;
+        }
+    }
+    return first;
+}
+
 // ---------------------------------------------------------------- selections
 
 [[nodiscard]] auto key(const int a, const int b) -> std::pair<GEO::index_t, GEO::index_t>
@@ -986,7 +1012,7 @@ TEST(BevelCases, B7_collinear_vertex_with_flat_edge)
 }
 
 // B8. A collinear vertex with only two edges in the middle of a bevelled edge: the bevel runs through.
-TEST(BevelCases, DISABLED_B8_collinear_vertex_two_edges)
+TEST(BevelCases, B8_collinear_vertex_two_edges)
 {
     Shape shape;
     shape.points = {{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}, {0, 0, 2}, {2, 0, 2}, {2, 2, 2}, {0, 2, 2}, {1, 0, 2}};
@@ -1127,7 +1153,7 @@ TEST(BevelCases, DISABLED_B13_box_of_grids_past_a_grid_line)
 }
 
 // B10. The end of B9 at a vertex with two edges only (n-gon faces); plan, decision 4.
-TEST(BevelCases, DISABLED_B10_bevel_ends_mid_crease_two_edges)
+TEST(BevelCases, B10_bevel_ends_mid_crease_two_edges)
 {
     Shape shape;
     shape.points = {{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}, {0, 0, 2}, {2, 0, 2}, {2, 2, 2}, {0, 2, 2}, {1, 0, 2}};
@@ -1142,6 +1168,141 @@ TEST(BevelCases, DISABLED_B10_bevel_ends_mid_crease_two_edges)
     expect_sound(run, Convexity::not_convex);
     EXPECT_NONE(check_inside_convex(run.result, run.source));
     EXPECT_LT(volume(run.result), volume(run.source) - 1e-3);
+}
+
+// B14. B8 for every option: a rim edge and an upright of the box with one and two vertices of two edges. Solid of the plain box.
+TEST(BevelCases, B14_two_edge_vertices_all_options)
+{
+    const Shape plain = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    Shape       shape = plain;
+    const int   on_rim     = split_edge(shape, 4, 5);
+    const int   on_upright = split_edge(shape, 1, 5, 2);
+    Edge_set plain_edges = top_rim(4);
+    plain_edges.merge(uprights(4));
+    Edge_set edges = plain_edges;
+    edges.erase(key(4, 5));
+    edges.erase(key(1, 5));
+    edges.merge(Edge_set{key(4, on_rim), key(on_rim, 5), key(1, on_upright), key(on_upright, on_upright + 1), key(on_upright + 1, 5)});
+    for (const Bevel_offset_type type : {Bevel_offset_type::offset, Bevel_offset_type::width}) {
+        for (const bool loop_slide : {true, false}) {
+            for (const int segments : {1, 3, 4}) {
+                for (const float profile : {0.0f, 0.5f}) {
+                    SCOPED_TRACE(std::to_string(static_cast<int>(type)) + " slide " + std::to_string(loop_slide) + " segments " + std::to_string(segments) + " profile " + std::to_string(profile));
+                    const Bevel_edges_options options{.offset_type = type, .amount = 0.25f, .loop_slide = loop_slide, .segments = segments, .profile = profile};
+                    const Case_run run       = bevel(shape, edges, options);
+                    const Case_run reference = bevel(plain, plain_edges, options);
+                    EXPECT_EQ(run.report.beveled_edges, edges.size());
+                    expect_sound(run, Convexity::convex);
+                    EXPECT_NEAR(volume(run.result), volume(reference.result), 1e-4);
+                    EXPECT_EQ(run.report.edge_facets.size(), reference.report.edge_facets.size() + (3u * static_cast<std::size_t>(segments)));
+                    EXPECT_EQ(run.report.vertex_facets.size(), reference.report.vertex_facets.size());
+                    if (segments == 1) {
+                        EXPECT_NONE(check_offset(run.result, run.report, run.source, edges, (type == Bevel_offset_type::offset) ? 0.25 : (0.25 / std::numbers::sqrt2)));
+                    }
+                }
+            }
+        }
+    }
+}
+
+// B15. B10 for every option, at a convex and at a concave crease (the upright at the reflex corner of the L).
+TEST(BevelCases, B15_bevel_ends_at_two_edge_vertex_all_options)
+{
+    Shape     box       = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    const int box_mid   = split_edge(box, 1, 5);
+    Shape     l_prism   = make_prism(l_outline(), 1.0, Caps::ngon);
+    const int l_mid     = split_edge(l_prism, 3, 9);
+    const std::vector<std::pair<Shape, Edge_set>> cases = {{box, {key(1, box_mid)}}, {l_prism, {key(3, l_mid)}}};
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        for (const Bevel_offset_type type : {Bevel_offset_type::offset, Bevel_offset_type::width}) {
+            for (const int segments : {1, 2, 3}) {
+                for (const float profile : {0.0f, 0.5f}) {
+                    SCOPED_TRACE(std::to_string(i) + " type " + std::to_string(static_cast<int>(type)) + " segments " + std::to_string(segments) + " profile " + std::to_string(profile));
+                    const Case_run run = bevel(cases[i].first, cases[i].second, Bevel_edges_options{.offset_type = type, .amount = 0.1f, .segments = segments, .profile = profile});
+                    EXPECT_EQ(run.report.beveled_edges, 1u);
+                    expect_sound(run, Convexity::not_convex);
+                    if (i == 0) {
+                        EXPECT_NONE(check_inside_convex(run.result, run.source));
+                        EXPECT_LT(volume(run.result), volume(run.source) - 1e-4);
+                    } else {
+                        EXPECT_GT(volume(run.result), volume(run.source) + 1e-4);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// B16. B9 with segments: the end is sound for a profile too.
+TEST(BevelCases, B16_bevel_ends_mid_crease_segments)
+{
+    Shape shape;
+    shape.points = {
+        {0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {2, 2, 0}, {1, 2, 0}, {0, 2, 0},
+        {0, 0, 2}, {1, 0, 2}, {2, 0, 2}, {2, 2, 2}, {1, 2, 2}, {0, 2, 2}
+    };
+    shape.add({0, 1, 7, 6}, "s0");  shape.add({1, 2, 8, 7}, "s0");
+    shape.add({2, 3, 9, 8}, "s1");
+    shape.add({3, 4, 10, 9}, "s2"); shape.add({4, 5, 11, 10}, "s2");
+    shape.add({5, 0, 6, 11}, "s3");
+    shape.add({6, 7, 10, 11}, "top");   shape.add({7, 8, 9, 10}, "top");
+    shape.add({5, 4, 1, 0}, "bottom");  shape.add({4, 3, 2, 1}, "bottom");
+    for (const int segments : {2, 3}) {
+        for (const float profile : {0.0f, 0.5f}) {
+            SCOPED_TRACE(std::to_string(segments) + " segments, profile " + std::to_string(profile));
+            const Case_run run = bevel(shape, {key(6, 7)}, Bevel_edges_options{.amount = 0.25f, .segments = segments, .profile = profile});
+            expect_sound(run, Convexity::not_convex);
+            EXPECT_NONE(check_inside_convex(run.result, run.source));
+        }
+    }
+}
+
+// B17. Every edge of a prism with a vertex of two edges: rim, uprights and both give the solid of the plain prism,
+// and each half alone ends soundly.
+TEST(BevelCases, B17_every_edge_split)
+{
+    for (const Outline& outline : {rectangle(2.0, 2.0), regular(6, 1.0), l_outline()}) {
+        const int   n     = static_cast<int>(outline.size());
+        const Shape plain = make_prism(outline, 1.0, Caps::ngon);
+        Shape       shape = plain;
+        std::map<std::pair<GEO::index_t, GEO::index_t>, int> middle;
+        Edge_set all = top_rim(n);
+        all.merge(uprights(n));
+        for (int i = 0; i < n; ++i) {
+            all.insert(key(i, (i + 1) % n));
+        }
+        for (const std::pair<GEO::index_t, GEO::index_t>& edge : all) {
+            middle[edge] = split_edge(shape, static_cast<int>(edge.first), static_cast<int>(edge.second));
+        }
+        const auto halves = [&middle](const Edge_set& edges) -> Edge_set {
+            Edge_set result;
+            for (const std::pair<GEO::index_t, GEO::index_t>& edge : edges) {
+                result.insert(key(static_cast<int>(edge.first), middle.at(edge)));
+                result.insert(key(middle.at(edge), static_cast<int>(edge.second)));
+            }
+            return result;
+        };
+        Edge_set both = top_rim(n);
+        both.merge(uprights(n));
+        for (const Edge_set& edges : {top_rim(n), uprights(n), both}) {
+            for (const Bevel_edges_options& options : {with_amount(slide, 0.1f), with_amount(no_slide, 0.1f), Bevel_edges_options{.amount = 0.1f, .segments = 3}}) {
+                SCOPED_TRACE(std::to_string(n) + " sides, " + std::to_string(edges.size()) + " edges, segments " + std::to_string(options.segments));
+                const Case_run run       = bevel(shape, halves(edges), options);
+                const Case_run reference = bevel(plain, edges, options);
+                EXPECT_EQ(run.report.beveled_edges, 2u * edges.size());
+                expect_sound(run, Convexity::not_convex);
+                EXPECT_NEAR(volume(run.result), volume(reference.result), 1e-4);
+            }
+        }
+        for (const std::pair<GEO::index_t, GEO::index_t>& half : halves(both)) {
+            for (const int segments : {1, 3}) {
+                SCOPED_TRACE(std::to_string(n) + " sides, half " + std::to_string(half.first) + " " + std::to_string(half.second) + " segments " + std::to_string(segments));
+                const Case_run run = bevel(shape, {half}, Bevel_edges_options{.amount = 0.1f, .segments = segments});
+                EXPECT_EQ(run.report.beveled_edges, 1u);
+                expect_sound(run, Convexity::not_convex);
+            }
+        }
+    }
 }
 
 // ============================================================ C: corners
@@ -1516,7 +1677,7 @@ TEST(BevelCases, F2_uprights_then_rim_with_hole)
 // its direction (the mesh tool builds at 0 and drags).
 TEST(BevelCases, H1_amount_zero_and_directions)
 {
-    const std::vector<std::pair<Shape, Edge_set>> cases = {
+    std::vector<std::pair<Shape, Edge_set>> cases = {
         {make_prism(regular(6, 1.0), 1.0, Caps::ngon), top_rim(6)},
         {make_prism(regular(6, 1.0), 1.0, Caps::fan),  top_rim(6)},
         {make_prism(regular(6, 1.0), 1.0, Caps::fan),  uprights(6)},
@@ -1524,6 +1685,10 @@ TEST(BevelCases, H1_amount_zero_and_directions)
         {make_cross_prism(),                           uprights(12)},
         {make_prism(l_outline_from_reflex(), 1.0, Caps::fan), uprights(6)}
     };
+    Shape     split = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    const int mid   = split_edge(split, 4, 5);
+    cases.push_back({split, {key(4, mid), key(mid, 5), key(5, 6)}});
+    cases.push_back({split, {key(4, mid)}});
     for (std::size_t i = 0; i < cases.size(); ++i) {
         SCOPED_TRACE(i);
         for (const int segments : {1, 3}) {

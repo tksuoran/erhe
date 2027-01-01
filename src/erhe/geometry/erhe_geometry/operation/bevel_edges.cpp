@@ -523,7 +523,7 @@ private:
             if (ring.wedges.front().next_vertex != ring.wedges.back().prev_vertex) {
                 return std::nullopt;
             }
-            if (ring.wedges.size() < 3) {
+            if (ring.wedges.size() < 2) {
                 return std::nullopt;
             }
         }
@@ -898,6 +898,7 @@ private:
             chains[i]           = {tip, right};
             chains[(i + 1) % 2] = {left, tip};
             polygon             = {right, tip, left};
+            m_hip_vertices.insert(vertex);
         } else if (ring.closed && (beveled.size() == 1)) {
             // A single beveled edge e_i: a boundary vertex on every other ring edge.
             const std::size_t m = wedge_count;
@@ -1392,6 +1393,15 @@ private:
             const std::vector<std::size_t>& ring_polygon = entry.second;
             const std::size_t               k            = ring_polygon.size();
             const std::size_t               n            = m_profile_samples.size() - 1;
+            if ((n >= 2) && m_hip_vertices.contains(vertex)) {
+                // The end of a bevel in a crease: the polygon is (right, tip, left), and the profile is not in its plane.
+                get_profile(vertex, ring_polygon[2], ring_polygon[0], polygon);
+                for (std::size_t i = 0; (i + 1) < polygon.size(); ++i) {
+                    const std::size_t triangle[3] = {ring_polygon[1], polygon[i], polygon[i + 1]};
+                    add_vertex_facet(triangle);
+                }
+                continue;
+            }
             bool cutoff = (n >= 2) && m_cutoff_vertices.contains(vertex);
             if (cutoff) {
                 sides.resize(k);
@@ -1491,6 +1501,7 @@ private:
     std::vector<GEO::vec2f>                                                      m_profile_samples; // unit (x, y), segments + 1
     std::map<Profile_key, Profile>                                               m_profiles;
     std::set<GEO::index_t>                                                       m_cutoff_vertices; // closed fans with three or more beveled edges
+    std::set<GEO::index_t>                                                       m_hip_vertices;    // a single beveled edge ends in a crease
     std::set<Edge_key>                                                           m_beveled;       // canonical scratch vertex pairs
     std::map<GEO::index_t, Ring>                                                 m_rings;         // per bevel vertex
     std::map<Edge_key, float>                                                    m_offset_scale;  // offset per unit amount, per beveled edge
