@@ -104,6 +104,8 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/extrude_faces.hpp
     erhe_geometry/operation/fill.cpp
     erhe_geometry/operation/fill.hpp
+    erhe_geometry/operation/flat_edges.cpp
+    erhe_geometry/operation/flat_edges.hpp
     erhe_geometry/operation/flip_facets.cpp
     erhe_geometry/operation/flip_facets.hpp
     erhe_geometry/operation/generate_frame_field_tangents.cpp

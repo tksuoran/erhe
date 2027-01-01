@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/inset_faces.hpp"
 #include "erhe_geometry/operation/edit_mesh_operation.hpp"
+#include "erhe_geometry/operation/flat_edges.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
@@ -111,6 +112,7 @@ public:
     )
         : Edit_mesh_operation{source, destination}
         , m_options          {options}
+        , m_flat_edges       {m_edit_mesh}
     {
         const GEO::index_t facet_count = m_edit_mesh.get_facet_slot_count();
         m_selected.assign(facet_count, 0);
@@ -238,9 +240,25 @@ private:
             }
         }
 
-        // Boundary edges.
-        for (std::size_t record_index = 0; record_index < m_records.size(); ++record_index) {
+        find_boundary_edges(0);
+        if (m_boundary.empty()) {
+            m_records.clear(); // nothing moves
+            return;
+        }
+        split_boundary_vertices(0);
+        move_facets();
+        add_region_vertices(0);
+        place_and_finish();
+    }
+
+    // The boundary edges of the records from first_record on, which are those of the regions.
+    void find_boundary_edges(const std::size_t first_record)
+    {
+        const bool with_mesh_boundary = m_options.individual || m_options.boundary;
+        m_is_boundary_edge.assign(m_edit_mesh.get_edge_slot_count(), 0);
+        for (std::size_t record_index = first_record; record_index < m_records.size(); ++record_index) {
             const Facet_record& record = m_records[record_index];
+            const GEO::index_t  region = m_region[record.facet];
             const std::size_t   n      = record.vertices.size();
             for (std::size_t i = 0; i < n; ++i) {
                 const GEO::index_t a    = record.vertices[i];
@@ -252,15 +270,16 @@ private:
                 const std::vector<GEO::index_t>& edge_facets = m_edit_mesh.get_edge(edge).facets;
                 bool outside = false;
                 for (const GEO::index_t facet : edge_facets) {
-                    if (m_region[facet] == 0) {
+                    if (m_region[facet] != region) {
                         outside = true;
                         break;
                     }
                 }
                 const bool mesh_boundary = (edge_facets.size() == 1);
-                if (!outside && !(mesh_boundary && m_options.boundary)) {
+                if (!outside && !(mesh_boundary && with_mesh_boundary)) {
                     continue;
                 }
+                m_is_boundary_edge[edge] = 1;
                 m_boundary.push_back(Boundary_edge{
                     .record  = record_index,
                     .corner  = i,
@@ -271,34 +290,49 @@ private:
                 });
             }
         }
-        if (m_boundary.empty()) {
-            m_records.clear(); // nothing moves
-            return;
-        }
+    }
 
-        // The vertices of the boundary edges, each split into its fans.
-        std::vector<GEO::index_t> boundary_vertices;
-        for (const Boundary_edge& edge : m_boundary) {
-            boundary_vertices.push_back(edge.a);
-            boundary_vertices.push_back(edge.b);
+    // Splits the vertices of the boundary edges from first_boundary on into their fans.
+    void split_boundary_vertices(const std::size_t first_boundary)
+    {
+        // The boundary edges at each vertex, in their order.
+        const std::size_t vertex_count = m_edit_mesh.get_vertex_slot_count();
+        m_vertex_boundary_begin.assign(vertex_count + 1, 0);
+        for (std::size_t i = first_boundary; i < m_boundary.size(); ++i) {
+            ++m_vertex_boundary_begin[m_boundary[i].a + 1];
+            ++m_vertex_boundary_begin[m_boundary[i].b + 1];
         }
-        std::sort(boundary_vertices.begin(), boundary_vertices.end());
-        boundary_vertices.erase(std::unique(boundary_vertices.begin(), boundary_vertices.end()), boundary_vertices.end());
-        for (const GEO::index_t vertex : boundary_vertices) {
-            split_vertex(vertex);
+        for (std::size_t vertex = 0; vertex < vertex_count; ++vertex) {
+            m_vertex_boundary_begin[vertex + 1] += m_vertex_boundary_begin[vertex];
         }
+        m_vertex_boundary.assign(m_vertex_boundary_begin.back(), 0);
+        std::vector<std::size_t> next{m_vertex_boundary_begin.begin(), m_vertex_boundary_begin.end() - 1};
+        for (std::size_t i = first_boundary; i < m_boundary.size(); ++i) {
+            m_vertex_boundary[next[m_boundary[i].a]++] = i;
+            m_vertex_boundary[next[m_boundary[i].b]++] = i;
+        }
+        for (std::size_t vertex = 0; vertex < vertex_count; ++vertex) {
+            if (m_vertex_boundary_begin[vertex] != m_vertex_boundary_begin[vertex + 1]) {
+                split_vertex(static_cast<GEO::index_t>(vertex));
+            }
+        }
+    }
 
-        // Move the region facets onto their inset vertices.
+    // Moves the facets onto their inset vertices.
+    void move_facets()
+    {
         for (Facet_record& record : m_records) {
             if (record.moved_vertices != record.vertices) {
                 m_edit_mesh.set_facet_vertices(record.facet, record.moved_vertices);
             }
         }
+    }
 
-        // Every vertex of the region facets; the unsplit ones have no
-        // thickness direction.
-        for (const Facet_record& record : m_records) {
-            for (const GEO::index_t vertex : record.moved_vertices) {
+    // Every vertex of the region facets (records from first_record on); the unsplit ones have no thickness direction.
+    void add_region_vertices(const std::size_t first_record)
+    {
+        for (std::size_t record_index = first_record; record_index < m_records.size(); ++record_index) {
+            for (const GEO::index_t vertex : m_records[record_index].moved_vertices) {
                 if (!m_inset_vertices.contains(vertex)) {
                     m_inset_vertices.emplace(vertex, Inset_vertex{.origin = m_edit_mesh.get_position(vertex)});
                 }
@@ -307,13 +341,12 @@ private:
         for (const std::pair<const GEO::index_t, GEO::vec3f>& entry : m_split_directions) {
             m_inset_vertices[entry.first].direction = entry.second;
         }
-        compute_region_depth_directions();
-        place_and_finish();
+        compute_region_depth_directions(first_record);
     }
 
     // The fans of the region facets around vertex (see the header); every fan
     // with a boundary edge at the vertex gets an inset vertex and its
-    // direction.
+    // direction. A fan lies in one region.
     void split_vertex(const GEO::index_t vertex)
     {
         std::vector<GEO::index_t> facets;
@@ -337,16 +370,18 @@ private:
             }
             return x;
         };
-        // Interior edges at the vertex: every facet in the region.
-        std::vector<GEO::index_t> interior_edges;
+        // Interior edges at the vertex: every facet in one region. A rail is one that is not inside a face.
+        const bool                use_rails = m_options.edge_rail && !m_options.individual;
+        std::vector<GEO::index_t> rail_edges;
         for (const GEO::index_t edge : m_edit_mesh.get_vertex_edges(vertex)) {
             const std::vector<GEO::index_t>& edge_facets = m_edit_mesh.get_edge(edge).facets;
             if (edge_facets.size() < 2) {
                 continue;
             }
-            bool all_region = true;
+            const GEO::index_t region     = m_region[edge_facets.front()];
+            bool               all_region = (region != 0);
             for (const GEO::index_t facet : edge_facets) {
-                if (m_region[facet] == 0) {
+                if (m_region[facet] != region) {
                     all_region = false;
                     break;
                 }
@@ -354,7 +389,9 @@ private:
             if (!all_region) {
                 continue;
             }
-            interior_edges.push_back(edge);
+            if (use_rails && !m_flat_edges.is_inside_face(edge)) {
+                rail_edges.push_back(edge);
+            }
             for (std::size_t i = 1; i < edge_facets.size(); ++i) {
                 const std::size_t root_a = find_root(local_index(edge_facets[0]));
                 const std::size_t root_b = find_root(local_index(edge_facets[i]));
@@ -380,8 +417,9 @@ private:
             };
             // The fan's boundary edges at the vertex.
             std::vector<const Boundary_edge*> fan_boundary;
-            for (const Boundary_edge& edge : m_boundary) {
-                if (((edge.a == vertex) || (edge.b == vertex)) && in_fan(m_records[edge.record].facet)) {
+            for (std::size_t i = m_vertex_boundary_begin[vertex]; i < m_vertex_boundary_begin[vertex + 1]; ++i) {
+                const Boundary_edge& edge = m_boundary[m_vertex_boundary[i]];
+                if (in_fan(m_records[edge.record].facet)) {
                     fan_boundary.push_back(&edge);
                 }
             }
@@ -404,7 +442,7 @@ private:
                 direction = tangent;
                 for (const GEO::index_t edge : m_edit_mesh.get_vertex_edges(vertex)) {
                     const std::vector<GEO::index_t>& edge_facets = m_edit_mesh.get_edge(edge).facets;
-                    if ((edge_facets.size() != 1) || !in_fan(edge_facets.front()) || is_boundary_edge(edge)) {
+                    if ((edge_facets.size() != 1) || !in_fan(edge_facets.front()) || (m_is_boundary_edge[edge] != 0)) {
                         continue;
                     }
                     const GEO::index_t other = m_edit_mesh.get_edge_other_vertex(edge, vertex);
@@ -421,10 +459,10 @@ private:
                 }
                 direction = safe_normalize(sum, fan_boundary.front()->tangent);
                 bool railed = false;
-                if (m_options.edge_rail) {
+                if (use_rails) {
                     GEO::index_t rail_edge  = GEO::NO_INDEX;
                     std::size_t  rail_count = 0;
-                    for (const GEO::index_t edge : interior_edges) {
+                    for (const GEO::index_t edge : rail_edges) {
                         if (in_fan(m_edit_mesh.get_edge(edge).facets.front())) {
                             rail_edge = edge;
                             ++rail_count;
@@ -465,33 +503,21 @@ private:
         }
     }
 
-    [[nodiscard]] auto is_boundary_edge(const GEO::index_t edge) const -> bool
-    {
-        const Edit_edge& edit_edge = m_edit_mesh.get_edge(edge);
-        for (const Boundary_edge& boundary : m_boundary) {
-            if (
-                ((boundary.a == edit_edge.vertices[0]) && (boundary.b == edit_edge.vertices[1])) ||
-                ((boundary.a == edit_edge.vertices[1]) && (boundary.b == edit_edge.vertices[0]))
-            ) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     // Region depth: the normalized sum of the normals of the region facets
     // using the vertex, scaled by the shell factor.
-    void compute_region_depth_directions()
+    void compute_region_depth_directions(const std::size_t first_record)
     {
         std::map<GEO::index_t, GEO::vec3f> sums;
-        for (const Facet_record& record : m_records) {
+        for (std::size_t record_index = first_record; record_index < m_records.size(); ++record_index) {
+            const Facet_record& record = m_records[record_index];
             for (const GEO::index_t vertex : record.moved_vertices) {
                 const std::pair<std::map<GEO::index_t, GEO::vec3f>::iterator, bool> entry = sums.try_emplace(vertex, GEO::vec3f{0.0f, 0.0f, 0.0f});
                 entry.first->second += record.normal;
             }
         }
         std::map<GEO::index_t, std::pair<float, float>> cosines; // (sum, count)
-        for (const Facet_record& record : m_records) {
+        for (std::size_t record_index = first_record; record_index < m_records.size(); ++record_index) {
+            const Facet_record& record = m_records[record_index];
             for (const GEO::index_t vertex : record.moved_vertices) {
                 const GEO::vec3f direction = safe_normalize(sums[vertex], record.normal);
                 std::pair<float, float>& entry = cosines[vertex];
@@ -499,23 +525,67 @@ private:
                 entry.second += 1.0f;
             }
         }
-        for (std::pair<const GEO::index_t, Inset_vertex>& entry : m_inset_vertices) {
-            const GEO::vec3f              direction = safe_normalize(sums[entry.first], GEO::vec3f{0.0f, 0.0f, 0.0f});
+        for (const std::pair<const GEO::index_t, GEO::vec3f>& entry : sums) {
+            const GEO::vec3f              direction = safe_normalize(entry.second, GEO::vec3f{0.0f, 0.0f, 0.0f});
             const std::pair<float, float> cosine    = cosines[entry.first];
             const float                   mean      = (cosine.second > 0.0f) ? (cosine.first / cosine.second) : 1.0f;
-            entry.second.depth_direction = direction * reciprocal_cosine(mean);
+            m_inset_vertices[entry.first].depth_direction = direction * reciprocal_cosine(mean);
+        }
+    }
+
+    // The facets taken, joined across the edges inside a face: m_region gets the face of every facet in a face of several.
+    void find_faces()
+    {
+        const GEO::index_t        facet_count = m_edit_mesh.get_facet_slot_count();
+        std::vector<GEO::index_t> parent(facet_count);
+        std::iota(parent.begin(), parent.end(), GEO::index_t{0});
+        const auto find_root = [&parent](GEO::index_t x) -> GEO::index_t {
+            while (parent[x] != x) {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            return x;
+        };
+        std::vector<std::uint8_t> joined(facet_count, 0);
+        for (GEO::index_t edge = 0, end = m_edit_mesh.get_edge_slot_count(); edge < end; ++edge) {
+            if (!m_edit_mesh.is_edge_alive(edge)) {
+                continue;
+            }
+            const std::vector<GEO::index_t>& edge_facets = m_edit_mesh.get_edge(edge).facets;
+            if ((edge_facets.size() != 2) || (m_selected[edge_facets[0]] == 0) || (m_selected[edge_facets[1]] == 0) || !m_flat_edges.is_inside_face(edge)) {
+                continue;
+            }
+            joined[edge_facets[0]] = 1;
+            joined[edge_facets[1]] = 1;
+            parent[find_root(edge_facets[0])] = find_root(edge_facets[1]);
+        }
+        m_region.assign(facet_count, 0);
+        for (GEO::index_t facet = 0; facet < facet_count; ++facet) {
+            if (joined[facet] != 0) {
+                m_region[facet] = find_root(facet) + 1;
+            }
         }
     }
 
     void build_individual()
     {
         const GEO::index_t facet_count = m_edit_mesh.get_facet_slot_count();
+        find_faces();
+        m_record_of_facet.assign(facet_count, s_no_record);
+        // Faces of one facet first.
         for (GEO::index_t facet = 0; facet < facet_count; ++facet) {
-            if ((m_selected[facet] != 0) && m_edit_mesh.is_facet_alive(facet)) {
+            if ((m_selected[facet] != 0) && m_edit_mesh.is_facet_alive(facet) && (m_region[facet] == 0)) {
                 m_records.push_back(make_record(facet));
             }
         }
-        for (std::size_t record_index = 0; record_index < m_records.size(); ++record_index) {
+        const std::size_t first_region_record = m_records.size();
+        for (GEO::index_t facet = 0; facet < facet_count; ++facet) {
+            if (m_region[facet] != 0) {
+                m_record_of_facet[facet] = m_records.size();
+                m_records.push_back(make_record(facet));
+            }
+        }
+        for (std::size_t record_index = 0; record_index < first_region_record; ++record_index) {
             Facet_record&     record = m_records[record_index];
             const std::size_t n      = record.vertices.size();
             for (std::size_t i = 0; i < n; ++i) {
@@ -542,7 +612,6 @@ private:
                     }
                 );
             }
-            m_edit_mesh.set_facet_vertices(record.facet, record.moved_vertices);
             for (std::size_t i = 0; i < n; ++i) {
                 m_boundary.push_back(Boundary_edge{
                     .record = record_index,
@@ -551,6 +620,16 @@ private:
                     .b      = record.vertices[(i + 1) % n]
                 });
             }
+        }
+        // A face of several facets is inset as a region, before any facet moves.
+        const std::size_t first_region_boundary = m_boundary.size();
+        if (first_region_record < m_records.size()) {
+            find_boundary_edges(first_region_record);
+            split_boundary_vertices(first_region_boundary);
+        }
+        move_facets();
+        if (first_region_record < m_records.size()) {
+            add_region_vertices(first_region_record);
         }
         place_and_finish();
     }
@@ -643,10 +722,14 @@ private:
 
     Inset_faces_options                  m_options;
     std::vector<std::uint8_t>            m_selected;         // per scratch facet
-    std::vector<std::uint8_t>            m_region;           // per scratch facet (region mode)
-    std::vector<std::size_t>             m_record_of_facet;  // per scratch facet (region mode)
+    Flat_edges                           m_flat_edges;
+    std::vector<GEO::index_t>            m_region;           // per scratch facet: its region (individual: its face of several facets), 0 for none
+    std::vector<std::size_t>             m_record_of_facet;  // per scratch facet of a region
     std::vector<Facet_record>            m_records;          // the moved facets
     std::vector<Boundary_edge>           m_boundary;         // one rim facet each
+    std::vector<std::uint8_t>            m_is_boundary_edge; // per scratch edge, of the regions
+    std::vector<std::size_t>             m_vertex_boundary_begin; // per scratch vertex, into m_vertex_boundary
+    std::vector<std::size_t>             m_vertex_boundary;  // indices of the boundary edges of the regions, by vertex
     std::map<GEO::index_t, GEO::vec3f>   m_split_directions; // region inset vertex -> scaled direction
     std::map<GEO::index_t, Inset_vertex> m_inset_vertices;   // keyed by scratch vertex
     std::vector<GEO::index_t>            m_rim_facets;       // scratch facets

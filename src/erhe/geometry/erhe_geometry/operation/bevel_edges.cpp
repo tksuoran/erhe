@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/bevel_edges.hpp"
 #include "erhe_geometry/operation/edit_mesh_operation.hpp"
+#include "erhe_geometry/operation/flat_edges.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
@@ -517,14 +518,6 @@ public:
     std::vector<Sector>       sectors;
 };
 
-// The vector area of a facet and its unit normal (zero without area).
-class Facet_area
-{
-public:
-    glm::dvec3 vector_area{0.0};
-    glm::dvec3 normal     {0.0};
-};
-
 // A sector whose chain of two can go to more than one of its wedges: wedges `low` up to `high` (not included).
 class Chain_choice
 {
@@ -606,7 +599,7 @@ public:
             if (edge == GEO::NO_INDEX) {
                 continue;
             }
-            if (!is_bevelable(edge)) {
+            if (!m_flat_edges.is_between_two_facets(edge)) {
                 log_operation->warn("bevel_edges: edge ({}, {}) is a boundary or non-manifold edge; skipped", pair.first, pair.second);
                 const std::size_t facet_count = m_edit_mesh.get_edge(edge).facets.size();
                 ++((facet_count < 2) ? m_skipped_boundary_edges : ((facet_count > 2) ? m_skipped_crowded_edges : m_skipped_opposed_edges));
@@ -715,30 +708,6 @@ public:
     }
 
 private:
-    [[nodiscard]] auto is_bevelable(const GEO::index_t edge) const -> bool
-    {
-        const Edit_edge& edit_edge = m_edit_mesh.get_edge(edge);
-        if ((edit_edge.facets.size() != 2) || (edit_edge.facets[0] == edit_edge.facets[1])) {
-            return false;
-        }
-        const GEO::index_t a = edit_edge.vertices[0];
-        const GEO::index_t b = edit_edge.vertices[1];
-        return (is_directed_in_facet(edit_edge.facets[0], a, b) != is_directed_in_facet(edit_edge.facets[1], a, b));
-    }
-
-    // True when the facet has b right after a.
-    [[nodiscard]] auto is_directed_in_facet(const GEO::index_t facet, const GEO::index_t a, const GEO::index_t b) const -> bool
-    {
-        const std::span<const Edit_corner> corners = m_edit_mesh.get_facet_corners(facet);
-        const std::size_t                  n       = corners.size();
-        for (std::size_t i = 0; i < n; ++i) {
-            if ((corners[i].vertex == a) && (corners[(i + 1) % n].vertex == b)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     // The fan of the vertex (doc/erhe/geometry.md "Bevel edges"); nullopt when it is not one fan.
     [[nodiscard]] auto make_ring(const GEO::index_t vertex) const -> std::optional<Ring>
     {
@@ -898,51 +867,11 @@ private:
     // The same with the normal of the face that the facet is a part of.
     [[nodiscard]] auto get_in_plane_tangent(const GEO::index_t facet, const GEO::vec3f& normal, const GEO::index_t a, const GEO::index_t b) const -> GEO::vec3f
     {
-        const bool       forward = is_directed_in_facet(facet, a, b);
+        const bool       forward = m_flat_edges.is_directed_in_facet(facet, a, b);
         const GEO::vec3f d       = forward
             ? (m_edit_mesh.get_position(b) - m_edit_mesh.get_position(a))
             : (m_edit_mesh.get_position(a) - m_edit_mesh.get_position(b));
         return safe_normalize(GEO::cross(normal, d), GEO::vec3f{0.0f, 0.0f, 0.0f});
-    }
-
-    [[nodiscard]] auto get_facet_area(const GEO::index_t facet) -> const Facet_area&
-    {
-        const std::map<GEO::index_t, Facet_area>::const_iterator found = m_facet_areas.find(facet);
-        if (found != m_facet_areas.end()) {
-            return found->second;
-        }
-        const std::span<const Edit_corner> corners = m_edit_mesh.get_facet_corners(facet);
-        const std::size_t                  n       = corners.size();
-        const glm::dvec3                   origin  = to_dvec3(m_edit_mesh.get_position(corners.front().vertex));
-        Facet_area                         area{};
-        double                             squared_edge_lengths = 0.0;
-        for (std::size_t i = 0; i < n; ++i) {
-            const glm::dvec3 along = to_dvec3(m_edit_mesh.get_position(corners[(i + 1) % n].vertex)) - to_dvec3(m_edit_mesh.get_position(corners[i].vertex));
-            squared_edge_lengths += glm::dot(along, along);
-        }
-        for (std::size_t i = 1; (i + 1) < n; ++i) {
-            area.vector_area += glm::cross(
-                to_dvec3(m_edit_mesh.get_position(corners[i].vertex)) - origin,
-                to_dvec3(m_edit_mesh.get_position(corners[i + 1].vertex)) - origin
-            );
-        }
-        area.normal = get_facet_normal_or_zero(area.vector_area, squared_edge_lengths);
-        return m_facet_areas.emplace(facet, area).first->second;
-    }
-
-    // The flat edge of the selection rules (erhe_geometry/selection_rule.hpp).
-    [[nodiscard]] auto is_flat(const GEO::index_t edge) -> bool
-    {
-        if ((edge == GEO::NO_INDEX) || !is_bevelable(edge)) {
-            return false;
-        }
-        const Edit_edge& edit_edge = m_edit_mesh.get_edge(edge);
-        const glm::dvec3 normal_a  = get_facet_area(edit_edge.facets[0]).normal;
-        const glm::dvec3 normal_b  = get_facet_area(edit_edge.facets[1]).normal;
-        if ((normal_a == glm::dvec3{0.0}) || (normal_b == glm::dvec3{0.0})) {
-            return false;
-        }
-        return is_flat_edge_angle(get_angle_degrees(normal_a, normal_b));
     }
 
     // The offset distance per unit amount of every beveled edge.
@@ -980,7 +909,7 @@ private:
     {
         glm::dvec3 sum{0.0};
         for (std::size_t i = 0; i < sector.wedge_count; ++i) {
-            sum += get_facet_area(ring.wedges[(sector.first_wedge + i) % ring.wedges.size()].facet).vector_area;
+            sum += m_flat_edges.get_facet_area(ring.wedges[(sector.first_wedge + i) % ring.wedges.size()].facet).vector_area;
         }
         const double length = glm::length(sum);
         return (length > 0.0) ? (sum / length) : glm::dvec3{0.0, 0.0, 1.0};
@@ -1042,7 +971,7 @@ private:
         for (std::size_t j = 0; j < edge_count; ++j) {
             const GEO::index_t far_vertex = ring.edge_far_vertices[j];
             const GEO::index_t edge       = m_edit_mesh.find_edge(vertex, far_vertex);
-            const bool         is_fold    = !is_flat(edge);
+            const bool         is_fold    = !m_flat_edges.is_flat(edge);
             has_fold = has_fold || is_fold;
             if (is_fold || is_beveled(vertex, far_vertex) || ((edge != GEO::NO_INDEX) && m_edit_mesh.get_edge_sharpness(edge).has_value())) {
                 kept.push_back(j);
@@ -1736,7 +1665,7 @@ private:
             if (edge_facets.size() != 2) {
                 continue;
             }
-            const GEO::index_t facet_r = is_directed_in_facet(edge_facets[0], v, w) ? edge_facets[0] : edge_facets[1];
+            const GEO::index_t facet_r = m_flat_edges.is_directed_in_facet(edge_facets[0], v, w) ? edge_facets[0] : edge_facets[1];
             const GEO::index_t facet_l = (facet_r == edge_facets[0]) ? edge_facets[1] : edge_facets[0];
             m_edge_facet_sides.push_back(Edge_facet_sides{.v = v, .w = w, .facet_r = facet_r, .facet_l = facet_l});
         }
@@ -1833,7 +1762,7 @@ private:
         for (std::size_t i = 0; i < out_corners.size(); ++i) {
             const std::size_t from = out_corners[i].corner;
             const std::size_t to   = out_corners[(i + 1) % out_corners.size()].corner;
-            out_points[i].is_edge = (from != to) && !is_flat(m_edit_mesh.find_edge(record.corners[from].vertex, record.corners[to].vertex));
+            out_points[i].is_edge = (from != to) && !m_flat_edges.is_flat(m_edit_mesh.find_edge(record.corners[from].vertex, record.corners[to].vertex));
         }
     }
 
@@ -2397,7 +2326,7 @@ private:
     std::map<GEO::index_t, Ring>                                                 m_rings;         // per bevel vertex
     std::map<Edge_key, float>                                                    m_offset_scale;  // offset per unit amount, per beveled edge
     std::map<GEO::index_t, GEO::vec3f>                                           m_facet_normals;
-    std::map<GEO::index_t, Facet_area>                                           m_facet_areas;
+    Flat_edges                                                                   m_flat_edges{m_edit_mesh};
     std::vector<std::vector<GEO::index_t>>                                       m_runs;          // the facets of each sector of more than one wedge
     std::map<std::pair<GEO::index_t, GEO::index_t>, std::size_t>                 m_run_of;        // (facet, bevel vertex) -> index to m_runs
     std::vector<Chain_fan>                                                       m_fans;

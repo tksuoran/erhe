@@ -556,7 +556,7 @@ TEST(InsetCases, A10_tags_and_sharpness)
 // A flat edge is no edge: the result is that of the face as one facet.
 
 // B1. Individual, caps as triangles: one rim around the face, none inside it.
-TEST(InsetCases, DISABLED_B1_individual_divided_caps)
+TEST(InsetCases, B1_individual_divided_caps)
 {
     for (const Outline& outline : {rectangle(3.0, 1.0), regular(6, 1.0), l_outline_from_reflex()}) {
         for (const Caps caps : {Caps::fan, Caps::centre}) {
@@ -572,7 +572,7 @@ TEST(InsetCases, DISABLED_B1_individual_divided_caps)
 
 // B2. Individual, a top with a hole as quads, and the cross as three rectangles: rims at the outlines only, the
 // hole's too.
-TEST(InsetCases, DISABLED_B2_individual_hole_and_cross)
+TEST(InsetCases, B2_individual_hole_and_cross)
 {
     const Outline  outer = regular(6, 1.0);
     const Outline  hole  = regular(6, 0.5);
@@ -609,7 +609,7 @@ TEST(InsetCases, B3_region_divided_caps)
 
 // B4. Two tags across a flat edge: one face, one rim, and each piece keeps its tag. A face ends where the selection
 // does: two of four squares of one plane are a face of 2 x 1.
-TEST(InsetCases, DISABLED_B4_individual_two_tags_in_a_face)
+TEST(InsetCases, B4_individual_two_tags_in_a_face)
 {
     const Shape    source = make_two_tag_box();
     const Case_run run    = inset(source, both(facets_of(source, "foot"), facets_of(source, "leg")), individual(0.25f));
@@ -631,7 +631,7 @@ TEST(InsetCases, DISABLED_B4_individual_two_tags_in_a_face)
 }
 
 // B5. Individual, a face that is a grid: the rim runs along the outline, through the vertices in its edges.
-TEST(InsetCases, DISABLED_B5_individual_grid)
+TEST(InsetCases, B5_individual_grid)
 {
     const Shape source = make_box_of_grids();
     expect_face_inset(inset(source, facets_of(source, "top"), individual(0.25f)), "top", rectangle(2.0, 2.0), 16, 0.25);
@@ -639,7 +639,7 @@ TEST(InsetCases, DISABLED_B5_individual_grid)
 
 // B6. Edge rail in a face: a flat edge is no rail. The corner of the 3 x 1 top where the diagonal ends moves along
 // the bisector, as the corner without a diagonal does.
-TEST(InsetCases, DISABLED_B6_edge_rail_and_flat_edge)
+TEST(InsetCases, B6_edge_rail_and_flat_edge)
 {
     const Outline  outline = rectangle(3.0, 1.0);
     const Shape    source  = make_prism(outline, 1.0, Caps::fan);
@@ -735,7 +735,7 @@ TEST(InsetCases, E2_room_of_divided_faces)
 }
 
 // E3. The same faces in individual mode.
-TEST(InsetCases, DISABLED_E3_room_of_divided_faces_individual)
+TEST(InsetCases, E3_room_of_divided_faces_individual)
 {
     const Shape slab = make_prism(rectangle(3.0, 1.0), 1.0, Caps::fan);
     expect_room(slab, facets_of(slab, "top"), individual(0.0f), 0.5);
@@ -777,7 +777,7 @@ TEST(InsetCases, F1_fold_with_edge_rail)
 }
 
 // F2. Edge rail where the faces beside the fold are triangles: the flat edges are no rails, the fold is.
-TEST(InsetCases, DISABLED_F2_fold_of_triangles)
+TEST(InsetCases, F2_fold_of_triangles)
 {
     const Shape    frustum = triangulated(tapered(make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon), 4, 0.5));
     const Case_run outset  = inset(frustum, facets_of(frustum, "top"), Inset_faces_options{.edge_rail = true, .thickness = 0.25f, .outset = true});
@@ -815,7 +815,7 @@ TEST(InsetCases, G1_edge_of_four_faces)
 
 // S1. A second inset of the whole top after a first: the first rim is part of the face, so the new rim runs along
 // the same outline, inside the old one, and its room is the first thickness.
-TEST(InsetCases, DISABLED_S1_inset_of_an_inset_face)
+TEST(InsetCases, S1_inset_of_an_inset_face)
 {
     const Shape     box    = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
     const Shape     first  = without_tag(inset(box, facets_of(box, "top"), region(0.3f)).result, rim_tag);

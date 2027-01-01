@@ -346,7 +346,7 @@ TEST(Selection_nodes, inset_the_four_sides)
     const std::shared_ptr<Geometry> inset = std::make_shared<Geometry>("inset");
     erhe::geometry::operation::inset_faces(*box, *inset, {facets.begin(), facets.end()}, {.thickness = 0.05f, .individual = true});
     EXPECT_TRUE(is_closed(*inset));
-    EXPECT_EQ(count_facets(*inset, "rim"), 4 * facets.size());
+    EXPECT_EQ(count_facets(*inset, "rim"), 2 * facets.size()); // a side is one face of 2 x 2 pieces: eight outline edges
     // The sides of a solid of a region by their tag, without the hole.
     const std::shared_ptr<Geometry> plate = test.get_mesh(test.add_plate());
     EXPECT_EQ(test.get_facets(test.add("select_tag", {{"tag", "side"}}), *plate).size(), 4u);
@@ -610,7 +610,7 @@ TEST(Selection_consumers, inset_faces)
         EXPECT_GT(count_facets(*mesh, "rim"), 0u) << mode;
         EXPECT_EQ(count_facets(*mesh, "top"), count_facets(*test.get_mesh(box), "top")) << mode;
     }
-    EXPECT_EQ(count_facets(*test.get_mesh(test.add("inset_faces", {{"mode", "individual"}}, {{"geometry", &box}, {"selection", &walls}})), "rim"), 4 * facets);
+    EXPECT_EQ(count_facets(*test.get_mesh(test.add("inset_faces", {{"mode", "individual"}}, {{"geometry", &box}, {"selection", &walls}})), "rim"), 2 * facets); // a rim per outline edge of a side
     // Sunk into the box.
     Geometry_graph_node& sunk = test.add("inset_faces", {{"thickness", 0.1f}, {"depth", -0.1f}}, {{"geometry", &box}, {"selection", &test.add("select_tag")}});
     EXPECT_TRUE(get_report(*test.get_mesh(sunk)).closed);

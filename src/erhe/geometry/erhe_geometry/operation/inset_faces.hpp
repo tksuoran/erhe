@@ -39,9 +39,11 @@ class Component_remap;
 //   tangents; even offset scales it by 1 / cos(half angle) (the reciprocal of
 //   its dot product with either tangent), so the inset edges lie at the
 //   thickness from the boundary edges. With edge rail, a fan holding exactly
-//   one edge at the vertex between two of its facets moves along that edge
-//   instead (toward the neighbour vertex's original position), even offset
-//   scaling it by the reciprocal of its mean dot product with the tangents.
+//   one rail at the vertex moves along it instead (toward the neighbour
+//   vertex's original position), even offset scaling it by the reciprocal of
+//   its mean dot product with the tangents. A rail is an edge between facets
+//   of the fan that is not inside a face: not flat, or with a sharpness
+//   (doc/erhe/geometry.md "Flat faces").
 // - one boundary edge (the fan ends at a mesh boundary edge that is not a
 //   boundary edge, boundary off): along that unsplit mesh boundary edge, so
 //   the inset stays flush with the mesh boundary; even offset scales it by the
@@ -60,11 +62,14 @@ class Component_remap;
 // above).
 //
 // Individual (individual on; boundary, outset and edge rail do not apply).
-// Every selected facet gets its own copy of each of its vertices and a rim
+// The selected facets joined across the edges inside a face (flat, without a
+// sharpness, both facets selected) are the faces; each face gets its own rim.
+// A face of one facet gets its own copy of each of its vertices and a rim
 // quad per edge. A copy moves along the normalized sum of the tangents of the
 // facet's two edges at the corner, with the same even and relative scaling
 // (relative: the mean length of those two edges), and depth moves it along the
-// facet normal.
+// facet normal. A face of several facets is inset as a region of its own by
+// the rules above, with every mesh boundary edge a boundary edge.
 //
 // Provenance. An inset vertex copies its vertex. A moved region facet keeps
 // its source facet and corners; with interpolate on, the corners at moved
