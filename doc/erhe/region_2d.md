@@ -200,6 +200,8 @@ edges.
   exact in `double`. The test compares 20 random states and 8 threads.
 - **Lock**: the random state is one variable of the process, so this call and `region_convex_pieces()` take `geogram_lock()` (`doc/erhe/geogram.md`), and `GEO::initialize()`
   has to have run. Every other function here runs on any thread without a lock.
+- The triangulation of points and edges and the joining of triangles are in `planar_mesh.hpp`, internal to the library, which
+  `divide_concave_facets()` uses as well (`doc/erhe/geometry.md` "Dividing concave facets").
 - Delaunay triangles are as far from slivers as the outline allows, which an ear clipping would not give.
 
 ### Convex pieces

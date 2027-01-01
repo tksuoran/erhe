@@ -379,15 +379,7 @@
         },
         {
             "sink_node": 24,
-            "sink_pin": "a",
-            "sink_slot": 0,
-            "source_node": 21,
-            "source_pin": "selection",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 25,
-            "sink_pin": "geometry",
+            "sink_pin": "in",
             "sink_slot": 0,
             "source_node": 23,
             "source_pin": "geometry",
@@ -395,110 +387,38 @@
         },
         {
             "sink_node": 25,
-            "sink_pin": "selection",
-            "sink_slot": 1,
-            "source_node": 21,
-            "source_pin": "selection",
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 24,
+            "source_pin": "out",
             "source_slot": 0
         },
         {
             "sink_node": 26,
-            "sink_pin": "in",
-            "sink_slot": 0,
-            "source_node": 25,
-            "source_pin": "geometry",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 27,
-            "sink_pin": "geometry",
-            "sink_slot": 0,
-            "source_node": 26,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 28,
-            "sink_pin": "geometry",
-            "sink_slot": 0,
-            "source_node": 23,
-            "source_pin": "geometry",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 28,
-            "sink_pin": "selection",
-            "sink_slot": 1,
-            "source_node": 24,
-            "source_pin": "selection",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 29,
-            "sink_pin": "in",
-            "sink_slot": 0,
-            "source_node": 28,
-            "source_pin": "geometry",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 30,
-            "sink_pin": "in",
-            "sink_slot": 0,
-            "source_node": 29,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 31,
-            "sink_pin": "geometry",
-            "sink_slot": 0,
-            "source_node": 30,
-            "source_pin": "out",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 32,
-            "sink_pin": "part",
-            "sink_slot": 0,
-            "source_node": 27,
-            "source_pin": "part",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 32,
-            "sink_pin": "part",
-            "sink_slot": 0,
-            "source_node": 31,
-            "source_pin": "part",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 33,
             "sink_pin": "mesh",
             "sink_slot": 0,
-            "source_node": 32,
+            "source_node": 25,
             "source_pin": "part",
             "source_slot": 0
         },
         {
-            "sink_node": 33,
+            "sink_node": 26,
             "sink_pin": "connectors",
             "sink_slot": 9,
-            "source_node": 34,
+            "source_node": 27,
             "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 33,
+            "sink_node": 26,
             "sink_pin": "connectors",
             "sink_slot": 9,
-            "source_node": 35,
+            "source_node": 28,
             "source_pin": "connector",
             "source_slot": 0
         },
         {
-            "sink_node": 35,
+            "sink_node": 28,
             "sink_pin": "position",
             "sink_slot": 0,
             "source_node": 9,
@@ -506,15 +426,15 @@
             "source_slot": 25
         },
         {
-            "sink_node": 33,
+            "sink_node": 26,
             "sink_pin": "handles",
             "sink_slot": 10,
-            "source_node": 36,
+            "source_node": 29,
             "source_pin": "handle",
             "source_slot": 0
         },
         {
-            "sink_node": 36,
+            "sink_node": 29,
             "sink_pin": "parameter",
             "sink_slot": 0,
             "source_node": 1,
@@ -522,15 +442,15 @@
             "source_slot": 0
         },
         {
-            "sink_node": 33,
+            "sink_node": 26,
             "sink_pin": "handles",
             "sink_slot": 10,
-            "source_node": 37,
+            "source_node": 30,
             "source_pin": "handle",
             "source_slot": 0
         },
         {
-            "sink_node": 37,
+            "sink_node": 30,
             "sink_pin": "parameter",
             "sink_slot": 0,
             "source_node": 3,
@@ -538,7 +458,7 @@
             "source_slot": 0
         },
         {
-            "sink_node": 37,
+            "sink_node": 30,
             "sink_pin": "x of",
             "sink_slot": 2,
             "source_node": 1,
@@ -959,74 +879,21 @@
         },
         {
             "parameters": {
-                "operation": "not"
-            },
-            "type": "select_combine",
-            "x": 3340.0,
-            "y": 560.0
-        },
-        {
-            "parameters": {},
-            "type": "delete_faces",
-            "x": 3680.0,
-            "y": 0.0
-        },
-        {
-            "parameters": {
                 "map": "planar"
             },
             "type": "kit_map",
-            "x": 4360.0,
+            "x": 3680.0,
             "y": 0.0
         },
         {
             "parameters": {
                 "edges": "hard",
-                "mesh_kind": "surface",
+                "mesh_kind": "solid",
                 "slot": 0,
                 "slots": "of_part"
             },
             "type": "geometry_part",
-            "x": 4700.0,
-            "y": 0.0
-        },
-        {
-            "parameters": {},
-            "type": "delete_faces",
-            "x": 3680.0,
-            "y": 420.0
-        },
-        {
-            "parameters": {},
-            "type": "triangulate",
             "x": 4020.0,
-            "y": 420.0
-        },
-        {
-            "parameters": {
-                "map": "planar"
-            },
-            "type": "kit_map",
-            "x": 4360.0,
-            "y": 420.0
-        },
-        {
-            "parameters": {
-                "edges": "hard",
-                "mesh_kind": "surface",
-                "slot": 0,
-                "slots": "of_part"
-            },
-            "type": "geometry_part",
-            "x": 4700.0,
-            "y": 420.0
-        },
-        {
-            "parameters": {
-                "edges": "by_angle"
-            },
-            "type": "weld",
-            "x": 5040.0,
             "y": 0.0
         },
         {
@@ -1059,7 +926,7 @@
                 "wind": null
             },
             "type": "shape_output",
-            "x": 5720.0,
+            "x": 4700.0,
             "y": 0.0
         },
         {
@@ -1087,7 +954,7 @@
                 ]
             },
             "type": "connector",
-            "x": 5040.0,
+            "x": 4020.0,
             "y": 860.0
         },
         {
@@ -1115,7 +982,7 @@
                 ]
             },
             "type": "connector",
-            "x": 5040.0,
+            "x": 4020.0,
             "y": 1070.0
         },
         {
@@ -1141,7 +1008,7 @@
                 "span": "centered"
             },
             "type": "handle",
-            "x": 5380.0,
+            "x": 4360.0,
             "y": 0.0
         },
         {
@@ -1167,7 +1034,7 @@
                 "span": "from_base"
             },
             "type": "handle",
-            "x": 5380.0,
+            "x": 4360.0,
             "y": 120.0
         }
     ],

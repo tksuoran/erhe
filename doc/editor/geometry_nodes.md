@@ -894,6 +894,10 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     "Facet tags"); the seam of a Boolean needs a tag in one of its inputs.
   - An edge inside a flat face, as triangulation leaves it, changes nothing: the bevel is that of the solid with whole faces
     (`doc/erhe/geometry.md` "Flat faces").
+  - A face that gains a corner that is straight or points inward (the two ends of a bevelled edge that points in, a weld at the
+    limit) stays one face: the mesh is that of the bevel, and the mesh tools and the next selection see whole faces. `geometry_part`
+    divides such a face into convex ones for a level kit shape (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape"), so no
+    Triangulate node goes between.
   - The width stops where an edge or a face is used up (`Bevel_overlap::clamp`, `doc/erhe/geometry.md` "Bevel limit"), with a warning:
     `The width 0.1 is limited to 0.05, where an edge 0.1414 long is used up`, or `where face 12 of the input has no room left`, its index
     in the spreadsheet of the input mesh. A width up to the number named has room. A bevel that leaves no closed mesh of a closed one, as a

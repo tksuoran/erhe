@@ -1330,22 +1330,13 @@ def author_signpost(editor):
 
 def bevelled_region_solid(shape, position, solid, rims, width, **edges):
     """The part of a region solid with the rims of its faces `rims`, a selection, bevelled. The solid becomes a mesh for the bevel and
-    a part again. An end of a region solid is made of convex faces, and the bevel moves their corners, which can leave a corner
-    straight or turned inward: so these faces go through a triangulate node, apart from the others, and a weld makes one skin of
-    both."""
+    a part again. The bevel moves corners of the convex faces of an end, which can leave a corner straight or turned inward: the
+    part divides such a face."""
     x, y = position
     mesh = shape.part_node("part_to_geometry", (x, y), {"part": solid})
     bevelled = shape.part_node("bevel_edges", (x + 340, y), {"geometry": mesh, "selection": rims, "width": width})
-    others = shape.part_node("select_combine", (x + 340, y + 560), {"a": rims}, operation="not")
-    parts = []
-    for row, (dropped, triangles) in enumerate(((rims, False), (others, True))):
-        at = y + 420 * row
-        kept = shape.part_node("delete_faces", (x + 680, at), {"geometry": bevelled, "selection": dropped})
-        if triangles:
-            kept = shape.part_node("triangulate", (x + 1020, at), {"in": kept})
-        mapped = shape.part_node("kit_map", (x + 1360, at), {"in": kept})
-        parts.append(shape.part_node("geometry_part", (x + 1700, at), {"geometry": mapped}, mesh_kind="surface", **edges))
-    return shape.weld((x + 2040, y), *parts)
+    mapped = shape.part_node("kit_map", (x + 680, y), {"in": bevelled})
+    return shape.part_node("geometry_part", (x + 1020, y), {"geometry": mapped}, **edges)
 
 
 def author_cog_wheel(editor):
@@ -1437,7 +1428,7 @@ def author_cog_wheel(editor):
     part = bevelled_region_solid(shape, (3000, 0), solid, rims, sizes["chamfer"], edges="hard")
 
     shape.shape_output(
-        (5720, 0), (5380, 0), part,
+        (4700, 0), (4360, 0), part,
         id="prop.cog_wheel", kit="prop", display_name="Cog wheel",
         description="Cast cog wheel lying flat, its axis along Y: teeth with round roots around a rim that spokes join to a bored hub, "
                     "made as one 2D region and extruded, with the upper rims bevelled. It is a piece of old machinery to lay down, "
@@ -1445,8 +1436,8 @@ def author_cog_wheel(editor):
         tags=["decoration", "obstacle", "prop", "gear", "size:0.8x0.1"], material_slots=["metal"],
         hard_edge_angle=40.0, default_shading="smooth", collision="triangle_mesh", require_closed=True
     )
-    shape.connector((5040, 860), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
-    shape.connector((5040, 1070), "axis", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("position", sizes["axis"]))
+    shape.connector((4020, 860), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((4020, 1070), "axis", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("position", sizes["axis"]))
     # The tooth on +x has its top at the diameter; on -x an odd count has a root.
     shape.handle(diameter, "+x", kind="line")
     shape.handle(thickness, "+y", "from_base", at=((0.35, diameter), 0.5, 0.5))

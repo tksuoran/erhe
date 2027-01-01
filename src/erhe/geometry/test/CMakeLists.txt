@@ -21,6 +21,7 @@ add_executable(${_target}
     test_csg.cpp
     test_deform_simple.cpp
     test_dissolve.cpp
+    test_divide_concave_facets.cpp
     test_edge_sharpness.cpp
     test_edit_mesh.cpp
     test_facet_tags.cpp

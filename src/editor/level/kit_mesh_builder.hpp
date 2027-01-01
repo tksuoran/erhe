@@ -454,6 +454,9 @@ void read_kit_facet_texture_periods(const GEO::Mesh& mesh, std::vector<glm::vec2
 void copy_kit_facet_slots        (const GEO::Mesh& source, GEO::Mesh& mesh); // nothing when `source` has none
 void copy_kit_facet_texture_kinds(const GEO::Mesh& source, GEO::Mesh& mesh);
 
+// The slot, texture kind and period of each facet of `mesh` from the facet of `source` it was made from.
+void copy_kit_facet_attributes(const GEO::Mesh& source, GEO::Mesh& mesh, std::span<const GEO::index_t> source_facets);
+
 // The facets of one slot with the vertices they use, their corner normals, texture coordinate 0 and wind attributes,
 // into an empty mesh.
 void extract_kit_slot_mesh(const GEO::Mesh& source, std::span<const uint32_t> facet_slots, uint32_t slot, GEO::Mesh& out_mesh);

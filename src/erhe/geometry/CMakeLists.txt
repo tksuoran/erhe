@@ -35,6 +35,8 @@ erhe_target_sources_grouped(
     erhe_geometry/region_2d.hpp
     erhe_geometry/region_builder.cpp
     erhe_geometry/region_builder.hpp
+    erhe_geometry/planar_mesh.cpp
+    erhe_geometry/planar_mesh.hpp
     erhe_geometry/region_triangulate.cpp
     erhe_geometry/region_triangulate.hpp
     erhe_geometry/selection_rule.cpp
@@ -94,6 +96,8 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/decimate.hpp
     erhe_geometry/operation/deform_simple.cpp
     erhe_geometry/operation/deform_simple.hpp
+    erhe_geometry/operation/divide_concave_facets.cpp
+    erhe_geometry/operation/divide_concave_facets.hpp
     erhe_geometry/operation/edit_mesh_operation.cpp
     erhe_geometry/operation/edit_mesh_operation.hpp
     erhe_geometry/operation/extrude_faces.cpp

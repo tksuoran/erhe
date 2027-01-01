@@ -3269,9 +3269,9 @@ count has a root) and a face of `thickness` (+y, over the spoke on +x).
   along y. `select_tag` `top` takes, as edges, the rims of the upper end: of
   the teeth, of each window and of the bore. `bevel_edges` bevels them, one
   segment.
-- The bevel moves corners of the convex faces of the upper end, so these go
-  through `triangulate` apart from the other faces, and a `weld` makes one skin
-  of both (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").
+- The bevel moves corners of the convex faces of the upper end; `geometry_part`
+  divides those it leaves with a corner that is straight or points inward
+  (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").
 - A root has 4 edges at the default detail and 2 to 8 by it (`detail`, a count
   of the shape's own); a corner of a window has half of them and the bore four
   times as many. The chord errors of the fillets and of the circle follow the
@@ -3282,8 +3282,8 @@ Derive ranges: `diameter` 0.6 - 1.2 m (step 0.1), `teeth` 10 - 20, `thickness`
 0.06 - 0.12 m (0.02), `bore` 0.08 - 0.14 m (0.02), `spokes` 4 - 6, `bevel`
 0.005 - 0.015 m (0.005). No parameter is in the default mask.
 
-At the defaults it has 1386 triangles; the most at the default detail is 1850
-(24 teeth, 6 spokes) and 2928 at the full detail. Built from
+At the defaults it has 1268 triangles; the most at the default detail is 1704
+(24 teeth, 6 spokes) and 2664 at the full detail. Built from
 `res/editor/kit_shapes/prop.cog_wheel.json`, which
 `scripts/kit_shape_author.py prop.cog_wheel` makes;
 `scripts/kit_shape_graph_verify.py --only-selection` places it at every corner

@@ -1750,6 +1750,31 @@ void copy_kit_facet_texture_kinds(const GEO::Mesh& source, GEO::Mesh& mesh)
     }
 }
 
+namespace {
+
+template <typename T>
+void copy_kit_facet_attribute(const GEO::Mesh& source, GEO::Mesh& mesh, const char* const name, const std::span<const GEO::index_t> source_facets)
+{
+    if (!source.facets.attributes().is_defined(name)) {
+        return;
+    }
+    const GEO::Attribute<T> from{source.facets.attributes(), name};
+    GEO::Attribute<T>       to  {mesh.facets.attributes(), name};
+    for (const GEO::index_t facet : mesh.facets) {
+        to[facet] = from[source_facets[facet]];
+    }
+}
+
+} // anonymous namespace
+
+void copy_kit_facet_attributes(const GEO::Mesh& source, GEO::Mesh& mesh, const std::span<const GEO::index_t> source_facets)
+{
+    ERHE_VERIFY(source_facets.size() == mesh.facets.nb());
+    copy_kit_facet_attribute<GEO::index_t>(source, mesh, c_kit_slot_attribute,           source_facets);
+    copy_kit_facet_attribute<GEO::index_t>(source, mesh, c_kit_texture_kind_attribute,   source_facets);
+    copy_kit_facet_attribute<GEO::vec2f  >(source, mesh, c_kit_texture_period_attribute, source_facets);
+}
+
 void extract_kit_slot_mesh(const GEO::Mesh& source, const std::span<const uint32_t> facet_slots, const uint32_t slot, GEO::Mesh& out_mesh)
 {
     std::vector<GEO::index_t> vertex_map(source.vertices.nb(), GEO::NO_INDEX);

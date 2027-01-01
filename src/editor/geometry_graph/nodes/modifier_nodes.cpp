@@ -71,20 +71,6 @@ void read_choice(Kit_field_reader& reader, const char* const key, const char* co
     reader.refuse(key, wanted);
 }
 
-// The facet attributes of a level kit shape go to the facets that were cut from theirs.
-template <typename T>
-void copy_kit_attribute(const GEO::Mesh& source, GEO::Mesh& result, const char* const name, const std::vector<GEO::index_t>& source_facets)
-{
-    if (!source.facets.attributes().is_defined(name)) {
-        return;
-    }
-    const GEO::Attribute<T> from{source.facets.attributes(), name};
-    GEO::Attribute<T>       to  {result.facets.attributes(), name};
-    for (const GEO::index_t facet : result.facets) {
-        to[facet] = from[source_facets[facet]];
-    }
-}
-
 [[nodiscard]] auto is_finite(const glm::vec3& v) -> bool
 {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
@@ -480,9 +466,7 @@ void Deform_node::evaluate(Geometry_graph&)
         return;
     }
     if (options.cuts > 0) {
-        copy_kit_attribute<GEO::index_t>(shown->get_mesh(), result->get_mesh(), c_kit_slot_attribute,           report.source_facets);
-        copy_kit_attribute<GEO::index_t>(shown->get_mesh(), result->get_mesh(), c_kit_texture_kind_attribute,   report.source_facets);
-        copy_kit_attribute<GEO::vec2f  >(shown->get_mesh(), result->get_mesh(), c_kit_texture_period_attribute, report.source_facets);
+        copy_kit_facet_attributes(shown->get_mesh(), result->get_mesh(), report.source_facets);
     }
     finish_operation_geometry(*result);
     if (report.folded_vertex_count > 0) {

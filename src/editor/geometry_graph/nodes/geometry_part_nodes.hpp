@@ -11,6 +11,8 @@
 
 namespace editor {
 
+class Kit_mesh_report;
+
 // How Kit_map_node lays a texture on a geometry.
 enum class Kit_geometry_map : unsigned int {
     planar = 0, // each flat face in its own plane
@@ -45,8 +47,7 @@ private:
     [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
     // Empty when the inputs make a part.
     [[nodiscard]] auto check_inputs() const -> std::string;
-    // Empty when the polygons are a kit mesh.
-    [[nodiscard]] auto check_mesh(const Kit_mesh_copy& copy) const -> std::string;
+    [[nodiscard]] auto check_mesh(const Kit_mesh_copy& copy) const -> Kit_mesh_report;
 
     Kit_mesh_edges m_edges    {Kit_mesh_edges::by_angle};
     Kit_mesh_slots m_slots    {Kit_mesh_slots::of_part};

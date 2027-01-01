@@ -8,6 +8,7 @@
 #include "level/kit_shape_checks.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/operation/divide_concave_facets.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -150,16 +151,13 @@ auto Geometry_part_node::check_inputs() const -> std::string
     return {};
 }
 
-auto Geometry_part_node::check_mesh(const Kit_mesh_copy& copy) const -> std::string
+auto Geometry_part_node::check_mesh(const Kit_mesh_copy& copy) const -> Kit_mesh_report
 {
-    if (std::string problem = check_kit_reach(get_kit_reach(copy.positions)); !problem.empty()) {
-        return problem;
-    }
     Kit_mesh_builder builder;
     builder.add_mesh(copy, Kit_frame{});
     GEO::Mesh mesh{3, true};
     builder.write(mesh);
-    return describe_kit_mesh_problem(check_kit_mesh(mesh, m_mesh_kind));
+    return check_kit_mesh(mesh, m_mesh_kind);
 }
 
 void Geometry_part_node::evaluate(Geometry_graph&)
@@ -172,7 +170,26 @@ void Geometry_part_node::evaluate(Geometry_graph&)
         const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(c_geometry_slot).get_geometry();
         copy.emplace(geometry->get_mesh(), m_slots, m_edges);
         copy->take_facet_tags(*geometry);
-        m_problem = check_mesh(copy.value());
+        m_problem = check_kit_reach(get_kit_reach(copy->positions));
+    }
+    if (m_problem.empty()) {
+        Kit_mesh_report report = check_mesh(copy.value());
+        if (report.concave_facets > 0) {
+            // doc/editor/geometry_nodes.md "Geometry Part": such faces are divided, and the check is of the result.
+            const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(c_geometry_slot).get_geometry();
+            const glm::vec3                                 size     = report.bounds_max - report.bounds_min;
+            const float                                     extent   = std::max({1.0f, size.x, size.y, size.z}); // as check_kit_mesh() has it
+            erhe::geometry::Geometry                                divided{"geometry_part"};
+            erhe::geometry::operation::Divide_concave_facets_result division;
+            erhe::geometry::operation::divide_concave_facets(
+                *geometry, divided, {.flat_distance = 0.5 * static_cast<double>(c_kit_near_miss_distance * extent)}, &division
+            );
+            copy_kit_facet_attributes(geometry->get_mesh(), divided.get_mesh(), division.source_facets);
+            copy.emplace(divided.get_mesh(), m_slots, m_edges);
+            copy->take_facet_tags(divided);
+            report = check_mesh(copy.value());
+        }
+        m_problem = describe_kit_mesh_problem(report);
     }
     if (!m_problem.empty()) {
         set_output(0, Geometry_payload{.value = make_refused_kit_part(std::string{m_problem})});

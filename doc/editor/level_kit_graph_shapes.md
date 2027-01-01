@@ -106,9 +106,8 @@ with one `shape_output` node.
   (`doc/editor/geometry_nodes.md` "Selections"). `set_material` gives faces a slot, which `geometry_part` takes with `slots` `of_facets`.
   - They work on a mesh: `part_to_geometry` before them, `kit_map` and `geometry_part` after them.
   - An end of a region solid is made of convex faces. A bevel of its rims moves their corners, which can leave a corner straight
-    or turned inward, and `geometry_part` refuses such a face. So these faces go through `triangulate`, apart from the others: two
-    `delete_faces`, one with the selection of the end and one with its `not`, a `geometry_part` of the kind `surface` for each, and a
-    `weld` of the two parts (`prop.cog_wheel`). A bevel of edges between sides cuts corners of the ends off and needs none of this.
+    or turned inward. `geometry_part` divides such a face, so the bevel goes to `kit_map` and `geometry_part` as it is
+    (`prop.cog_wheel`).
   - `kit_map` maps each face in its own plane, which is continuous across a flat edge alone. A part with round faces therefore has
     `edges` `hard`, as the texture checks ask for continuous coordinates across every smooth edge.
   - `shell` keeps the texture coordinates of its source on both surfaces, so the inner one is mirrored, which the texture checks
@@ -128,6 +127,10 @@ with one `shape_output` node.
   passes the checks of a kit mesh; what it fails is told on the node. The part
   holds a copy no later run writes. Its edges are hard by angle, all hard, or as
   the mesh's normals say.
+  - A flat face with a corner that is straight or points inward is no face of a kit mesh. The node puts convex faces in
+    its place, over the same points and with its slot, tags and texture coordinates (`divide_concave_facets()`,
+    `doc/erhe/geometry.md` "Dividing concave facets"), and checks the result. A mesh without such a face is taken as it
+    is. A face that cannot be divided (not flat, an outline that crosses itself) is refused as before.
 - `kit_map` gives a mesh metric texture coordinates: `planar`, each flat face in
   its own plane, or `projected` from six sides, which has seams on a round form.
 - `mesh_boolean` may be used: in a graph with a `shape_output` it runs repeatably

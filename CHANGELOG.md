@@ -27,6 +27,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   Material** gives faces a material slot of a level kit shape, and **Set Crease** keeps edges sharp in a Catmull-Clark subdivision. The preview
   of each shows what its selection takes. **Bevel Edges** gives a triangulated solid the bevel of one with whole faces, keeps every face flat, and
   limits a width that has no room, with a warning that names the largest that has. The **Bevel** tool takes triangulated meshes in the same way.
+- **Geometry Part** divides a flat face with a corner that is straight or points inward into convex faces, so a bevelled mesh is a part of a
+  level kit shape without a Triangulate node.
 - Geometry graph nodes **Shell** (a thickness for a surface, with the faces of a selection left open) and **Mirror** (a mesh reflected over a
   plane and welded there).
 - Geometry graph nodes **Bend**, **Twist**, **Taper** (along an axis, within limits, with cuts so that flat faces follow the curve) and
@@ -72,6 +74,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   "Bevel edges".
 - `erhe::geometry`: `operation::Tag_new_facets_scope`: while one lives on a thread, operations give their new facets the tag of
   the operation also when the source has no facet tags (`tags_new_facets()`); the booleans are not among them.
+- `erhe::geometry`: `operation::divide_concave_facets()` (`divide_concave_facets.hpp`) puts strictly convex facets in the place
+  of each flat facet with a corner that is straight or points inward, over the same vertices, with the tags, corner attributes
+  and place in the order of its facet; `Divide_concave_facets_result` counts the facets divided and those left (not flat, crossed,
+  thin) and names the source facet of each destination facet (`doc/erhe/geometry.md` "Dividing concave facets").
 - `erhe::geometry`: `Bevel_edges_options::between` = `Bevel_between::planar` keeps every face in its plane where unbeveled edges
   lie between two beveled ones at a vertex (a pyramid apex, a frustum corner whose sides slope differently): new vertices on
   those edges, and where one edge lies between and the bevels reach it at two places, the deeper bevel cuts the end of the other

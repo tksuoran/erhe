@@ -21,7 +21,7 @@ Each headless editor runs in a working directory with its own copy of the files 
         an open end in the graph gives no shape, names its node and leaves the pieces the last good one
   selection  shapes whose meshes a selection changes (prop.cog_wheel, prop.bracket: region solids with bevelled edges, the bracket with
         holes cut by a boolean): placed at values within their ranges and at every corner of them; saved, prepared and loaded; a
-        misspelt tag in the graph gives no shape, names its node and leaves the pieces the last good one
+        misspelt tag in the graph takes no edge, names its node and leaves the wheels without their bevel
   modifier  shapes made with the modifiers (architecture.gutter: a swept region shelled to a sheet, with brackets as instances;
         prop.crate_open: a box opened by a selection, shelled, its sides inset, with mirrored posts): placed at values within their
         ranges and at every corner of them; the stop ends of the gutter; saved, prepared and loaded; a shell that opens no face
@@ -1336,9 +1336,9 @@ def run_selection(exe, work, screenshot):
     editor.wait_idle()
     message = problems(editor, scene).get(COG_WHEEL, "")
     warned = [node["type"] for node in session.graph()["nodes"] if any("tpo" in warning for warning in node.get("warnings", []))]
-    check("a misspelt tag gives no shape: the nodes that read the selection name the tag, and the pieces keep the last good shape",
-          message != "" and "bevel_edges" in warned and good == Everything(editor, session, (scene,), with_graph=False),
-          f"{message}; {warned}; {good.difference(Everything(editor, session, (scene,), with_graph=False))}")
+    plain = triangles_of(files.pieces_of(editor, scene)["wheel"])
+    check("a misspelt tag takes no edge: the bevel names the tag, and the wheels are whole without their bevel",
+          message == "" and warned == ["bevel_edges"] and 0 < plain < counts["wheel"], f"{message}; {warned}; {plain} of {counts['wheel']} triangles")
     step(editor, "undo")
     check("its undo gives the shape back", COG_WHEEL not in problems(editor, scene) and good == Everything(editor, session, (scene,), with_graph=False), good.difference(Everything(editor, session, (scene,), with_graph=False)))
     editor.stop()
