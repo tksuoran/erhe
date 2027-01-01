@@ -666,6 +666,28 @@ void Geometry_operation::interpolate_mesh_attributes(const uint64_t regeneration
     // TODO edge attributes
 }
 
+namespace {
+
+// Not atomic: each thread counts its own scopes.
+thread_local int t_tag_new_facets_scope_count = 0;
+
+} // anonymous namespace
+
+Tag_new_facets_scope::Tag_new_facets_scope()
+{
+    ++t_tag_new_facets_scope_count;
+}
+
+Tag_new_facets_scope::~Tag_new_facets_scope() noexcept
+{
+    --t_tag_new_facets_scope_count;
+}
+
+auto tags_new_facets(const Geometry& source) -> bool
+{
+    return source.has_facet_tags() || (t_tag_new_facets_scope_count > 0);
+}
+
 void Geometry_operation::add_facet_tag_source(const GEO::index_t dst_facet, const GEO::index_t src_facet)
 {
     if (source.has_facet_tags()) {
@@ -675,7 +697,7 @@ void Geometry_operation::add_facet_tag_source(const GEO::index_t dst_facet, cons
 
 void Geometry_operation::tag_new_facet(const GEO::index_t dst_facet, const std::string_view tag, const Facet_tag_carry carry)
 {
-    if (source.has_facet_tags()) {
+    if (tags_new_facets(source)) {
         m_new_facet_tags.push_back(New_facet_tag{.dst_facet = dst_facet, .mask = destination.get_facet_tag_names().add(tag), .carry = carry});
     }
 }
@@ -683,11 +705,11 @@ void Geometry_operation::tag_new_facet(const GEO::index_t dst_facet, const std::
 void Geometry_operation::carry_facet_tags()
 {
     const std::span<const uint64_t> src_tags = source.get_facet_tags();
-    if (src_tags.empty() || (rhs != nullptr)) { // run_mesh_boolean_operation() carries those of two sources
+    if ((src_tags.empty() && m_new_facet_tags.empty()) || (rhs != nullptr)) { // run_mesh_boolean_operation() carries those of two sources
         return;
     }
     const std::span<uint64_t> dst_tags = edit_facet_tags(destination_mesh); // a copy of the source mesh has them already
-    for (std::size_t dst_facet = 0, end = std::min(dst_tags.size(), m_dst_facet_sources.size()); dst_facet < end; ++dst_facet) {
+    for (std::size_t dst_facet = 0, end = src_tags.empty() ? 0 : std::min(dst_tags.size(), m_dst_facet_sources.size()); dst_facet < end; ++dst_facet) {
         const std::vector<std::pair<float, GEO::index_t>>& facet_sources = m_dst_facet_sources.get(static_cast<GEO::index_t>(dst_facet));
         for (const std::pair<float, GEO::index_t>& facet_source : facet_sources) {
             dst_tags[dst_facet] |= src_tags[facet_source.second];

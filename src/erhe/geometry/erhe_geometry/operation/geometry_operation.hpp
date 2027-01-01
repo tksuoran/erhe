@@ -65,6 +65,20 @@ private:
     std::vector<std::vector<std::pair<float, GEO::index_t>>> m_entries;
 };
 
+// While one lives, the operations of its thread give their new facets the tag of the operation also when the source has
+// no tags (doc/erhe/geometry.md "Facet tags"). The booleans are not among them.
+class Tag_new_facets_scope
+{
+public:
+    Tag_new_facets_scope();
+    ~Tag_new_facets_scope() noexcept;
+    Tag_new_facets_scope(const Tag_new_facets_scope&) = delete;
+    auto operator=(const Tag_new_facets_scope&) -> Tag_new_facets_scope& = delete;
+};
+
+// Whether an operation on this source tags its new facets: the source has tags, or a Tag_new_facets_scope lives.
+[[nodiscard]] auto tags_new_facets(const Geometry& source) -> bool;
+
 class Geometry_operation
 {
 public:
@@ -309,7 +323,8 @@ protected:
 
     void copy_mesh_attributes();
 
-    // Facet tags (doc/erhe/geometry.md "Facet tags"); each does nothing when the source carries none.
+    // Facet tags (doc/erhe/geometry.md "Facet tags"); the first does nothing when the source carries none, the second
+    // unless tags_new_facets().
     void add_facet_tag_source(GEO::index_t dst_facet, GEO::index_t src_facet); // for a facet without add_facet_source()
     void tag_new_facet       (GEO::index_t dst_facet, std::string_view tag, Facet_tag_carry carry);
     void carry_facet_tags    (); // part of interpolate_mesh_attributes(); before sanitize(), which renumbers the facets

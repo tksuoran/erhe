@@ -140,6 +140,11 @@ enum class Closed : unsigned int { required, not_required };
 // those that are planar, and no slivers.
 enum class Vertex_facets : unsigned int { all, planar };
 
+// Two bevels that end almost at one place of an edge share a vertex there (doc/erhe/geometry.md "Bevel corners"): a corner of
+// an edge facet is up to this share of the amount off its width, and the end of the facet turns by up to this tangent.
+constexpr double c_one_place_width = 1.0e-2;
+constexpr double c_one_place_turn  = 1.7453e-3; // 0.1 degrees, selection_angle_slack_degrees
+
 // A triangle whose height is below this share of its longest side is a sliver.
 constexpr double c_sliver = 1.0e-3;
 

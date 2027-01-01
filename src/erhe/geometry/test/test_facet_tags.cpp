@@ -30,6 +30,7 @@
 #include "erhe_geometry/operation/make_atlas.hpp"
 #include "erhe_geometry/operation/merge_faces.hpp"
 #include "erhe_geometry/operation/merge_vertices.hpp"
+#include "erhe_geometry/operation/mirror.hpp"
 #include "erhe_geometry/operation/normalize.hpp"
 #include "erhe_geometry/operation/project_texcoords.hpp"
 #include "erhe_geometry/operation/remesh.hpp"
@@ -519,6 +520,32 @@ TEST(Facet_tags, new_facets_have_the_tag_of_the_operation_alone)
     ASSERT_EQ(bridged.get_mesh().facets.nb(), 14u);
     EXPECT_EQ(count_facets(bridged, "side"), 4u);
     EXPECT_EQ(count_facets(bridged, "left"), 2u);
+}
+
+// A mesh without tags stays so, except inside a Tag_new_facets_scope (the geometry graph), where the new facets get theirs.
+TEST(Facet_tags, new_facets_of_a_mesh_without_tags)
+{
+    const std::unique_ptr<Geometry> box = make_cube(Tagging::none);
+    const std::set<GEO::index_t>    one{0};
+    {
+        Geometry inset{"inset"};
+        op::inset_faces(*box, inset, one, {.thickness = 0.25f});
+        EXPECT_FALSE(inset.has_facet_tags());
+    }
+    const op::Tag_new_facets_scope scope;
+    Geometry inset{"inset"};
+    op::inset_faces(*box, inset, one, {.thickness = 0.25f});
+    EXPECT_EQ(count_facets(inset, "rim"), 4u);
+    EXPECT_EQ(inset.get_facet_tag_names().get_names().size(), 1u);
+    Geometry mirrored{"mirrored"};
+    op::mirror(*make_box({0.5f, -1.0f, -1.0f}, {1.0f, 1.0f, 1.0f}, Tagging::none), mirrored, {});
+    EXPECT_EQ(count_facets(mirrored, "mirrored") * 2, mirrored.get_mesh().facets.nb());
+    {
+        const op::Tag_new_facets_scope inner;
+    }
+    Geometry again{"again"};
+    op::inset_faces(*box, again, one, {.thickness = 0.25f});
+    EXPECT_EQ(count_facets(again, "rim"), 4u);
 }
 
 TEST(Facet_tags, tile_pieces)

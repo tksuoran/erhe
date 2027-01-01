@@ -1,4 +1,5 @@
 #include "erhe_geometry/operation/mirror.hpp"
+#include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/surface_tools.hpp"
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -146,7 +147,7 @@ void mirror(const Geometry& source, Geometry& destination, const Mirror_options&
             attributes.corner_bitangent.unset(corner);
         }
     }
-    if (source.has_facet_tags()) {
+    if (tags_new_facets(source)) {
         static_cast<void>(destination.add_facet_tag(report.mirrored_facets, c_tag_mirrored));
     }
 

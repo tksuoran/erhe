@@ -35,7 +35,7 @@ Repair::Repair(const Geometry& source, Geometry& destination)
 
 void Repair::fill_holes(const double max_area)
 {
-    if (!source.has_facet_tags()) {
+    if (!tags_new_facets(source)) {
         GEO::fill_holes(destination_mesh, max_area);
         return;
     }

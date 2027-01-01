@@ -57,13 +57,32 @@ constexpr double c_limit_tie = 1e-6;
 // An amount this share below the limit is at the limit: the limit is a float.
 constexpr float c_limit_snap = 1e-5f;
 
-// At the limit, vertices closer than this share of the size of the mesh have met.
+// At the limit, vertices closer than this share of the size of the mesh have met, whatever way they came: float positions
+// tell no less.
 constexpr double c_weld_distance = 1e-6;
 
 constexpr int c_max_weld_passes = 64;
 
 // Two offset lines that reach an edge closer together than this share of their distances from the vertex reach it at one point.
 constexpr float c_same_crossing = 1e-4f;
+
+// Two such places further apart are one place where both are within this share of their mean and no bevel facet turns by more
+// than a flat edge does (doc/erhe/geometry.md "Bevel corners").
+constexpr double c_one_place = 1e-2;
+
+// A vertex facet is in one plane when no corner is further from its mean plane than this share of its size: a square that
+// folds by the angle of a flat edge along a diagonal (tan(0.1 degrees) / 8).
+constexpr double c_flat_vertex_facet = 2.18e-4;
+
+// A corner this share of the size of a vertex facet before the plane of three others that span that size is in that plane.
+constexpr double c_hull_slack = 1e-6;
+
+// With Bevel_between::planar loop slide takes the mean of two places when neither is further along the edge than this
+// times the other: the two bevel facets then reach 0.75 to 1.5 times as far into the face as asked.
+constexpr float c_slide_ratio = 2.0f;
+
+// A corner of an edge facet whose sine is below this at the start is straight, and no limit.
+constexpr double c_limit_start = 1e-9;
 
 // A plane and a line whose sine is below this do not meet.
 constexpr float c_least_crossing_sine = 1e-4f;
@@ -131,7 +150,7 @@ void accumulate_sources(std::vector<Edit_source>& dst, const std::vector<Edit_so
 
 // The segments + 1 unit profile samples (x_k, y_k), k = 0 .. segments, from
 // (1, 0) to (0, 1), spaced evenly by arc length and symmetric
-// ((x_k, y_k) = (y_n-k, x_n-k)); see the header, "Segments and profile".
+// ((x_k, y_k) = (y_n-k, x_n-k)); doc/erhe/geometry.md "Bevel edges".
 void compute_profile_samples(const int segments, const float profile, std::vector<GEO::vec2f>& out_samples)
 {
     const std::size_t n = static_cast<std::size_t>(segments);
@@ -256,6 +275,22 @@ public:
         return std::nullopt;
     }
     return parameters->first;
+}
+
+// Whether a vertex at `mean` along an edge between, in place of where `line` reaches it (`place`), leaves the bevel facet between
+// `line` and `across` flat: its end turns about the beveled edge by less than the angle of a flat edge.
+[[nodiscard]] auto is_flat_at_place(const double place, const double mean, const Offset_line& line, const Offset_line& across) -> bool
+{
+    const double ratio = mean / place;
+    if (!(std::abs(ratio - 1.0) <= c_one_place)) {
+        return false;
+    }
+    const glm::dvec3 p        = to_dvec3(line.point);
+    const glm::dvec3 q        = to_dvec3(across.point);
+    const double     sine     = std::abs(ratio - 1.0) * glm::length(glm::cross(p, q));
+    const double     cosine   = glm::dot(p - q, (ratio * p) - q);
+    const double     flat_tan = std::tan(selection_angle_slack_degrees * (std::numbers::pi / 180.0));
+    return sine <= (flat_tan * cosine);
 }
 
 // A vertex of a rebuilt facet in the plane of the facet: origin + amount * direction.
@@ -412,6 +447,40 @@ void get_polygon_limit(const std::span<const Limit_point> points, Limit_event& e
     }
 }
 
+// Lowers `event` to the least amount at which a quad between two bevel vertices stops being convex seen along its own normal.
+// Its corners are origin + amount * direction in 3D; at amount 0 it is the edge between the two origins, corners 0 and 1 at
+// one end and 2 and 3 at the other.
+void get_edge_facet_limit(const glm::dvec3& along, const std::array<glm::dvec3, 4>& d, Limit_event& event)
+{
+    // Vector area and corner triangles are amount * (first + amount * second).
+    const glm::dvec3 normal_1 = 0.5 * glm::cross(along, (d[3] - d[1]) - (d[2] - d[0]));
+    const glm::dvec3 normal_2 = 0.5 * glm::cross(d[2] - d[0], d[3] - d[1]);
+    const glm::dvec3 first[4] = {
+        glm::cross(d[1] - d[0], along),
+        glm::cross(along, d[0] - d[1]),
+        glm::cross(along, d[3] - d[2]),
+        glm::cross(d[2] - d[3], along)
+    };
+    const glm::dvec3 second[4] = {
+        glm::cross(d[1] - d[0], d[3] - d[0]),
+        glm::cross(d[2] - d[1], d[0] - d[1]),
+        glm::cross(d[3] - d[2], d[1] - d[2]),
+        glm::cross(d[0] - d[3], d[2] - d[3])
+    };
+    std::array<double, 2> roots{};
+    for (std::size_t i = 0; i < 4; ++i) {
+        const double c0 = glm::dot(first[i], normal_1);
+        if (!(c0 > (c_limit_start * glm::length(first[i]) * glm::length(normal_1)))) {
+            continue; // straight or turned over at any amount: no matter of the amount
+        }
+        const double c1 = glm::dot(first[i], normal_2) + glm::dot(second[i], normal_1);
+        const double c2 = glm::dot(second[i], normal_2);
+        if ((get_positive_roots(c0, c1, c2, roots) > 0) && (roots[0] < (event.amount * (1.0 - c_limit_tie)))) {
+            event = Limit_event{.amount = roots[0], .kind = Limit_event_kind::facet, .edge = 0, .is_new = true};
+        }
+    }
+}
+
 // One facet around a bevel vertex: the facet order there is
 // prev_vertex, vertex, next_vertex.
 class Wedge
@@ -539,6 +608,8 @@ public:
             }
             if (!is_bevelable(edge)) {
                 log_operation->warn("bevel_edges: edge ({}, {}) is a boundary or non-manifold edge; skipped", pair.first, pair.second);
+                const std::size_t facet_count = m_edit_mesh.get_edge(edge).facets.size();
+                ++((facet_count < 2) ? m_skipped_boundary_edges : ((facet_count > 2) ? m_skipped_crowded_edges : m_skipped_opposed_edges));
                 continue;
             }
             m_beveled.insert(make_key(pair.first, pair.second));
@@ -611,6 +682,10 @@ public:
         result->limit_edge        = m_limit_edge;
         result->limit_edge_length = m_limit_edge_length;
         result->limit_facet       = m_limit_facet;
+        result->skipped_boundary_edges = m_skipped_boundary_edges;
+        result->skipped_crowded_edges  = m_skipped_crowded_edges;
+        result->skipped_opposed_edges  = m_skipped_opposed_edges;
+        result->skipped_fan_edges      = m_skipped_fan_edges;
         for (const GEO::index_t facet : m_vertex_facets) {
             result->vertex_facets.push_back(facet_to_dst[facet]);
         }
@@ -664,7 +739,7 @@ private:
         return false;
     }
 
-    // The fan of the vertex (see the header); nullopt when it is not one fan.
+    // The fan of the vertex (doc/erhe/geometry.md "Bevel edges"); nullopt when it is not one fan.
     [[nodiscard]] auto make_ring(const GEO::index_t vertex) const -> std::optional<Ring>
     {
         std::vector<Wedge> wedges;
@@ -778,6 +853,7 @@ private:
         for (std::set<Edge_key>::iterator i = m_beveled.begin(); i != m_beveled.end();) {
             if (invalid.contains(i->first) || invalid.contains(i->second)) {
                 log_operation->warn("bevel_edges: edge ({}, {}) has a vertex whose facets are not one fan; skipped", i->first, i->second);
+                ++m_skipped_fan_edges;
                 i = m_beveled.erase(i);
             } else {
                 ++i;
@@ -932,7 +1008,7 @@ private:
 
     auto add_boundary_vertex(const GEO::index_t vertex, const GEO::vec3f& direction, const GEO::index_t edge_far_vertex) -> std::size_t
     {
-        const GEO::vec3f               position = m_edit_mesh.get_position(vertex) + (m_options.amount * direction);
+        const GEO::vec3f               position = m_edit_mesh.get_position(vertex) + (m_amount_used * direction);
         const std::vector<Edit_source> sources  = m_edit_mesh.get_vertex(vertex).sources;
         const GEO::index_t             scratch  = m_edit_mesh.add_vertex(position, sources);
         m_boundary.push_back(Boundary_vertex{
@@ -1128,8 +1204,8 @@ private:
     }
 
     // One unbeveled edge (vertex, far_vertex) between two beveled ones whose offset lines a (in the sector before it) and b
-    // (after it) reach it at two places: two boundary vertices (doc/erhe/geometry.md "Bevel corners"). a_across and b_across
-    // are the other offset lines of the two beveled edges. False: one vertex will do.
+    // (after it) reach it: one boundary vertex where the two places are one, else two (doc/erhe/geometry.md "Bevel corners").
+    // a_across and b_across are the other offset lines of the two beveled edges. False: loop slide takes their mean.
     [[nodiscard]] auto place_planar_corner(
         const GEO::index_t        vertex,
         const GEO::index_t        far_vertex,
@@ -1150,8 +1226,19 @@ private:
         }
         const float a = param_a.value();
         const float b = param_b.value();
-        if ((m_options.loop_slide && ((a * b) > 0.0f)) || (std::abs(a - b) <= (c_same_crossing * (std::abs(a) + std::abs(b))))) {
-            return false; // slides to the mean of the two, or they are one place
+        const float mean         = 0.5f * (a + b);
+        const bool  is_one_place = (std::abs(a - b) <= (c_same_crossing * (std::abs(a) + std::abs(b)))) ||
+            (((a * b) > 0.0f) && is_flat_at_place(a, mean, line_a, a_across) && is_flat_at_place(b, mean, line_b, b_across));
+        if (is_one_place) {
+            // On the edge, so that its corners take the attributes of the edge and the edge keeps its sharpness.
+            const std::size_t on_edge = add_boundary_vertex(vertex, mean * axis, far_vertex);
+            chain_a = {on_edge};
+            chain_b = {on_edge};
+            polygon.push_back(on_edge);
+            return true;
+        }
+        if (m_options.loop_slide && ((a * b) > 0.0f) && (std::max(std::abs(a), std::abs(b)) <= (c_slide_ratio * std::min(std::abs(a), std::abs(b))))) {
+            return false; // slides to the mean of the two
         }
         // Where the plane of one bevel (of its two offset lines) cuts the offset line of the other one, inside of that line's
         // face: the end of the other bevel. The face then has the corner on the edge where the first bevel's line reaches it,
@@ -1204,7 +1291,7 @@ private:
         return true;
     }
 
-    // The boundary vertices of one bevel vertex (see the header), the chain
+    // The boundary vertices of one bevel vertex (doc/erhe/geometry.md "Bevel edges"), the chain
     // of every wedge and the vertex facet's vertices.
     void place_boundary_vertices(const GEO::index_t vertex, const Ring& ring)
     {
@@ -1234,6 +1321,29 @@ private:
         std::vector<std::vector<std::size_t>> chains(wedge_count);
         std::vector<std::size_t>              polygon;
         const bool                            is_planar = (m_options.between == Bevel_between::planar);
+        // Where the plane of the bevel of ring edge `edge` (of its two offset lines) cuts ring edge j, in amounts from the
+        // vertex; nothing where it does not cut the edge itself.
+        const auto get_plane_cut = [&](const std::size_t edge, const std::size_t j) -> std::optional<float> {
+            const std::size_t at     = edge % edge_count;
+            const Offset_line after  = get_line(at, at);
+            const Offset_line before = get_line(at, (at > 0) ? (at - 1) : (wedge_count - 1));
+            const GEO::vec3f  normal = GEO::cross(after.direction, before.point - after.point);
+            const float       slope  = GEO::dot(normal, get_axis(vertex, far_of(j)));
+            if (!(std::abs(slope) > (c_least_crossing_sine * GEO::length(normal)))) {
+                return std::nullopt;
+            }
+            const float cut = GEO::dot(normal, after.point) / slope;
+            return (std::isfinite(cut) && (cut > 0.0f)) ? std::optional<float>{cut} : std::nullopt;
+        };
+        // The new vertex on a ring edge that no offset line reaches: where the deepest of these bevel planes cuts it, from
+        // where on the edge is as it was; at the amount along it where none cuts it (doc/erhe/geometry.md "Bevel corners").
+        const auto add_cut_vertex = [&](const std::size_t j, const std::span<const std::size_t> bevels) -> std::size_t {
+            float deepest = 0.0f;
+            for (const std::size_t edge : bevels) {
+                deepest = std::max(deepest, get_plane_cut(edge, j).value_or(0.0f));
+            }
+            return add_boundary_vertex(vertex, ((is_planar && (deepest > 0.0f)) ? deepest : 1.0f) * get_axis(vertex, far_of(j)), far_of(j));
+        };
 
         if (ring.closed && (beveled.size() == 1) && (wedge_count == 2)) {
             // The bevel ends in a straight crease: its full width here, and a point on the crease beyond.
@@ -1253,8 +1363,9 @@ private:
             const Offset_line right = get_line(i, i);
             const Offset_line left  = get_line(i, i + m - 1);
             on_edge[(i + 1) % m] = add_on_edge_vertex(vertex, far_of(i + 1), right);
+            const std::size_t ends[1] = {i};
             for (std::size_t j = i + 2; j <= i + m - 2; ++j) {
-                on_edge[j % m] = add_boundary_vertex(vertex, get_axis(vertex, far_of(j)), far_of(j));
+                on_edge[j % m] = add_cut_vertex(j, ends);
             }
             on_edge[(i + m - 1) % m] = add_on_edge_vertex(vertex, far_of(i + m - 1), left);
             chains[i % m]           = {on_edge[(i + 1) % m]};
@@ -1293,14 +1404,15 @@ private:
                 const Offset_line line_b = get_line(end, end - 1);
                 const std::size_t middle = end - start - 1;
                 if (is_planar && (middle >= 2)) {
-                    // A vertex on every edge between, as where a bevel ends.
-                    std::size_t previous = add_on_edge_vertex(vertex, far_of(start + 1), line_a);
+                    // A vertex on every edge between: where its line reaches the first and the last, a bevel plane cuts the others.
+                    const std::size_t ends[2]  = {start, end};
+                    std::size_t       previous = add_on_edge_vertex(vertex, far_of(start + 1), line_a);
                     chains[start % wedge_count] = {previous};
                     polygon.push_back(previous);
                     for (std::size_t j = start + 2; j < end; ++j) {
                         const std::size_t on_edge = ((j + 1) == end)
                             ? add_on_edge_vertex(vertex, far_of(j), line_b)
-                            : add_boundary_vertex(vertex, get_axis(vertex, far_of(j)), far_of(j));
+                            : add_cut_vertex(j, ends);
                         chains[(j - 1) % wedge_count] = {on_edge, previous};
                         polygon.push_back(on_edge);
                         previous = on_edge;
@@ -1406,6 +1518,94 @@ private:
         out_profile.push_back(a);
         out_profile.insert(out_profile.end(), interior.begin(), interior.end());
         out_profile.push_back(b);
+    }
+
+    // The triangles of a vertex facet whose corners are in no plane (doc/erhe/geometry.md "Bevel corners"): along the diagonals
+    // of the hull of the corners that the bevel vertex sees, else around a new vertex in their middle. False: it is in a plane.
+    [[nodiscard]] auto divide_vertex_facet(const GEO::index_t vertex, const std::span<const std::size_t> polygon, std::vector<std::array<std::size_t, 3>>& out_triangles) -> bool
+    {
+        const std::size_t count = polygon.size();
+        out_triangles.clear();
+        if (count < 4) {
+            return false;
+        }
+        std::vector<glm::dvec3>& points = m_patch_points; // relative to the bevel vertex, per unit amount
+        points.clear();
+        glm::dvec3 middle{0.0};
+        for (const std::size_t boundary : polygon) {
+            points.push_back(to_dvec3(m_boundary[boundary].direction));
+            middle += points.back();
+        }
+        middle /= static_cast<double>(count);
+        glm::dvec3 area{0.0};
+        double     size = 0.0;
+        for (std::size_t i = 0; i < count; ++i) {
+            area += glm::cross(points[i] - middle, points[(i + 1) % count] - middle);
+            size  = std::max(size, 2.0 * glm::length(points[i] - middle));
+        }
+        const double area_length = glm::length(area);
+        if (!(area_length > 0.0) || !(size > 0.0)) {
+            return false;
+        }
+        double off = 0.0;
+        for (const glm::dvec3& point : points) {
+            off = std::max(off, std::abs(glm::dot(area, point - middle)) / area_length);
+        }
+        if (off <= (c_flat_vertex_facet * size)) {
+            return false;
+        }
+
+        // A triangle of three corners in a row is of that hull when it is turned as the facet is, the bevel vertex (the
+        // origin) is on the side of its plane that it is of the facet's, and no corner is.
+        std::vector<std::size_t>& left = m_patch_left;
+        left.resize(count);
+        std::iota(left.begin(), left.end(), std::size_t{0});
+        const double slack = c_hull_slack * size;
+        const double side  = -glm::dot(area, middle) / area_length;
+        const double sign  = (side > 0.0) ? 1.0 : -1.0;
+        // By volume, so that a thin triangle, whose plane is the less exact, has the wider slack.
+        const double volume_slack = slack * size * size;
+        const auto is_hull_triangle = [&points, size, count, volume_slack, sign](const std::size_t a, const std::size_t b, const std::size_t c) -> bool {
+            const glm::dvec3 normal = glm::cross(points[b] - points[a], points[c] - points[a]);
+            if (!(glm::length(normal) > (c_hull_slack * size * size)) || !((-glm::dot(normal, points[a]) * sign) > volume_slack)) {
+                return false;
+            }
+            for (std::size_t q = 0; q < count; ++q) {
+                if ((q != a) && (q != b) && (q != c) && ((glm::dot(normal, points[q] - points[a]) * sign) > volume_slack)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        std::size_t at       = 0;
+        std::size_t failures = 0;
+        while ((std::abs(side) > slack) && (left.size() > 3) && (failures < left.size())) {
+            const std::size_t n = left.size();
+            at %= n;
+            const std::size_t a = left[(at + n - 1) % n];
+            const std::size_t b = left[at];
+            const std::size_t c = left[(at + 1) % n];
+            if (is_hull_triangle(a, b, c)) {
+                out_triangles.push_back({polygon[a], polygon[b], polygon[c]});
+                left.erase(left.begin() + static_cast<std::ptrdiff_t>(at));
+                failures = 0;
+            } else {
+                ++at;
+                ++failures;
+            }
+        }
+        if ((std::abs(side) > slack) && (left.size() == 3) && is_hull_triangle(left[0], left[1], left[2])) {
+            out_triangles.push_back({polygon[left[0]], polygon[left[1]], polygon[left[2]]});
+            return true;
+        }
+        // Not all on that hull (a vertex of convex and concave edges): a fan.
+        out_triangles.clear();
+        const glm::vec3   direction{middle};
+        const std::size_t center = add_boundary_vertex(vertex, GEO::vec3f{direction.x, direction.y, direction.z}, GEO::NO_INDEX);
+        for (std::size_t i = 0; i < count; ++i) {
+            out_triangles.push_back({center, polygon[i], polygon[(i + 1) % count]});
+        }
+        return true;
     }
 
     // The provenance of boundary vertex `boundary` as a corner of the
@@ -1666,6 +1866,28 @@ private:
                 take(event, record, record.corners[rebuilt[event.edge].corner].vertex, record.corners[rebuilt[next].corner].vertex);
             }
         }
+        // The edge facets, which loop slide and a vertex off its offset line twist.
+        std::vector<std::size_t> profile_v;
+        std::vector<std::size_t> profile_w;
+        for (const Edge_facet_sides& sides : m_edge_facet_sides) {
+            get_profile(sides.v, m_chains.at({sides.facet_r, sides.v}).back (), m_chains.at({sides.facet_l, sides.v}).front(), profile_v);
+            get_profile(sides.w, m_chains.at({sides.facet_r, sides.w}).front(), m_chains.at({sides.facet_l, sides.w}).back (), profile_w);
+            if (profile_v.size() != profile_w.size()) {
+                continue;
+            }
+            const glm::dvec3 along = to_dvec3(m_edit_mesh.get_position(sides.w)) - to_dvec3(m_edit_mesh.get_position(sides.v));
+            for (std::size_t j = 0; (j + 1) < profile_v.size(); ++j) {
+                const std::array<glm::dvec3, 4> directions{
+                    to_dvec3(m_boundary[profile_v[j]].direction), to_dvec3(m_boundary[profile_v[j + 1]].direction),
+                    to_dvec3(m_boundary[profile_w[j + 1]].direction), to_dvec3(m_boundary[profile_w[j]].direction)
+                };
+                Limit_event event{.amount = m_limit.amount, .kind = m_limit.kind};
+                get_edge_facet_limit(along, directions, event);
+                if (event.is_new) {
+                    take(event, m_records.at(sides.facet_r), GEO::NO_INDEX, GEO::NO_INDEX);
+                }
+            }
+        }
         for (const Chain_fan& fan : m_fans) {
             const Facet_record& record = m_records.at(fan.facet);
             const glm::dvec3    normal = to_dvec3(record.normal);
@@ -1893,6 +2115,16 @@ private:
                 m_edit_mesh.set_facet_tag(facet, c_tag_bevel, Facet_tag_carry::none);
                 m_vertex_facets.push_back(facet);
             };
+            // With Bevel_between::planar a vertex facet that is in no plane is divided into triangles.
+            const auto add_vertex_patch = [&](std::span<const std::size_t> boundary_indices) {
+                if ((m_options.between != Bevel_between::planar) || !divide_vertex_facet(vertex, boundary_indices, m_patch_triangles)) {
+                    add_vertex_facet(boundary_indices);
+                    return;
+                }
+                for (const std::array<std::size_t, 3>& triangle : m_patch_triangles) {
+                    add_vertex_facet(triangle);
+                }
+            };
             const std::vector<std::size_t>& ring_polygon = entry.second;
             const std::size_t               k            = ring_polygon.size();
             const std::size_t               n            = m_profile_samples.size() - 1;
@@ -1948,10 +2180,10 @@ private:
                         polygon.insert(polygon.end(), interior.begin(), interior.end());
                     }
                 }
-                add_vertex_facet(polygon);
+                add_vertex_patch(polygon);
                 continue;
             }
-            // The cutoff patch (see the header).
+            // The cutoff patch (doc/erhe/geometry.md "Bevel edges").
             const std::size_t h = n / 2;
             polygon.clear();
             for (std::size_t i = 0; i < k; ++i) {
@@ -1960,7 +2192,7 @@ private:
                     polygon.push_back(sides[i][n - h]);
                 }
             }
-            add_vertex_facet(polygon);
+            add_vertex_patch(polygon);
             for (std::size_t i = 0; i < k; ++i) {
                 const std::vector<std::size_t>& side      = sides[i];
                 const std::vector<std::size_t>& next_side = sides[(i + 1) % k];
@@ -1968,7 +2200,7 @@ private:
                 add_vertex_facet(triangle);
                 for (std::size_t j = 1; j < h; ++j) {
                     const std::size_t quad[4] = {side[n - j - 1], side[n - j], next_side[j], next_side[j + 1]};
-                    add_vertex_facet(quad);
+                    add_vertex_patch(quad);
                 }
             }
         }
@@ -2023,7 +2255,18 @@ private:
                 high = glm::max(high, to_dvec3(m_edit_mesh.get_position(vertex)));
             }
         }
-        const double tolerance = c_weld_distance * glm::length(high - low);
+        const double least_tolerance = c_weld_distance * glm::length(high - low);
+        // The measure of the limit: two vertices have met within c_limit_meet of the way they came.
+        std::vector<glm::dvec3> directions(m_edit_mesh.get_vertex_slot_count(), glm::dvec3{0.0});
+        for (const Boundary_vertex& boundary : m_boundary) {
+            directions[boundary.scratch_vertex] = to_dvec3(boundary.direction);
+        }
+        const double amount = static_cast<double>(m_amount_used);
+        const auto get_tolerance = [&directions, amount, least_tolerance](const GEO::index_t a, const glm::dvec3& at_a, const GEO::index_t b, const glm::dvec3& at_b) -> double {
+            const glm::dvec3 speed = directions[b] - directions[a];
+            const glm::dvec3 gap   = (at_b - at_a) - (amount * speed); // at amount 0
+            return std::max(least_tolerance, c_limit_meet * (glm::length(gap) + (amount * glm::length(speed))));
+        };
 
         std::map<GEO::index_t, GEO::index_t>               targets; // vertex -> survivor: an old vertex, or the lower index
         std::map<GEO::index_t, std::pair<float, GEO::index_t>> splits; // edge -> where, and the vertex that lies there
@@ -2055,7 +2298,7 @@ private:
                     for (std::size_t j = i + 1; j < vertices.size(); ++j) {
                         const GEO::index_t a = vertices[i];
                         const GEO::index_t b = vertices[j];
-                        if ((!is_new[a] && !is_new[b]) || (glm::distance(positions[i], positions[j]) > tolerance)) {
+                        if ((!is_new[a] && !is_new[b]) || (glm::distance(positions[i], positions[j]) > get_tolerance(a, positions[i], b, positions[j]))) {
                             continue;
                         }
                         const bool a_stays = (is_new[a] == is_new[b]) ? (a < b) : !is_new[a];
@@ -2084,7 +2327,8 @@ private:
                             if ((k == i) || (k == j) || (!is_new[vertices[k]] && !is_new[vertices[i]] && !is_new[vertices[j]])) {
                                 continue;
                             }
-                            const double t = glm::dot(positions[k] - from, along) / glm::dot(along, along);
+                            const double t         = glm::dot(positions[k] - from, along) / glm::dot(along, along);
+                            const double tolerance = std::max(get_tolerance(vertices[k], positions[k], vertices[i], positions[i]), get_tolerance(vertices[k], positions[k], vertices[j], positions[j]));
                             if ((t > 0.0) && (t < 1.0) && (glm::distance(positions[k], from + (t * along)) <= tolerance)) {
                                 splits.emplace(edge, std::pair<float, GEO::index_t>{static_cast<float>(t), vertices[k]});
                                 break;
@@ -2095,6 +2339,7 @@ private:
                 for (const std::pair<const GEO::index_t, std::pair<float, GEO::index_t>>& split : splits) {
                     const GEO::index_t vertex = m_edit_mesh.split_edge(split.first, split.second.first);
                     is_new.resize(m_edit_mesh.get_vertex_slot_count(), true);
+                    directions.resize(m_edit_mesh.get_vertex_slot_count(), glm::dvec3{0.0});
                     targets.emplace(vertex, split.second.second);
                 }
             }
@@ -2139,6 +2384,10 @@ private:
     Edge_key                                                                     m_limit_edge{GEO::NO_INDEX, GEO::NO_INDEX};
     float                                                                        m_limit_edge_length{0.0f};
     GEO::index_t                                                                 m_limit_facet{GEO::NO_INDEX};
+    std::size_t                                                                  m_skipped_boundary_edges{0};
+    std::size_t                                                                  m_skipped_crowded_edges{0};
+    std::size_t                                                                  m_skipped_opposed_edges{0};
+    std::size_t                                                                  m_skipped_fan_edges{0};
     std::map<GEO::index_t, Facet_record>                                         m_records;       // the facets at the bevel vertices, as they were
     std::vector<GEO::vec2f>                                                      m_profile_samples; // unit (x, y), segments + 1
     std::map<Profile_key, Profile>                                               m_profiles;
@@ -2162,6 +2411,9 @@ private:
     std::vector<GEO::index_t>                                                    m_vertex_facets; // scratch facets
     std::vector<GEO::index_t>                                                    m_dst_edge_facets;
     mutable std::vector<float>                                                   m_weights;
+    std::vector<glm::dvec3>                                                      m_patch_points;
+    std::vector<std::size_t>                                                     m_patch_left;
+    std::vector<std::array<std::size_t, 3>>                                      m_patch_triangles;
 };
 
 } // anonymous namespace

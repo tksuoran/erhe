@@ -890,6 +890,8 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
 | `set_crease` | edges; no link: all but the flat ones | `sharpness` (1, 0 to 100; 0 takes the crease away) |
 
 - **Bevel**: the new faces have the tag `bevel`. Every face of the input stays in its plane (`Bevel_between::planar`).
+  - The new faces of Bevel, Inset, Extrude, Shell and Mirror have their tag also where the input has no tags (`doc/erhe/geometry.md`
+    "Facet tags"); the seam of a Boolean needs a tag in one of its inputs.
   - An edge inside a flat face, as triangulation leaves it, changes nothing: the bevel is that of the solid with whole faces
     (`doc/erhe/geometry.md` "Flat faces").
   - The width stops where an edge or a face is used up (`Bevel_overlap::clamp`, `doc/erhe/geometry.md` "Bevel limit"), with a warning:
@@ -904,7 +906,8 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     stays as it is. The node warns with the count of each kind, and gives the input mesh on when it bevels nothing.
   - `loop_slide` matters where one edge that is not bevelled lies between two bevelled ones and the sides slope differently
     (`doc/erhe/geometry.md` "Bevel corners"). Off, each bevel has the width asked and is flat, and a triangle closes the corner. On, the corner is
-    one vertex, with fewer faces along a curved rim that is cut at an angle, but the bevel faces twist and their width is off.
+    one vertex where neither bevel reaches more than twice as far along that edge as the other, with fewer faces along a curved rim that is cut
+    at an angle, but the bevel faces twist and their width is off by up to a half.
 - **Inset**: the new faces have the tag `rim` beside those of the face they lie in. A region without an outline, such as every face of a
   closed mesh, gives the input mesh on with a warning. The corner normals of the input are kept where `depth` is 0.
   The mode `region` has an even rim across the edges inside a flat face. `individual` takes each piece of a divided face as a face of its own: a

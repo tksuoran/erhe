@@ -4,6 +4,7 @@
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/operation/bevel_edges.hpp"
+#include "erhe_geometry/operation/inset_faces.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -1514,13 +1515,13 @@ TEST(BevelCases, C8_very_sharp_edge)
     }
 }
 
-// C13. The sharp upright of the blade and one rim edge at its top, three segments, slide: at any amount a facet of the
-// strip crosses itself and one lies in the side. The two offset lines reach the other rim edge at 1 and 8 amounts from the
-// vertex, and slide puts the one new vertex at 4.5: the strip of the upright is 0.12 amounts wide below and 3.5 above.
-TEST(BevelCases, DISABLED_C13_blade_upright_and_rim_with_segments)
+// C13. The sharp upright of the blade and one rim edge at its top, three segments, slide. The two offset lines reach the
+// other rim edge at 1 and 8 amounts from the vertex: one vertex at 4.5 makes a strip that crosses itself at any amount, so
+// with Bevel_between::planar slide gives way to the corner of C14.
+TEST(BevelCases, C13_blade_upright_and_rim_with_segments)
 {
     const Outline  outline{{0.0, 0.0}, {4.0, 0.0}, {0.0, 0.5}};
-    const Case_run run = bevel(make_prism(outline, 1.0, Caps::ngon), {key(1, 4), key(3, 4)}, Bevel_edges_options{.amount = 0.005f, .loop_slide = true, .segments = 3});
+    const Case_run run = bevel(make_prism(outline, 1.0, Caps::ngon), {key(1, 4), key(3, 4)}, planar(Bevel_edges_options{.loop_slide = true, .segments = 3}, 0.005f));
     expect_sound(run, Convexity::not_convex, Planarity::not_required);
 }
 
@@ -1691,9 +1692,93 @@ TEST(BevelCases, C18_rim_of_a_hole_with_sloped_walls)
     EXPECT_EQ(check.problem, std::string{});
 }
 
+// The corners of the vertex facets that are on no edge facet, so on an edge that no offset line reaches: in the planes of
+// the edge facets at their vertex facet.
+[[nodiscard]] auto check_inner_corners_in_bevel_planes(const Shape& result, const Bevel_edges_result& report) -> Problems
+{
+    Problems      problems;
+    std::set<int> on_edge_facets;
+    for (const GEO::index_t e : report.edge_facets) {
+        on_edge_facets.insert(result.facets[e].begin(), result.facets[e].end());
+    }
+    for (const GEO::index_t f : report.vertex_facets) {
+        const std::vector<int>& facet = result.facets[f];
+        for (const int corner : facet) {
+            if (on_edge_facets.contains(corner)) {
+                continue;
+            }
+            for (const GEO::index_t e : report.edge_facets) {
+                const std::vector<int>& edge_facet = result.facets[e];
+                const bool              is_beside  = std::any_of(edge_facet.begin(), edge_facet.end(), [&facet](const int v) { return std::find(facet.begin(), facet.end(), v) != facet.end(); });
+                const double            off        = GEO::dot(unit(newell(result, edge_facet)), result.points[corner] - result.points[edge_facet[0]]);
+                if (is_beside && (std::abs(off) > eps)) {
+                    problems.push_back(describe(result, f) + ": vertex " + std::to_string(corner) + " is " + std::to_string(off) + " off the plane of an edge facet");
+                }
+            }
+        }
+    }
+    return problems;
+}
+
+// C19. The sides of a hexagonal prism inset one by one and sunk, then its top rim: three edges between the two rim edges
+// of a vertex. The vertex on the upright is where the two bevel planes cut it, not at the amount along it, and the vertex
+// facet is two triangles in those planes.
+TEST(BevelCases, C19_rim_after_inset_sides)
+{
+    const Shape                     prism_shape = make_prism(regular(6, 1.0), 1.0, Caps::ngon);
+    const std::unique_ptr<Geometry> prism       = to_geometry(prism_shape);
+    std::set<GEO::index_t>          sides;
+    for (std::size_t f = 0; f < prism_shape.facets.size(); ++f) {
+        if (has_tag_prefix(prism_shape.tags[f], "s")) {
+            sides.insert(static_cast<GEO::index_t>(f));
+        }
+    }
+    Geometry inset{"inset"};
+    erhe::geometry::operation::inset_faces(*prism, inset, sides, {.thickness = 0.06f, .depth = -0.03f, .individual = true});
+    inset.process({.flags = edge_flags});
+    Shape source = to_shape(inset);
+    ASSERT_EQ(source.facets.size(), 32u);
+    const Edge_set rim = edges_between(source, "top", "");
+    ASSERT_EQ(rim.size(), 6u);
+    for (std::size_t f = 0; f < source.facets.size(); ++f) {
+        if (!source.tags[f].contains("top")) {
+            source.tags[f] = {"f" + std::to_string(f)}; // a plane each
+        }
+    }
+    const Case_run run = bevel(source, rim, planar(no_slide, 0.04f));
+    EXPECT_EQ(run.report.beveled_edges, 6u);
+    EXPECT_NONE(check_closed(run.result));
+    EXPECT_NONE(check_source_planes(run.result, run.source));
+    EXPECT_NONE(check_offset(run.result, run.report, run.source, rim, 0.04));
+    EXPECT_NONE(check_inner_corners_in_bevel_planes(run.result, run.report));
+    EXPECT_NONE(check_facets(run.result));
+    EXPECT_EQ(run.report.vertex_facets.size(), 12u);
+    EXPECT_NONE(check_vertex_facets_in_bevel_planes(run.result, run.report));
+}
+
+// C20. One edge of a pyramid's apex: the plane of its bevel cuts the three other edges, and the vertex facet lies in it.
+TEST(BevelCases, C20_bevel_ends_at_an_apex_in_its_plane)
+{
+    Shape shape;
+    shape.points = {{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {0.2, 0.1, 1.5}};
+    for (int i = 0; i < 4; ++i) {
+        shape.add({i, (i + 1) % 4, 4}, "s" + std::to_string(i));
+    }
+    shape.add({3, 2, 1, 0}, "bottom");
+    const Case_run run = bevel(shape, {key(0, 4)}, planar(no_slide, 0.1f));
+    EXPECT_EQ(run.report.beveled_edges, 1u);
+    expect_sound(run, Convexity::convex);
+    ASSERT_EQ(run.report.vertex_facets.size(), 1u);
+    ASSERT_EQ(run.report.edge_facets.size(), 1u);
+    EXPECT_EQ(run.result.facets[run.report.vertex_facets.front()].size(), 3u);
+    const Vec3 edge_normal   = unit(newell(run.result, run.result.facets[run.report.edge_facets.front()]));
+    const Vec3 vertex_normal = unit(newell(run.result, run.result.facets[run.report.vertex_facets.front()]));
+    EXPECT_GT(GEO::dot(edge_normal, vertex_normal), 0.999999);
+}
+
 // C17. A star as the base of a pyramid: every second edge at the apex is concave. With three of the six beveled the vertex
-// facet has five corners, 0.018 out of one plane; with more of them it crosses itself seen along its mean normal.
-TEST(BevelCases, DISABLED_C17_star_apex_vertex_facet)
+// facet has five corners, 0.018 out of one plane: it is divided into triangles.
+TEST(BevelCases, C17_star_apex_vertex_facet)
 {
     Shape star;
     star.points = {{-0.0702, 1.0517, 0}, {-0.3827, 0.2569, 0}, {-0.9451, -0.4470, 0}, {0.0478, -0.3753, 0}, {0.7564, -0.5025, 0}, {0.3315, 0.1827, 0}, {-0.1282, 0.0111, 0.7113}};
@@ -1996,7 +2081,7 @@ TEST(BevelCases, E4_limit_of_divided_caps)
 // E5. With loop slide an edge facet turns over below the limit: at the tip of a star (vertex 0) the two offset lines reach
 // the rim edge between them at places far apart, the one vertex at their mean twists the facet of the rim edge, and the limit
 // looks at the faces only (the cause is that of C13).
-TEST(BevelCases, DISABLED_E5_slide_turns_an_edge_facet_below_the_limit)
+TEST(BevelCases, E5_slide_turns_an_edge_facet_below_the_limit)
 {
     Shape star;
     star.points = {{-0.0702, 1.0517, 0}, {-0.3827, 0.2569, 0}, {-0.9451, -0.4470, 0}, {0.0478, -0.3753, 0}, {0.7564, -0.5025, 0}, {0.3315, 0.1827, 0}, {-0.1282, 0.0111, 0.7113}};
@@ -2121,6 +2206,8 @@ TEST(BevelCases, G1_open_box)
     edges.insert(key(0, 4));
     const Case_run run = bevel(shape, edges, slide);
     EXPECT_EQ(run.report.beveled_edges, 1u);
+    EXPECT_EQ(run.report.skipped_boundary_edges, 4u);
+    EXPECT_EQ(run.report.skipped_crowded_edges + run.report.skipped_opposed_edges + run.report.skipped_fan_edges, 0u);
     EXPECT_EQ(run.geometry->validate(), std::string{});
     EXPECT_NONE(check_facets(run.result));
     EXPECT_NONE(check_source_planes(run.result, run.source));
@@ -2168,8 +2255,12 @@ TEST(BevelCases, G2_non_manifold_edge)
         shape.add(facet, "o" + *other.tags[f].begin());
     }
     Edge_set edges = uprights(4);
+    edges.insert(key(5, 6)); // a rim edge that ends at the shared upright
     const Case_run run = bevel(shape, edges, with_amount(slide, 0.1f));
     EXPECT_EQ(run.report.beveled_edges, 3u);
+    EXPECT_EQ(run.report.skipped_crowded_edges, 1u);
+    EXPECT_EQ(run.report.skipped_fan_edges, 1u);
+    EXPECT_EQ(run.report.skipped_boundary_edges + run.report.skipped_opposed_edges, 0u);
     EXPECT_NONE(check_facets(run.result));
     EXPECT_NONE(check_source_planes(run.result, run.source));
     EXPECT_NONE(check_bevel_tags(run.result, run.source));

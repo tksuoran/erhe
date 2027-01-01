@@ -418,7 +418,15 @@ all facets it is made from. Two rules cover the new facets:
   operation alone.
 
 An operation adds its own tag only to a mesh that carries tags; a mesh without
-any stays so. Give a mesh a tag first to have the seam of its cut tagged.
+any stays so, with the bytes and hashes it has always had (the mesh tools, the
+level kit's own builders). While a `Tag_new_facets_scope`
+(`erhe_geometry/operation/geometry_operation.hpp`) lives on the thread, the
+operations add their tag to a mesh without tags too, and its old facets have
+none: the geometry graph evaluates inside one, so a node that follows can select
+the new facets of any mesh by their tag. The booleans are the exception: a pair
+of meshes without tags takes Geogram's own boolean, which the tags would replace
+by the slower one that carries them. Give a mesh a tag first to have the seam of
+its cut tagged.
 
 | Operation | Facets of the source | New facets |
 |---|---|---|
@@ -578,6 +586,86 @@ mesh needs no seams. A source without corner normals gives a result without norm
 Geogram's `decimate()` (`remesh.hpp`) is the vertex clustering of the mesh tools: it takes a grid resolution instead of a
 count or a distance and does not keep a mesh closed.
 
+## Bevel edges
+
+`bevel_edges()` (`erhe_geometry/operation/bevel_edges.hpp`) is composed on an `Edit_mesh` scratch: edges only, offset types
+`offset` and `width`, loop slide, segments and profile. Blender's bevel is the behaviour reference. "Flat faces", "Bevel corners"
+and "Bevel limit" below continue this section.
+
+- **Which edges.** `selected_edges` are vertex pairs of the source in either order. An edge is beveled when it has exactly two
+  facets that run along it in opposite directions, and each of its two vertices (a bevel vertex) has its facets in one fan
+  (closed, or open at the boundary of the mesh; a closed fan of at least two facets) with the vertex once in each facet. The
+  others stay, with a logged warning, and `Bevel_edges_result` counts them by reason: `skipped_boundary_edges` (one facet),
+  `skipped_crowded_edges` (more than two), `skipped_opposed_edges` (two facets that run along it the same way) and
+  `skipped_fan_edges` (a vertex that is not one fan). A pair that is no edge of the source is ignored and in no count. A
+  selection without a beveled edge leaves the mesh unchanged.
+- **The ring.** Around a bevel vertex v the fan is ordered counter-clockwise about the outward normal: ring edges e_0, e_1, ...
+  and wedges W_j, the facet between e_j and e_j+1.
+- **Offset lines.** A beveled edge has an offset line in each of its two facets: the line of the edge moved into the facet,
+  perpendicular to the edge in the plane of the facet, by the offset. Offset type `offset`: the amount. `width`:
+  amount / (2 sin(phi / 2)), phi the angle between the two in-facet perpendiculars of the edge, so that the bevel facet is
+  `amount` wide at a right angle; a sine below 0.1 (two facets folded almost onto each other) counts as 0.1.
+- **Boundary vertices.** The wedges between two consecutive beveled edges (a span) share one boundary vertex, which replaces v
+  in each of them:
+  - no unbeveled edge between: the meet of the two offset lines in their shared facet;
+  - one unbeveled edge between, loop slide on: on that edge, at the mean of the places where the two offset lines come closest
+    to it;
+  - otherwise: the midpoint of the closest approach of the two offset lines (their meet when they intersect);
+  - an end span of an open fan (a boundary edge of the mesh at its end): where the offset line comes closest to the unbeveled
+    edge next to the beveled one.
+
+  A closed fan with a single beveled edge e_i gets a boundary vertex on each of its other edges: on e_i+1 and e_i-1 where the
+  offset lines come closest to them, on every edge further around at the amount along the edge. The wedges W_i and W_i-1 take
+  one of them, every other wedge the two on its edges. `Bevel_between::planar` changes what a span with unbeveled edges between
+  and that single beveled edge get ("Bevel corners").
+- **The result.** Every facet with a corner at a bevel vertex is rebuilt with that corner replaced by the chain of its wedge's
+  boundary vertices. Each beveled edge becomes one quad (an edge facet) between the boundary vertices at its two ends in its
+  two facets. The boundary vertices of a bevel vertex in ring order make one vertex facet when there are three or more (with
+  two the edge facets meet directly). The bevel vertices and the beveled edges are deleted. Edge and vertex facets have the tag
+  `bevel` ("Facet tags").
+- **Provenance.** A boundary vertex copies its bevel vertex. Its corner in a rebuilt facet interpolates the original corners of
+  that facet: linearly between the corner at the bevel vertex and the corner at the far end of the edge it lies on, by the
+  signed share of that edge's length (a vertex behind the corner, at a face corner above 180 degrees, extrapolates), or by
+  mean value coordinates in the original plane of the facet when it lies on no edge of the facet. The corners of an edge facet
+  copy the original corners of its two facets at the matching ends, and its source facet is the facet on its right. The
+  corners of a vertex facet average every original corner at the bevel vertex; its source facet is the first facet of the fan.
+- **Segments and profile.** With segments n > 1 each end of a beveled edge gets a profile: n + 1 samples from the corner of the
+  edge facet in its right facet (B_r) to the one in its left facet (B_l), the n - 1 inner ones new vertices. With V the bevel
+  vertex, C = B_r + B_l - V and (x, y) a point of the unit superellipse |x|^r + |y|^r = 1 from (1, 0) to (0, 1), sample k is
+  C + x (B_r - C) + y (B_l - C) = V + (1 - y)(B_r - V) + (1 - x)(B_l - V). The exponent is r = 1 / (1 - profile): profile 0 is
+  the straight chamfer, 0.5 the quarter circle (a true circle when B_r - V and B_l - V are perpendicular and equally long), 1
+  the square corner (the samples lie on the two legs B_r - V - B_l, on the original facets; an even count puts the middle one
+  at V). The samples are spaced evenly by arc length on the unit curve and symmetric, so the profile from B_l to B_r is the
+  same vertices in reverse. Blender's concave profiles (below its 0.25) are not offered.
+  - Each beveled edge becomes a strip of n quads between the matching samples of its two end profiles (the edge facets).
+  - A rebuilt facet whose chain holds both ends of a profile (a single beveled edge at a vertex of three edges: the facet
+    across the vertex) gets the samples between them.
+  - At a vertex with exactly two beveled edges on a closed fan the two edges share one profile: the strips run through, and
+    there is no vertex facet.
+  - A vertex facet of a vertex with fewer than three beveled edges, or of an open fan, gets the samples of the profiles along
+    its sides.
+  - At a vertex with three or more beveled edges on a closed fan the vertex facet is the cutoff patch. Side i of the one
+    segment vertex facet is now the profile Q_i[0 .. n], with Q_i[n] = Q_i+1[0] the shared boundary vertex. With h = n / 2
+    rounded down, the centre facet takes Q_i[h] and, for odd n, Q_i[n - h] of every side in ring order; each boundary vertex
+    Q_i[n] is filled up to the centre facet by a triangle (Q_i[n - 1], Q_i[n], Q_i+1[1]) and h - 1 quads
+    (Q_i[n - j - 1], Q_i[n - j], Q_i+1[j], Q_i+1[j + 1]), j = 1 .. h - 1. Blender's adjacent-pattern grid (ADJ) is not built.
+
+  Profile vertices copy the provenance of their bevel vertex. Their corners in a rebuilt facet interpolate like a boundary
+  vertex off the edges of the facet; in a strip quad they blend the corners of the right and the left facet at that end by the
+  index of the sample; in the vertex patch they average every original corner at the vertex. The patch facets count as vertex
+  facets.
+- **Edge sharpness.** The sharpness of a beveled edge goes with the edge. The new edges carry none, except that an unbeveled
+  edge which a boundary vertex lies on (a ring edge, shortened by the bevel) keeps its sharpness on the shortened edge. Edges
+  away from the bevel keep theirs.
+- **The report.** `Bevel_edges_result` holds destination indices, ascending: `boundary_vertices` (the new vertices: boundary
+  vertices, profile samples and the middle of a divided vertex facet), `edge_facets` (segments per beveled edge) and
+  `vertex_facets` (with the patch facets), and `beveled_edges`, the count of beveled edges. `boundary_directions[i]` is the
+  direction of `boundary_vertices[i]` per unit amount: the vertex is at the original position of its bevel vertex plus amount
+  times the direction. Every placement rule is linear in the amount, so the directions are exact for both offset types, any
+  segments and profile, at fixed topology: a caller drives the amount by moving the vertices along them without running the
+  operation again. With a `Component_remap` the destination selection is the edge facets with their edges and vertices; the
+  source selection is not carried.
+
 ## Flat faces
 
 A flat edge is an edge that no selection holds ("Selection rules": two facets of one plane that run along it in opposite
@@ -609,17 +697,26 @@ joined by flat edges are one face, so a triangulated solid gets the bevel of the
 ## Bevel corners
 
 A span of a bevel vertex is the sectors ("Flat faces") from one beveled edge to the next, with the unbeveled edges between them.
-`Bevel_edges_options::between` says how many new vertices a span gets. `Bevel_between::one_vertex` (the default) gives it one, as
-`bevel_edges.hpp` states; the faces of the span bend where that vertex is in no line that they share. `Bevel_between::planar`
+`Bevel_edges_options::between` says how many new vertices a span gets. `Bevel_between::one_vertex` (the default) gives it one
+("Bevel edges"); the faces of the span bend where that vertex is in no line that they share. `Bevel_between::planar`
 keeps every face of the source in its plane and every edge facet between its two offset lines:
 
 - No edge between: the meet of the two offset lines in their face, as with `one_vertex`.
 - One edge between. Its line is all that its two faces share, and the two offset lines reach it at a and b amounts from the
   vertex (below zero: behind the vertex, at a face corner above 180 degrees).
-  - a and b within a ten-thousandth of each other (a prism): one vertex, as with `one_vertex`.
-  - Loop slide, a and b on one side of the vertex: one vertex on the edge at their mean. The faces are planar; the two edge
-    facets are wider or narrower than asked at that end, and twist.
-  - Else (no loop slide, or a and b on two sides of the vertex, whose mean says nothing): two vertices, P on the edge and X
+  - a and b one place: one vertex on the edge at their mean, whose corners take the attributes of the edge and which keeps its
+    sharpness. They are one place within a ten-thousandth of each other (a prism), and further apart where both are within a
+    hundredth of the mean and the end of neither edge facet turns about its beveled edge by more than a flat edge folds
+    (`selection_angle_slack_degrees`, 0.1 degrees). The turn is (mean / place - 1) cot(phi / 2) / 2, phi the angle of the
+    faces of the beveled edge, so at a right angle places within 0.35 % of their mean are one. An edge facet is then up to
+    a hundredth of its offset off its width at that end, and its corner there up to tan(0.1 degrees) = 0.17 % of its width
+    out of its plane.
+  - Loop slide, a and b on one side of the vertex and neither more than twice the other: one vertex on the edge at their
+    mean. The faces are planar; the two edge facets reach 0.75 to 1.5 times as far into that face as asked at that end, and their ends turn by
+    up to atan(0.2 cot(phi / 2)), 11 degrees at a right angle. (The turn of the end of the nearer bevel is
+    atan((q - 1) / (q + 3) cot(phi / 2)) for places in the ratio q: 6 degrees at 1.5, 18 at 3, 32 at 8, where an edge facet
+    with segments crosses itself at any amount.)
+  - Else (no loop slide, a and b further apart than that, or on two sides of the vertex, whose mean says nothing): two vertices, P on the edge and X
     on one of the two offset lines, where the plane of the other bevel (the plane of its two offset lines) cuts it. P is
     where the line of the cutting bevel reaches the edge. The face of the cutting bevel takes P, the other face X and P, and
     P, X and the new vertex of the face across make a vertex facet, a triangle in the plane of the cutting bevel. X has to lie
@@ -629,22 +726,35 @@ keeps every face of the source in its plane and every edge facet between its two
     walls slope, where the wall of the deeper bevel keeps the piece above the shallower one. Where neither holds, both lines
     get their own vertex on the edge: the face of the nearer one keeps a straight corner at the other, and the triangle is a
     ridge.
-- Two or more edges between: a vertex on each, on the first and the last where the offset lines reach them and on the others at
-  the amount along the edge, as where a single bevel ends. Each face between two of them takes both, and the vertex facet
-  takes them all.
+- Two or more edges between: a vertex on each, on the first and the last where the offset lines reach them. An edge further
+  in is cut by the planes of the two bevels (a plane that meets its line behind the vertex, or runs along it, does not cut
+  it): its vertex is at the deeper cut, from where on the edge is as it was. At a vertex of convex edges that is the solid
+  behind both planes, at one of concave edges the solid with both fills, and where the edges are of both kinds the place up
+  to which a bevel has taken or covered the edge. Where neither plane cuts the edge the vertex is at the amount along it.
+  Each face between two of these vertices takes both, and the vertex facet takes them all.
+- A single beveled edge that ends at a vertex of four or more edges: the edges that its offset lines do not reach get their
+  vertex where the plane of the bevel cuts them, so at a vertex of convex edges the vertex facet lies in that plane and the
+  bevel is the solid behind it. An edge that the plane does not cut has its vertex at the amount along it.
+- A vertex facet of more than three corners is divided into triangles where its corners are in no plane: where one is
+  further from their mean plane than 0.000218 of the size of the facet, a fold of 0.1 degrees along the diagonal of a
+  square. The triangles are those of the hull of the corners that the bevel vertex sees, which at a vertex of convex edges
+  (and of concave ones) makes every diagonal turn as the edges do. Where not all corners are on that hull (a vertex of
+  convex and concave edges) a new vertex at the mean of the corners is joined to each side. The centre facet and the quads of
+  the cutoff patch are divided alike.
 - With segments, a vertex facet of three corners that has a profile on two of its sides, both from one corner (the triangle
   above; two edges between two beveled edges that share a face), is made of triangles between the samples of the two profiles,
   which lie in two planes.
 
-Every choice reads directions, so the topology is the same for every amount, and the new vertices are corners of rebuilt
-facets, which the limit looks at ("Bevel limit"). What `planar` leaves:
+Every choice reads directions, so the topology is the same for every amount, and the new vertices on edges and in faces are
+corners of rebuilt facets, which the limit looks at ("Bevel limit"). What `planar` leaves:
 
-- A vertex facet of more than three corners is in one plane only by symmetry, with either option; at a vertex with convex and
-  concave edges it can cross itself seen along its mean normal.
-- Where a and b differ by a thousandth to a hundredth (a round hole whose wall slopes) the triangle is that much of the amount
-  wide: a sliver at every vertex. Loop slide gives one vertex there.
-- Loop slide with a and b far apart on one side of the vertex (the 7 degree corner of a blade: 1 and 8) twists the edge
-  facets: with segments their facets cross, and one can turn over below the limit.
+- With `one_vertex` a vertex facet of more than three corners is in one plane only by symmetry, and loop slide takes the mean
+  of any two places on one side of the vertex: at the 7 degree corner of a blade (1 and 8) an edge facet with segments
+  crosses itself at any amount.
+- Where a and b are further apart than one place, up to a hundredth of their mean, the triangle of the corner is that much of
+  the amount wide, and a bevel of its edges is limited to about that width.
+- On the first and the last edge between, the vertex is where its own offset line reaches the edge also when the plane of the
+  other bevel cuts deeper there.
 
 ## Bevel limit
 
@@ -653,23 +763,31 @@ with a corner at a bevel vertex, and each triangle that joins a flat edge to a c
 straight lines in its plane. `Bevel_edges_result::amount_limit` is the least amount above zero at which one of them
 degenerates: two of its corners meet, or a corner reaches an edge that it is no end of. Each is a root of a linear or
 quadratic function of the amount, found in double precision from positions and directions alone, so the limit is the same
-for every amount asked for, also for 0. Three corners that stay on one line count only when two of them meet. Below the
-limit the facets are sound and the topology is that of amount 0; the edge and vertex facets follow from the rebuilt ones
-and are not looked at (an edge facet that loop slide twists can turn over before its faces do, "Bevel corners"). The limit sees one facet at a time: bevels that meet across the solid, and a width that a face has
+for every amount asked for, also for 0. Three corners that stay on one line count only when two of them meet. An edge facet,
+and each quad of its strip with segments, is looked at too: it is in no plane where loop slide or a vertex shared by two
+places twists it, and its limit is the least amount at which it stops being convex seen along its own normal (the product of
+its vector area and the vector area of a corner triangle, a quadratic function of the amount once the square of the amount
+is divided out). A corner of an edge facet that is straight or turned over from the start is no matter of the amount and sets
+no limit. Below the limit the facets are sound and the topology is that of amount 0; the vertex facets follow from these and
+are not looked at. The limit sees one facet at a time: bevels that meet across the solid, and a width that a face has
 room for once an edge or a piece of it is gone, are outside of it.
 
 - `limit_cause` says what sets the limit. `edge`: an edge of the source between two faces is used up by the new vertices
   at its ends (`limit_edge`, source vertices, and `limit_edge_length`). `facet`: anything else, a flat edge included;
-  `limit_facet` is the source facet, which is set for an edge too. Of two causes at one amount the edge is named.
+  `limit_facet` is the source facet, which is set for an edge too, and for an edge facet is the facet on its right. Of two
+  causes at one amount the edge is named.
 - Where a flat edge can be joined to either end of a chamfer ("Flat faces"), the wedge that takes both ends is the first
   choice unless another leaves a larger limit for the facets of its sector, with the chains of the other vertices as they
   are then. The choice reads no amount.
 - `Bevel_overlap::allow` (the default) takes the amount as it is. `Bevel_overlap::clamp` gives the bevel of the limit for
   every amount from 0.99999 of it up (the limit is a `float`), in `amount_used`, and welds there: new vertices of one facet
   at one place become one vertex, an edge with a new vertex inside it gets a vertex there that is welded to it (the facet
-  across that edge keeps a straight corner), and the facets left with fewer than three corners go. Places closer than a
-  millionth of the size of the mesh are one place. The result is closed as the source is, has no facet without area, and
-  does not depend on the amount asked for. A solid that is used up as a whole (a tetrahedron with a path of three beveled
+  across that edge keeps a straight corner), and the facets left with fewer than three corners go. Two vertices are at one
+  place by the measure of the limit: closer than a hundred-thousandth of the way the two have come toward each other (their
+  distance at amount 0 plus the amount times the difference of their directions), and in any case closer than a millionth
+  of the size of the mesh, below which float positions tell nothing. Where an edge facet sets the limit nothing meets, and
+  nothing is welded. The result is closed as the source is, has no facet without area, and does not depend on the amount
+  asked for. A solid that is used up as a whole (a tetrahedron with a path of three beveled
   edges) is left as one facet.
 
 ## Selection rules

@@ -202,8 +202,7 @@ An edge inside a flat face that is not selected is no edge for the bevel, so a
 triangulated mesh gets the bevel of the same mesh with whole faces ("Flat
 faces" there). A bevel runs through a vertex in the middle of a crease between
 two faces, also where only two edges meet.
-The rules are in `erhe_geometry/operation/bevel_edges.hpp` and
-`doc/erhe/geometry.md`.
+The rules are in `doc/erhe/geometry.md` "Bevel edges".
 
 - **Start.** Ctrl+B in edge mode (the selected edges) or vertex mode (the
   edges between selected vertices), with the pointer over a viewport, starts

@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_graph_timing.hpp"
 #include "editor_log.hpp"
 
+#include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 
@@ -266,6 +267,8 @@ auto Geometry_graph::get_boolean_mode() const -> erhe::geometry::operation::Bool
 
 void Geometry_graph::evaluate()
 {
+    // A node that follows can select the new facets of an operation by their tag, also of a mesh that came without tags.
+    const erhe::geometry::operation::Tag_new_facets_scope tag_new_facets_scope;
     m_boolean_mode = m_outer_boolean_mode;
     for (erhe::graph::Node* const node : m_nodes) {
         const Geometry_graph_node* const geometry_graph_node = dynamic_cast<const Geometry_graph_node*>(node);

@@ -501,7 +501,7 @@ TEST(BevelPlates, tapered_plates)
                 EXPECT_EQ(describe_damage(*solid, *result), std::string{});
                 EXPECT_LT(get_largest_texcoord_error(*result), c_texcoord_epsilon);
                 if ((segments == 1) && !loop_slide) {
-                    EXPECT_LT(get_largest_width_error(*solid, edges, *result, report.edge_facets, static_cast<double>(some.amount)), 1.0e-5);
+                    EXPECT_LT(get_largest_width_error(*solid, edges, *result, report.edge_facets, static_cast<double>(some.amount)), 1.0e-5 + (bevel_limit_test::c_one_place_width * static_cast<double>(some.amount)));
                 }
                 ++bevel_count;
             }
@@ -509,5 +509,5 @@ TEST(BevelPlates, tapered_plates)
     }
     EXPECT_GT(bevel_count, 450);
     EXPECT_GT(limit_count, 450);
-    EXPECT_GT(sliver_count, 1000u);
+    EXPECT_EQ(sliver_count, 0u);
 }

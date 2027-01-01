@@ -482,6 +482,22 @@ TEST(Selection_consumers, bevel_edges)
     EXPECT_EQ(count_facets(*test.get_mesh(both), "bevel"), 2 * rim);
 }
 
+// The graph evaluates inside a Tag_new_facets_scope: a selection that follows finds the new faces of a mesh without tags.
+TEST(Selection_consumers, new_faces_of_a_mesh_without_tags_have_their_tag)
+{
+    Selection_graph      test;
+    Geometry_graph_node& ball = test.add("mesh_sphere");
+    ASSERT_FALSE(test.get_mesh(ball)->has_facet_tags());
+    Geometry_graph_node& beveled = test.add("bevel_edges", {{"width", 0.01f}}, {{"geometry", &ball}});
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(beveled);
+    EXPECT_GT(count_facets(*mesh, "bevel"), 0u);
+    EXPECT_LT(count_facets(*mesh, "bevel"), mesh->get_mesh().facets.nb());
+    Geometry_graph_node& inset = test.add("inset_faces", {{"thickness", 0.01f}, {"mode", "individual"}}, {{"geometry", &ball}});
+    EXPECT_GT(count_facets(*test.get_mesh(inset), "rim"), 0u);
+    EXPECT_LT(count_facets(*test.get_mesh(inset), "rim"), test.get_mesh(inset)->get_mesh().facets.nb());
+    EXPECT_FALSE(test.get_mesh(ball)->has_facet_tags());
+}
+
 TEST(Selection_consumers, edges_that_a_bevel_does_not_take)
 {
     Selection_graph      test;

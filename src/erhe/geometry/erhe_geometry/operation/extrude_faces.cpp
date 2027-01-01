@@ -208,7 +208,7 @@ void extrude_faces(
     for (const Extrude_wall& wall : detached.walls) {
         fill_wall_attributes(source, destination, wall);
     }
-    if (source.has_facet_tags()) {
+    if (tags_new_facets(source)) {
         std::ranges::fill(edit_facet_tags(mesh).subspan(source_facet_count), uint64_t{0});
         static_cast<void>(destination.add_facet_tag({.first = source_facet_count, .end = mesh.facets.nb()}, c_tag_side));
     }

@@ -325,14 +325,25 @@ public:
     return bend;
 }
 
+// The volume between the two ways of dividing the quads that are in no plane: what a volume of the mesh is unsure by.
+[[nodiscard]] auto get_twist_volume(const Geometry& geometry) -> double
+{
+    double six = 0.0;
+    for (const GEO::index_t facet : geometry.get_mesh().facets) {
+        const std::vector<glm::dvec3> points = get_facet_points(geometry, facet);
+        if (points.size() == 4) {
+            six += std::abs(glm::dot(points[1] - points[0], glm::cross(points[2] - points[0], points[3] - points[0])));
+        }
+    }
+    return six / 6.0;
+}
+
 class Checks
 {
 public:
     bool is_convex{false}; // the source is convex: so is the result, inside of it
     bool has_width{true};  // the edge facets are planar and as wide as the amount
     float least_limit{0.0f}; // no bevel below it: float positions do not resolve a hundredth of it
-    bool  has_limit  {true}; // the limit is right from both sides
-    bool  has_sound_strips{true}; // no edge facet is turned over or crosses itself
 };
 
 class Counts
@@ -362,19 +373,18 @@ public:
     if (!bevel_limit_test::is_closed(result)) {
         return "not closed";
     }
-    std::set<GEO::index_t> bent = bevel_limit_test::get_bent_vertex_facets(result, report);
-    if (!checks.has_sound_strips) {
-        bent.insert(report.edge_facets.begin(), report.edge_facets.end());
-    }
+    const std::set<GEO::index_t> bent = bevel_limit_test::get_bent_vertex_facets(result, report);
     const std::string unsound = bevel_limit_test::describe_unsound(result, result, bent);
     if (!unsound.empty()) {
         return unsound;
     }
     std::map<uint64_t, Plane> planes;
     std::map<uint64_t, double> areas;
+    std::map<uint64_t, double> bends; // a face of a beveled source is a bevel facet, which may be bent
     for (const GEO::index_t facet : source.get_mesh().facets) {
         const uint64_t tags = source.get_facet_tags()[facet];
         const double   area = glm::length(get_vector_area(get_facet_points(source, facet)));
+        bends[tags] = std::max(bends[tags], get_bend(source, facet));
         if (area > areas[tags]) { // the largest facet of a face has the best plane
             areas[tags]  = area;
             planes[tags] = get_plane(source, facet);
@@ -394,7 +404,7 @@ public:
             }
             for (const glm::dvec3& p : points) {
                 const double off = std::abs(glm::dot(p, plane->second.normal) - plane->second.distance);
-                if (off > c_epsilon) {
+                if (off > (c_epsilon + (2.0 * bends.at(result.get_facet_tags()[facet])))) {
                     return "facet " + std::to_string(facet) + " has left the plane of its face by " + std::to_string(off);
                 }
             }
@@ -404,7 +414,7 @@ public:
             continue;
         }
         const double bend = get_bend(result, facet);
-        if (bend > c_epsilon) {
+        if (bend > (c_epsilon + (bevel_limit_test::c_one_place_turn * amount))) { // half of the turn of a facet two amounts wide
             return "edge facet " + std::to_string(facet) + " is bent by " + std::to_string(bend);
         }
         double least = 1.0e9;
@@ -417,7 +427,7 @@ public:
             }
             least = std::min(least, error);
         }
-        if (least > c_width_epsilon) {
+        if (least > (c_width_epsilon + (bevel_limit_test::c_one_place_width * amount))) {
             return "edge facet " + std::to_string(facet) + " is off its width by " + std::to_string(least);
         }
     }
@@ -453,7 +463,7 @@ public:
                     continue;
                 }
                 const double       sine   = glm::dot(glm::cross(facet_planes[facet].normal, facet_planes[across].normal), glm::normalize(get_point(result, b) - get_point(result, a)));
-                if (sine < -(1.0e-4 + slack[facet] + slack[across])) {
+                if (sine < -(1.0e-4 + bevel_limit_test::c_one_place_turn + slack[facet] + slack[across])) {
                     return "the edge of facets " + std::to_string(facet) + " and " + std::to_string(across) + " turns inward, sine " + std::to_string(sine);
                 }
             }
@@ -527,7 +537,7 @@ auto expect_planar_bevels(const Geometry& source, const Edge_set& edges, Bevel_e
     if (zero_report.amount_limit < checks.least_limit) {
         return {};
     }
-    if (checks.has_limit) {
+    {
         const bevel_limit_test::Limit_check check = bevel_limit_test::check_limit(source, edges, options, bevel_limit_test::Vertex_facets::planar);
         EXPECT_TRUE(check.has_limit);
         EXPECT_EQ(check.problem, std::string{});
@@ -540,9 +550,6 @@ auto expect_planar_bevels(const Geometry& source, const Edge_set& edges, Bevel_e
     }
     Geometry_ptr first;
     for (const float share : {0.3f, 0.9f}) {
-        if ((share == 0.9f) && !checks.has_limit) {
-            break;
-        }
         options.amount = std::min(0.2f, share * zero_report.amount_limit);
         Bevel_edges_result report;
         Geometry_ptr       result  = bevel(source, edges, options, report);
@@ -671,6 +678,7 @@ TEST(BevelCorners, clipped_boxes)
             }
             const Edge_set edges  = to_edge_set(picked);
             double         volume = 0.0;
+            double         twist  = 0.0;
             for (const Facing facing : {Facing::outward, Facing::inward}) {
                 SCOPED_TRACE(testing::Message{} << "box " << i << ", share " << share << ", " << get_name(facing));
                 const Geometry_ptr source = to_geometry(solid, facing);
@@ -678,7 +686,8 @@ TEST(BevelCorners, clipped_boxes)
                 if (result) {
                     // The space around the solid gets the same bevel.
                     volume = (facing == Facing::outward) ? get_volume(*result) : (volume + get_volume(*result));
-                    EXPECT_NEAR((facing == Facing::outward) ? 0.0 : volume, 0.0, 2.0e-6);
+                    twist += get_twist_volume(*result);
+                    EXPECT_NEAR((facing == Facing::outward) ? 0.0 : volume, 0.0, 2.0e-6 + twist);
                 }
                 if (is_exact && (facing == Facing::outward) && result) {
                     Bevel_edges_result report;
@@ -815,11 +824,11 @@ TEST(BevelCorners, pyramids)
             for (const Facing facing : {Facing::outward, Facing::inward}) {
                 SCOPED_TRACE(testing::Message{} << "pyramid " << i << ", round " << round << ", " << get_name(facing));
                 const Bevel_edges_options options{.loop_slide = ((round % 2) == 1)};
-                static_cast<void>(expect_planar_bevels(*to_geometry((round < 2) ? solid : fans, facing), edges, options, {.is_convex = (base == Base::convex) && (facing == Facing::outward) && !options.loop_slide, .has_width = !options.loop_slide, .has_limit = !options.loop_slide, .has_sound_strips = !options.loop_slide}, counts));
+                static_cast<void>(expect_planar_bevels(*to_geometry((round < 2) ? solid : fans, facing), edges, options, {.is_convex = (base == Base::convex) && (facing == Facing::outward) && !options.loop_slide, .has_width = !options.loop_slide}, counts));
             }
         }
     }
     EXPECT_GT(counts.runs, 900);
     EXPECT_GT(counts.limits, 300);
-    EXPECT_GT(counts.bent_vertex_facets, 200u); // more than three corners, which nothing puts into one plane
+    EXPECT_EQ(counts.bent_vertex_facets, 0u); // those of more than three corners in no plane are divided
 }

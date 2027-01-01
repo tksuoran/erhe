@@ -1,4 +1,5 @@
 #include "erhe_geometry/operation/shell.hpp"
+#include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/surface_tools.hpp"
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -291,7 +292,7 @@ void shell(
         report.turned_edge_count += is_turned ? 1 : 0;
     }
 
-    if (source.has_facet_tags()) {
+    if (tags_new_facets(source)) {
         static_cast<void>(destination.add_facet_tag(report.inner_facets, c_tag_inner));
         std::span<uint64_t> tags = edit_facet_tags(mesh);
         for (const GEO::index_t facet : report.rim_facets) {

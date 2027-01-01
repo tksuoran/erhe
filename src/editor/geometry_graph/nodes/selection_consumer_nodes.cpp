@@ -121,53 +121,24 @@ namespace {
     return fmt::format("The width {:.4g} is limited to {}, where {}", width, describe_room(report.amount_limit), place);
 }
 
-// Why bevel_edges() left edges out: what is wrong at the edge itself, else at one of its ends.
-[[nodiscard]] auto describe_skipped_edges(const GEO::Mesh& mesh, const std::set<std::pair<GEO::index_t, GEO::index_t>>& edges, const std::size_t beveled_count) -> std::string
+// Why bevel_edges() left edges out.
+[[nodiscard]] auto describe_skipped_edges(const erhe::geometry::operation::Bevel_edges_result& report, const std::size_t edge_count) -> std::string
 {
-    class Uses
-    {
-    public:
-        std::size_t forward {0};
-        std::size_t backward{0};
-    };
-    std::map<std::pair<GEO::index_t, GEO::index_t>, Uses> uses;
-    for (const std::pair<GEO::index_t, GEO::index_t>& edge : edges) {
-        uses.emplace(std::minmax(edge.first, edge.second), Uses{});
-    }
-    for (const GEO::index_t facet : mesh.facets) {
-        const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
-        for (GEO::index_t i = 0; i < corner_count; ++i) {
-            const GEO::index_t from = mesh.facets.vertex(facet, i);
-            const GEO::index_t to   = mesh.facets.vertex(facet, (i + 1) % corner_count);
-            const auto         use  = uses.find(std::minmax(from, to));
-            if (use != uses.end()) {
-                ++((from < to) ? use->second.forward : use->second.backward);
-            }
-        }
-    }
-    std::size_t boundary_count = 0;
-    std::size_t crowded_count  = 0;
-    std::size_t opposed_count  = 0;
-    for (const auto& [edge, use] : uses) {
-        const std::size_t face_count = use.forward + use.backward;
-        boundary_count += (face_count == 1) ? 1 : 0;
-        crowded_count  += (face_count > 2) ? 1 : 0;
-        opposed_count  += ((face_count == 2) && (use.forward != use.backward)) ? 1 : 0;
-    }
-    const std::size_t        skipped_count = edges.size() - beveled_count;
-    const std::size_t        fan_count     = skipped_count - (boundary_count + crowded_count + opposed_count);
+    const std::size_t        skipped_count = edge_count - report.beveled_edges;
+    const std::size_t        known_count   = report.skipped_boundary_edges + report.skipped_crowded_edges + report.skipped_opposed_edges + report.skipped_fan_edges;
     std::vector<std::string> reasons;
     for (const auto& [count, reason] : {
-        std::pair{boundary_count, "at the boundary of the mesh"},
-        std::pair{crowded_count,  "of more than two faces"},
-        std::pair{opposed_count,  "between two faces that are turned opposite ways"},
-        std::pair{fan_count,      "at a vertex whose faces make no single fan"}
+        std::pair{report.skipped_boundary_edges, "at the boundary of the mesh"},
+        std::pair{report.skipped_crowded_edges,  "of more than two faces"},
+        std::pair{report.skipped_opposed_edges,  "between two faces that are turned opposite ways"},
+        std::pair{report.skipped_fan_edges,      "at a vertex whose faces make no single fan"},
+        std::pair{skipped_count - std::min(skipped_count, known_count), "no edges of the mesh"}
     }) {
         if (count > 0) {
             reasons.push_back(fmt::format("{} {}", count, reason));
         }
     }
-    return fmt::format("{} of {} selected edges are not bevelled: {}", skipped_count, edges.size(), fmt::join(reasons, ", "));
+    return fmt::format("{} of {} selected edges are not bevelled: {}", skipped_count, edge_count, fmt::join(reasons, ", "));
 }
 
 [[nodiscard]] auto is_closed(const Geometry& geometry) -> bool
@@ -201,7 +172,7 @@ auto Bevel_edges_node::make(const Geometry& source, const Taken_elements& taken)
     );
     Made made;
     if (report.beveled_edges < edges.size()) {
-        made.warnings.push_back(describe_skipped_edges(source.get_mesh(), edges, report.beveled_edges));
+        made.warnings.push_back(describe_skipped_edges(report, edges.size()));
     }
     if (report.beveled_edges == 0) {
         return made;

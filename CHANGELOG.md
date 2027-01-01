@@ -63,6 +63,15 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `Bevel_edges_result` counts the selected edges that are not beveled by reason (`skipped_boundary_edges`,
+  `skipped_crowded_edges`, `skipped_opposed_edges`, `skipped_fan_edges`), and `amount_limit` looks at the edge facets too, so it
+  is smaller where loop slide twists one. With `Bevel_between::planar`: two bevels that end almost at one place of an edge share a
+  vertex on it; an edge that no offset line reaches gets its vertex where a bevel plane cuts it; a vertex facet that is in no
+  plane is divided into triangles; loop slide takes the mean of two places only when neither is more than twice the other.
+  `Bevel_overlap::clamp` welds by the measure of the limit. The rules of `bevel_edges()` are in `doc/erhe/geometry.md`
+  "Bevel edges".
+- `erhe::geometry`: `operation::Tag_new_facets_scope`: while one lives on a thread, operations give their new facets the tag of
+  the operation also when the source has no facet tags (`tags_new_facets()`); the booleans are not among them.
 - `erhe::geometry`: `Bevel_edges_options::between` = `Bevel_between::planar` keeps every face in its plane where unbeveled edges
   lie between two beveled ones at a vertex (a pyramid apex, a frustum corner whose sides slope differently): new vertices on
   those edges, and where one edge lies between and the bevels reach it at two places, the deeper bevel cuts the end of the other
