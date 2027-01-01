@@ -118,7 +118,8 @@ facet counts. It needs a mesh component mode.
 ## Inset
 
 Blender's inset faces (`doc/plans/mesh_modeling.md` section 4.8; the rules
-are in `erhe_geometry/operation/inset_faces.hpp` and `doc/erhe/geometry.md`).
+are in `doc/erhe/geometry.md` "Inset"). A flat face is one face however it
+is divided: the rim follows its outline, in individual mode too.
 
 - **Start.** I in face mode, with the pointer over a viewport and a live
   face selection, starts the inset mode on the first live entry with
@@ -149,8 +150,13 @@ are in `erhe_geometry/operation/inset_faces.hpp` and `doc/erhe/geometry.md`).
 - **Confirm / cancel.** Enter or a left click commits one
   `Fork_geometry_operation` "Inset": the step's rebuild re-runs the inset
   from the before geometry with the final thickness and depth, so the
-  result equals the numeric form's. Escape or a right click cancels: the
-  before primitive and the selection come back and nothing is queued.
+  result equals the numeric form's. The thickness has no limit here, as the
+  drag keeps the topology: past the room of the faces
+  (`doc/erhe/geometry.md` "Inset limit") the rim crosses itself. The
+  Inset Faces node of the geometry graph limits it
+  (`doc/editor/geometry_nodes.md` "Nodes that change a selection").
+  Escape or a right click cancels: the before primitive and the selection
+  come back and nothing is queued.
   Undo and redo decline while the mode runs.
 
 | Command | Key | Action |

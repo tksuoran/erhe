@@ -2851,7 +2851,7 @@ def section_selection_consumers():
     edits = {
         bevel: [{"width": 0.02}, {"segments": 3}, {"profile": 0.9}, {"width_type": "width"}, {"loop_slide": True}],
         inset: [{"thickness": 0.02}, {"depth": -0.1}, {"mode": "individual"}, {"even_offset": False}, {"relative_offset": True},
-                {"boundary": False}, {"edge_rail": True}, {"outset": True}],
+                {"boundary": False}, {"edge_rail": False}, {"outset": True}],
         extrude: [{"distance": -0.2}, {"mode": "individual"}, {"mode": "vector"}, {"direction": [1.0, 1.0, 0.0]}],
         material: [{"slot": 2}],
         crease: [{"sharpness": 3.5}],

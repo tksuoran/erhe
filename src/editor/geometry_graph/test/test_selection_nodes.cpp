@@ -625,6 +625,116 @@ TEST(Selection_consumers, inset_faces)
     EXPECT_TRUE(get_report(*test.get_mesh(each)).closed);
 }
 
+TEST(Selection_consumers, thickness_of_an_inset_is_limited)
+{
+    Selection_graph      test;
+    Geometry_graph_node& outline = test.add("region_rectangle", {{"size_x", 2.0f}, {"size_y", 1.0f}});
+    Geometry_graph_node& solid   = test.add("extrude_region", {{"axis", "y"}, {"front", 0.5f}, {"back", 0.0f}}, {{"region", &outline}});
+    Geometry_graph_node& plate   = test.add("part_to_geometry", json::object(), {{"part", &solid}});
+    Geometry_graph_node& top     = test.add("select_tag");
+    const Links          links   = {{"geometry", &plate}, {"selection", &top}};
+    const double         volume  = get_report(*test.get_mesh(plate)).volume.value_or(0.0);
+    // The top is 2 x 1: the rims of the long edges meet at 0.5, where the short edges are used up.
+    for (const char* const mode : {"region", "individual"}) {
+        Geometry_graph_node& below = test.add("inset_faces", {{"mode", mode}, {"thickness", 0.49f}}, links);
+        EXPECT_EQ(test.get_warnings(below), Texts{}) << mode;
+        Geometry_graph_node& at    = test.add("inset_faces", {{"mode", mode}, {"thickness", 0.5f}}, links);
+        EXPECT_EQ(test.get_warnings(at), Texts{}) << mode;
+        Geometry_graph_node& above = test.add("inset_faces", {{"mode", mode}, {"thickness", 0.75f}}, links);
+        EXPECT_EQ(test.get_warnings(above), (Texts{"The thickness 0.75 is limited to 0.5, where an edge 1 long is used up"})) << mode;
+        EXPECT_EQ(above.get_evaluation_problem(), "") << mode;
+        // At the limit and above it the result is the same: no top is left, and nothing folds.
+        for (Geometry_graph_node* const node : {&at, &above}) {
+            const erhe::geometry::Mesh_report report = get_report(*test.get_mesh(*node));
+            EXPECT_TRUE(report.closed) << mode;
+            EXPECT_EQ(report.non_manifold_edge_count, 0u) << mode;
+            EXPECT_EQ(report.facet_without_area_count, 0u) << mode;
+            EXPECT_NEAR(report.volume.value_or(0.0), volume, 1.0e-5) << mode;
+            EXPECT_EQ(count_facets(*test.get_mesh(*node), "top"), count_facets(*test.get_mesh(*node), "rim")) << mode;
+        }
+        EXPECT_EQ(get_report(*test.get_mesh(at)).facet_count, get_report(*test.get_mesh(above)).facet_count) << mode;
+        EXPECT_GT(count_facets(*test.get_mesh(below), "top"), count_facets(*test.get_mesh(below), "rim")) << mode;
+    }
+    // The number in the warning is a thickness with room.
+    Geometry_graph_node& uprights = test.add("select_between", json::object(), {{"a", &test.add("select_tag", {{"tag", "side"}})}, {"b", &test.add("select_tag", {{"tag", "side"}})}});
+    Geometry_graph_node& corners  = test.add("bevel_edges", {{"width", 0.05f}}, {{"geometry", &plate}, {"selection", &uprights}});
+    Geometry_graph_node& wide     = test.add("inset_faces", {{"thickness", 0.1f}}, {{"geometry", &corners}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(wide), (Texts{"The thickness 0.1 is limited to 0.08535, where an edge 0.07071 long is used up"}));
+    Geometry_graph_node& named    = test.add("inset_faces", {{"thickness", 0.08535f}}, {{"geometry", &corners}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(named), Texts{});
+    // Sunk: the depth has no limit, and the thickness has the same one.
+    Geometry_graph_node& sunk     = test.add("inset_faces", {{"thickness", 0.75f}, {"depth", -0.1f}}, links);
+    EXPECT_EQ(test.get_warnings(sunk), (Texts{"The thickness 0.75 is limited to 0.5, where an edge 1 long is used up"}));
+    EXPECT_TRUE(get_report(*test.get_mesh(sunk)).closed);
+    // Outset: the rim goes into the sides, which are 0.5 high.
+    Geometry_graph_node& out      = test.add("inset_faces", {{"thickness", 0.75f}, {"outset", true}}, links);
+    EXPECT_EQ(test.get_warnings(out), (Texts{"The thickness 0.75 is limited to 0.5, where an edge 0.5 long is used up"}));
+    EXPECT_TRUE(get_report(*test.get_mesh(out)).closed);
+}
+
+TEST(Selection_consumers, inset_over_a_fold_warns_of_bent_faces)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box   = test.add("mesh_box");
+    Geometry_graph_node& top   = test.add("select_tag");
+    Geometry_graph_node& front = test.add("select_normal", {{"direction", {0.0f, 0.0f, 1.0f}}, {"tolerance", 1.0f}});
+    ASSERT_GT(test.get_facets(front, *test.get_mesh(box)).size(), 0u);
+    const Links          fold  = {{"geometry", &box}, {"selection", &top}, {"selection", &front}};
+    // The outline of the top and one side crosses their edge at its two ends: the rail is the edge.
+    const std::string    bend  = "The outline crosses a fold at 2 vertices: the faces bend there, or the rim is narrower than the thickness";
+    Geometry_graph_node& rail  = test.add("inset_faces", {{"thickness", 0.05f}}, fold);
+    EXPECT_EQ(test.get_warnings(rail), Texts{});
+    Geometry_graph_node& plain = test.add("inset_faces", {{"thickness", 0.05f}, {"edge_rail", false}}, fold);
+    EXPECT_EQ(test.get_warnings(plain), (Texts{bend + ". Turn edge rail on to keep them flat"}));
+    EXPECT_TRUE(get_report(*test.get_mesh(plain)).closed);
+    // The depth alone bends nothing, and each face by itself is flat.
+    EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.0f}, {"depth", -0.05f}, {"edge_rail", false}}, fold)), Texts{});
+    EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.05f}, {"mode", "individual"}, {"edge_rail", false}}, fold)), Texts{});
+
+    // Three of the four sides of a pyramid: two sharp edges run into the apex between the outline edges, and no rail is taken there.
+    Geometry_graph_node& pyramid = test.add("mesh_cone", {{"slices", 4}, {"stacks", 1}});
+    ASSERT_EQ(get_report(*test.get_mesh(pyramid)).facet_count, 5u);
+    Links                sides   = {{"geometry", &pyramid}};
+    for (const float degrees : {45.0f, 135.0f, 225.0f}) {
+        const float turn = glm::radians(degrees);
+        Geometry_graph_node& side = test.add("select_normal", {{"direction", {0.0f, std::cos(turn), std::sin(turn)}}, {"tolerance", 60.0f}});
+        ASSERT_EQ(test.get_facets(side, *test.get_mesh(pyramid)).size(), 1u) << degrees;
+        sides.emplace_back("selection", &side);
+    }
+    const std::string    apex    = "The outline crosses a fold at 1 vertex: the faces bend there, or the rim is narrower than the thickness. Take the faces of one plane, or set the mode to individual";
+    EXPECT_EQ(test.get_warnings(test.add("inset_faces", {{"thickness", 0.02f}}, sides)), Texts{apex});
+    // Without edge rail the two corners of the base bend too, and edge rail is named for them alone.
+    EXPECT_EQ(
+        test.get_warnings(test.add("inset_faces", {{"thickness", 0.02f}, {"edge_rail", false}}, sides)),
+        (Texts{"The outline crosses a fold at 3 vertices: the faces bend there, or the rim is narrower than the thickness. Edge rail keeps them flat at 2 of these"})
+    );
+    // Over the limit both are said, the thickness first.
+    const Texts both = test.get_warnings(test.add("inset_faces", {{"thickness", 5.0f}}, sides));
+    ASSERT_EQ(both.size(), 2u);
+    EXPECT_TRUE(both[0].starts_with("The thickness 5 is limited to "));
+    EXPECT_EQ(both[1], apex);
+}
+
+// A new node has edge rail on. A file holds the value, so an older graph keeps its own; without the key it has the default of the day.
+TEST(Selection_consumers, inset_has_edge_rail_unless_told)
+{
+    Selection_graph test;
+    json            fresh;
+    test.add("inset_faces").write_parameters(fresh);
+    EXPECT_EQ(fresh.at("edge_rail"), true);
+    json stored;
+    test.add("inset_faces", {{"edge_rail", false}, {"thickness", 0.05f}}).write_parameters(stored);
+    EXPECT_EQ(stored.at("edge_rail"), false);
+    json older = stored;
+    older.erase("edge_rail");
+    json read;
+    test.add("inset_faces", older).write_parameters(read);
+    EXPECT_EQ(read.at("edge_rail"), true);
+    stored.erase("edge_rail");
+    read.erase("edge_rail");
+    EXPECT_EQ(read, stored);
+}
+
 TEST(Selection_consumers, delete_faces)
 {
     Selection_graph      test;

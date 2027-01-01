@@ -27,6 +27,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   Material** gives faces a material slot of a level kit shape, and **Set Crease** keeps edges sharp in a Catmull-Clark subdivision. The preview
   of each shows what its selection takes. **Bevel Edges** gives a triangulated solid the bevel of one with whole faces, keeps every face flat, and
   limits a width that has no room, with a warning that names the largest that has. The **Bevel** tool takes triangulated meshes in the same way.
+- **Inset Faces** and the **Inset** tool take a flat face as one face however it is divided: the rim follows its outline, and a triangulated
+  side no longer gets a rim in every triangle. The rim has the thickness at corners of any angle, a depth moves every face by the depth
+  where two or three faces meet, and outset with a depth moves the faces taken. The node limits a thickness that has no room, with a
+  warning that names the largest that has, and warns where faces bend because the faces taken go around a sharp edge. **Edge rail**,
+  which keeps them flat there, is on in a new node; stored graphs keep their setting.
 - **Geometry Part** divides a flat face with a corner that is straight or points inward into convex faces, so a bevelled mesh is a part of a
   level kit shape without a Triangulate node.
 - Geometry graph nodes **Shell** (a thickness for a surface, with the faces of a selection left open) and **Mirror** (a mesh reflected over a

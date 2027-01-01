@@ -34,10 +34,11 @@ namespace editor {
 using erhe::geometry::Geometry;
 using erhe::geometry::Selection_form;
 using erhe::geometry::operation::Bevel_between;
-using erhe::geometry::operation::Bevel_limit_cause;
 using erhe::geometry::operation::Bevel_offset_type;
 using erhe::geometry::operation::Bevel_overlap;
 using erhe::geometry::operation::Extrude_mode;
+using erhe::geometry::operation::Inset_overlap;
+using erhe::geometry::operation::Limit_cause;
 
 namespace {
 
@@ -113,12 +114,32 @@ namespace {
     return fmt::format("{:.4g}", std::floor(static_cast<double>(limit) / step) * step);
 }
 
-[[nodiscard]] auto describe_limit(const erhe::geometry::operation::Bevel_edges_result& report, const float width) -> std::string
+// The limit of an amount ("width", "thickness") and the edge or face that sets it.
+class Amount_limit
 {
-    const std::string place = (report.limit_cause == Bevel_limit_cause::edge)
-        ? fmt::format("an edge {:.4g} long is used up", report.limit_edge_length)
-        : fmt::format("face {} of the input has no room left", report.limit_facet);
-    return fmt::format("The width {:.4g} is limited to {}, where {}", width, describe_room(report.amount_limit), place);
+public:
+    const char*  name       {""};
+    float        asked      {0.0f};
+    float        limit      {0.0f};
+    Limit_cause  cause      {Limit_cause::none};
+    float        edge_length{0.0f};
+    GEO::index_t facet      {GEO::NO_INDEX};
+};
+
+[[nodiscard]] auto describe_limit(const Amount_limit& limit) -> std::string
+{
+    const std::string place = (limit.cause == Limit_cause::edge)
+        ? fmt::format("an edge {:.4g} long is used up", limit.edge_length)
+        : fmt::format("face {} of the input has no room left", limit.facet);
+    return fmt::format("The {} {:.4g} is limited to {}, where {}", limit.name, limit.asked, describe_room(limit.limit), place);
+}
+
+// Why a closed input gives no mesh.
+[[nodiscard]] auto describe_not_closed(const Amount_limit& limit, const bool is_limited) -> std::string
+{
+    return is_limited
+        ? fmt::format("The {} {:.4g} is too much: at {}, the most there is room for, no closed mesh is left. Take less", limit.name, limit.asked, describe_room(limit.limit))
+        : fmt::format("The {} {:.4g} leaves a mesh that is not closed, and the input is closed", limit.name, limit.asked);
 }
 
 // Why bevel_edges() left edges out.
@@ -177,15 +198,21 @@ auto Bevel_edges_node::make(const Geometry& source, const Taken_elements& taken)
     if (report.beveled_edges == 0) {
         return made;
     }
-    const bool is_limited = report.amount_used < used.width;
+    const bool         is_limited = report.amount_used < used.width;
+    const Amount_limit limit{
+        .name        = "width",
+        .asked       = used.width,
+        .limit       = report.amount_limit,
+        .cause       = report.limit_cause,
+        .edge_length = report.limit_edge_length,
+        .facet       = report.limit_facet
+    };
     if (!is_closed(*result) && is_closed(source)) {
-        made.refusal = is_limited
-            ? fmt::format("The width {:.4g} is too much: at {}, the most there is room for, no closed mesh is left. Take less", used.width, describe_room(report.amount_limit))
-            : fmt::format("The width {:.4g} leaves a mesh that is not closed, and the input is closed", used.width);
+        made.refusal = describe_not_closed(limit, is_limited);
         return made;
     }
     if (is_limited) {
-        made.warnings.push_back(describe_limit(report, used.width));
+        made.warnings.push_back(describe_limit(limit));
     }
     finish_operation_geometry(*result);
     made.geometry = result;
@@ -291,30 +318,77 @@ auto Inset_faces_node::check_values() const -> std::string
     return check_fields(get_used());
 }
 
+namespace {
+
+// The vertices where the outline crosses a fold, and whether edge rail, which is off, would take them.
+[[nodiscard]] auto describe_bent_vertices(const std::size_t bent_count, const std::size_t bent_with_rail_count, const bool edge_rail) -> std::string
+{
+    const std::string what = fmt::format(
+        "The outline crosses a fold at {} {}: the faces bend there, or the rim is narrower than the thickness",
+        bent_count, (bent_count == 1) ? "vertex" : "vertices"
+    );
+    if (edge_rail || (bent_with_rail_count >= bent_count)) {
+        return what + ". Take the faces of one plane, or set the mode to individual";
+    }
+    if (bent_with_rail_count == 0) {
+        return what + ". Turn edge rail on to keep them flat";
+    }
+    return fmt::format("{}. Edge rail keeps them flat at {} of these", what, bent_count - bent_with_rail_count);
+}
+
+} // anonymous namespace
+
 auto Inset_faces_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
 {
-    const Fields                                  used = get_used();
-    const std::set<GEO::index_t>                  facets{taken.facets.begin(), taken.facets.end()};
-    const std::shared_ptr<Geometry>               result = std::make_shared<Geometry>("inset_faces");
-    erhe::geometry::operation::Inset_faces_result report;
-    erhe::geometry::operation::inset_faces(
-        source, *result, facets,
-        {
-            .boundary        = used.boundary,
-            .even_offset     = used.even_offset,
-            .relative_offset = used.relative_offset,
-            .edge_rail       = used.edge_rail,
-            .thickness       = used.thickness,
-            .depth           = used.depth,
-            .outset          = used.outset,
-            .individual      = (used.mode == Mode::individual)
-        },
-        &report
-    );
+    const Fields                                   used = get_used();
+    const std::set<GEO::index_t>                   facets{taken.facets.begin(), taken.facets.end()};
+    const std::shared_ptr<Geometry>                result = std::make_shared<Geometry>("inset_faces");
+    erhe::geometry::operation::Inset_faces_options options{
+        .boundary        = used.boundary,
+        .even_offset     = used.even_offset,
+        .relative_offset = used.relative_offset,
+        .edge_rail       = used.edge_rail,
+        .thickness       = used.thickness,
+        .depth           = used.depth,
+        .outset          = used.outset,
+        .individual      = (used.mode == Mode::individual),
+        .overlap         = Inset_overlap::clamp
+    };
+    erhe::geometry::operation::Inset_faces_result  report;
+    erhe::geometry::operation::inset_faces(source, *result, facets, options, &report);
     Made made;
     if (report.rim_facets.empty()) {
         made.warnings.emplace_back("The faces taken have no outline to inset, so nothing changes; take fewer faces or set the mode to individual");
         return made;
+    }
+    const bool         is_limited = report.thickness_used < used.thickness;
+    const Amount_limit limit{
+        .name        = "thickness",
+        .asked       = used.thickness,
+        .limit       = report.thickness_limit,
+        .cause       = report.limit_cause,
+        .edge_length = report.limit_edge_length,
+        .facet       = report.limit_facet
+    };
+    if (!is_closed(*result) && is_closed(source)) {
+        made.refusal = describe_not_closed(limit, is_limited);
+        return made;
+    }
+    if (is_limited) {
+        made.warnings.push_back(describe_limit(limit));
+    }
+    if ((report.bent_vertices > 0) && (report.thickness_used > 0.0f)) { // depth alone bends nothing
+        std::size_t bent_with_rail_count = report.bent_vertices;
+        if (!used.edge_rail) {
+            // The count does not depend on the amounts: a second inset, only to see what edge rail would take.
+            Geometry                                      trial{"inset_faces_edge_rail"};
+            erhe::geometry::operation::Inset_faces_result trial_report;
+            options.edge_rail = true;
+            options.overlap   = Inset_overlap::allow;
+            erhe::geometry::operation::inset_faces(source, trial, facets, options, &trial_report);
+            bent_with_rail_count = trial_report.bent_vertices;
+        }
+        made.warnings.push_back(describe_bent_vertices(report.bent_vertices, bent_with_rail_count, used.edge_rail));
     }
     finish_operation_geometry(*result);
     made.geometry = result;
@@ -328,30 +402,32 @@ void Inset_faces_node::parameters_imgui()
 {
     const Fields used = get_used();
     bool is_changed = graph_input_row(get_input_pins()[c_first_own_input], "Thickness", m_fields.thickness, used.thickness, Graph_drag{.speed = c_length_drag_speed, .min_value = 0.0f, .max_value = 1000.0f});
-    ImGui::SetItemTooltip("%s", "The width of the rim");
+    ImGui::SetItemTooltip("%s", "The width of the rim: how far the outline of the faces moves inward.\nMore than the faces have room for is limited, with a warning that names the most there is room for");
     is_changed = graph_input_row(get_input_pins()[c_first_own_input + 1], "Depth", m_fields.depth, used.depth, Graph_drag{.speed = c_length_drag_speed, .min_value = -1000.0f, .max_value = 1000.0f}) || is_changed;
-    ImGui::SetItemTooltip("%s", "How far the inset faces move along their normals; negative sinks them");
+    ImGui::SetItemTooltip("%s", "How far the faces inside the rim move along their normals: negative sinks them, and the rim becomes a slope.\nWith outset the faces taken move, and the rim around them slopes");
     graph_parameter_row("Mode");
     int mode = static_cast<int>(m_fields.mode);
     if (imgui_enum_combo("mode", mode, c_inset_modes, IM_ARRAYSIZE(c_inset_modes), content_scale())) {
         m_fields.mode = static_cast<Mode>(mode);
         is_changed = true;
     }
-    ImGui::SetItemTooltip("%s", "region: one rim around the faces taken together\nindividual: a rim in each face");
+    ImGui::SetItemTooltip("%s", "region: one rim around the faces taken together\nindividual: a rim in each flat face, also where two of them meet.\nA flat face is one face, however it is divided into triangles or quads");
     graph_parameter_row("Even offset");
     is_changed = ImGui::Checkbox("##even_offset", &m_fields.even_offset) || is_changed;
+    ImGui::SetItemTooltip("%s", "On: the rim has the thickness along every edge, at corners of any angle.\nOff: every corner moves by the thickness, so the rim is narrower at sharp corners");
     graph_parameter_row("Relative offset");
     is_changed = ImGui::Checkbox("##relative_offset", &m_fields.relative_offset) || is_changed;
-    ImGui::SetItemTooltip("%s", "The thickness is a share of the length of the edges");
+    ImGui::SetItemTooltip("%s", "The thickness is a share of the length of the outline edges at each corner,\nso the rim is wider where the edges are longer");
     ImGui::BeginDisabled(m_fields.mode == Mode::individual);
     graph_parameter_row("Boundary");
     is_changed = ImGui::Checkbox("##boundary", &m_fields.boundary) || is_changed;
-    ImGui::SetItemTooltip("%s", "Also inset the edges at the boundary of the mesh");
+    ImGui::SetItemTooltip("%s", "On: the open edges of the mesh get a rim too.\nOff: the faces stay flush with an open edge");
     graph_parameter_row("Edge rail");
     is_changed = ImGui::Checkbox("##edge_rail", &m_fields.edge_rail) || is_changed;
+    ImGui::SetItemTooltip("%s", "Where the faces taken go around a sharp edge of the mesh, the corner of the rim slides along that edge,\nand every face stays flat. Off: it moves between the two faces, and they bend");
     graph_parameter_row("Outset");
     is_changed = ImGui::Checkbox("##outset", &m_fields.outset) || is_changed;
-    ImGui::SetItemTooltip("%s", "The rim goes around the faces taken, into their neighbours");
+    ImGui::SetItemTooltip("%s", "The rim goes around the faces taken, into their neighbours, and the faces taken stay as they are.\nThe thickness is limited by the room of the neighbours");
     ImGui::EndDisabled();
     if (is_changed) {
         mark_dirty();

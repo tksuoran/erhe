@@ -62,7 +62,7 @@ private:
         bool  even_offset    {true};
         bool  relative_offset{false};
         bool  boundary       {true};
-        bool  edge_rail      {false};
+        bool  edge_rail      {true};
         bool  outset         {false};
     };
 

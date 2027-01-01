@@ -883,7 +883,7 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
 | Node | Selection | Parameters |
 |---|---|---|
 | `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (false) |
-| `inset_faces` | faces; no link: all | `thickness` (0.1, 0 or more), `depth` (0, negative sinks the faces), `mode` (`region`: one rim around the faces together; `individual`: a rim in each face), `even_offset` (true), `relative_offset` (false), `boundary` (true), `edge_rail` (false), `outset` (false); the last three are of `region` alone. `thickness` and `depth` are not both 0 |
+| `inset_faces` | faces; no link: all | `thickness` (0.1, 0 or more), `depth` (0, negative sinks the faces), `mode` (`region`: one rim around the faces together; `individual`: a rim in each face), `even_offset` (true), `relative_offset` (false), `boundary` (true), `edge_rail` (true), `outset` (false); the last three are of `region` alone. `thickness` and `depth` are not both 0 |
 | `delete_faces` | faces; a link is needed, as all faces would be the whole mesh | none |
 | `extrude_faces` | faces; no link: all | `distance` (0.1, not 0; negative sinks the faces), `mode` (`region`: along the normals, the faces together; `individual`: each along its own normal; `vector`: along `direction`, the faces together), `direction` (0, 1, 0, of any length) |
 | `set_material` | faces; no link: all | `slot` (0, 0 to 15) |
@@ -912,10 +912,32 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     (`doc/erhe/geometry.md` "Bevel corners"). Off, each bevel has the width asked and is flat, and a triangle closes the corner. On, the corner is
     one vertex where neither bevel reaches more than twice as far along that edge as the other, with fewer faces along a curved rim that is cut
     at an angle, but the bevel faces twist and their width is off by up to a half.
-- **Inset**: the new faces have the tag `rim` beside those of the face they lie in. A region without an outline, such as every face of a
-  closed mesh, gives the input mesh on with a warning. The corner normals of the input are kept where `depth` is 0.
-  The mode `region` has an even rim across the edges inside a flat face. `individual` takes each piece of a divided face as a face of its own: a
-  triangulated side gets a rim in every triangle, and thin triangles fold.
+- **Inset** puts a rim of the `thickness` inside the outline of the faces taken, and `depth` moves what is inside the rim along its normals
+  (`doc/erhe/geometry.md` "Inset"). The new faces have the tag `rim` beside those of the face they lie in. The corner normals of the input are
+  kept where `depth` is 0.
+  - **Faces.** A flat face is one face however it is divided into triangles or quads, as for the bevel: the rim follows its outline, and
+    no rim runs inside it. The mode `region` puts one rim around the faces taken together; `individual` one around each flat face, so two
+    faces that meet at an edge each get their own. A region without an outline, such as every face of a closed mesh, gives the input mesh
+    on with a warning.
+  - **The limit.** A thickness that the faces have no room for is limited to the most there is room for: the node warns with that number
+    and with the edge that is used up there, or the face of the input without room, and the mesh is that of the limit, with no face
+    folded or without area. A face 2 by 1 has room for 0.5. The room ends where an edge of the outline is used up, so a short edge limits
+    it: a top whose upright edges were bevelled by 0.05 has room for 0.085. A face divided into thin pieces has the room of its pieces.
+    For a panel with bevelled or rounded corners inset first and bevel then: the sides of a box inset, then their rims or the uprights
+    bevelled. A closed input whose result is not closed gives no mesh and the reason. `depth` has no limit: `mesh_report` after the node
+    shows a depth that goes through the solid.
+  - **`outset`** puts the rim around the faces taken, into their neighbours, whose room limits the thickness. With a `depth` the faces
+    taken move and the rim slopes: the top of a box with `outset` and a depth is a box higher by the depth, with a sloped shoulder.
+  - **Folds.** Where the faces taken go around a sharp edge of the mesh, as the top and one side of a box, the outline crosses that
+    edge. With `edge_rail` the corner of the rim slides along the edge, and every face stays flat. Without it the corner moves between the
+    two faces, and they bend. The node warns with the count of the vertices where faces bend or the rim is narrower than the thickness,
+    and names `edge_rail` when it is off and would keep them flat. Edge rail has nothing to slide along where two or more sharp edges
+    run into the vertex between the outline (three sides at the apex of a pyramid) or where the outline turns back over the fold (the
+    top of an L with the one side at its inner corner): take the faces of one plane there, or the mode `individual`.
+  - **`edge_rail` in files.** A new node has it on. A graph file holds the value of each node, so a stored graph keeps what it had; a
+    file written by hand without the key gets the value of a new node.
+  - `even_offset` gives the rim the thickness along every edge at corners of any angle; off, every corner moves by the thickness and the
+    rim is narrower at sharp corners. `relative_offset` multiplies the thickness by the mean length of the outline edges at each corner.
 - **Delete** takes the faces and the vertices no face is left to use, and leaves the mesh open. Every face gives an empty mesh and a warning.
 - **Extrude**: the faces move, and side faces with the tag `side` join them to what stays. In the mode `region` each face keeps the distance from
   where it was, also around corners, up to 10 times the distance at a sharp one. A closed mesh stays closed and an open one

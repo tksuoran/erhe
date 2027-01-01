@@ -70,10 +70,10 @@ def author_selection_bevel_inset(editor):
     def sink(position, source):
         """Two insets: the first leaves a flat rim around each side, whose faces get the tag rim; the second sinks what is no rim."""
         x, y = position
-        frame = demo.add("inset_faces", (x, y), mode="individual")
+        frame = demo.add("inset_faces", (x, y), mode="individual", edge_rail=False)
         for link, pin in ((source, "geometry"), (walls, "selection"), (inset, "thickness")):
             demo.link(link, frame, pin)
-        node = demo.add("inset_faces", (x + COLUMN, y), mode="individual")
+        node = demo.add("inset_faces", (x + COLUMN, y), mode="individual", edge_rail=False)
         for link, pin in ((frame, "geometry"), (panels, "selection"), (depth, "thickness"), (sunk["sunk"], "depth")):
             demo.link(link, node, pin)
         return node
