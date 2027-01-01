@@ -484,7 +484,7 @@ for the modeling operations driven by one number (`doc/plans/mesh_modeling.md`
 D4, section 4.6): `begin_scalar(context, Scalar_edit_kind)` builds the slide
 data of the live mesh component selection, `apply_scalar(context,
 Scalar_input)` places the vertices for one factor (through the same live
-writes as the matrix path, "Live vertex writes" below), `commit()` queues the edit and `cancel()` restores its start.
+writes as the matrix path, "Live vertex writes"), `commit()` queues the edit and `cancel()` restores its start.
 The slide data is persistent scratch on the transform (`Slide_vertex`: the
 vertex, its world-space start and the world-space offsets to its two rail
 ends), cleared and refilled per edit. Fork mode forks a shared geometry on

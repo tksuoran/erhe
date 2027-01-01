@@ -49,7 +49,7 @@ Impact and effort are 1 (low) to 5 (high); score is `2 * impact - effort`.
 | Id | Item | Impact | Effort | Score |
 |----|------|-------:|-------:|------:|
 | R1 | Grid fill (section 3.1) | 3 | 4 | 2 |
-| R2 | Bevel: adjacent-pattern vertex patch, offset adjustment, clamp overlap, vertex bevel, miters, the other offset types (section 3.2) | 3 | 5 | 1 |
+| R2 | Bevel: adjacent-pattern vertex patch, offset adjustment, vertex bevel, miters, the other offset types (section 3.2) | 3 | 5 | 1 |
 | R3 | Knife project and bisect (section 3.3) | 2 | 3 | 1 |
 | R4 | Separate by loose parts and by material | 2 | 2 | 2 |
 | R5 | Proportional editing falloff for the component transform | 3 | 2 | 4 |
@@ -86,8 +86,7 @@ Remaining: the adjacent-pattern patch (a coarse grid over the three or more
 profiles at a vertex, cubically subdivided toward the profile, Blender's
 default for three or more beveled edges); offset adjustment (solve the
 offset chains and cycles so widths match at both ends of every edge; skipped
-for percent / absolute types); clamp overlap (limit the amount so no
-boundary vertex passes another); vertex bevel (affect vertices: a polygon
+for percent / absolute types); vertex bevel (affect vertices: a polygon
 replacing each selected vertex, the edges shortened, with segments); the
 outer miters sharp / patch / arc and inner sharp / arc with spread; the
 offset types depth, percent and absolute; harden normals and face strength.

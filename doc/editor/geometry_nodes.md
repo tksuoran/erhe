@@ -1022,7 +1022,9 @@ The range parameters of `bend`, `twist` and `taper` are `center` (0, 0, 0), `lim
   "Decimate" of the Operations window and the MCP tool `decimate` run the same function with a ratio
   (`decimate_shown_mesh()`, `geometry_graph/decimate_mesh.hpp`) on each primitive of the selected meshes, as one undo
   entry: the result is the node's, and shows corner normals. A ratio of 1 is refused; the warning goes to the log and the
-  status line (`Decimate: mesh 'ball': The ratio asks for 19 triangles; the mesh keeps 72`).
+  status line (`Decimate: mesh 'ball': The ratio asks for 19 triangles; the mesh keeps 72`). The button has a slider for
+  the ratio; the MCP tool takes `ratio` and refuses `bins` and `regenerate_attributes`; both start at 0.5, and a hotbar
+  slot that holds no ratio runs with 0.5.
   `py -3 scripts/mesh_modeling_verify.py --only decimate` compares the two.
 - **Shell and the box**: the sides of `mesh_box` are `top`, `bottom`, `left`, `right`, `front` and `back` (there is no `side`
   tag). After a shell the outer side walls of a box are `select_combine` `without` of `or` of `left`, `right`, `front`,

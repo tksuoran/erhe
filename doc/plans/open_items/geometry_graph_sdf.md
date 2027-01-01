@@ -9,14 +9,16 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- Repair of Extrude Faces, as bevel and inset were: `doc/plans/geometry_graph/extrude_faces.md`, steps in its order, all by Fable.
-- After the repair of Extrude Faces: one implementation of each operation for the geometry graph and the editor's own tools,
-  `doc/plans/geometry_graph/one_implementation.md`, steps in its order, all by Fable.
-- **After one implementation: a "cut" option of the Extrude Faces node** (the user, 2027-01-01: "Proceed as recommended"), off by
+- **A "cut" option of the Extrude Faces node** (the user, 2027-01-01: "Proceed as recommended"), off by
   default. Faces that move into the solid cut their swept volume out with a Boolean (`mesh_boolean`'s code) in place of walls: a hole through the
   solid, a pocket that opens into a tunnel or an older pit, a lower box for a whole top sunk. To settle: tags (`side` for walls, the
   tags of the faces for the floor), textures and sharpness through the Boolean, its facet order that differs from run to run (below),
   coplanar leftovers, the cost, `vector` with faces moving in and out. Plan with cases first, by Fable, as the repair was.
+- A depth step of the inset mode over a fold runs `inset_faces()` once for its limit (85 ms in a Debug build for 3362 of
+  10086 facets, `doc/editor/mesh_modeling.md` "Inset"): a limit from places and directions, without building the mesh.
+- Decimate leaves concave edges on a ball: a UV sphere at ratio 0.5 has 24 valley edges, up to 0.047 deep, which shade as
+  thin dark lines (`decimate_by_simplification()`, `doc/erhe/geometry.md` "Decimate").
+- An inset with `outset` at an edge that four facets share tears the mesh at every thickness (`inset_faces()`).
 - Bevel and inset stop where an edge is used up, so a rim cannot be wider than about the rounding of its panel. Letting
   edges vanish as the amount grows (events, for the nodes only): `inset_faces.md` and `bevel_edges.md` "Out of scope".
 - `mean_value_weights()` of `mesh_component_transform.cpp` (the drag of mesh components) has thresholds of its own in float;
@@ -82,9 +84,10 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   (`Content_wide_line_renderer`) in place of the solid wireframe variant: full
   width at outlines, no notches at triangle diagonals. Offered on 2026-12-22, not
   answered; each preview then needs the wide line preparation before its render.
-- Mesh report, 2D regions, tags, selections, modifiers, the repaired bevel and inset: the decisions for review in
-  `doc/plans/geometry_graph/regions_tags_selections.md`, `bevel_edges.md` and `inset_faces.md`, and a look at the demonstration
-  scene (`creation_28_region_workshop.py --windowed`).
+- Mesh report, 2D regions, tags, selections, modifiers, the repaired bevel, inset and extrude, one implementation for graph
+  and tools: the decisions for review in `doc/plans/geometry_graph/regions_tags_selections.md`, `bevel_edges.md`,
+  `inset_faces.md`, `extrude_faces.md` and `one_implementation.md`, and a look at the demonstration scene
+  (`creation_28_region_workshop.py --windowed`).
 - Reusable and nested groups: the hands-on test,
   `doc/plans/geometry_graph/groups.md` step S8.
 - Mesh modeling user-interactive checks (`doc/plans/mesh_modeling.md`).

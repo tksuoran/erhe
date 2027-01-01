@@ -49,8 +49,8 @@ Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 - `architecture.window_row` refuses a sill and window too high for the wall, as `architecture.window_wall` does, and adapts the count and width of windows to the length.
 - `set_material` sets the kit's material slot of the faces. The Output node still publishes one material per mesh: several need a primitive and a material per slot in the published products, the bake and the node push, and a list of materials on the Output node. Bevel, inset, subdivide and boolean drop the slots, so materials are set last, by tag.
 - The preview of a node with a selection shows the result with what was taken in the highlight colour; without a link nothing is highlighted.
-- The Extrude tool keeps one copy of a vertex where two groups of faces touch only in that point, which makes a non-manifold edge; the node makes separate copies.
-- `bevel_edges` and `inset_faces` limit an amount that has no room and warn. `extrude_faces` has no limit: faces sunk too far cross, and no node tells it.
+- The free and the vertex normal modes of the Extrude tool keep one copy of a vertex where two groups of faces touch only in that point, which makes a non-manifold edge; the node and the mode along the group normals make separate copies.
+- `bevel_edges`, `inset_faces` and `extrude_faces` limit an amount that has no room and warn ([bevel_edges.md](bevel_edges.md), [inset_faces.md](inset_faces.md), [extrude_faces.md](extrude_faces.md)).
 - `shell` marks the surface at the inner side of the material `inner` and the rim `rim`, so that "outer" is `not` of both; it tells edges that turn back, and not distant parts that meet. `mirror` does not cut a mesh that crosses the plane: it warns.
 - `bend`, `twist` and `taper` are one node class with three types. `decimate` is not for level kit shapes, as meshoptimizer's result is not equal on every platform.
 - `kit_map` maps each face in its own plane, so a round part made of a region solid and bevelled is flat shaded in a kit shape. A mode that unrolls a run of faces would allow smooth ones.

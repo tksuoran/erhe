@@ -221,14 +221,15 @@ vertex, edge and facet counts. It needs face mode.
 
 The extrude modes of the transform tool are no modal tool of this page
 (`doc/editor/transform.md` "Live vertex writes",
-`doc/editor/mesh_component_selection.md`): they build the side faces once
+`doc/editor/mesh_component_selection.md`). The modes `extrude` and
+`extrude_vertex_normal` build the side faces of faces once
 with `detach_facets_with_walls()`, move the new vertices with the gizmo, and
 give the side faces their attributes, tag, normal and texture with
 `finish_detached_walls()`, the code that the Extrude Faces node runs
 (`doc/erhe/geometry.md` "Walls of detached facets"). A vertex that faces outside the
 selection use too stays with them, also where two parts touch in that vertex
-alone and every face of one of them there is selected. The drag keeps the topology, so
-the distance of the modes `extrude` and `extrude_vertex_normal` has no limit: past the room of the faces
+alone and every face of one of them there is selected. The drag keeps the topology, and
+the distance of these two modes has no limit: past the room of the faces
 (`doc/erhe/geometry.md` "Extrude limit") they fold, and a face moved into
 the mesh goes through its far side.
 

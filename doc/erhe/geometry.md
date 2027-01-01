@@ -563,7 +563,9 @@ with the moves of the gizmo. Its mode along the group normals drags the result o
 - **Texture**: the moved edge of a wall has the coordinates of the facet there. From each of its ends the upright goes
   on in the texture by its length along the source edge and its length square to it, at the scale of the source edge,
   away from the facet. So a wall of any move has coordinates: one that lies in the plane of its facet goes on over the
-  edge, and a wall without area has those of the edge.
+  edge, and a wall without area has those of the edge. The upright has the scale of the edge in both directions, which
+  is that of the facet where its texture is a similarity; a texture that is stretched along one axis or sheared is off
+  square to the edge (10 to 30 %).
 
 `scripts/mesh_modeling_verify.py --only extrude` checks the walls of the transform tool, `UnifyCases.W1` to `W8` of
 `erhe_geometry_tests` those of moves that `extrude_faces()` never makes.

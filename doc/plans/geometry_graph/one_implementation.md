@@ -2,41 +2,41 @@
 
 Status: in progress
 
-> Plan. Every mesh operation the editor offers outside the geometry graph, through MCP or as a node, which code each runs, the
-> real duplicates, and the steps that leave one library function per operation. Follows [extrude_faces.md](extrude_faces.md),
-> [inset_faces.md](inset_faces.md) and [bevel_edges.md](bevel_edges.md), whose limits and clamps the tools take over.
+> The unification is built (a08c8d503 to 93f9a6d1c) and waits for the user's review of its decisions. Follows
+> [extrude_faces.md](extrude_faces.md), [inset_faces.md](inset_faces.md) and [bevel_edges.md](bevel_edges.md), whose limits and
+> clamps the tools take over. How it works: `doc/editor/transform.md` "Live vertex writes", "Extrude along normals", "Limit of a
+> drag", "Scalar edits"; `doc/editor/mesh_modeling.md` "Inset", "Extrude", "Bevel"; `doc/erhe/geometry.md` "Walls of detached
+> facets". This page keeps what one implementation means, every operation with the code it runs, what stays different, what is left
+> out, and the decisions.
 
 The user (2027-01-01): "see if we could use single implementation for each operation", then "proceed as recommended unification".
 
-Line numbers are of 863e06591; the library is taken as step 5 of the extrude plan leaves it (a source facet for every facet of a
-welded result; the clamp never leaves an empty or open mesh). The cases are `src/erhe/geometry/test/test_unify_cases.cpp`
-(`UnifyCases.X1` .. `X7`): 17 of 17 pass at 863e06591, and `X7` waits for step 1.
-
-## 1. What one implementation means
+## What one implementation means
 
 1. An operation has one function in `erhe::geometry::operation`. A tool, an MCP tool and a node differ in how they pick elements,
    show the result and undo it, never in where vertices go, which facets are made, or what attributes, tags and sharpness they get.
-2. A drag keeps its topology: the step that starts it builds the mesh once, and each step writes positions (`doc/editor/transform.md`
-   "Live vertex writes"). Its value stops at the limit of the operation, which is told in the node's words: what is shown is committed.
+2. A drag keeps its topology: the step that starts it builds the mesh once, and each step writes positions. Its value stops at the
+   limit of the operation, which is told in the node's words: what is shown is committed.
 3. The commit runs the library function again with the final value and its clamp. Where the clamp welds, what was shown on one
-   place becomes one vertex (X2); the selection is what the library says is left (X3); the undo entry is one.
+   place becomes one vertex; the selection is what the library says is left; the undo entry is one.
 4. The free gizmo move stays: any translation, rotation and scale of the moved vertices, with no limit.
 
-## 2. Every operation
+## Every operation
 
 T: Operations window button or key (MCP tool). N: node. "same" means both sides call one library function.
 
-| Operation | T | N | Library function | Code | What differs; the more complete side |
+| Operation | T | N | Library function | Code | What differs |
 |---|---|---|---|---|---|
-| Extrude faces | transform modes `extrude`, `extrude_group_normal`, `extrude_vertex_normal` (`set_transform_mode`) | `extrude_faces` | T `detach_facets_with_walls()` + own directions, N `extrude_faces()` | **two** | section 7. N: flat faces, planes keep the distance, limit, clamp, turned walls, textures, wall attributes, sharpness. T: free move, selection carried on, undo |
-| Extrude edges, vertices | same modes in edge and vertex mode | - | `mesh_component_extrude.cpp` 327-352, 195-280 | tool only | a quad on an edge, a 2-gon on a vertex; no attributes |
-| Inset | I, "Inset" (`inset_mesh_faces`) | `inset_faces` | `inset_faces()` | same | T `allow`, N `clamp`: T has no limit, folds past it. T has `interpolate`; N `edge_rail` on by default. N more complete |
-| Bevel | Ctrl+B, "Bevel" (`bevel_mesh_edges`) | `bevel_edges` | `bevel_edges()` | same | T `allow`, `one_vertex`, loop slide on; N `clamp`, `planar`, loop slide off, warnings of skipped edges. N more complete |
+| Extrude faces along normals | transform mode `extrude_group_normal` | `extrude_faces` | `extrude_faces()` | same | T mode `region` alone, drag and commit |
+| Extrude faces, free and by vertex normals | transform modes `extrude`, `extrude_vertex_normal` (`set_transform_mode`) | - | `detach_facets_with_walls()`, `finish_detached_walls()`, which `extrude_faces()` runs too | **two** moves, one wall code | T moves by the gizmo or the stored vertex normals, without a limit |
+| Extrude edges, vertices | the three modes in edge and vertex mode | - | `mesh_component_extrude.cpp` | tool only | a quad on an edge, a 2-gon on a vertex; no attributes |
+| Inset | I, "Inset" (`inset_mesh_faces`) | `inset_faces` | `inset_faces()` | same | T has `interpolate`; N `edge_rail` on by default |
+| Bevel | Ctrl+B, "Bevel" (`bevel_mesh_edges`) | `bevel_edges` | `bevel_edges()` | same | T `one_vertex`, loop slide on; N `planar`, loop slide off, warnings of skipped edges |
 | Delete | "Delete Vertices / Edges / Faces / Only ..." (`delete_mesh_components`) | `delete_faces` | `delete_components()` | same | T all contexts, remap; N faces alone |
 | Dissolve, merge faces | "Dissolve Faces / Edges / Vertices", "Limited Dissolve", "Merge Faces" (`dissolve_mesh_components`, `dissolve_limited`, `merge_faces`) | - | `dissolve_*()`, `merge_faces()` | tool only | |
 | Merge vertices | "Merge at Center / Cursor / First / Last / Collapse" (`merge_mesh_vertices`) | - | `merge_vertices()` | tool only | |
 | Merge by distance | "Merge by Distance" (`merge_mesh_by_distance`) | - (`mirror` welds at its plane) | `merge_by_distance()` | tool only | |
-| Weld | "Weld" | - | `weld()` (`repair.cpp` 416) | tool only | whole mesh, Geogram; beside merge by distance: section 3 |
+| Weld | "Weld" | - | `weld()` | tool only | whole mesh, Geogram; beside merge by distance |
 | Subdivide edges | "Subdivide Edges" (`subdivide_mesh_edges`) | - | `subdivide_edges()` | tool only | |
 | Loop cut | Ctrl+R (`loop_cut_mesh`) | - | `walk_edge_ring()`, `subdivide_edges()` | tool only | |
 | Knife | K (`knife_cut_mesh`) | - | `Knife_cut` | tool only | |
@@ -45,8 +45,8 @@ T: Operations window button or key (MCP tool). N: node. "same" means both sides 
 | Fill, connect, bridge | "Fill", "Connect", "Bridge Edge Loops" (`fill_mesh_selection`, `connect_mesh_vertices`, `bridge_mesh_loops`) | - | `fill_selection()`, `connect_selection()`, `bridge_loops()` | tool only | |
 | Flip, recalculate normals | "Flip Normals", "Recalculate Outside / Inside" (`flip_mesh_facets`, `recalculate_mesh_normals`) | `reverse` (whole mesh) | `flip_facets()`, `recalculate_facet_normals()`; `reverse()` | same for the whole mesh | T by selection |
 | Smooth vertices | "Smooth Vertices" (`smooth_mesh_vertices`) | - | `smooth_vertices()` | tool only | by selection |
-| Smooth | "Smooth" (`smooth`) | - | `smooth()` (`remesh.hpp` 28) | tool only | whole mesh, Taubin; section 3 |
-| Move, rotate, scale components | gizmo, transform mode `move` | `transform` (whole mesh) | live writes; `copy_with_transform()` | apart by nature | section 5 |
+| Smooth | "Smooth" (`smooth`) | - | `smooth()` | tool only | whole mesh, Taubin; beside smooth vertices |
+| Move, rotate, scale components | gizmo, transform mode `move` | `transform` (whole mesh) | live writes; `copy_with_transform()` | apart by nature | "What stays different" |
 | Normals and frames | rotate modes, weld / unweld / reset / flatten / align (`*_mesh_normals`, `set_mesh_corner_frames`) | `smooth_normals` | `Normal_reset`, corner frames; `smooth_normals()` | apart | T corners of a selection, N vertex normals of a mesh |
 | Crease | crease value of the component tool (`set_edge_sharpness`) | `set_crease` | `Geometry::set_edge_sharpness()` | same | |
 | Material | (`assign_mesh_material`) | `set_material` | material of a primitive; facet attribute `kit_slot` | apart | two things: a scene material, a slot of a kit shape |
@@ -55,7 +55,7 @@ T: Operations window button or key (MCP tool). N: node. "same" means both sides 
 | Conway | "Join", "Kis", "Meta", "Ortho", "Gyro", "Chamfer", "Dual", "Ambo", "Truncate" | `conway` | `join()` .. `truncate()` | same | T selected facets and remap |
 | Triangulate, normalize, reverse, repair | buttons | nodes of the same names | same four functions | same | |
 | Remesh | "Isotropic / Anisotropic Remesh" (`remesh`) | - | `remesh()` | tool only | |
-| Decimate | "Decimate" | `decimate` | T `decimate()` (`remesh.hpp` 20), N `decimate_by_simplification()` | **two** | T vertex clustering by bins, drops attributes. N ratio or error, keeps shown normals, slots, seams; warns. N more complete |
+| Decimate | "Decimate" (`decimate`) | `decimate` | `decimate_by_simplification()`, through `decimate_shown_mesh()` | same | T a ratio alone; N ratio or error, `lock_borders` |
 | Boolean | menu "Union", "Intersection", "Difference" | `mesh_boolean` | `union_()`, `intersection()`, `difference()` | same | T `Boolean_mode::fast` alone |
 | Merge meshes | "Merge" | `join` | `merge_with_transform()` | same | |
 | Bake transform | "Bake Transform" | `transform` | `copy_with_transform()` | same | |
@@ -64,138 +64,83 @@ T: Operations window button or key (MCP tool). N: node. "same" means both sides 
 | Shell, mirror, bend, twist, taper | - | `shell`, `mirror`, `bend`, `twist`, `taper` | `shell()`, `mirror()`, `deform_simple()` | node only | |
 | Parts of kit shapes | C++ builders of `level/kit_shapes*.cpp` | `extrusion`, `extrude_region`, `lathe`, `loft`, `sweep`, ... | `Kit_mesh_builder`, `add_extrusion()` and the other blocks | same | the nodes pass part lists to the same blocks; they build meshes, none changes one |
 
-## 3. Real duplicates, by weight
+Every MCP tool calls the function of its button, and no level kit builder has code of its own for an operation of the table.
 
-1. **Extrude faces.** `src/editor/transform/mesh_component_extrude.cpp` 132-194 (direction of a group: the mean of unit normals),
-   372-374 (the tag `side`), 415-443 (wall normals), and `mesh_component_transform.cpp` 594-646 (the move, in world space) against
-   `extrude_faces.cpp` 628-661 (directions), 56-103 (`fill_wall_attributes()`), 694-697 (tags), 701-713 (sharpness). The tool's
-   walls have no attributes and no texture, and moved edges lose their sharpness (X6).
-2. **Decimate.** `operations/geometry_operations.cpp` 866-876 against `geometry_graph/nodes/modifier_nodes.cpp` 639-690: two algorithms.
-3. Lesser, both on the tool side alone: "Smooth" (`remesh.hpp` 28) beside "Smooth Vertices" (`smooth_vertices.hpp` 29), "Weld"
-   (`repair.cpp` 416) beside "Merge by Distance" (`merge_vertices.cpp` 529). Each pair differs in what it takes: they stay.
+## Cases
 
-Inset and bevel are one code with other options: what is missing is the limit in the tool (section 8). No level kit builder and no
-MCP tool has code of its own for an operation of the table: every MCP tool calls the function of its button.
+The tests of `src/erhe/geometry/test/test_unify_cases.cpp`; the editor side is `scripts/mesh_modeling_verify.py` (`--only extrude`,
+`inset`, `bevel`, `stops`, `decimate`).
 
-## 4. Operations of one side
+| Case | Situation | Right result |
+|---|---|---|
+| X1 | the limit of extrude (each sign), inset and bevel at amount 0; the depth of a flat inset | that of every amount: the step that builds the topology tells the limit of the drag |
+| X2 | a drag stopped at the limit against the commit: extrude at a reach and at the room, inset, bevel; below the limit | the places of the drag, with what met welded; below the limit bit for bit |
+| X3 | the selection after a weld | the facets that are left; none where a face is used up |
+| X4 | a commit at amount 0 | inset: the source. Bevel and extrude: told by the value; nothing to queue |
+| X5 | the mean normal of a group against `region`: flat, over a fold, two faces that touch in a point | flat alike; over a fold both planes at the distance (the fold moves 1.41); a copy of the point each |
+| X6, X7 | sharpness of moved edges and wall textures of the tool; moved vertices and directions | as `extrude_faces()`; place of 0 plus distance times direction |
+| W1 - W8 | walls of moves that `extrude_faces()` never makes: turned and scaled, crossed, in the plane of the face, back at the start, at a boundary, four walls at one edge, no attributes, vertex attributes of copies | a normal where the wall has area, attributes of the edge, texture, tag |
+| R3 | a value that only some corners of a facet have | not blended: the corner shows what corners without it show |
+| R4 | inset and bevel where the weld at the limit leaves no sound mesh | 0.999 of the limit, nothing welded |
 
-- **Tools alone.** The graph would gain from merge by distance, limited dissolve, fill and bridge as nodes with a selection input
-  (library functions with a remap); loop cut, knife and slides are gestures. **Nodes alone.** The tools would gain from shell and
-  mirror as buttons and, after step 3, from `individual` and `vector` as extrude modes (`doc/plans/mesh_modeling.md` R9). None is planned here.
+## What stays different, and why
 
-## 5. What stays different, and why
-
-- **Fixed topology of a drag.** A tool builds at amount 0 and moves vertices, so it asks `allow` for the drag and `clamp` for the
-  commit; a node builds at its amount and asks `clamp` once.
+- **Fixed topology of a drag.** A tool builds at amount 0 and moves vertices, then commits a second run with the clamp; a node
+  builds at its amount and asks the clamp once.
 - **Selection carried on.** A tool selects what it made (`Mesh_component_selection::set_after_operation()`); a node has tags.
 - **The free gizmo move** of extrude and of plain components has no single amount, so no limit and no clamp: the drag is the
   commit. **The vertex normal mode** reads the stored normals of the vertices, hand-set ones included, which the library does not.
+- **Edge and vertex extrude** have no second caller and stay in `mesh_component_extrude.cpp`.
+- **Textures while dragging.** Walls and faces that change shape show the texture of amount 0 until the commit:
+  `Live_vertex_writer` has no texture stream.
+- **Defaults.** Each side keeps its own for bevel and inset (decision 6).
 - **Values of the last operation.** The Operations window keeps the numbers of its buttons, a drag starts from the library
   defaults; no panel changes an operation after its commit. **Undo**: tools queue operations, a graph undoes parameter edits.
+- **Pairs of the tool side.** "Smooth" beside "Smooth Vertices" and "Weld" beside "Merge by Distance" differ in what they take.
 
-## 6. Approaches
+## Out of scope
 
-**Recommended: the tool drags the mesh that `extrude_faces()`, `inset_faces()` or `bevel_edges()` built at amount 0, with the
-directions and the limit of its result, and commits a second run with the clamp.** Inset and bevel work so but for the limit and the
-selection after a weld. Extrude along normals becomes such an edit; its free mode keeps `detach_facets_with_walls()`, with the library's walls.
+- Textures written during a drag. A way past the limit in the tools. A limit for the free and the vertex normal extrude.
+- `Extrude_faces_options` with directions from the caller, which would give the rigid move of a bent group a limit (decision 3).
+- New nodes for what the tools alone have (merge by distance, limited dissolve, fill, bridge, with a selection input) and new
+  buttons or modes for what the nodes alone have (shell, mirror, the extrude modes `individual` and `vector`:
+  `doc/plans/mesh_modeling.md` R9). A panel for the values of the last operation.
 
-Rejected:
+What is left besides:
 
-- **The library takes directions from the caller** (`Extrude_faces_options::directions`, by source vertex): keeps the mean normal
-  of a group exactly and gives it the limit, but widens the library for the result that is the fault to repair (decision 3).
-- **A rebuild at every step of a drag**: textures too, but an operation and a primitive build per pointer move.
-- **A free drag past the limit, clamped at the commit**: the commit jumps back (a drag shows the committed result at every step).
-- **Edge and vertex extrude into the library now**: no second caller; they stay in `mesh_component_extrude.cpp`.
+- A depth step of an inset over a fold costs one `inset_faces()` (85 ms in a Debug build for 3362 of 10086 facets).
+- At a weld, vertices joined on a smooth mesh show one vertex normal, where the drag showed one for each.
+- Several primitives in one mesh and the headset are not tried.
+- An inset with `outset` at an edge that four facets share tears the mesh at every thickness (older than this work).
 
-## 7. Extrude: what is settled
+## Decisions
 
-| Transform mode (face mode) | Today | After |
-|---|---|---|
-| `extrude` | `detach_facets_with_walls(vertex)`, gizmo delta | the same; at the commit the walls get attributes, texture, tag and sharpness from `finish_detached_walls()` |
-| `extrude_group_normal` | each joined group along the mean of its unit normals, in world space | `extrude_faces()` mode `region`: directions of its result, in mesh space; limit, clamp, turned walls |
-| `extrude_vertex_normal` | each vertex along its stored or mean normal | the same directions; walls as for `extrude`; no limit |
+Taken by the orchestrator as recommended, for the user's review. 1 to 9 are of the plan, 10 to 15 were taken during the work.
 
-- **What changes for the user in `extrude_group_normal`** (names and MCP ids stay). A flat group moves as before (X5a). A group
-  over a fold no longer moves as one piece along its mean normal: every face keeps the distance (top and side of a box: planes at
-  1 distance for 0.71, X5b). Two faces that touch in a point get a copy of it each (X5c). Under a node scale that is not uniform the
-  faces move along mesh normals. The rigid move of a bent group is the mode `extrude` with a typed move or a reference node turned
-  that way: no gizmo axis lies along its mean normal. Edge and vertex mode stay.
-- **The drag.** The first real move runs `extrude_faces()` at distance 0 with `allow` (the selection keeps its facets). Each step:
-  the gizmo translation on the mean direction, over the node's mean scale, is the distance. It stops at `distance_limit` of its
-  sign, at 0.999 of it where the cause is a reach (a second report gives the other sign when the value first crosses 0; several
-  mesh primitives take the least). Vertices go to place + distance x direction in mesh space, and the gizmo stops with them.
-- **What is shown.** In the drag readout of the transform tool, under the value: `limit 1: an edge 1 long is used up`, `face 12
-  has no room left`, `face 3 is reached`, and `4 side faces lie on the faces beside them` for turned walls, which stop nothing.
-  The same line goes to the status line, which the headset shows in Scene Control (the readout is desktop only). MCP
-  `get_transform_state` gains `component_edit` (kind, value, limit, cause, turned walls), so a script reads a drag mid-way.
-  Headset and desktop share `Mesh_component_transform::apply()`: the controller ray drives the same gizmo.
-- **Textures while dragging.** Walls and faces that change shape show the texture of distance 0 until the commit, as inset, bevel
-  and slides do (`doc/editor/transform.md` "Live vertex writes"). Positions and normals are the committed ones.
-- **The commit.** `extrude_faces()` from the before geometry with the final distance and `clamp`: below the limit the drag bit for
-  bit (X2a, X2e), at the room the weld (X2b). The selection is the facets whose source facet was taken and that are no wall. A
-  value of 0 cancels and queues nothing (X4b). One `Fork_geometry_operation` "Extrude (Group Normal)".
-
-## 8. Bevel and inset: what is settled
-
-- The topology step already returns `amount_limit` and `thickness_limit`, which no amount changes (X1b). The drag stops its value
-  there; an option key that runs the step again reads the new limit, and the inset reads it again when the depth changes (one
-  `inset_faces()` into scratch per depth step; the depth changes the limit of a region over a fold alone, X1c).
-- Readout and status line as for extrude (`Inset 0.5, limit 0.5: an edge 1 long is used up`): both tools show a value for the first time.
-- The commit asks `clamp`. `Scalar_topology_step::rebuild` returns the geometry with the selection of its remap, since a weld
-  renumbers what `copy_components()` copies today (`mesh_component_transform.cpp` 707-711; X3a, X3b). A face used up as a whole
-  leaves no selection. An inset of 0 and 0 is the source (X4a), a bevel of 0 is told by its value: both cancel.
-- The numeric forms (`Mesh_component_selection_tool::inset()`, `bevel()`: the buttons, `inset_mesh_faces`, `bevel_mesh_edges`)
-  ask `clamp` too; the replies gain the amount used, the limit, its cause and its edge or facet, and the button tells a limited
-  result in the status line. The tool keeps loop slide on, `Bevel_between::one_vertex` and `interpolate` (decision 6).
-
-## 9. Steps
-
-1. **Library.** `Extrude_faces_result::moved_vertices` and `move_directions` (per unit distance, for `allow`).
-   `finish_detached_walls(source, io_geometry, detached)`: what `extrude_faces()` gives its walls after the move (attributes, normal,
-   texture, tag `side`, sharpness of moved edges), used by it too. The cases join the tests. Green: X7; X6 turns to sharpness and texture kept.
-2. **Extrude, free and vertex normal modes.** The commit calls `finish_detached_walls()`; the tool's own tag and wall normal code
-   goes (`finalize_extrude_normals()` stays for edge and vertex mode). Checks: `mesh_modeling_verify.py --only extrude` (new: a box top
-   in each mode; walls with texture and tag, a sharpness kept, one undo entry, cancel), `mcp_extrude_normal_test.py`, `normal_edit_verify.py --only move --only held`.
-3. **Extrude along normals by the library.** Section 7; the face case of `compute_subset_directions()` goes. Checks, section
-   `extrude`: top and side of a box at 0.5 (both planes at 0.5, mid-drag and committed); the inner sides of an L dragged to 1.5
-   (value 1 mid-drag; the commit is the node's mesh: counts, bounds, closed); a panel sunk to -3 (stops at -1.998); a whole top
-   sunk (4 turned walls told, nothing stopped); undo, redo and the selection after each.
-4. **Inset.** Section 8. Checks, `--only inset`: the top of an L of arms 1 and 2, by I and by `inset_mesh_faces` at 2 (stops at
-   0.5, the wide arm selected, closed, one undo entry); a 2 x 1 top (used up, no selection); Enter without a move (no entry);
-   O, I, B, E, R each with the new limit in `component_edit`.
-5. **Bevel.** Section 8. Checks, `--only bevel`: the uprights of a box by Ctrl+B and by `bevel_mesh_edges` at 3 (stops at 1,
-   closed, the edge facets left selected); segment and profile changes keep the stop.
-6. **Decimate.** The button runs `decimate_by_simplification()` with a ratio; `decimate()` by bins and its operation class go.
-   Check: the button on a sphere leaves a closed mesh with corner normals and one undo entry.
-7. **Documents and the final pass.** `doc/editor/mesh_modeling.md`, `transform.md`, `mesh_component_selection.md`, `operations.md`,
-   `doc/erhe/geometry.md`, `CHANGELOG.md`; this page reduced to table, results and decisions; both deviceless suites, the three scripts, the smoke test, `ctest`.
-
-Each step is one commit, checked by its own cases and then by section 10. Harness: every step by one Fable coder with a fresh
-context, this plan and `test_unify_cases.cpp` as the brief; the orchestrator reads each diff. A Fable review at medium effort after step 5.
-
-## 10. What stays bit for bit, and the proof
-
-- The three library functions for every caller of today: step 1 moves code and adds members. Proof: `extrude_probe` of the extrude
-  plan, built at the head and at the step, equal; `ExtrudeCases.*`, `InsetCases.*`, `BevelCases.*`, `Extrude_faces.*` unchanged.
-- Every node: nothing under `geometry_graph/` changes. Proof: `editor_geometry_graph_tests`, smoke section `selection_consumers`.
-- Tool results below the limit: inset and bevel keep positions, facets and attributes (X2e), so `mesh_modeling_verify.py` keeps its
-  values; the free extrude gains wall attributes alone. Not kept: `extrude_group_normal` over a fold and under non-uniform scale
-  (section 7); results over a limit; "Decimate".
-
-## 11. Out of scope
-
-Textures written during a drag (all scalar edits; `Live_vertex_writer` has no texture stream). A way past the limit in the tools. A limit
-for the free and the vertex normal extrude. New transform modes, nodes and buttons (section 4). A panel for the values of the last operation.
-
-## 12. Decisions, taken as recommended for the user's review
-
-1. `extrude_group_normal` takes the directions of `region`; its name, label and MCP id stay. Bent groups change (section 7).
-2. `extrude` and `extrude_vertex_normal` keep their moves and get no limit; their walls come from the library.
-3. The rigid move of a bent group along its mean normal is the free mode, without a gizmo axis of that direction (the orientation
-   Selection takes the first face); with a limit it needs the first rejected approach.
-4. Extrude along normals moves in mesh space, by the gizmo translation over the node's mean scale, as inset and bevel do.
-5. A drag stops at the limit and tells why, with no way past it. A commit at 0 queues nothing. The inset reads its limit at every depth step.
+1. "Extrude (Group Normal)" on faces is the Extrude Faces node in its mode `region`; name, label and MCP id stay. A group over a
+   fold no longer moves as one piece: every face keeps the distance (top and side of a box: the fold moves 1.41 distances).
+2. `extrude` and `extrude_vertex_normal` keep their moves and get no limit. Their side faces come from the library: they gain
+   texture, the tag `side`, the attributes of their edge, and the moved edges keep their sharpness.
+3. The rigid move of a bent group along its mean normal is the mode `extrude` with a typed move: no gizmo orientation gives the
+   mean normal of a bent group (Selection takes the first face).
+4. Extrude along normals moves in mesh space, by the gizmo translation over the node's mean scale, as inset and bevel do: under a
+   scale that is not uniform the faces move along mesh normals, and a node with a scale of 0 is refused.
+5. A drag stops at the limit and tells why beside the pointer, in the status line and in `get_transform_state`; there is no way
+   past it. A commit at 0 queues nothing. The inset asks its limit again at every depth step of a region over a fold.
 6. Each side keeps its defaults for bevel and inset (loop slide, `one_vertex` / `planar`, edge rail); only the clamp is shared.
-7. The numeric forms and MCP tools clamp as the drags do and report the amount used.
-8. Textures of walls and reshaped faces appear at the commit, as for inset and bevel today.
-9. One "Decimate": the node's. "Smooth" and "Weld" stay beside "Smooth Vertices" and "Merge by Distance".
+7. The buttons and MCP tools of inset and bevel clamp as the drags do, where they folded the mesh before, and report the amount
+   used, the limit and its cause. `transform_selection` is refused while an inset, bevel or loop cut mode runs.
+8. Textures of walls and reshaped faces appear at the commit, as for inset and bevel.
+9. One "Decimate": the node's. It takes a ratio (0.5 at first) and keeps slots, tags, texture coordinates and hard edges; the MCP
+   tool refuses `bins`, and a hotbar slot that held Decimate runs at 0.5. "Smooth" and "Weld" stay beside "Smooth Vertices" and
+   "Merge by Distance".
+10. A limit whose weld leaves no sound mesh stops at 0.999 of it, for inset, bevel and extrude: two opposite edges of a box
+    bevelled to the limit leave a solid a thousandth thick, not one quad. The nodes warn (`the faces stop just short of it`) where
+    the bevel node refused.
+11. `interpolate_attribute()` gives a value only where every source has one. A corner that had a value blended from some of its
+    sources (an inset at the poles of a UV sphere) now shows its vertex or facet normal.
+12. "Extrude (Group Normal)" keeps the frames of the operation in drag and commit, so a release changes no normal that was drawn.
+13. A release at the start is told by the travel of the gizmo, not by moved vertices: at a node scale of 0.001 and far from the
+    origin a move of a unit in the last place is none, and nothing is queued.
+14. A stopped value is written as its limit is (`Inset 0.5, limit 0.5`), also where it stopped at 0.999 of it.
+15. A bevel whose weld leaves no edge facet is still a change and is queued.

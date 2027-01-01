@@ -22,8 +22,8 @@ From geometry, independent of how a face is divided into facets:
 5. Depth moves every face taken by the depth along its own normal, whatever its division and whatever the number of faces at a
    vertex (one, two or three planes have a common point). The volume changes by `depth * (A(0) + 4 A(t / 2) + A(t)) / 6`.
 6. The topology does not depend on thickness and depth, and every vertex is at its place plus thickness * direction plus
-   depth * depth direction (the mesh tool builds at 0 and drags; `doc/editor/mesh_modeling.md` "Inset"). Only the clamp,
-   which the node alone asks for, welds.
+   depth * depth direction (the mesh tool builds at 0 and drags; `doc/editor/mesh_modeling.md` "Inset"). Only the clamp
+   welds.
 7. Below the room no facet is degenerate, crossed or turned over; over it the node gives the result of the room and says so.
 
 The checks: `check_closed`, `check_facets`, `check_source_planes` (4) of the shared header, `check_rims` (2, 3, depth),
@@ -91,6 +91,7 @@ Taken by the orchestrator as recommended, for the user's review:
 3. Edge rail stays an option with Blender's meaning; it is on in a new node, and the node warns where faces bend without it.
 4. The exact miter replaces the clamp at 11.5 degrees for every caller.
 5. Depth with outset moves the faces taken, not the rest of the mesh (as Blender does).
-6. Over the limit the node clamps, welds and warns; the mesh tool does not clamp, since it drags at fixed topology.
+6. Over the limit the node clamps, welds and warns; the mesh tool stops its drag at the limit and commits with the clamp
+   ([one_implementation.md](one_implementation.md) decisions 5, 7 and 10).
 7. Depth has no limit of its own.
 8. Where the outline turns back over a fold the rim narrows, and the node warns; no second vertex.
