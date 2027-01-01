@@ -8,6 +8,9 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
 
 ## An agent can close
 
+- `test_editor_mcp.py --unit-only` in a Debug build with Box3D ends the editor in `test_csg_refuses_points_that_are_not_finite`:
+  the node scale of 3e38 gives the collision hull a face without area and Box3D asserts (`area > 0.0f`, `b3CloneAndTransformHull`, from
+  `Node_physics_system::follow_world_scale`). A scale that leaves no usable hull is to give the node no body.
 - `geometry_nodes_smoke_test.py --jobs 2`: `group_convert` ends with an
   IndexError in the jobs' 1536 x 960 window on an edited `config/editor`
   (developer mode on among the edits), and passes on the committed one.
