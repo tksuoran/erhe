@@ -143,11 +143,9 @@ Each step is one commit, checked by its cases alone (`--gtest_filter=InsetCases.
 Before step 1, one commit without a change of the library: the shared header, `test_inset_cases.cpp` in
 `src/erhe/geometry/test/CMakeLists.txt`, and `BevelCases.*` green as before. Each step removes the prefix of its cases.
 
-1. **Faces.** `flat_edges.hpp` moved out of the bevel. Individual mode: the facets taken are joined across flat edges into faces;
-   a face of one facet keeps `build_individual()` as it is (bits), a face of several facets is inset by the region code with the
-   face as its region (boundary edge: an edge of the face with a facet outside it, or at the mesh boundary). Region mode: only an
-   edge that is not flat, or has a sharpness, is a rail. Boundary edges are found per vertex (R7) in the order of today.
-   Green: B1, B2, B4, B5, B6, E3, F2, S1.
+1. **Faces**: Done, a7ed8cfe1. Green: B1, B2, B4, B5, B6, E3, F2, S1. `inset_probe`: 14330 of 16308 cases equal; the others are the 1458 individual ones
+   where two facets taken share a flat edge and 176 region ones whose rail was a flat edge, and nothing else. For step 2: a face of several facets in
+   individual mode still takes its depth direction from the region arithmetic.
 2. **Directions.** The cosine floor becomes 0.001 (R3). Depth direction of a vertex: the point at distance 1 from the planes of
    its faces (one: the normal; two: today's; three: the meet of the three planes); today's arithmetic stays where it gives one
    distance from every plane to 1e-6 (bits), and a face of several facets counts once, with the normal of its summed vector areas.
