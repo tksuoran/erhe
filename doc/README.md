@@ -513,6 +513,7 @@ flowchart TD
 - [plans/geometry_graph/bevel_edges.md](plans/geometry_graph/bevel_edges.md) (in progress): Bevel on triangulated and crowded corners: what is right, the cases of the tests, what is left out, decisions for review
 - [plans/geometry_graph/inset_faces.md](plans/geometry_graph/inset_faces.md) (in progress): Inset Faces on divided faces, sharp corners and too little room: what is right, the cases of the tests, what is left out, decisions for review
 - [plans/geometry_graph/extrude_faces.md](plans/geometry_graph/extrude_faces.md) (in progress): Extrude Faces on divided faces, sharp folds, faces along the direction and too little room: what is right, the cases of the tests, what is left out, decisions for review
+- [plans/geometry_graph/extrude_cut.md](plans/geometry_graph/extrude_cut.md) (in progress): The cut setting of Extrude Faces: faces that move into the solid take their swept volume out of it; cases, what the Boolean of today does, the approach, steps
 - [plans/geometry_graph/attribute_projection.md](plans/geometry_graph/attribute_projection.md) (proposed): project_attribute geometry-graph node: design research
 - [plans/geometry_graph/creation_tools.md](plans/geometry_graph/creation_tools.md) (in progress): AI creation tools and geometry-graph follow-ups
 - [plans/geometry_graph/geometry_nodes.md](plans/geometry_graph/geometry_nodes.md) (proposed): Geometry nodes: field system and further node types

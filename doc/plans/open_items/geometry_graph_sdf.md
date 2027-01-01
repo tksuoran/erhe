@@ -9,11 +9,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- **A "cut" option of the Extrude Faces node** (the user, 2027-01-01: "Proceed as recommended"), off by
-  default. Faces that move into the solid cut their swept volume out with a Boolean (`mesh_boolean`'s code) in place of walls: a hole through the
-  solid, a pocket that opens into a tunnel or an older pit, a lower box for a whole top sunk. To settle: tags (`side` for walls, the
-  tags of the faces for the floor), textures and sharpness through the Boolean, its facet order that differs from run to run (below),
-  coplanar leftovers, the cost, `vector` with faces moving in and out. Plan with cases first, by Fable, as the repair was.
+- **A "cut" option of the Extrude Faces node** (the user, 2027-01-01: "Proceed as recommended"), off by default:
+  `doc/plans/geometry_graph/extrude_cut.md`, steps in its order, all by Fable.
 - A depth step of the inset mode over a fold runs `inset_faces()` once for its limit (85 ms in a Debug build for 3362 of
   10086 facets, `doc/editor/mesh_modeling.md` "Inset"): a limit from places and directions, without building the mesh.
 - Decimate leaves concave edges on a ball: a UV sphere at ratio 0.5 has 24 valley edges, up to 0.047 deep, which shade as
