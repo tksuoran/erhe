@@ -3,15 +3,18 @@
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
+#include "erhe_geometry/selection_rule.hpp"
 
 #include <geogram/basic/geometry.h>
 #include <geogram/mesh/mesh.h>
+#include <glm/glm.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <map>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <span>
@@ -30,6 +33,15 @@ constexpr float c_min_half_angle_sine = 0.1f;
 // Lines closer to parallel than this (squared sine of their angle) have no
 // meet.
 constexpr float c_parallel_epsilon = 1e-10f;
+
+// 1 plus or minus the cosine of two directions below this: they are opposite, or one.
+constexpr double c_least_bisector = 1e-6;
+
+// Sums of weights closer than this are equal.
+constexpr float c_same_weight_sum = 1e-3f;
+
+// A flat edge is on the inner side of a chain when the sine of its angle to the chain is above this.
+constexpr double c_least_inner_sine = 1e-3;
 
 // Segments are clamped to this.
 constexpr int c_max_segments = 1000;
@@ -180,6 +192,34 @@ public:
     return 0.5f * (on_a + on_b);
 }
 
+// The meet of two offset lines of one plane; exact also where the edges are almost one line.
+[[nodiscard]] auto meet_in_plane(const Offset_line& line_a, const Offset_line& line_b) -> GEO::vec3f
+{
+    const glm::dvec3 a{line_a.point.x, line_a.point.y, line_a.point.z};
+    const glm::dvec3 b{line_b.point.x, line_b.point.y, line_b.point.z};
+    const double     distance_a = glm::length(a);
+    const double     distance_b = glm::length(b);
+    if (!(distance_a > 0.0) || !(distance_b > 0.0)) {
+        return 0.5f * (line_a.point + line_b.point);
+    }
+    const glm::dvec3 toward_a = a / distance_a;
+    const glm::dvec3 toward_b = b / distance_b;
+    const double     cosine   = glm::dot(toward_a, toward_b);
+    if ((1.0 + cosine) < c_least_bisector) {
+        return 0.5f * (line_a.point + line_b.point);
+    }
+    glm::dvec3 p = (0.5 * (distance_a + distance_b) / (1.0 + cosine)) * (toward_a + toward_b);
+    if ((1.0 - cosine) > c_least_bisector) { // else the edges are one line
+        p += (0.5 * (distance_a - distance_b) / (1.0 - cosine)) * (toward_a - toward_b);
+    }
+    return GEO::vec3f{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)};
+}
+
+[[nodiscard]] auto to_dvec3(const GEO::vec3f& v) -> glm::dvec3
+{
+    return glm::dvec3{v.x, v.y, v.z};
+}
+
 // The parameter along the unit axis (a ring edge's direction from its bevel
 // vertex) of the axis point closest to the offset line; nullopt when parallel.
 [[nodiscard]] auto axis_parameter(const GEO::vec3f& axis, const Offset_line& line) -> std::optional<float>
@@ -210,6 +250,45 @@ public:
     std::vector<Wedge>        wedges;
     std::vector<GEO::index_t> edge_far_vertices;
     bool                      closed{false};
+};
+
+// The ring by faces (doc/erhe/geometry.md "Flat faces"): the flat edges left
+// out, the wedges between two of the others one sector.
+class Face_ring
+{
+public:
+    class Sector
+    {
+    public:
+        std::size_t first_wedge{0};
+        std::size_t wedge_count{1};
+    };
+    std::vector<GEO::index_t> edge_far_vertices;
+    std::vector<Sector>       sectors;
+};
+
+// The vector area of a facet and its unit normal (zero without area).
+class Facet_area
+{
+public:
+    glm::dvec3 vector_area{0.0};
+    glm::dvec3 normal     {0.0};
+};
+
+// A flat edge that a chain of two boundary vertices is joined to by a fan of triangles.
+class Chain_fan
+{
+public:
+    GEO::index_t             bevel_vertex{GEO::NO_INDEX};
+    GEO::index_t             far_vertex  {GEO::NO_INDEX};
+    GEO::index_t             facet       {GEO::NO_INDEX}; // the wedge it takes its attributes from
+    std::vector<std::size_t> chain;
+};
+
+enum class Weight_precision : unsigned int
+{
+    single_precision = 0,
+    double_precision // for the thin facets of a flat face
 };
 
 // A new vertex replacing a bevel vertex.
@@ -519,11 +598,57 @@ private:
     // Unit perpendicular to edge (a, b) in the facet's plane, into the facet.
     [[nodiscard]] auto get_in_facet_tangent(const GEO::index_t facet, const GEO::index_t a, const GEO::index_t b) -> GEO::vec3f
     {
+        return get_in_plane_tangent(facet, get_facet_normal(facet), a, b);
+    }
+
+    // The same with the normal of the face that the facet is a part of.
+    [[nodiscard]] auto get_in_plane_tangent(const GEO::index_t facet, const GEO::vec3f& normal, const GEO::index_t a, const GEO::index_t b) const -> GEO::vec3f
+    {
         const bool       forward = is_directed_in_facet(facet, a, b);
         const GEO::vec3f d       = forward
             ? (m_edit_mesh.get_position(b) - m_edit_mesh.get_position(a))
             : (m_edit_mesh.get_position(a) - m_edit_mesh.get_position(b));
-        return safe_normalize(GEO::cross(get_facet_normal(facet), d), GEO::vec3f{0.0f, 0.0f, 0.0f});
+        return safe_normalize(GEO::cross(normal, d), GEO::vec3f{0.0f, 0.0f, 0.0f});
+    }
+
+    [[nodiscard]] auto get_facet_area(const GEO::index_t facet) -> const Facet_area&
+    {
+        const std::map<GEO::index_t, Facet_area>::const_iterator found = m_facet_areas.find(facet);
+        if (found != m_facet_areas.end()) {
+            return found->second;
+        }
+        const std::span<const Edit_corner> corners = m_edit_mesh.get_facet_corners(facet);
+        const std::size_t                  n       = corners.size();
+        const glm::dvec3                   origin  = to_dvec3(m_edit_mesh.get_position(corners.front().vertex));
+        Facet_area                         area{};
+        double                             squared_edge_lengths = 0.0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const glm::dvec3 along = to_dvec3(m_edit_mesh.get_position(corners[(i + 1) % n].vertex)) - to_dvec3(m_edit_mesh.get_position(corners[i].vertex));
+            squared_edge_lengths += glm::dot(along, along);
+        }
+        for (std::size_t i = 1; (i + 1) < n; ++i) {
+            area.vector_area += glm::cross(
+                to_dvec3(m_edit_mesh.get_position(corners[i].vertex)) - origin,
+                to_dvec3(m_edit_mesh.get_position(corners[i + 1].vertex)) - origin
+            );
+        }
+        area.normal = get_facet_normal_or_zero(area.vector_area, squared_edge_lengths);
+        return m_facet_areas.emplace(facet, area).first->second;
+    }
+
+    // The flat edge of the selection rules (erhe_geometry/selection_rule.hpp).
+    [[nodiscard]] auto is_flat(const GEO::index_t edge) -> bool
+    {
+        if ((edge == GEO::NO_INDEX) || !is_bevelable(edge)) {
+            return false;
+        }
+        const Edit_edge& edit_edge = m_edit_mesh.get_edge(edge);
+        const glm::dvec3 normal_a  = get_facet_area(edit_edge.facets[0]).normal;
+        const glm::dvec3 normal_b  = get_facet_area(edit_edge.facets[1]).normal;
+        if ((normal_a == glm::dvec3{0.0}) || (normal_b == glm::dvec3{0.0})) {
+            return false;
+        }
+        return is_flat_edge_angle(get_angle_degrees(normal_a, normal_b));
     }
 
     // The offset distance per unit amount of every beveled edge.
@@ -546,14 +671,35 @@ private:
 
     // The offset line of beveled edge (vertex, far_vertex) in the facet, relative to
     // vertex, per unit amount.
-    [[nodiscard]] auto get_offset_line(const GEO::index_t vertex, const GEO::index_t far_vertex, const GEO::index_t facet) -> Offset_line
+    [[nodiscard]] auto get_offset_line(const GEO::index_t vertex, const GEO::index_t far_vertex, const GEO::index_t facet, const GEO::vec3f& normal) const -> Offset_line
     {
         const float      scale   = m_offset_scale.at(make_key(vertex, far_vertex));
-        const GEO::vec3f tangent = get_in_facet_tangent(facet, vertex, far_vertex);
+        const GEO::vec3f tangent = get_in_plane_tangent(facet, normal, vertex, far_vertex);
         return Offset_line{
             .point     = scale * tangent,
             .direction = safe_normalize(m_edit_mesh.get_position(far_vertex) - m_edit_mesh.get_position(vertex), GEO::vec3f{1.0f, 0.0f, 0.0f})
         };
+    }
+
+    // The unit normal of a sector of more than one wedge: of all its facets, as one may be too thin to have a good one.
+    [[nodiscard]] auto get_face_normal(const Ring& ring, const Face_ring::Sector& sector) -> glm::dvec3
+    {
+        glm::dvec3 sum{0.0};
+        for (std::size_t i = 0; i < sector.wedge_count; ++i) {
+            sum += get_facet_area(ring.wedges[(sector.first_wedge + i) % ring.wedges.size()].facet).vector_area;
+        }
+        const double length = glm::length(sum);
+        return (length > 0.0) ? (sum / length) : glm::dvec3{0.0, 0.0, 1.0};
+    }
+
+    // The facet's own normal where it is the sector, so that a mesh without flat edges keeps its bits.
+    [[nodiscard]] auto get_sector_normal(const Ring& ring, const Face_ring::Sector& sector, const GEO::index_t facet) -> GEO::vec3f
+    {
+        if (sector.wedge_count == 1) {
+            return get_facet_normal(facet);
+        }
+        const glm::dvec3 normal = get_face_normal(ring, sector);
+        return GEO::vec3f{static_cast<float>(normal.x), static_cast<float>(normal.y), static_cast<float>(normal.z)};
     }
 
     [[nodiscard]] auto get_axis(const GEO::index_t vertex, const GEO::index_t far_vertex) const -> GEO::vec3f
@@ -592,21 +738,148 @@ private:
         return add_boundary_vertex(vertex, parameter.value() * axis, far_vertex);
     }
 
+    // A flat edge stays in the ring when it is beveled or has a sharpness, and all stay at a vertex inside one face.
+    [[nodiscard]] auto make_face_ring(const GEO::index_t vertex, const Ring& ring) -> Face_ring
+    {
+        const std::size_t        edge_count  = ring.edge_far_vertices.size();
+        const std::size_t        wedge_count = ring.wedges.size();
+        std::vector<std::size_t> kept;
+        bool                     has_fold = false;
+        for (std::size_t j = 0; j < edge_count; ++j) {
+            const GEO::index_t far_vertex = ring.edge_far_vertices[j];
+            const GEO::index_t edge       = m_edit_mesh.find_edge(vertex, far_vertex);
+            const bool         is_fold    = !is_flat(edge);
+            has_fold = has_fold || is_fold;
+            if (is_fold || is_beveled(vertex, far_vertex) || ((edge != GEO::NO_INDEX) && m_edit_mesh.get_edge_sharpness(edge).has_value())) {
+                kept.push_back(j);
+            }
+        }
+        if (!has_fold || (kept.size() < 2)) {
+            kept.resize(edge_count);
+            std::iota(kept.begin(), kept.end(), std::size_t{0});
+        }
+        Face_ring face_ring;
+        for (std::size_t i = 0; i < kept.size(); ++i) {
+            face_ring.edge_far_vertices.push_back(ring.edge_far_vertices[kept[i]]);
+            if ((i + 1) < kept.size()) {
+                face_ring.sectors.push_back({.first_wedge = kept[i], .wedge_count = kept[i + 1] - kept[i]});
+            } else if (ring.closed) {
+                face_ring.sectors.push_back({.first_wedge = kept[i], .wedge_count = (kept[0] + wedge_count) - kept[i]});
+            }
+        }
+        return face_ring;
+    }
+
+    // Gives the chain of a sector to its wedges: where each flat edge inside is joined to it (doc/erhe/geometry.md "Flat faces").
+    void assign_sector_chain(const GEO::index_t vertex, const Ring& ring, const Face_ring::Sector& sector, std::vector<std::size_t>&& chain)
+    {
+        const std::size_t ring_wedge_count = ring.wedges.size();
+        const std::size_t count            = sector.wedge_count;
+        const auto wedge_facet = [&ring, &sector, ring_wedge_count](const std::size_t i) -> GEO::index_t {
+            return ring.wedges[(sector.first_wedge + i) % ring_wedge_count].facet;
+        };
+        if (count == 1) {
+            m_chains.emplace(std::pair<GEO::index_t, GEO::index_t>{wedge_facet(0), vertex}, std::move(chain));
+            return;
+        }
+        std::vector<GEO::index_t> run;
+        for (std::size_t i = 0; i < count; ++i) {
+            run.push_back(wedge_facet(i));
+            m_run_of.emplace(std::pair<GEO::index_t, GEO::index_t>{wedge_facet(i), vertex}, m_runs.size());
+        }
+        m_runs.push_back(std::move(run));
+
+        // Wedges before `split` take the chain's back, those after it its front, and `split` the chain; a fan takes its place.
+        std::size_t split  = 0;
+        bool        is_fan = false;
+        if (chain.size() == 2) {
+            // Ray j: the sector's first edge (0), the flat edges inside, its last edge (count).
+            const auto get_ray = [this, vertex, &ring, &sector, ring_wedge_count](const std::size_t j) -> GEO::vec3f {
+                const GEO::index_t far_vertex = (j == 0)
+                    ? ring.wedges[sector.first_wedge % ring_wedge_count].next_vertex
+                    : ring.wedges[(sector.first_wedge + j - 1) % ring_wedge_count].prev_vertex;
+                return get_axis(vertex, far_vertex);
+            };
+            // On the inner side of the chain, a ray can be joined to either end and leaves an outward corner there.
+            const glm::dvec3 normal = get_face_normal(ring, sector);
+            const glm::dvec3 along  = to_dvec3(m_boundary[chain.back()].direction) - to_dvec3(m_boundary[chain.front()].direction);
+            const double     length = glm::length(along);
+            const auto is_inner = [&](const std::size_t j) -> bool {
+                return !(length > 0.0) || (glm::dot(glm::cross(along / length, to_dvec3(get_ray(j))), normal) > c_least_inner_sine);
+            };
+            std::size_t first = 0;
+            while ((first <= count) && !is_inner(first)) {
+                ++first;
+            }
+            std::size_t last = first;
+            while ((last < count) && is_inner(last + 1)) {
+                ++last;
+            }
+            std::size_t low  = 0;
+            std::size_t high = count;
+            if (first <= count) {
+                if (last > first) {
+                    low  = first;
+                    high = last;
+                } else if ((first > 0) && (first < count)) {
+                    is_fan = true;
+                    split  = first;
+                }
+            }
+            if (!is_fan) {
+                const auto get_distance = [this](const std::size_t boundary, const GEO::vec3f& axis) -> float {
+                    const GEO::vec3f& p          = m_boundary[boundary].direction;
+                    const float       along_axis = std::max(0.0f, GEO::dot(p, axis));
+                    return GEO::length(p - (along_axis * axis));
+                };
+                split = low;
+                while ((split + 1) < high) {
+                    const GEO::vec3f axis = get_ray(split + 1);
+                    if (get_distance(chain.front(), axis) < get_distance(chain.back(), axis)) {
+                        break;
+                    }
+                    ++split;
+                }
+            }
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const bool takes_chain = !is_fan && (i == split);
+            m_chains.emplace(
+                std::pair<GEO::index_t, GEO::index_t>{wedge_facet(i), vertex},
+                takes_chain ? chain : std::vector<std::size_t>{(i < split) ? chain.back() : chain.front()}
+            );
+        }
+        if (is_fan) {
+            m_fans.push_back(Chain_fan{
+                .bevel_vertex = vertex,
+                .far_vertex   = ring.wedges[(sector.first_wedge + split - 1) % ring_wedge_count].prev_vertex,
+                .facet        = wedge_facet(split - 1),
+                .chain        = std::move(chain)
+            });
+        }
+    }
+
     // The boundary vertices of one bevel vertex (see the header), the chain
     // of every wedge and the vertex facet's vertices.
     void place_boundary_vertices(const GEO::index_t vertex, const Ring& ring)
     {
-        const std::size_t wedge_count = ring.wedges.size();
-        const std::size_t edge_count  = ring.edge_far_vertices.size();
-        const auto far_of = [&ring, edge_count](const std::size_t j) -> GEO::index_t {
-            return ring.edge_far_vertices[j % edge_count];
+        const Face_ring   face_ring   = make_face_ring(vertex, ring);
+        const std::size_t wedge_count = face_ring.sectors.size(); // a sector stands for its wedges from here on
+        const std::size_t edge_count  = face_ring.edge_far_vertices.size();
+        const auto far_of = [&face_ring, edge_count](const std::size_t j) -> GEO::index_t {
+            return face_ring.edge_far_vertices[j % edge_count];
         };
-        const auto wedge_facet = [&ring, wedge_count](const std::size_t j) -> GEO::index_t {
-            return ring.wedges[j % wedge_count].facet;
+        // The offset line in sector j of the edge at its start, or at its end.
+        const auto get_line = [&](const std::size_t edge, const std::size_t j) -> Offset_line {
+            const Face_ring::Sector& sector      = face_ring.sectors[j % wedge_count];
+            const bool               is_at_start = (edge % edge_count) == (j % wedge_count);
+            const std::size_t        wedge       = sector.first_wedge + (is_at_start ? 0 : (sector.wedge_count - 1));
+            const GEO::index_t       facet       = ring.wedges[wedge % ring.wedges.size()].facet;
+            return get_offset_line(vertex, far_of(edge), facet, get_sector_normal(ring, sector, facet));
         };
         std::vector<std::size_t> beveled;
         for (std::size_t j = 0; j < edge_count; ++j) {
-            if (is_beveled(vertex, ring.edge_far_vertices[j])) {
+            if (is_beveled(vertex, face_ring.edge_far_vertices[j])) {
                 beveled.push_back(j);
             }
         }
@@ -616,13 +889,22 @@ private:
         std::vector<std::vector<std::size_t>> chains(wedge_count);
         std::vector<std::size_t>              polygon;
 
-        if (ring.closed && (beveled.size() == 1)) {
+        if (ring.closed && (beveled.size() == 1) && (wedge_count == 2)) {
+            // The bevel ends in a straight crease: its full width here, and a point on the crease beyond.
+            const std::size_t i     = beveled.front();
+            const std::size_t right = add_boundary_vertex(vertex, get_line(i, i).point, GEO::NO_INDEX);
+            const std::size_t tip   = add_boundary_vertex(vertex, get_axis(vertex, far_of(i + 1)), far_of(i + 1));
+            const std::size_t left  = add_boundary_vertex(vertex, get_line(i, i + 1).point, GEO::NO_INDEX);
+            chains[i]           = {tip, right};
+            chains[(i + 1) % 2] = {left, tip};
+            polygon             = {right, tip, left};
+        } else if (ring.closed && (beveled.size() == 1)) {
             // A single beveled edge e_i: a boundary vertex on every other ring edge.
             const std::size_t m = wedge_count;
             const std::size_t i = beveled.front();
             std::vector<std::size_t> on_edge(m, 0);
-            const Offset_line right = get_offset_line(vertex, far_of(i), wedge_facet(i));
-            const Offset_line left  = get_offset_line(vertex, far_of(i), wedge_facet(i + m - 1));
+            const Offset_line right = get_line(i, i);
+            const Offset_line left  = get_line(i, i + m - 1);
             on_edge[(i + 1) % m] = add_on_edge_vertex(vertex, far_of(i + 1), right);
             for (std::size_t j = i + 2; j <= i + m - 2; ++j) {
                 on_edge[j % m] = add_boundary_vertex(vertex, get_axis(vertex, far_of(j)), far_of(j));
@@ -647,7 +929,7 @@ private:
             if (!ring.closed) {
                 // Start span: wedges 0 .. b0 - 1, the boundary vertex on e_b0-1.
                 const std::size_t b0     = beveled.front();
-                const Offset_line line   = get_offset_line(vertex, far_of(b0), wedge_facet(b0 - 1));
+                const Offset_line line   = get_line(b0, b0 - 1);
                 const std::size_t vertex_index = add_on_edge_vertex(vertex, far_of(b0 - 1), line);
                 assign_span(0, b0, vertex_index);
                 polygon.push_back(vertex_index);
@@ -660,8 +942,8 @@ private:
                 if (end <= start) {
                     end += wedge_count; // closed ring wrap
                 }
-                const Offset_line line_a = get_offset_line(vertex, far_of(start), wedge_facet(start));
-                const Offset_line line_b = get_offset_line(vertex, far_of(end),   wedge_facet(end - 1));
+                const Offset_line line_a = get_line(start, start);
+                const Offset_line line_b = get_line(end, end - 1);
                 const std::size_t middle = end - start - 1;
                 std::size_t boundary = 0;
                 bool        placed   = false;
@@ -680,7 +962,8 @@ private:
                     }
                 }
                 if (!placed) {
-                    boundary = add_boundary_vertex(vertex, meet(line_a, line_b), GEO::NO_INDEX);
+                    const bool is_one_face = (middle == 0) && (face_ring.sectors[start].wedge_count > 1);
+                    boundary = add_boundary_vertex(vertex, is_one_face ? meet_in_plane(line_a, line_b) : meet(line_a, line_b), GEO::NO_INDEX);
                 }
                 assign_span(start, end, boundary);
                 polygon.push_back(boundary);
@@ -688,7 +971,7 @@ private:
             if (!ring.closed) {
                 // End span: wedges bq .. wedge_count - 1, the boundary vertex on e_bq+1.
                 const std::size_t bq     = beveled.back();
-                const Offset_line line   = get_offset_line(vertex, far_of(bq), wedge_facet(bq));
+                const Offset_line line   = get_line(bq, bq);
                 const std::size_t vertex_index = add_on_edge_vertex(vertex, far_of(bq + 1), line);
                 assign_span(bq, wedge_count, vertex_index);
                 polygon.push_back(vertex_index);
@@ -696,7 +979,7 @@ private:
         }
 
         for (std::size_t j = 0; j < wedge_count; ++j) {
-            m_chains.emplace(std::pair<GEO::index_t, GEO::index_t>{ring.wedges[j].facet, vertex}, std::move(chains[j]));
+            assign_sector_chain(vertex, ring, face_ring.sectors[j], std::move(chains[j]));
         }
         if (polygon.size() >= 3) {
             if (ring.closed && (beveled.size() >= 3)) {
@@ -763,6 +1046,7 @@ private:
         const Facet_record&       record,
         const std::size_t         corner,
         const Boundary_vertex&    boundary,
+        const Weight_precision    precision,
         std::vector<Edit_source>& out_sources
     ) const
     {
@@ -794,10 +1078,51 @@ private:
             out_sources = record.corners[corner].sources;
             return;
         }
-        const GEO::vec3f in_plane = position - (GEO::dot(position - record.positions[0], record.normal) * record.normal);
-        compute_mean_value_weights(record.positions, record.normal, in_plane, m_weights);
+        if (precision == Weight_precision::double_precision) {
+            compute_precise_mean_value_weights(record.positions, record.normal, position, m_weights);
+        } else {
+            const GEO::vec3f in_plane = position - (GEO::dot(position - record.positions[0], record.normal) * record.normal);
+            compute_mean_value_weights(record.positions, record.normal, in_plane, m_weights);
+        }
         for (std::size_t j = 0; j < n; ++j) {
             accumulate_sources(out_sources, record.corners[j].sources, m_weights[j]);
+        }
+    }
+
+    // interpolate_corner() from the facet of the sector that the boundary vertex lies in, or is closest to: one answer for
+    // all its facets, and none from far outside of a thin one.
+    void sample_corner(
+        const std::map<GEO::index_t, Facet_record>& records,
+        const GEO::index_t                          facet,
+        const std::size_t                           corner,
+        const Boundary_vertex&                      boundary,
+        std::vector<Edit_source>&                   out_sources
+    )
+    {
+        const std::map<std::pair<GEO::index_t, GEO::index_t>, std::size_t>::const_iterator run =
+            m_run_of.find(std::pair<GEO::index_t, GEO::index_t>{facet, boundary.bevel_vertex});
+        if (run == m_run_of.end()) {
+            interpolate_corner(records.at(facet), corner, boundary, Weight_precision::single_precision, out_sources);
+            return;
+        }
+        float least    = 0.0f;
+        bool  is_first = true;
+        for (const GEO::index_t candidate : m_runs[run->second]) {
+            const Facet_record& record = records.at(candidate);
+            std::size_t         at     = 0;
+            while (((at + 1) < record.corners.size()) && (record.corners[at].vertex != boundary.bevel_vertex)) {
+                ++at;
+            }
+            interpolate_corner(record, at, boundary, Weight_precision::double_precision, m_candidate_sources);
+            float sum = 0.0f; // 1 inside the facet, more outside
+            for (const Edit_source& source : m_candidate_sources) {
+                sum += std::abs(source.first);
+            }
+            if (is_first || (sum < (least - c_same_weight_sum))) {
+                least    = sum;
+                is_first = false;
+                std::swap(out_sources, m_candidate_sources);
+            }
         }
     }
 
@@ -887,12 +1212,12 @@ private:
                 const std::vector<std::size_t>& chain_vertices = chain->second;
                 for (std::size_t c = 0; c < chain_vertices.size(); ++c) {
                     const Boundary_vertex& boundary = m_boundary[chain_vertices[c]];
-                    interpolate_corner(record, i, boundary, sources);
+                    sample_corner(records, facet, i, boundary, sources);
                     corners.push_back(Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources});
                     if (((c + 1) < chain_vertices.size()) && get_profile_interior(corner.vertex, chain_vertices[c], chain_vertices[c + 1], interior)) {
                         for (const std::size_t sample_index : interior) {
                             const Boundary_vertex& sample = m_boundary[sample_index];
-                            interpolate_corner(record, i, sample, sources);
+                            sample_corner(records, facet, i, sample, sources);
                             corners.push_back(Edit_corner{.vertex = sample.scratch_vertex, .sources = sources});
                         }
                     }
@@ -917,6 +1242,51 @@ private:
             const GEO::index_t rebuilt = m_edit_mesh.create_facet_from_corners(corners, record.source_facet);
             if (rebuilt == GEO::NO_INDEX) {
                 log_operation->warn("bevel_edges: facet {} was not rebuilt", facet);
+            }
+        }
+
+        // The fans: a triangle of the face between the far vertex of a flat edge and each two chain vertices in a row.
+        std::vector<Edit_corner> fan_corners;
+        for (const Chain_fan& fan : m_fans) {
+            const Facet_record& record = records.at(fan.facet);
+            std::size_t         at     = 0;
+            std::size_t         far_at = 0;
+            for (std::size_t i = 0; i < record.corners.size(); ++i) {
+                if (record.corners[i].vertex == fan.bevel_vertex) {
+                    at = i;
+                }
+                if (record.corners[i].vertex == fan.far_vertex) {
+                    far_at = i;
+                }
+            }
+            // A far vertex that is beveled too has its own new vertex beside this flat edge.
+            Edit_corner apex = record.corners[far_at];
+            const std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::size_t>>::const_iterator far_chain =
+                m_chains.find(std::pair<GEO::index_t, GEO::index_t>{fan.facet, fan.far_vertex});
+            if (far_chain != m_chains.end()) {
+                const Boundary_vertex& boundary = m_boundary[far_chain->second.back()];
+                sample_corner(records, fan.facet, far_at, boundary, sources);
+                apex = Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources};
+            }
+            fan_corners.clear();
+            for (std::size_t c = 0; c < fan.chain.size(); ++c) {
+                const Boundary_vertex& boundary = m_boundary[fan.chain[c]];
+                sample_corner(records, fan.facet, at, boundary, sources);
+                fan_corners.push_back(Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources});
+                if (((c + 1) < fan.chain.size()) && get_profile_interior(fan.bevel_vertex, fan.chain[c], fan.chain[c + 1], interior)) {
+                    for (const std::size_t sample_index : interior) {
+                        const Boundary_vertex& sample = m_boundary[sample_index];
+                        sample_corner(records, fan.facet, at, sample, sources);
+                        fan_corners.push_back(Edit_corner{.vertex = sample.scratch_vertex, .sources = sources});
+                    }
+                }
+            }
+            for (std::size_t c = 0; (c + 1) < fan_corners.size(); ++c) {
+                const Edit_corner  triangle[3] = {apex, fan_corners[c], fan_corners[c + 1]};
+                const GEO::index_t facet       = m_edit_mesh.create_facet_from_corners(triangle, record.source_facet);
+                if (facet == GEO::NO_INDEX) {
+                    log_operation->warn("bevel_edges: a facet between vertex {} and the bevel of vertex {} was not created", fan.far_vertex, fan.bevel_vertex);
+                }
             }
         }
 
@@ -1121,6 +1491,11 @@ private:
     std::map<GEO::index_t, Ring>                                                 m_rings;         // per bevel vertex
     std::map<Edge_key, float>                                                    m_offset_scale;  // offset per unit amount, per beveled edge
     std::map<GEO::index_t, GEO::vec3f>                                           m_facet_normals;
+    std::map<GEO::index_t, Facet_area>                                           m_facet_areas;
+    std::vector<std::vector<GEO::index_t>>                                       m_runs;          // the facets of each sector of more than one wedge
+    std::map<std::pair<GEO::index_t, GEO::index_t>, std::size_t>                 m_run_of;        // (facet, bevel vertex) -> index to m_runs
+    std::vector<Chain_fan>                                                       m_fans;
+    std::vector<Edit_source>                                                     m_candidate_sources;
     std::vector<Boundary_vertex>                                                 m_boundary;
     std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::size_t>>    m_chains;        // (facet, bevel vertex) -> boundary vertices in facet order
     std::map<GEO::index_t, std::vector<std::size_t>>                             m_polygons;      // bevel vertex -> boundary vertices in ring order

@@ -66,6 +66,54 @@ auto segments_cross(const GEO::vec2f& p0, const GEO::vec2f& p1, const GEO::vec2f
            (((o3 > 0.0f) && (o4 < 0.0f)) || ((o3 < 0.0f) && (o4 > 0.0f)));
 }
 
+template <typename T>
+void compute_weights(
+    const std::span<const GEO::vec3f> polygon,
+    const GEO::vecng<3, T>&           normal,
+    const GEO::vecng<3, T>&           p,
+    std::vector<float>&               out_weights
+)
+{
+    const std::size_t n = polygon.size();
+    out_weights.assign(n, 0.0f);
+    std::vector<GEO::vecng<3, T>> d(n);
+    std::vector<T>                r(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        d[i] = GEO::vecng<3, T>{static_cast<T>(polygon[i].x), static_cast<T>(polygon[i].y), static_cast<T>(polygon[i].z)} - p;
+        r[i] = GEO::length(d[i]);
+        if (r[i] < T(1e-7f)) {
+            out_weights[i] = 1.0f;
+            return;
+        }
+    }
+    std::vector<T> tan_half(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t j       = (i + 1) % n;
+        const T           sin_rr  = GEO::dot(GEO::cross(d[i], d[j]), normal);
+        const T           cos_rr  = GEO::dot(d[i], d[j]);
+        const T           rr      = r[i] * r[j];
+        if ((std::abs(sin_rr) <= (T(1e-6f) * rr)) && (cos_rr < T(0))) {
+            // p on edge (i, j): linear weights
+            const T length = r[i] + r[j];
+            out_weights.assign(n, 0.0f);
+            out_weights[i] = static_cast<float>(r[j] / length);
+            out_weights[j] = static_cast<float>(r[i] / length);
+            return;
+        }
+        tan_half[i] = sin_rr / (rr + cos_rr);
+    }
+    std::vector<T> weights(n);
+    T              sum = T(0);
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t prev = (i + n - 1) % n;
+        weights[i] = (tan_half[prev] + tan_half[i]) / r[i];
+        sum += weights[i];
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        out_weights[i] = static_cast<float>((sum != T(0)) ? (weights[i] / sum) : weights[i]);
+    }
+}
+
 } // anonymous namespace
 
 void compute_mean_value_weights(
@@ -75,45 +123,20 @@ void compute_mean_value_weights(
     std::vector<float>&               out_weights
 )
 {
-    const std::size_t n = polygon.size();
-    out_weights.assign(n, 0.0f);
-    std::vector<GEO::vec3f> d(n);
-    std::vector<float>      r(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        d[i] = polygon[i] - p;
-        r[i] = GEO::length(d[i]);
-        if (r[i] < 1e-7f) {
-            out_weights[i] = 1.0f;
-            return;
-        }
-    }
-    std::vector<float> tan_half(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::size_t j       = (i + 1) % n;
-        const float       sin_rr  = GEO::dot(GEO::cross(d[i], d[j]), normal);
-        const float       cos_rr  = GEO::dot(d[i], d[j]);
-        const float       rr      = r[i] * r[j];
-        if ((std::abs(sin_rr) <= (1e-6f * rr)) && (cos_rr < 0.0f)) {
-            // p on edge (i, j): linear weights
-            const float length = r[i] + r[j];
-            out_weights.assign(n, 0.0f);
-            out_weights[i] = r[j] / length;
-            out_weights[j] = r[i] / length;
-            return;
-        }
-        tan_half[i] = sin_rr / (rr + cos_rr);
-    }
-    float sum = 0.0f;
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::size_t prev = (i + n - 1) % n;
-        out_weights[i] = (tan_half[prev] + tan_half[i]) / r[i];
-        sum += out_weights[i];
-    }
-    if (sum != 0.0f) {
-        for (float& w : out_weights) {
-            w /= sum;
-        }
-    }
+    compute_weights<float>(polygon, normal, p, out_weights);
+}
+
+void compute_precise_mean_value_weights(
+    const std::span<const GEO::vec3f> polygon,
+    const GEO::vec3f&                 normal,
+    const GEO::vec3f&                 p,
+    std::vector<float>&               out_weights
+)
+{
+    const GEO::vec3 n{normal.x, normal.y, normal.z};
+    GEO::vec3       in_plane{p.x, p.y, p.z};
+    in_plane = in_plane - (GEO::dot(in_plane - GEO::vec3{polygon[0].x, polygon[0].y, polygon[0].z}, n) * n);
+    compute_weights<double>(polygon, n, in_plane, out_weights);
 }
 
 auto compute_newell_normal(const std::span<const GEO::vec3f> polygon) -> GEO::vec3f

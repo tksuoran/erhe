@@ -117,6 +117,15 @@ void compute_mean_value_weights(
     std::vector<float>&         out_weights
 );
 
+// The same in double, of the point of the plane closest to p: for thin
+// polygons and points close to an edge, where float is off by a part in 1000.
+void compute_precise_mean_value_weights(
+    std::span<const GEO::vec3f> polygon,
+    const GEO::vec3f&           normal,
+    const GEO::vec3f&           p,
+    std::vector<float>&         out_weights
+);
+
 // The unit Newell normal of a polygon (+Z for a degenerate one).
 [[nodiscard]] auto compute_newell_normal(std::span<const GEO::vec3f> polygon) -> GEO::vec3f;
 

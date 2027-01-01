@@ -578,6 +578,30 @@ mesh needs no seams. A source without corner normals gives a result without norm
 Geogram's `decimate()` (`remesh.hpp`) is the vertex clustering of the mesh tools: it takes a grid resolution instead of a
 count or a distance and does not keep a mesh closed.
 
+## Flat faces
+
+A flat edge is an edge that no selection holds ("Selection rules": two facets of one plane that run along it in opposite
+directions); `is_flat_edge_angle()` of `erhe_geometry/selection_rule.hpp` is the one test. For `bevel_edges()` the facets
+joined by flat edges are one face, so a triangulated solid gets the bevel of the same solid with n-gon faces:
+
+- Around a bevel vertex a flat edge is left out of the ring of edges unless it is beveled or has a sharpness. The wedges
+  between two remaining edges are one sector, and the placement rules run on sectors: an offset line lies in the plane of
+  the sector (the normal of the summed vector areas of its facets), nothing slides along a flat edge, and no vertex facet
+  lies in a face. A sector of one wedge uses that facet's own normal, so a mesh without flat edges keeps its result bit
+  for bit. At a vertex with flat edges only (inside one face) every edge stays in the ring.
+- A closed ring of two sectors with one beveled edge is a bevel that ends in a straight crease: the bevel keeps its full
+  width at the vertex, and a triangle runs from there to a point at the amount along the crease.
+- A sector's chain of new vertices goes to its wedges. With one new vertex every wedge takes it. With two (A at the
+  sector's last edge, B at its first) each flat edge inside is joined to one of them: the wedges before it take B, those
+  after it A, and one wedge takes both. That wedge lies between two edges on the inner side of the line from A to B, so
+  that its corners at A and B turn outward; among those the flat edges go to the end that is closer to their line. Where
+  one flat edge alone is on the inner side (a face corner above 180 degrees, whose chamfer adds to the face) no wedge takes
+  both: the flat edge is joined to A and to B, and triangles of the face fill the gap between its far vertex and each two
+  chain vertices in a row (the profile samples included). All of this is decided from directions, so the topology is the
+  same for every amount.
+- A corner of a rebuilt facet of such a sector takes its attributes from the facet of the sector that the new vertex lies
+  in, by mean value coordinates in double precision (`compute_precise_mean_value_weights()`).
+
 ## Selection rules
 
 A `Selection_rule` (`erhe_geometry/selection_rule.hpp`) describes which facets or

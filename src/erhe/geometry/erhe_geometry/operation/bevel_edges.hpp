@@ -34,6 +34,9 @@ class Component_remap;
 // the facet plane, by the offset (offset type `offset`: the amount; `width`:
 // amount / (2 sin(phi / 2)), phi the angle between the edge's two in-facet
 // perpendiculars, so the bevel facet is `amount` wide at a right angle).
+// Facets joined by flat edges are one face: a flat edge that is not beveled
+// is no ring edge, and the facets between two ring edges are one wedge
+// (doc/erhe/geometry.md "Flat faces").
 // The wedges between two consecutive beveled edges (a span) share one
 // boundary vertex, which replaces v in each of them:
 // - no unbeveled edge between: the meet of the two offset lines in their

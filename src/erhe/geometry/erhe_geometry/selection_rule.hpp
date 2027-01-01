@@ -30,6 +30,15 @@ inline constexpr double selection_angle_slack_degrees = 0.1;
 // A facet is without area when the length of its vector area is at most this times the sum of its squared edge lengths.
 inline constexpr double selection_area_slack = 1.0e-6;
 
+// The unit normal of a facet from its vector area, or zero for a facet without area.
+[[nodiscard]] auto get_facet_normal_or_zero(const glm::dvec3& vector_area, double squared_edge_lengths) -> glm::dvec3;
+
+// The angle of two vectors of any length, in degrees.
+[[nodiscard]] auto get_angle_degrees(const glm::dvec3& a, const glm::dvec3& b) -> double;
+
+// Whether an edge is flat: inside one face. For two facets that run along it in opposite directions, from the angle of their normals.
+[[nodiscard]] auto is_flat_edge_angle(double angle_degrees) -> bool;
+
 enum class Selection_form : unsigned int {
     facets = 0,
     edges

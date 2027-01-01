@@ -18,12 +18,6 @@ namespace {
 using Form = Selection_form;
 using Kind = Selection_rule::Kind;
 
-// The angle of two vectors of any length, in degrees.
-[[nodiscard]] auto get_angle_degrees(const glm::dvec3& a, const glm::dvec3& b) -> double
-{
-    return glm::degrees(std::atan2(glm::length(glm::cross(a, b)), glm::dot(a, b)));
-}
-
 [[nodiscard]] auto normalize_or_zero(const glm::dvec3& v) -> glm::dvec3
 {
     const double length = glm::length(v);
@@ -186,8 +180,7 @@ private:
                 const glm::dvec3 origin = get_position(facet, 0);
                 vector_area += glm::cross(get_position(facet, i) - origin, get_position(facet, i + 1) - origin);
             }
-            const bool has_area = glm::length(vector_area) > (selection_area_slack * squared_edge_lengths);
-            m_scratch.facet_normals.push_back(has_area ? glm::normalize(vector_area) : glm::dvec3{0.0});
+            m_scratch.facet_normals.push_back(get_facet_normal_or_zero(vector_area, squared_edge_lengths));
         }
     }
 
@@ -239,7 +232,7 @@ private:
         }
         edge.angle_degrees = get_angle_degrees(normal_a, normal_b);
         if (use_a.is_forward != use_b.is_forward) { // else the facets face opposite ways, and the edge bends neither way
-            if (edge.angle_degrees <= selection_angle_slack_degrees) {
+            if (is_flat_edge_angle(edge.angle_degrees)) {
                 return std::nullopt;
             }
             const glm::dvec3 along = get_vertex_position(use_a.edge.second) - get_vertex_position(use_a.edge.first);
@@ -417,6 +410,22 @@ private:
 };
 
 } // anonymous namespace
+
+auto get_facet_normal_or_zero(const glm::dvec3& vector_area, const double squared_edge_lengths) -> glm::dvec3
+{
+    const bool has_area = glm::length(vector_area) > (selection_area_slack * squared_edge_lengths);
+    return has_area ? glm::normalize(vector_area) : glm::dvec3{0.0};
+}
+
+auto get_angle_degrees(const glm::dvec3& a, const glm::dvec3& b) -> double
+{
+    return glm::degrees(std::atan2(glm::length(glm::cross(a, b)), glm::dot(a, b)));
+}
+
+auto is_flat_edge_angle(const double angle_degrees) -> bool
+{
+    return angle_degrees <= selection_angle_slack_degrees;
+}
 
 auto select_all() -> Selection_rule_ptr
 {

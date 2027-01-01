@@ -269,6 +269,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::geometry`: `operation::bevel_edges()` treats the facets joined by flat edges as one face, so a triangulated or divided
+  solid gets the bevel of the same solid with n-gon faces: even widths, planar bevel facets, and no piece of a face with the tag
+  `bevel` (`doc/erhe/geometry.md` "Flat faces"). A mesh without flat edges keeps its result. New with it:
+  `is_flat_edge_angle()`, `get_angle_degrees()` and `get_facet_normal_or_zero()` (`selection_rule.hpp`) and
+  `compute_precise_mean_value_weights()` (`edit_mesh.hpp`).
 - `erhe::gltf`: a `.glb` export of an invalid document fails with the reason in `Gltf_export_document::error`, as a `.gltf` export does; the invalid file was written.
 - `erhe::asset_store`: `Asset_store::roll_back_hot_journal()` (`Journal_rollback`) brings a container back to its last commit after a
   writer that died inside its transaction, and the reasons of a failed open carry SQLite's extended result code
