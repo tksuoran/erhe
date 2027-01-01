@@ -119,38 +119,6 @@ public:
     return c_limit_rounding * place_size;
 }
 
-// Axes along which the edges of the mesh lie most: its boxes are tight along them however the mesh is turned. The rows
-// are the axes; the unit matrix for a mesh along the axes of the space or without a direction of its own.
-[[nodiscard]] auto get_edge_frame(const GEO::Mesh& mesh) -> glm::dmat3
-{
-    glm::dmat3 spread{0.0};
-    for (GEO::index_t edge = 0, end = mesh.edges.nb(); edge < end; ++edge) {
-        const glm::dvec3 along = get_position(mesh, mesh.edges.vertex(edge, 1)) - get_position(mesh, mesh.edges.vertex(edge, 0));
-        spread += glm::outerProduct(along, along);
-    }
-    // Jacobi rotations make the matrix diagonal, and their product holds its axes.
-    const double size = spread[0][0] + spread[1][1] + spread[2][2];
-    glm::dmat3   axes{1.0};
-    for (int sweep = 0; sweep < 16; ++sweep) {
-        if (!((std::abs(spread[1][0]) + std::abs(spread[2][0]) + std::abs(spread[2][1])) > (1.0e-9 * size))) {
-            break;
-        }
-        for (const glm::ivec2 pair : {glm::ivec2{0, 1}, glm::ivec2{0, 2}, glm::ivec2{1, 2}}) {
-            const int    p     = pair.x;
-            const int    q     = pair.y;
-            const double angle = 0.5 * std::atan2(2.0 * spread[q][p], spread[q][q] - spread[p][p]);
-            glm::dmat3   turn{1.0};
-            turn[p][p] = std::cos(angle);
-            turn[q][q] = std::cos(angle);
-            turn[q][p] = std::sin(angle);
-            turn[p][q] = -std::sin(angle);
-            spread = glm::transpose(turn) * spread * turn;
-            axes   = axes * turn;
-        }
-    }
-    return glm::transpose(axes);
-}
-
 // A point of the facet beside its corner at `at`, c_ray_inset_slacks from the edges to `previous` and `next`.
 [[nodiscard]] auto get_ray_origin(const glm::dvec3& previous, const glm::dvec3& at, const glm::dvec3& next, const glm::dvec3& normal, const double slack) -> glm::dvec3
 {
@@ -632,6 +600,36 @@ private:
 };
 
 } // anonymous namespace
+
+auto get_edge_frame(const GEO::Mesh& mesh) -> glm::dmat3
+{
+    glm::dmat3 spread{0.0};
+    for (GEO::index_t edge = 0, end = mesh.edges.nb(); edge < end; ++edge) {
+        const glm::dvec3 along = get_position(mesh, mesh.edges.vertex(edge, 1)) - get_position(mesh, mesh.edges.vertex(edge, 0));
+        spread += glm::outerProduct(along, along);
+    }
+    // Jacobi rotations make the matrix diagonal, and their product holds its axes.
+    const double size = spread[0][0] + spread[1][1] + spread[2][2];
+    glm::dmat3   axes{1.0};
+    for (int sweep = 0; sweep < 16; ++sweep) {
+        if (!((std::abs(spread[1][0]) + std::abs(spread[2][0]) + std::abs(spread[2][1])) > (1.0e-9 * size))) {
+            break;
+        }
+        for (const glm::ivec2 pair : {glm::ivec2{0, 1}, glm::ivec2{0, 2}, glm::ivec2{1, 2}}) {
+            const int    p     = pair.x;
+            const int    q     = pair.y;
+            const double angle = 0.5 * std::atan2(2.0 * spread[q][p], spread[q][q] - spread[p][p]);
+            glm::dmat3   turn{1.0};
+            turn[p][p] = std::cos(angle);
+            turn[q][q] = std::cos(angle);
+            turn[q][p] = std::sin(angle);
+            turn[p][q] = -std::sin(angle);
+            spread = glm::transpose(turn) * spread * turn;
+            axes   = axes * turn;
+        }
+    }
+    return glm::transpose(axes);
+}
 
 auto get_corner_inside(const glm::dvec3& previous, const glm::dvec3& at, const glm::dvec3& next, const glm::dvec3& normal) -> Corner_inside
 {

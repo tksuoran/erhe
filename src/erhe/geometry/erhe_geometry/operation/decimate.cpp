@@ -34,61 +34,6 @@ constexpr float c_texcoord_weight = 0.5f; // of a texture coordinate beside a di
 // A vertex of the simplifier: a point as one group of facets sees it.
 using Wedge_key = std::array<uint64_t, 5>; // vertex, tags, group, texture coordinate, side of a crease
 
-// Triangles of a facet by ear clipping in its plane, as corner numbers within the facet.
-void triangulate_facet(const GEO::Mesh& mesh, const GEO::index_t facet, std::vector<glm::dvec2>& points, std::vector<GEO::index_t>& ring, std::vector<GEO::index_t>& out_corners)
-{
-    const GEO::index_t count = mesh.facets.nb_corners(facet);
-    const GEO::index_t first = mesh.facets.corners_begin(facet);
-    if (count == 3) {
-        for (GEO::index_t i = 0; i < 3; ++i) {
-            out_corners.push_back(first + i);
-        }
-        return;
-    }
-    glm::dvec3 normal{0.0};
-    for (GEO::index_t i = 0; i < count; ++i) {
-        normal += glm::cross(get_position(mesh, mesh.facet_corners.vertex(first + i)), get_position(mesh, mesh.facet_corners.vertex(first + ((i + 1) % count))));
-    }
-    const glm::dvec3 size = glm::abs(normal);
-    const int        drop = (size.x > size.y) ? ((size.x > size.z) ? 0 : 2) : ((size.y > size.z) ? 1 : 2);
-    const double     flip = (normal[drop] < 0.0) ? -1.0 : 1.0;
-    points.clear();
-    ring  .clear();
-    for (GEO::index_t i = 0; i < count; ++i) {
-        const glm::dvec3 p = get_position(mesh, mesh.facet_corners.vertex(first + i));
-        points.emplace_back(p[(drop + 1) % 3], flip * p[(drop + 2) % 3]);
-        ring.push_back(i);
-    }
-    const auto cross = [](const glm::dvec2& a, const glm::dvec2& b, const glm::dvec2& c) { return ((b.x - a.x) * (c.y - a.y)) - ((b.y - a.y) * (c.x - a.x)); };
-    while (ring.size() > 3) {
-        std::size_t ear = 0; // a facet without an ear is not simple; any corner then
-        for (std::size_t i = 0, n = ring.size(); i < n; ++i) {
-            const glm::dvec2& a = points[ring[(i + n - 1) % n]];
-            const glm::dvec2& b = points[ring[i]];
-            const glm::dvec2& c = points[ring[(i + 1) % n]];
-            if (!(cross(a, b, c) > 0.0)) {
-                continue;
-            }
-            const bool is_free = std::ranges::none_of(ring, [&](const GEO::index_t k) {
-                const glm::dvec2& p = points[k];
-                return (p != a) && (p != b) && (p != c) && (cross(a, b, p) >= 0.0) && (cross(b, c, p) >= 0.0) && (cross(c, a, p) >= 0.0);
-            });
-            if (is_free) {
-                ear = i;
-                break;
-            }
-        }
-        const std::size_t n = ring.size();
-        out_corners.push_back(first + ring[(ear + n - 1) % n]);
-        out_corners.push_back(first + ring[ear]);
-        out_corners.push_back(first + ring[(ear + 1) % n]);
-        ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(ear));
-    }
-    for (const GEO::index_t i : ring) {
-        out_corners.push_back(first + i);
-    }
-}
-
 [[nodiscard]] auto check_input(const Geometry& source, const Decimate_options& options, const std::span<const uint32_t> facet_groups) -> std::string
 {
     if ((options.target == Decimate_target::ratio) && !((options.ratio > 0.0f) && (options.ratio <= 1.0f))) {
@@ -300,7 +245,7 @@ void decimate_by_simplification(
         if (source_mesh.facets.nb_corners(facet) < 3) {
             continue;
         }
-        triangulate_facet(source_mesh, facet, points, ring, corners);
+        surface::triangulate_facet(source_mesh, facet, points, ring, corners);
         corner_facets.resize(corners.size(), facet);
     }
     report.source_triangle_count = corners.size() / 3;

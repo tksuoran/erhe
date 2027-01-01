@@ -7,6 +7,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <string>
 #include <span>
 
 namespace erhe::geometry::operation::surface {
@@ -310,6 +313,95 @@ auto finish_surface(
         }
     }
     return new_index;
+}
+
+void triangulate_facet(const GEO::Mesh& mesh, const GEO::index_t facet, std::vector<glm::dvec2>& points, std::vector<GEO::index_t>& ring, std::vector<GEO::index_t>& out_corners, const double least_turn_sine)
+{
+    const GEO::index_t count = mesh.facets.nb_corners(facet);
+    const GEO::index_t first = mesh.facets.corners_begin(facet);
+    if (count == 3) {
+        for (GEO::index_t i = 0; i < 3; ++i) {
+            out_corners.push_back(first + i);
+        }
+        return;
+    }
+    glm::dvec3 normal{0.0};
+    for (GEO::index_t i = 0; i < count; ++i) {
+        normal += glm::cross(get_position(mesh, mesh.facet_corners.vertex(first + i)), get_position(mesh, mesh.facet_corners.vertex(first + ((i + 1) % count))));
+    }
+    const glm::dvec3 size = glm::abs(normal);
+    const int        drop = (size.x > size.y) ? ((size.x > size.z) ? 0 : 2) : ((size.y > size.z) ? 1 : 2);
+    const double     flip = (normal[drop] < 0.0) ? -1.0 : 1.0;
+    points.clear();
+    ring  .clear();
+    for (GEO::index_t i = 0; i < count; ++i) {
+        const glm::dvec3 p = get_position(mesh, mesh.facet_corners.vertex(first + i));
+        points.emplace_back(p[(drop + 1) % 3], flip * p[(drop + 2) % 3]);
+        ring.push_back(i);
+    }
+    const auto cross = [](const glm::dvec2& a, const glm::dvec2& b, const glm::dvec2& c) { return ((b.x - a.x) * (c.y - a.y)) - ((b.y - a.y) * (c.x - a.x)); };
+    while (ring.size() > 3) {
+        std::size_t ear      = 0; // a facet without an ear is not simple; any corner then
+        bool        is_found = false;
+        for (const double least_sine : {least_turn_sine, 0.0}) {
+            for (std::size_t i = 0, n = ring.size(); !is_found && (i < n); ++i) {
+                const glm::dvec2& a = points[ring[(i + n - 1) % n]];
+                const glm::dvec2& b = points[ring[i]];
+                const glm::dvec2& c = points[ring[(i + 1) % n]];
+                if (!(cross(a, b, c) > (least_sine * glm::length(b - a) * glm::length(c - b)))) {
+                    continue;
+                }
+                // A point on an edge of the ear, within the turn that counts as none, is in it.
+                const auto is_left = [&cross, least_sine](const glm::dvec2& from, const glm::dvec2& to, const glm::dvec2& p) {
+                    return cross(from, to, p) >= -(least_sine * glm::length(to - from) * glm::length(p - from));
+                };
+                const bool is_free = std::ranges::none_of(ring, [&](const GEO::index_t k) {
+                    const glm::dvec2& p = points[k];
+                    return (p != a) && (p != b) && (p != c) && is_left(a, b, p) && is_left(b, c, p) && is_left(c, a, p);
+                });
+                if (is_free) {
+                    ear      = i;
+                    is_found = true;
+                }
+            }
+        }
+        const std::size_t n = ring.size();
+        out_corners.push_back(first + ring[(ear + n - 1) % n]);
+        out_corners.push_back(first + ring[ear]);
+        out_corners.push_back(first + ring[(ear + 1) % n]);
+        ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(ear));
+    }
+    for (const GEO::index_t i : ring) {
+        out_corners.push_back(first + i);
+    }
+}
+
+void carry_attributes(const GEO::AttributesManager& from, GEO::AttributesManager& to, const std::span<const GEO::index_t> origins, const Carried_attributes which)
+{
+    GEO::vector<std::string> names;
+    from.list_attribute_names(names);
+    for (const std::string& name : names) {
+        const GEO::AttributeStore* const source_store = from.find_attribute_store(name);
+        GEO::AttributeStore*             store        = to.find_attribute_store(name);
+        if (store != nullptr) {
+            const bool is_alike = (store->element_size() == source_store->element_size()) && (store->dimension() == source_store->dimension());
+            if ((which == Carried_attributes::unknown) || !is_alike) {
+                continue;
+            }
+        } else {
+            store = source_store->clone();
+            store->clear();
+            to.bind_attribute_store(name, store);
+        }
+        const std::size_t      item_size   = source_store->element_size() * source_store->dimension();
+        const std::byte* const source_data = static_cast<const std::byte*>(source_store->data());
+        std::byte* const       data        = static_cast<std::byte*>(store->data());
+        for (std::size_t i = 0; i < origins.size(); ++i) {
+            if (origins[i] != GEO::NO_INDEX) {
+                std::memcpy(data + (i * item_size), source_data + (origins[i] * item_size), item_size);
+            }
+        }
+    }
 }
 
 } // namespace erhe::geometry::operation::surface

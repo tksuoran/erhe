@@ -91,4 +91,17 @@ auto finish_surface(
     std::span<const Sharp_edge>   sharp_edges
 ) -> std::vector<GEO::index_t>;
 
+// Triangles of a facet by ear clipping in its plane, as corners of the mesh, three for each; points and ring are scratch.
+// A corner whose turn has a sine of least_turn_sine or less is cut off only when no other is left: above 0, vertices
+// along one edge give no triangle without area.
+void triangulate_facet(const GEO::Mesh& mesh, GEO::index_t facet, std::vector<glm::dvec2>& points, std::vector<GEO::index_t>& ring, std::vector<GEO::index_t>& out_corners, double least_turn_sine = 0.0);
+
+enum class Carried_attributes : unsigned int {
+    all,    // every attribute of `from`; one that `to` lacks is made
+    unknown // those that `to` lacks: the ones the operations do not know
+};
+
+// Element i of `to` takes the attributes of element origins[i] of `from`, none for GEO::NO_INDEX.
+void carry_attributes(const GEO::AttributesManager& from, GEO::AttributesManager& to, std::span<const GEO::index_t> origins, Carried_attributes which);
+
 } // namespace erhe::geometry::operation::surface

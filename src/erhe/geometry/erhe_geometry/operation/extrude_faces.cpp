@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/extrude_faces.hpp"
 #include "erhe_geometry/operation/edit_mesh_operation.hpp"
+#include "erhe_geometry/operation/extrude_cut.hpp"
 #include "erhe_geometry/operation/extrude_reach.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/polygon_limit.hpp"
@@ -501,28 +502,27 @@ public:
     return count;
 }
 
-// Every attribute of `to` that `from` has and the operations do not know: element i takes that of origins[i] of `from`.
-void carry_other_attributes(const GEO::AttributesManager& from, GEO::AttributesManager& to, const std::span<const GEO::index_t> origins)
+// The facets that move into the solid: their vertices move against their normal (doc/erhe/geometry.md "Extrude limit").
+[[nodiscard]] auto get_inward_facets(
+    const GEO::Mesh&                  source_mesh,
+    const GEO::Mesh&                  mesh,
+    const std::set<GEO::index_t>&     facets,
+    const std::span<const glm::dvec3> directions,
+    const double                      sign
+) -> std::set<GEO::index_t>
 {
-    GEO::vector<std::string> names;
-    from.list_attribute_names(names);
-    for (const std::string& name : names) {
-        if (to.is_defined(name)) {
-            continue;
+    std::set<GEO::index_t> inward;
+    for (const GEO::index_t facet : facets) {
+        const glm::dvec3 normal = get_unit_normal(source_mesh, facet);
+        double           along  = 0.0;
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            along += sign * glm::dot(directions[mesh.facet_corners.vertex(corner)], normal);
         }
-        const GEO::AttributeStore* const source_store = from.find_attribute_store(name);
-        GEO::AttributeStore* const       store        = source_store->clone();
-        store->clear();
-        to.bind_attribute_store(name, store);
-        const std::size_t      item_size   = source_store->element_size() * source_store->dimension();
-        const std::byte* const source_data = static_cast<const std::byte*>(source_store->data());
-        std::byte* const       data        = static_cast<std::byte*>(store->data());
-        for (std::size_t i = 0; i < origins.size(); ++i) {
-            if (origins[i] != GEO::NO_INDEX) {
-                std::memcpy(data + (i * item_size), source_data + (origins[i] * item_size), item_size);
-            }
+        if (along < 0.0) {
+            inward.insert(facet);
         }
     }
+    return inward;
 }
 
 [[nodiscard]] auto get_heaviest(const std::span<const Edit_source> sources) -> GEO::index_t
@@ -586,9 +586,9 @@ public:
             }
         }
         emit();
-        carry_other_attributes(source_mesh.vertices     .attributes(), destination_mesh.vertices     .attributes(), vertex_origins);
-        carry_other_attributes(source_mesh.facets       .attributes(), destination_mesh.facets       .attributes(), facet_origins);
-        carry_other_attributes(source_mesh.facet_corners.attributes(), destination_mesh.facet_corners.attributes(), corner_origins);
+        surface::carry_attributes(source_mesh.vertices     .attributes(), destination_mesh.vertices     .attributes(), vertex_origins, surface::Carried_attributes::unknown);
+        surface::carry_attributes(source_mesh.facets       .attributes(), destination_mesh.facets       .attributes(), facet_origins, surface::Carried_attributes::unknown);
+        surface::carry_attributes(source_mesh.facet_corners.attributes(), destination_mesh.facet_corners.attributes(), corner_origins, surface::Carried_attributes::unknown);
         for (GEO::index_t& wall : io_walls) {
             wall = emitted_facet[wall];
         }
@@ -741,6 +741,11 @@ void extrude_faces(
     GEO::Mesh&         mesh               = destination.get_mesh();
     const GEO::index_t source_facet_count = source_mesh.facets.nb();
     const glm::dvec3   given_direction{options.direction.x, options.direction.y, options.direction.z};
+    if ((options.inward == Extrude_inward::cut) && (result == nullptr)) {
+        Extrude_faces_result cut_result; // the cut reads the result of the walls
+        extrude_faces(source, destination, selected_facets, options, &cut_result);
+        return;
+    }
     destination.copy_with_transform(source, GEO::create_scaling_matrix(1.0f));
 
     // A facet along the direction would slide in its own plane: it stays.
@@ -795,13 +800,17 @@ void extrude_faces(
     const double        sign       = (options.distance < 0.0f) ? -1.0 : 1.0;
     const bool          is_clamp   = (options.overlap == Extrude_overlap::clamp);
     const bool          is_asked   = (result != nullptr) || is_clamp;
+    // A cut is one where a facet moves in: then a reach is no limit, and the room is one that nothing is welded at.
+    const std::set<GEO::index_t> inward_facets = (options.inward == Extrude_inward::cut) ? get_inward_facets(source_mesh, mesh, facets, directions, sign) : std::set<GEO::index_t>{};
+    const bool                   is_cut        = !inward_facets.empty();
     const Extrude_room  room       = is_asked ? get_room(source, mesh, facets, directions, sign, flat_faces.has_value() ? &flat_faces.value() : nullptr) : Extrude_room{};
     // Along its normals a face moves in below 0 alone; along one direction each face has its own side. No reach is
     // looked for beyond the room.
     const bool          is_inward  = (options.mode == Extrude_mode::vector) || (sign < 0.0);
     const Extrude_reach reach      = (is_asked && is_inward) ? get_extrude_reach(source, mesh, facets, detached, directions, sign, room.event.amount) : Extrude_reach{};
     // A reach within the snap of the room is the room: where moved facets are used up they also meet.
-    const bool          is_reach   = (reach.facet != GEO::NO_INDEX) && (reach.amount < (room.event.amount * (1.0 - static_cast<double>(c_limit_snap))));
+    const bool          has_reach  = (reach.facet != GEO::NO_INDEX) && (reach.amount < (room.event.amount * (1.0 - static_cast<double>(c_limit_snap))));
+    const bool          is_reach   = has_reach && !is_cut;
     const bool          has_limit  = is_reach || (room.event.kind != Limit_event_kind::none);
     const float         limit      = static_cast<float>(is_reach ? reach.amount : room.event.amount);
     const float         at_limit   = std::copysign(limit, options.distance);
@@ -824,7 +833,10 @@ void extrude_faces(
             }
         }
     };
-    float distance_used = is_over ? (is_reach ? at_stop : at_limit) : options.distance;
+    float distance_used = is_over ? ((is_reach || is_cut) ? at_stop : at_limit) : options.distance;
+    if (is_cut && has_reach) {
+        distance_used = get_cut_distance(distance_used, reach.amount, get_cut_weld_distance(source_mesh));
+    }
     place(distance_used);
     finish_detached_walls(source, destination, facets, detached);
 
@@ -846,13 +858,16 @@ void extrude_faces(
             result->limit_edge        = std::pair<GEO::index_t, GEO::index_t>{std::min(a, b), std::max(a, b)};
             result->limit_edge_length = static_cast<float>(glm::length(get_position(source_mesh, b) - get_position(source_mesh, a)));
         }
+        result->reach       = (is_cut && has_reach) ? static_cast<float>(reach.amount) : std::numeric_limits<float>::infinity();
+        result->reach_facet = (is_cut && has_reach) ? reach.facet : GEO::NO_INDEX;
+        result->cut_state   = Extrude_cut_state::none;
     }
 
     // Beyond the room: the result of the room, welded, where that is a mesh to go on with; else just short of it.
     std::vector<GEO::index_t> facet_origins;  // of the welded result, in the destination before the weld
     std::vector<GEO::index_t> corner_origins;
     const GEO::index_t        source_corner_count = source_mesh.facet_corners.nb();
-    if (is_over && !is_reach) {
+    if (is_over && !is_reach && !is_cut) {
         std::vector<Limit_vertex> moved;
         for (const GEO::index_t vertex : detached.moved_vertices) {
             moved.push_back(Limit_vertex{.vertex = vertex, .direction = sign * directions[vertex]});
@@ -901,6 +916,18 @@ void extrude_faces(
         for (GEO::index_t corner = 0, end = mesh.facet_corners.nb(); corner < end; ++corner) {
             const GEO::index_t origin = is_welded ? corner_origins[corner] : corner;
             result->corner_sources[corner] = (origin < source_corner_count) ? origin : GEO::NO_INDEX;
+        }
+    }
+    if (is_cut) {
+        const Extrude_cut_input cut_input{.source = source, .walls = destination, .facets = facets, .inward_facets = inward_facets, .detached = detached};
+        result->cut_state = cut_extruded(cut_input, destination, *result);
+        if (result->cut_state != Extrude_cut_state::cut) {
+            // No cut: the walls as they are without it, which a reach limits.
+            const Extrude_cut_state state = result->cut_state;
+            Extrude_faces_options   walls = options;
+            walls.inward = Extrude_inward::walls;
+            extrude_faces(source, destination, selected_facets, walls, result);
+            result->cut_state = state;
         }
     }
 }

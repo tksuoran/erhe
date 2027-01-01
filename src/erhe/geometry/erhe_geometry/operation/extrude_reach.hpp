@@ -35,6 +35,10 @@ public:
 // normal is that of the facet, of length 1: the facet runs around it from `previous` over `at` to `next`.
 [[nodiscard]] auto get_corner_inside(const glm::dvec3& previous, const glm::dvec3& at, const glm::dvec3& next, const glm::dvec3& normal) -> Corner_inside;
 
+// Axes along which the edges of the mesh lie most: its boxes are tight along them however the mesh is turned. The rows
+// are the axes; the unit matrix for a mesh along the axes of the space or without a direction of its own.
+[[nodiscard]] auto get_edge_frame(const GEO::Mesh& mesh) -> glm::dmat3;
+
 class Extrude_reach
 {
 public:

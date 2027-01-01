@@ -19,6 +19,7 @@ add_executable(${_target}
     test_conway_texcoord_seam.cpp
     test_corner_frame.cpp
     test_csg.cpp
+    test_cut_cases.cpp
     test_deform_simple.cpp
     test_dissolve.cpp
     test_divide_concave_facets.cpp

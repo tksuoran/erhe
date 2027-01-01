@@ -101,6 +101,9 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/divide_concave_facets.hpp
     erhe_geometry/operation/edit_mesh_operation.cpp
     erhe_geometry/operation/edit_mesh_operation.hpp
+    erhe_geometry/operation/extrude_cut.cpp
+    erhe_geometry/operation/extrude_cut.hpp
+    erhe_geometry/operation/extrude_cut_rebuild.cpp
     erhe_geometry/operation/extrude_faces.cpp
     erhe_geometry/operation/extrude_faces.hpp
     erhe_geometry/operation/extrude_reach.cpp

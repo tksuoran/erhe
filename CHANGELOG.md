@@ -106,6 +106,14 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `operation::extrude_faces()` takes `Extrude_faces_options::inward` = `Extrude_inward::cut`: the facets that
+  move into the solid take their swept volume out of it, by Geogram's intersection, and the result keeps the facets, attributes,
+  tags and order of the source (`doc/erhe/geometry.md` "Extrude cut"). `Extrude_faces_result::cut_state`
+  (`Extrude_cut_state`) says whether the cut was made, and why the walls are given in its place (an open source, more than 31
+  swept volumes that overlap, a result that is not sound); `reach` and `reach_facet` name the distance at which a face leaves the
+  solid, which is no limit of a cut. `surface::carry_attributes()` and `surface::triangulate_facet()`
+  (`operation/surface_tools.hpp`) are shared by the operations.
+
 - `erhe::geometry`: `operation::finish_detached_walls(source, io_geometry, facets, detached)` gives the walls of
   `detach_facets_with_walls()` what `extrude_faces()` gives its walls, after a caller has moved the vertices itself: the attributes
   of the edge, texture coordinates, the normal, the tag `side`, and the sharpness of the moved edges (`doc/erhe/geometry.md`

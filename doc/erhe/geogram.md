@@ -80,6 +80,8 @@ Guarded choke points (each takes the lock internally):
 - `Geometry_operation::run_mesh_boolean_operation()` (mesh_boolean_operation;
   MeshSurfaceIntersection for meshes with facet tags, `doc/erhe/geometry.md`
   "Facet tags")
+- `operation::extrude_faces()` with `Extrude_inward::cut` (MeshSurfaceIntersection, and the constrained Delaunay
+  of a piece with a hole; `doc/erhe/geometry.md` "Extrude cut")
 - `Facet_tag_locator` (the facet tree of `assign_nearest_facet_tags()`)
 - `operation::generate_mesh_atlas_texture_coordinates()` - only its
   Geogram-parameterizer branch (mesh_make_atlas / pack_atlas_only_
@@ -155,6 +157,7 @@ the mesh once and throws `Geogram_input_error`, whose text is for the user:
 | `operation::repair()`, `remesh()`, `generate_frame_field_tangents()` | throws, the destination is untouched |
 | `operation::union_()`, `intersection()`, `difference()` | throws, and names the first or the second mesh |
 | `operation::make_atlas()`, `generate_mesh_atlas_texture_coordinates()`, except `per_facet`, which has no Geogram algorithm | throws, the attributes are bound |
+| `operation::extrude_faces()` with `Extrude_inward::cut` | throws, the destination holds the walls |
 | `make_convex_hull()` | false and a warning, as for points without volume; it reads the positions only |
 | `Json_library` polyhedron load | false and an error in the log |
 

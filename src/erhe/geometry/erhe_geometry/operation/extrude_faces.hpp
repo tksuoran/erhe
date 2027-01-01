@@ -75,6 +75,21 @@ enum class Extrude_overlap : unsigned int {
     clamp = 1  // the limit, with the vertices that meet there welded; just short of it at a reach and where the weld leaves no sound mesh
 };
 
+// What the facets that move into the solid leave behind (doc/erhe/geometry.md "Extrude cut").
+enum class Extrude_inward : unsigned int {
+    walls = 0, // walls, as those that move out
+    cut        // their swept volume is taken out of the solid
+};
+
+// What became of Extrude_inward::cut.
+enum class Extrude_cut_state : unsigned int {
+    none = 0,         // not asked for, or no facet moves in
+    cut,              // the swept volumes are taken out
+    open_source,      // walls: the source is not closed
+    too_many_volumes, // walls: more swept volumes overlap than the intersection has operands
+    unsound           // walls: the cut left surfaces on each other, or a piece without a facet it comes from
+};
+
 class Extrude_faces_options
 {
 public:
@@ -82,6 +97,7 @@ public:
     float           distance {0.0f};                   // below 0 against the direction
     GEO::vec3f      direction{0.0f, 1.0f, 0.0f};       // of Extrude_mode::vector, of length 1
     Extrude_overlap overlap  {Extrude_overlap::allow};
+    Extrude_inward  inward   {Extrude_inward::walls};
 };
 
 // distance_limit is the least distance of the sign asked for (0 counts as above 0), as a size, at which a moved facet
@@ -89,6 +105,9 @@ public:
 // result, with its sign. limit_edge names vertices of the source.
 // turned_wall_count: walls that lie on the face beside them or go through it or another face at their ends, at any
 // distance of that sign.
+// After a cut (cut_state is cut): distance_limit is the room alone, reach the distance at which a face leaves the solid
+// and reach_facet the source facet met; moved_vertices and move_directions are empty, wall_facets the pieces of walls
+// left, and corner_sources none at a corner that the cut made.
 class Extrude_faces_result
 {
 public:
@@ -107,10 +126,14 @@ public:
     std::pair<GEO::index_t, GEO::index_t> limit_edge          {GEO::NO_INDEX, GEO::NO_INDEX};
     float                                 limit_edge_length   {0.0f};
     GEO::index_t                          limit_facet         {GEO::NO_INDEX};
+    float                                 reach               {std::numeric_limits<float>::infinity()}; // Extrude_inward::cut alone
+    GEO::index_t                          reach_facet         {GEO::NO_INDEX};
+    Extrude_cut_state                     cut_state           {Extrude_cut_state::none};
 };
 
-// source has edges and is not changed. Its facets keep their indices in the destination, but for a clamp that welds:
-// then they keep their order, and Extrude_faces_result::facet_sources names them.
+// source has edges and is not changed. Its facets keep their indices in the destination, but for a clamp that welds
+// and for a cut: then they keep their order, and Extrude_faces_result::facet_sources names them.
+// Extrude_inward::cut throws Geogram_input_error for a position that is not finite.
 void extrude_faces(
     const Geometry&               source,
     Geometry&                     destination,
