@@ -9,8 +9,12 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- Mesh report, 2D regions (Clipper2), facet tags and selections, modifier nodes, with kit shapes that use them:
-  `doc/plans/geometry_graph/regions_tags_selections.md`, from its "Start here"; Opus orchestrator, steps in its order.
+- Extrude Faces in the mode `individual` takes each facet of a divided flat face for itself, and no mode has a limit: what
+  `inset_faces()` had (`doc/plans/geometry_graph/inset_faces.md`). `Flat_edges` and `polygon_limit.hpp` are there to use.
+- Bevel and inset stop where an edge is used up, so a rim cannot be wider than about the rounding of its panel. Letting
+  edges vanish as the amount grows (events, for the nodes only): `inset_faces.md` and `bevel_edges.md` "Out of scope".
+- `mean_value_weights()` of `mesh_component_transform.cpp` (the drag of mesh components) has thresholds of its own in float;
+  those of `edit_mesh.cpp` had the same fault and are repaired (`doc/erhe/geometry.md` "Mean value weights").
 - Shadow dots on normalized join and kis meshes (`creation_1`, violet ring and
   "Gyro Kis" sphere, "Warm Key" light): a point shadow lookup extends the plane
   of a sliver triangle over a texel of about 1 cm. The ring is a torus projected
@@ -72,6 +76,9 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   (`Content_wide_line_renderer`) in place of the solid wireframe variant: full
   width at outlines, no notches at triangle diagonals. Offered on 2026-12-22, not
   answered; each preview then needs the wide line preparation before its render.
+- Mesh report, 2D regions, tags, selections, modifiers, the repaired bevel and inset: the decisions for review in
+  `doc/plans/geometry_graph/regions_tags_selections.md`, `bevel_edges.md` and `inset_faces.md`, and a look at the demonstration
+  scene (`creation_28_region_workshop.py --windowed`).
 - Reusable and nested groups: the hands-on test,
   `doc/plans/geometry_graph/groups.md` step S8.
 - Mesh modeling user-interactive checks (`doc/plans/mesh_modeling.md`).

@@ -1,4 +1,4 @@
-// The cases that the review of the Inset Faces repair found (doc/plans/geometry_graph/inset_faces.md, step 5): each names what was wrong.
+// The cases that the review of the Inset Faces repair found (doc/plans/geometry_graph/inset_faces.md): each names what was wrong.
 #include "solid_case_tools.hpp"
 
 #include "erhe_geometry/edit_mesh.hpp"

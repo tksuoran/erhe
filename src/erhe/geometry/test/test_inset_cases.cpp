@@ -1,4 +1,4 @@
-// The cases of doc/plans/geometry_graph/inset_faces.md (A1, B2, ... are its rows); DISABLED_ ones wait for their step.
+// The cases of doc/plans/geometry_graph/inset_faces.md (A1, B2, ... are its rows).
 #include "solid_case_tools.hpp"
 
 #include "erhe_geometry/geometry.hpp"

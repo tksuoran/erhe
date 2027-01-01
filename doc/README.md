@@ -510,8 +510,8 @@ flowchart TD
 - [plans/frame_pacing_adaptive_sync.md](plans/frame_pacing_adaptive_sync.md) (in progress): Frame pacing on Adaptive-Sync displays (Metal tier M)
 - [plans/frame_pacing_metal.md](plans/frame_pacing_metal.md) (in progress): Frame pacing on Metal: tier M to a reliable default
 - [plans/power_save_pacing.md](plans/power_save_pacing.md) (in progress): Power save as an input of the frame pacer: the unfocused frame rate cap as a pacer cadence with a direct return on focus, the event wait stamped as an involuntary wait, a test hook for the window activity, enforcement back on; design decisions, open decisions, units of one commit, one review checkpoint, final pass
-- [plans/geometry_graph/bevel_edges.md](plans/geometry_graph/bevel_edges.md) (in progress): Bevel on triangulated and crowded corners: problem cases, causes and the repair in steps
-- [plans/geometry_graph/inset_faces.md](plans/geometry_graph/inset_faces.md) (in progress): Inset Faces on divided faces, sharp corners and too little room: problem cases, causes and the repair in steps
+- [plans/geometry_graph/bevel_edges.md](plans/geometry_graph/bevel_edges.md) (in progress): Bevel on triangulated and crowded corners: what is right, the cases of the tests, what is left out, decisions for review
+- [plans/geometry_graph/inset_faces.md](plans/geometry_graph/inset_faces.md) (in progress): Inset Faces on divided faces, sharp corners and too little room: what is right, the cases of the tests, what is left out, decisions for review
 - [plans/geometry_graph/attribute_projection.md](plans/geometry_graph/attribute_projection.md) (proposed): project_attribute geometry-graph node: design research
 - [plans/geometry_graph/creation_tools.md](plans/geometry_graph/creation_tools.md) (in progress): AI creation tools and geometry-graph follow-ups
 - [plans/geometry_graph/geometry_nodes.md](plans/geometry_graph/geometry_nodes.md) (proposed): Geometry nodes: field system and further node types

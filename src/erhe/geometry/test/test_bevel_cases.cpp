@@ -1,4 +1,4 @@
-// The cases of doc/plans/geometry_graph/bevel_edges.md (A1, B2, ... are its rows); DISABLED_ ones wait for their step.
+// The cases of doc/plans/geometry_graph/bevel_edges.md (A1, B2, ... are its rows).
 #include "bevel_limit_tools.hpp"
 #include "solid_case_tools.hpp"
 

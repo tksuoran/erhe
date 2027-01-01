@@ -1,4 +1,4 @@
-// The cases that the review of the bevel repair found (doc/plans/geometry_graph/bevel_edges.md, step 5b), with their own shapes.
+// The cases that the review of the bevel repair found (doc/plans/geometry_graph/bevel_edges.md), with their own shapes.
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/selection_rule.hpp"
