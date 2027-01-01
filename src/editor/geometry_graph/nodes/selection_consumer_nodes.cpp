@@ -2,18 +2,24 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_field_reader.hpp"
+#include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_blocks.hpp"
 
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/dissolve.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/inset_faces.hpp"
+#include "erhe_graph/pin.hpp"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <geogram/mesh/mesh.h>
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <set>
 #include <utility>
@@ -23,26 +29,49 @@ namespace editor {
 using erhe::geometry::Geometry;
 using erhe::geometry::Selection_form;
 using erhe::geometry::operation::Bevel_offset_type;
+using erhe::geometry::operation::Extrude_mode;
 
 namespace {
 
 constexpr int         c_max_bevel_segments = 32; // the range of the mesh tool
 constexpr const char* c_offset_types[]     = {"offset", "width"}; // Bevel_offset_type
 constexpr const char* c_inset_modes[]      = {"region", "individual"};
+constexpr const char* c_extrude_modes[]    = {"region", "individual", "vector"}; // Extrude_mode
 constexpr float       c_length_drag_speed  = 0.002f;
+constexpr float       c_max_sharpness      = 100.0f; // the range of the mesh tool; more levels than any subdivision has
 
 // A choice of names in the JSON.
-template <typename T>
-void read_choice(Kit_field_reader& reader, const char* const key, const char* const (&names)[2], T& out)
+template <typename T, std::size_t N>
+void read_choice(Kit_field_reader& reader, const char* const key, const char* const (&names)[N], T& out)
 {
     std::string name{names[static_cast<std::size_t>(out)]};
     reader.read_text(key, name);
-    if (name == names[0]) {
-        out = static_cast<T>(0);
-    } else if (name == names[1]) {
-        out = static_cast<T>(1);
-    } else {
-        reader.refuse(key, fmt::format("{} or {}", names[0], names[1]));
+    for (std::size_t i = 0; i < N; ++i) {
+        if (name == names[i]) {
+            out = static_cast<T>(i);
+            return;
+        }
+    }
+    reader.refuse(key, fmt::format("{} or {}", fmt::join(names, names + N - 1, ", "), names[N - 1]));
+}
+
+[[nodiscard]] auto make_copy(const Geometry& source, const char* const name) -> std::shared_ptr<Geometry>
+{
+    const std::shared_ptr<Geometry> copy = std::make_shared<Geometry>(name);
+    copy->copy_with_transform(source, GEO::create_scaling_matrix(1.0f));
+    return copy;
+}
+
+// The facets of the source, which are the first of the result, get the normals they show as corner normals.
+void keep_shown_normals(const Geometry& source, const erhe::primitive::Normal_style normal_style, Geometry& result)
+{
+    for (const GEO::index_t facet : source.get_mesh().facets) {
+        for (const GEO::index_t corner : source.get_mesh().facets.corners(facet)) {
+            const GEO::vec3f normal = erhe::geometry::resolve_raw_corner_frame(source.get_mesh(), source.get_attributes(), facet, corner, normal_style).normal;
+            if (GEO::length(normal) > 0.0f) {
+                result.get_attributes().corner_normal.set(corner, normal);
+            }
+        }
     }
 }
 
@@ -367,6 +396,268 @@ void Delete_faces_node::read_parameters(const nlohmann::json& in)
         note_refused_parameters(refusal);
         return;
     }
+    mark_dirty();
+}
+
+Extrude_faces_node::Extrude_faces_node()
+    : Selection_consumer_node{"Extrude Faces", Selection_form::facets}
+{
+    make_input_pin(Geometry_pin_key::float_value, "distance");
+    make_input_pin(Geometry_pin_key::vec3_value,  "direction");
+}
+
+auto Extrude_faces_node::get_used() const -> Fields
+{
+    Fields used = m_fields;
+    used.distance  = get_input(c_first_own_input    ).get_float(m_fields.distance);
+    used.direction = get_input(c_first_own_input + 1).get_vec3 (m_fields.direction);
+    return used;
+}
+
+auto Extrude_faces_node::check_fields(const Fields& fields) -> std::string
+{
+    if (!std::isfinite(fields.distance)) {
+        return "The distance is not finite";
+    }
+    if (fields.distance == 0.0f) {
+        return "The distance is 0, which makes side faces without area";
+    }
+    if (fields.mode != Extrude_mode::vector) {
+        return {};
+    }
+    const float length = glm::length(fields.direction);
+    if (!std::isfinite(length)) {
+        return "The direction is not finite";
+    }
+    return (length > 0.0f) ? std::string{} : std::string{"The direction is 0, 0, 0, which is no direction"};
+}
+
+auto Extrude_faces_node::check_values() const -> std::string
+{
+    return check_fields(get_used());
+}
+
+auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
+{
+    const Fields                                    used      = get_used();
+    const glm::vec3                                 direction = (used.mode == Extrude_mode::vector) ? glm::normalize(used.direction) : glm::vec3{0.0f};
+    const std::shared_ptr<Geometry>                 result    = std::make_shared<Geometry>("extrude_faces");
+    erhe::geometry::operation::Extrude_faces_result report;
+    erhe::geometry::operation::extrude_faces(
+        source, *result, {taken.facets.begin(), taken.facets.end()},
+        {.mode = used.mode, .distance = used.distance, .direction = GEO::vec3f{direction.x, direction.y, direction.z}},
+        &report
+    );
+    keep_shown_normals(source, get_input(c_geometry_input).normal_style, *result);
+    finish_geometry(*result);
+    Made made{.geometry = result, .normal_style = erhe::primitive::Normal_style::corner_normals};
+    if (report.unmoved_vertex_count > 0) {
+        made.warnings.push_back(fmt::format("{} vertices stay in place: the normals of the faces taken there cancel each other or are none", report.unmoved_vertex_count));
+    }
+    return made;
+}
+
+void Extrude_faces_node::parameters_imgui()
+{
+    const Fields used = get_used();
+    bool is_changed = graph_input_row(get_input_pins()[c_first_own_input], "Distance", m_fields.distance, used.distance, Graph_drag{.speed = c_length_drag_speed, .min_value = -1000.0f, .max_value = 1000.0f});
+    ImGui::SetItemTooltip("%s", "How far the faces move; negative sinks them");
+    graph_parameter_row("Mode");
+    int mode = static_cast<int>(m_fields.mode);
+    if (imgui_enum_combo("mode", mode, c_extrude_modes, IM_ARRAYSIZE(c_extrude_modes), content_scale())) {
+        m_fields.mode = static_cast<Extrude_mode>(mode);
+        is_changed = true;
+    }
+    ImGui::SetItemTooltip("%s", "region: along the normals, the faces taken stay together\nindividual: each face by itself along its normal\nvector: along the direction, the faces taken stay together");
+    const erhe::graph::Pin& direction = get_input_pins()[c_first_own_input + 1];
+    is_changed = graph_input_row(direction, &m_fields.direction.x, direction.get_links().empty() ? nullptr : &used.direction.x, 3) || is_changed;
+    ImGui::SetItemTooltip("%s", "Where the faces go in the mode vector, of any length; the other modes do not use it");
+    if (is_changed) {
+        mark_dirty();
+    }
+}
+
+void Extrude_faces_node::write_parameters(nlohmann::json& out) const
+{
+    out["distance"] = m_fields.distance;
+    out["mode"]     = c_extrude_modes[static_cast<std::size_t>(m_fields.mode)];
+    write_vec3(out, "direction", m_fields.direction);
+}
+
+auto Extrude_faces_node::read_fields(const nlohmann::json& in, Fields& io_fields) -> std::string
+{
+    Fields           fields = io_fields;
+    Kit_field_reader reader{in};
+    reader.read_float("distance",  fields.distance);
+    read_choice      (reader, "mode", c_extrude_modes, fields.mode);
+    reader.read_vec3 ("direction", fields.direction);
+    std::string refusal = reader.finish();
+    if (refusal.empty()) {
+        refusal = check_fields(fields);
+    }
+    if (refusal.empty()) {
+        io_fields = fields;
+    }
+    return refusal;
+}
+
+auto Extrude_faces_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Fields fields = m_fields;
+    return read_fields(in, fields);
+}
+
+void Extrude_faces_node::read_parameters(const nlohmann::json& in)
+{
+    if (const std::string refusal = read_fields(in, m_fields); !refusal.empty()) {
+        note_refused_parameters(refusal);
+        return;
+    }
+    mark_dirty();
+}
+
+Set_material_node::Set_material_node()
+    : Selection_consumer_node{"Set Material", Selection_form::facets}
+{
+    make_input_pin(Geometry_pin_key::int_value, "slot");
+}
+
+auto Set_material_node::get_used() const -> int
+{
+    return get_input(c_first_own_input).get_int(m_slot);
+}
+
+auto Set_material_node::check_values() const -> std::string
+{
+    const int slot = get_used();
+    return ((slot < 0) || (slot > c_last_kit_part_slot)) ? fmt::format("The slot is {}; it takes 0 to {}", slot, c_last_kit_part_slot) : std::string{};
+}
+
+auto Set_material_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
+{
+    const std::shared_ptr<Geometry> result = make_copy(source, "set_material");
+    set_kit_facet_slots(result->get_mesh(), taken.facets, static_cast<uint32_t>(get_used()));
+    process_for_graph(*result);
+    return Made{.geometry = result, .normal_style = get_input(c_geometry_input).normal_style}; // the surface is the same
+}
+
+void Set_material_node::parameters_imgui()
+{
+    if (graph_input_row(get_input_pins()[c_first_own_input], "Slot", m_slot, get_used(), Graph_drag{.speed = 0.05f, .min_value = 0.0f, .max_value = static_cast<float>(c_last_kit_part_slot)})) {
+        mark_dirty();
+    }
+    ImGui::SetItemTooltip(
+        "%s", "The index of a material slot of a level kit shape. Geometry Part reads it with Slots: Of facets.\nThe Output node gives the whole mesh its one material"
+    );
+}
+
+void Set_material_node::write_parameters(nlohmann::json& out) const
+{
+    out["slot"] = m_slot;
+}
+
+auto Set_material_node::read_slot(const nlohmann::json& in, int& io_slot) -> std::string
+{
+    Kit_field_reader reader{in};
+    reader.read_int_in("slot", 0, c_last_kit_part_slot, io_slot);
+    return reader.finish();
+}
+
+auto Set_material_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    int slot = m_slot;
+    return read_slot(in, slot);
+}
+
+void Set_material_node::read_parameters(const nlohmann::json& in)
+{
+    int slot = m_slot;
+    if (const std::string refusal = read_slot(in, slot); !refusal.empty()) {
+        note_refused_parameters(refusal);
+        return;
+    }
+    m_slot = slot;
+    mark_dirty();
+}
+
+Set_crease_node::Set_crease_node()
+    : Selection_consumer_node{"Set Crease", Selection_form::edges}
+{
+    make_input_pin(Geometry_pin_key::float_value, "sharpness");
+}
+
+auto Set_crease_node::get_used() const -> float
+{
+    return get_input(c_first_own_input).get_float(m_sharpness);
+}
+
+namespace {
+
+[[nodiscard]] auto check_sharpness(const float sharpness) -> std::string
+{
+    if (!std::isfinite(sharpness)) {
+        return "The sharpness is not finite";
+    }
+    return ((sharpness < 0.0f) || (sharpness > c_max_sharpness)) ? fmt::format("The sharpness is {}; it takes 0 to {}", sharpness, c_max_sharpness) : std::string{};
+}
+
+} // anonymous namespace
+
+auto Set_crease_node::check_values() const -> std::string
+{
+    return check_sharpness(get_used());
+}
+
+auto Set_crease_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
+{
+    const float                     sharpness = get_used();
+    const std::shared_ptr<Geometry> result    = make_copy(source, "set_crease");
+    process_for_graph(*result);
+    for (const auto& [a, b] : taken.edges) {
+        if (sharpness > 0.0f) {
+            result->set_edge_sharpness(a, b, sharpness);
+        } else {
+            result->clear_edge_sharpness(a, b);
+        }
+    }
+    return Made{.geometry = result, .normal_style = get_input(c_geometry_input).normal_style}; // the surface is the same
+}
+
+void Set_crease_node::parameters_imgui()
+{
+    if (graph_input_row(get_input_pins()[c_first_own_input], "Sharpness", m_sharpness, get_used(), Graph_drag{.speed = 0.02f, .min_value = 0.0f, .max_value = c_max_sharpness})) {
+        mark_dirty();
+    }
+    ImGui::SetItemTooltip("%s", "How many steps of a Catmull-Clark subdivision keep the edges sharp; a fraction blends. 0 takes the crease away");
+}
+
+void Set_crease_node::write_parameters(nlohmann::json& out) const
+{
+    out["sharpness"] = m_sharpness;
+}
+
+auto Set_crease_node::read_sharpness(const nlohmann::json& in, float& io_sharpness) -> std::string
+{
+    Kit_field_reader reader{in};
+    reader.read_float("sharpness", io_sharpness);
+    const std::string refusal = reader.finish();
+    return refusal.empty() ? check_sharpness(io_sharpness) : refusal;
+}
+
+auto Set_crease_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    float sharpness = m_sharpness;
+    return read_sharpness(in, sharpness);
+}
+
+void Set_crease_node::read_parameters(const nlohmann::json& in)
+{
+    float sharpness = m_sharpness;
+    if (const std::string refusal = read_sharpness(in, sharpness); !refusal.empty()) {
+        note_refused_parameters(refusal);
+        return;
+    }
+    m_sharpness = sharpness;
     mark_dirty();
 }
 

@@ -1394,7 +1394,10 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "repair",      .label = "Repair"},
                 Palette_entry{.type_name = "bevel_edges",  .label = "Bevel Edges"},
                 Palette_entry{.type_name = "inset_faces",  .label = "Inset Faces"},
-                Palette_entry{.type_name = "delete_faces", .label = "Delete Faces"}
+                Palette_entry{.type_name = "delete_faces", .label = "Delete Faces"},
+                Palette_entry{.type_name = "extrude_faces", .label = "Extrude Faces"},
+                Palette_entry{.type_name = "set_material", .label = "Set Material"},
+                Palette_entry{.type_name = "set_crease",   .label = "Set Crease"}
             }
         },
         // The "Conway" category is inserted below, built from the operator
@@ -2175,7 +2178,10 @@ void Geometry_graph_window::render_node_preview(Geometry_graph_node& node, const
             scaled_edge_lines.width = std::max(min_line_width_texels, edge_lines->width * texture_size / line_size);
         }
         // Headlight shading: N.V-dimmed neutral look (reads curvature better than the brush preview material).
-        m_app_context.brush_preview->render_preview(*m_app_context.current_command_buffer, target, 0, node.get_preview_primitive(), {}, node.get_preview_orientation(), true, (edge_lines != nullptr) ? &scaled_edge_lines : nullptr);
+        m_app_context.brush_preview->render_node_preview(
+            *m_app_context.current_command_buffer, target, node.get_preview_primitive(), node.get_preview_highlight_primitive(), node.get_preview_orientation(),
+            (edge_lines != nullptr) ? &scaled_edge_lines : nullptr
+        );
     } else {
         m_app_context.sdf_raymarch_renderer->render(*m_app_context.current_command_buffer, target, node.get_preview_sdf(), node.get_preview_orientation());
     }

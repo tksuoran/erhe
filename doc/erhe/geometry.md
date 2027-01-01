@@ -432,6 +432,7 @@ any stays so. Give a mesh a tag first to have the seam of its cut tagged.
 | `bevel_edges` | keep | `bevel` for edge and vertex facets |
 | `inset_faces` | keep | `rim` and the tags of the inset facet, in which the rim lies |
 | `bridge_loops` | keep; the two ends are removed | `side` |
+| `extrude_faces` | keep | `side` |
 | `fill_selection` | keep | `cap`; facets joined into one have the tags of all |
 | `merge_faces`, `dissolve_faces`, `dissolve_edges`, `dissolve_vertices`, `dissolve_limited` | keep | a joined facet has the tags of all it joins |
 | `subdivide_edges`, `connect_vertices`, `knife_cut` | each piece has the tags of its facet | none |
@@ -452,6 +453,29 @@ attributes; `Coplanar_tag_carry` gives each new triangle the tags of every old
 one that it covers a part of. So at a flat joint of two meshes a triangle may
 have tags of both. A facet that is in both meshes has the tags of both and is no
 seam.
+
+## Extruding facets
+
+`operation::extrude_faces()` (`erhe_geometry/operation/extrude_faces.hpp`) moves facets and joins them to what stays with
+walls, one quad on each edge where the facets end. The facets and vertices of the source keep their indices; walls and
+copies of vertices follow them.
+
+- **Modes**: `region` along the normals, `vector` along one direction, both with the facets joined where they share an
+  edge; `individual` with a copy of its vertices and walls all around for each facet.
+- **Distance**: in `region` and `individual` the plane of each facet moves by the distance: a vertex goes to where the
+  moved planes meet, however the surface is triangulated. Where more planes meet than can, it is the best fit, near the mean
+  direction. A vertex moves at most 10 times the distance. Where the normals cancel each other it stays
+  and is counted in the result.
+- **Closed and open**: a closed mesh stays closed. Two facets that touch in a point alone have a copy of it each, so that
+  no edge has four facets. An edge at the boundary of the mesh gets a wall and stays a boundary. All facets of a
+  closed mesh have no walls.
+- **Attributes**: the facets keep theirs, and a wall has those of its facet and of the two corners it
+  stands at, also ones the library does not know, but for the normal, which is its own, and the tags. Texture coordinate 0 goes
+  on over the edge, as if the facet were folded there. The sharpness of an edge stays and goes along with the facet.
+
+`operation::detach_facets_with_walls()` is the step that changes the topology alone. The extrude modes of the transform
+tool (`src/editor/transform/mesh_component_extrude.hpp`) use it for faces and move the vertices with the gizmo; facets that touch in
+a point share its copy there (`Extrude_sharing::vertex`).
 
 ## Selection rules
 

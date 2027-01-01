@@ -92,6 +92,8 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/dissolve.hpp
     erhe_geometry/operation/edit_mesh_operation.cpp
     erhe_geometry/operation/edit_mesh_operation.hpp
+    erhe_geometry/operation/extrude_faces.cpp
+    erhe_geometry/operation/extrude_faces.hpp
     erhe_geometry/operation/fill.cpp
     erhe_geometry/operation/fill.hpp
     erhe_geometry/operation/flip_facets.cpp

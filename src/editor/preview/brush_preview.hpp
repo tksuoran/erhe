@@ -72,6 +72,17 @@ public:
         const Preview_edge_lines_config*                   edge_lines = nullptr
     );
 
+    // The preview of a geometry graph node, with headlight shading. The highlight (null: none) is a second primitive in the
+    // highlight color; it needs no expanded fill stream, as it has no edge lines.
+    void render_node_preview(
+        erhe::graphics::Command_buffer&                    command_buffer,
+        const std::shared_ptr<erhe::graphics::Texture>&    texture,
+        const std::shared_ptr<erhe::primitive::Primitive>& primitive,
+        const std::shared_ptr<erhe::primitive::Primitive>& highlight,
+        const glm::quat&                                   orientation,
+        const Preview_edge_lines_config*                   edge_lines
+    );
+
     // Lists the material in the preview scene's content library (R5.2b explicit registration); a listed one stays.
     void add_material(const std::shared_ptr<erhe::primitive::Material>& material);
 
@@ -118,6 +129,7 @@ private:
     std::shared_ptr<Composition_pass>          m_wireframe_pass;
     std::shared_ptr<erhe::primitive::Material> m_material;
     std::shared_ptr<erhe::primitive::Material> m_headlight_material;
+    std::shared_ptr<erhe::primitive::Material> m_highlight_material;
     std::shared_ptr<erhe::scene::Node>         m_node;
     std::shared_ptr<erhe::scene::Mesh>         m_mesh;
     std::shared_ptr<erhe::scene::Light>        m_key_light;

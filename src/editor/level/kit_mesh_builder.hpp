@@ -4,6 +4,8 @@
 
 #include "erhe_geometry/facet_tags.hpp"
 
+#include <geogram/basic/numeric.h>
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -435,6 +437,9 @@ private:
 
 // The angle of a polygon at its corner, radians; 0 for a corner with a zero-length side.
 [[nodiscard]] auto get_kit_corner_angle(const glm::vec3& previous, const glm::vec3& corner, const glm::vec3& next) -> float;
+
+// Writes c_kit_slot_attribute of these facets; the others keep theirs, or have 0 where the mesh had none.
+void set_kit_facet_slots(GEO::Mesh& mesh, std::span<const GEO::index_t> facets, uint32_t slot);
 
 // The slot of every facet of a generated mesh; 0 for every facet of a mesh without c_kit_slot_attribute.
 void read_kit_facet_slots(const GEO::Mesh& mesh, std::vector<uint32_t>& out_slots);

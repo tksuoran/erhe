@@ -3,6 +3,7 @@
 #include "geometry_graph/geometry_graph_owner.hpp"
 #include "geometry_graph/geometry_graph_services.hpp"
 #include "geometry_graph/graph_mesh.hpp"
+#include "geometry_graph/preview_highlight.hpp"
 #include "geometry_graph/render_geometries.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/json_number.hpp"
@@ -642,6 +643,8 @@ void Geometry_graph_node::mark_preview_missing()
 {
     m_preview_missing = true;
     m_preview_primitive.reset();
+    m_preview_highlight_primitive.reset();
+    m_preview_highlight_count = 0;
     m_preview_elements.reset();
     m_preview_sdf = Sdf_raymarch_source{};
     m_preview_texture.reset();
@@ -711,6 +714,61 @@ auto Geometry_graph_node::make_preview_payload() -> Geometry_payload
     return {}; // value and math nodes
 }
 
+auto Geometry_graph_node::make_preview_highlight() const -> Preview_highlight
+{
+    return {};
+}
+
+namespace {
+
+enum class Preview_edge_lines : unsigned int {
+    left_out = 0,
+    drawn
+};
+
+[[nodiscard]] auto make_preview_primitive(
+    erhe::scene_renderer::Mesh_memory&  mesh_memory,
+    const erhe::geometry::Geometry&     render_geometry,
+    const erhe::primitive::Normal_style normal_style,
+    const Preview_edge_lines            edge_lines,
+    const erhe::primitive::Primitive*   framed = nullptr // the primitive whose center the picture keeps
+) -> std::shared_ptr<erhe::primitive::Primitive>
+{
+    erhe::primitive::Build_info build_info{
+        .primitive_types = {
+            .fill_triangles          = true,
+            // Expanded fill soup for the preview's solid-wireframe edge-line
+            // overlay (see Brush_preview / Preview_edge_lines_config).
+            .fill_triangles_expanded = (edge_lines == Preview_edge_lines::drawn)
+        },
+        .buffer_info     = mesh_memory.make_primitive_buffer_info()
+    };
+    // The fill must have the exact positions of the edge-line overlay; the optimized variant quantizes them.
+    build_info.buffer_info.optimize_meshes = false;
+    // Built aside: the primitive has only the buffers, so the render geometry belongs to the product alone.
+    erhe::primitive::Buffer_mesh                  buffer_mesh;
+    erhe::primitive::Element_mappings             element_mappings;
+    erhe::geometry::operation::Scoped_phase_timer phase_timer{"preview_renderable_mesh"};
+    const bool is_built = erhe::primitive::build_buffer_mesh(
+        buffer_mesh, render_geometry.get_mesh(), build_info, element_mappings, normal_style, nullptr, render_geometry.get_name()
+    );
+    if (!is_built) {
+        return {};
+    }
+    if (framed != nullptr) {
+        const glm::vec3 center = framed->get_renderable_mesh(erhe::primitive::Mesh_variant::original)->bounding_sphere.center;
+        float           radius = 0.0f;
+        for (const GEO::index_t vertex : render_geometry.get_mesh().vertices) {
+            const GEO::vec3f p = erhe::geometry::get_pointf(render_geometry.get_mesh().vertices, vertex);
+            radius = std::max(radius, glm::distance(center, glm::vec3{p.x, p.y, p.z}));
+        }
+        buffer_mesh.bounding_sphere = erhe::math::Sphere{.center = center, .radius = radius};
+    }
+    return std::make_shared<erhe::primitive::Primitive>(std::move(buffer_mesh));
+}
+
+} // anonymous namespace
+
 void Geometry_graph_node::build_preview_primitive(
     erhe::scene_renderer::Mesh_memory& mesh_memory,
     Render_geometries&                 render_geometries,
@@ -718,7 +776,9 @@ void Geometry_graph_node::build_preview_primitive(
 )
 {
     m_preview_primitive.reset();
-    m_preview_sdf = Sdf_raymarch_source{};
+    m_preview_highlight_primitive.reset();
+    m_preview_highlight_count = 0;
+    m_preview_sdf             = Sdf_raymarch_source{};
     // Even when the node evaluated to no / empty geometry and the primitive
     // stays null: take_preview() must adopt that emptiness (clearing the
     // stale thumbnail), which only the flag can distinguish from a shadow
@@ -745,38 +805,32 @@ void Geometry_graph_node::build_preview_primitive(
         return;
     }
 
-    m_preview_primitive = render_geometries.get_preview_primitives().find(source);
-    if (m_preview_primitive) {
-        return;
+    const Preview_highlight highlight = make_preview_highlight();
+    const bool              is_shared = highlight.facets.empty(); // tinted faces are of this node alone
+    if (is_shared) {
+        m_preview_primitive = render_geometries.get_preview_primitives().find(source);
     }
-    const std::shared_ptr<erhe::geometry::Geometry> render_geometry = render_geometries.get(source);
-
-    erhe::primitive::Build_info build_info{
-        .primitive_types = {
-            .fill_triangles          = true,
-            // Expanded fill soup for the preview's solid-wireframe edge-line
-            // overlay (see Brush_preview / Preview_edge_lines_config).
-            .fill_triangles_expanded = true
-        },
-        .buffer_info     = mesh_memory.make_primitive_buffer_info()
-    };
-    // The fill must have the exact positions of the edge-line overlay; the optimized variant quantizes them.
-    build_info.buffer_info.optimize_meshes = false;
-    // Built aside: the primitive has only the buffers, so the render geometry belongs to the product alone.
-    erhe::primitive::Buffer_mesh      buffer_mesh;
-    erhe::primitive::Element_mappings element_mappings;
-    bool mesh_ok = false;
-    {
-        erhe::geometry::operation::Scoped_phase_timer phase_timer{"preview_renderable_mesh"};
-        mesh_ok = erhe::primitive::build_buffer_mesh(
-            buffer_mesh, render_geometry->get_mesh(), build_info, element_mappings, normal_style, nullptr, render_geometry->get_name()
-        );
+    if (!m_preview_primitive) {
+        std::shared_ptr<erhe::geometry::Geometry> render_geometry = render_geometries.get(source);
+        if (!is_shared) {
+            render_geometry = make_tinted_geometry(*render_geometry, highlight.facets);
+        }
+        m_preview_primitive = make_preview_primitive(mesh_memory, *render_geometry, normal_style, Preview_edge_lines::drawn);
+        if (!m_preview_primitive) {
+            log_graph_editor->warn("Geometry_graph_node: failed to build preview mesh for '{}'", get_name());
+            return;
+        }
+        if (is_shared) {
+            render_geometries.get_preview_primitives().set(source, m_preview_primitive);
+        }
     }
-    if (mesh_ok) {
-        m_preview_primitive = std::make_shared<erhe::primitive::Primitive>(std::move(buffer_mesh));
-        render_geometries.get_preview_primitives().set(source, m_preview_primitive);
-    } else {
-        log_graph_editor->warn("Geometry_graph_node: failed to build preview mesh for '{}'", get_name());
+    m_preview_highlight_count = highlight.taken_count;
+    if (!highlight.edges.empty()) {
+        if (const std::shared_ptr<erhe::geometry::Geometry> bars = make_edge_bars(*highlight.edge_geometry, highlight.edges); bars) {
+            m_preview_highlight_primitive = make_preview_primitive(
+                mesh_memory, *bars, erhe::primitive::Normal_style::polygon_normals, Preview_edge_lines::left_out, m_preview_primitive.get()
+            );
+        }
     }
 }
 
@@ -846,10 +900,12 @@ void Geometry_graph_node::take_preview(Geometry_graph_node& from)
         return; // shadow did not evaluate - keep the cached preview
     }
     from.m_preview_built = false;
-    m_preview_primitive  = std::move(from.m_preview_primitive);
-    m_preview_elements   = std::move(from.m_preview_elements);
-    m_preview_sdf        = std::move(from.m_preview_sdf);
-    m_preview_sdf_status = Sdf_raymarch_status::pending;
+    m_preview_primitive           = std::move(from.m_preview_primitive);
+    m_preview_highlight_primitive = std::move(from.m_preview_highlight_primitive);
+    m_preview_highlight_count     = from.m_preview_highlight_count;
+    m_preview_elements            = std::move(from.m_preview_elements);
+    m_preview_sdf                 = std::move(from.m_preview_sdf);
+    m_preview_sdf_status          = Sdf_raymarch_status::pending;
     if (!m_preview_primitive && !m_preview_sdf.input) {
         // Evaluated to no / empty geometry (e.g. an operation node whose
         // input link was cut): drop the stale thumbnail too, or the canvas
@@ -864,6 +920,16 @@ void Geometry_graph_node::take_preview(Geometry_graph_node& from)
 auto Geometry_graph_node::get_preview_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&
 {
     return m_preview_primitive;
+}
+
+auto Geometry_graph_node::get_preview_highlight_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&
+{
+    return m_preview_highlight_primitive;
+}
+
+auto Geometry_graph_node::get_preview_highlight_count() const -> std::size_t
+{
+    return m_preview_highlight_count;
 }
 
 auto Geometry_graph_node::get_preview_elements() const -> const std::shared_ptr<const Taken_elements>&

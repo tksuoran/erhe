@@ -2,6 +2,7 @@
 
 #include "editor_log.hpp"
 #include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/preview_highlight.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 
 #include "erhe_geometry/geogram_input.hpp"
@@ -96,6 +97,24 @@ auto Selection_consumer_node::make_preview_payload() -> Geometry_payload
         m_preview_elements = std::make_shared<Taken_elements>(take_selected_elements(get_input(c_selection_input), *source, m_form, told_already));
     }
     return Mesh_value_node::make_preview_payload();
+}
+
+auto Selection_consumer_node::make_preview_highlight() const -> Preview_highlight
+{
+    const std::shared_ptr<erhe::geometry::Geometry> source = get_input(c_geometry_input).get_geometry();
+    // Everything in the color of the highlight would say nothing.
+    if (!source || !m_preview_elements || m_preview_elements->is_empty() || !is_linked(get_input_pins()[c_selection_input])) {
+        return {};
+    }
+    Preview_highlight highlight{.edge_geometry = source, .taken_count = m_preview_elements->get_count()};
+    if (m_form == Selection_form::edges) {
+        highlight.edges = m_preview_elements->edges;
+    } else if (get_taken_faces() == Taken_faces::removed) {
+        highlight.edges = get_outline_edges(*source, m_preview_elements->facets);
+    } else {
+        highlight.facets = m_preview_elements->facets;
+    }
+    return highlight;
 }
 
 void Selection_consumer_node::take_evaluation_state(const Geometry_graph_node& from)

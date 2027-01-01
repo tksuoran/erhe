@@ -493,8 +493,9 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Operations**: subdivide (Catmull-Clark / sqrt3, iteration count), conway
   (all 9 operators via an enum plus a per-operator ratio), `mesh_boolean` (CSG union /
   intersection / difference), transform and lattice deform
-  (`doc/editor/lattice_deform_geometry_node.md`), and `bevel_edges`, `inset_faces` and
-  `delete_faces` on the edges or faces of a selection ("Bevel, inset and delete").
+  (`doc/editor/lattice_deform_geometry_node.md`), and `bevel_edges`, `inset_faces`,
+  `delete_faces`, `extrude_faces`, `set_material` and `set_crease` on the edges or faces
+  of a selection ("Nodes that change a selection").
 - **Values**: `material` (no inputs, one `material` output on pin key
   `Geometry_pin_key::material`). Its parameter is a material of the owning
   scene's content library, picked and saved by name as the output node's
@@ -842,33 +843,68 @@ example. A derived class has:
   `normal_style` only if the corner normals fit the new surface. No mesh and no refusal means that the input mesh goes on, with the warnings.
   A mesh that Geogram cannot take (`Geogram_input_error`) the base refuses;
 - `check_values()`, if a value of its own can be wrong: its reason refuses the node, also with a selection that takes nothing;
-- `get_unlinked_selection()`, if an input without links is to be refused and not to mean all.
+- `get_unlinked_selection()`, if an input without links is to be refused and not to mean all;
+- `get_taken_faces()`, for a node of faces whose result does not begin with the facets of the source in their order: the highlight needs to know.
 
 The base does the rest: it refuses an input whose source gives no selection, warns of each tag that no face has and of a selection that takes
 nothing, gives the payload of its input on in that case, the same mesh object, and shows `= 4 of 24 faces`.
 
-The taken elements are for a highlight of the preview: `get_preview_elements()` has them, as indices into the mesh of the input `geometry`, which a
+#### Highlight of the preview
+
+The preview of a node with a linked selection shows what the selection takes, in the color of selected mesh components (the default of the editor
+setting, `Mesh_component_style`). `Selection_consumer_node::make_preview_highlight()` decides it for all of them, `tag_faces` too:
+
+| Node | Highlight |
+|---|---|
+| takes faces and keeps them (`tag_faces`, `inset_faces`, `extrude_faces`, `set_material`) | these faces of the result, where they are now |
+| takes faces away (`delete_faces`) | the outline they had, as bars along its edges |
+| takes edges (`bevel_edges`, `set_crease`) | bars along the edges of the input mesh |
+
+- The mesh shown stays the result. The input mesh in its place would show the selection as well and hide what the node does. The bars of a
+  bevelled convex edge lie outside of the new faces and are seen; those of a concave edge are inside of them.
+- Without a link the selection is everything, and nothing is highlighted; likewise when it takes nothing or the node is refused.
+- The evaluation worker builds the highlight with the preview (`geometry_graph/preview_highlight.hpp`): vertex colors on a copy of the render
+  geometry, which is then a preview of this node alone, or the bars as a second primitive, which `Brush_preview::render_node_preview()` draws. The
+  bars are as thick as the size of the mesh asks, and the picture keeps its center. Nothing is done for it per frame.
+- `get_geometry_graph_memory` has the count of the taken elements as `highlighted_count` of each entry of `previews`.
+
+The taken elements are those of `get_preview_elements()`, indices into the mesh of the input `geometry`, which a
 shown graph keeps. They belong to the preview. A run that builds no previews drops them at once, a release drops them with the preview, and
 when the previews of a graph that gets shown are built without an evaluation, `make_preview_payload()` takes them anew. So a hidden graph and the
 instance of a kit shape hold none.
 
-### Bevel, inset and delete
+### Nodes that change a selection
 
-Three nodes of the category "Mesh Operations" change what a selection takes (`geometry_graph/nodes/selection_consumer_nodes.hpp`); the
-operations are those of the mesh tools (`doc/editor/mesh_modeling.md`), and a level kit shape can hold the nodes. The numbers have input pins.
+Six nodes of the category "Mesh Operations" change what a selection takes (`geometry_graph/nodes/selection_consumer_nodes.hpp`); the
+operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe/geometry.md` "Extruding facets"), and a level kit shape can hold the nodes. The numbers have input pins.
 
 | Node | Selection | Parameters |
 |---|---|---|
 | `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (true) |
 | `inset_faces` | faces; no link: all | `thickness` (0.1, 0 or more), `depth` (0, negative sinks the faces), `mode` (`region`: one rim around the faces together; `individual`: a rim in each face), `even_offset` (true), `relative_offset` (false), `boundary` (true), `edge_rail` (false), `outset` (false); the last three are of `region` alone. `thickness` and `depth` are not both 0 |
 | `delete_faces` | faces; a link is needed, as all faces would be the whole mesh | none |
+| `extrude_faces` | faces; no link: all | `distance` (0.1, not 0; negative sinks the faces), `mode` (`region`: along the normals, the faces together; `individual`: each along its own normal; `vector`: along `direction`, the faces together), `direction` (0, 1, 0, of any length) |
+| `set_material` | faces; no link: all | `slot` (0, 0 to 15) |
+| `set_crease` | edges; no link: all but the flat ones | `sharpness` (1, 0 to 100; 0 takes the crease away) |
 
 - **Bevel**: an edge at the boundary of the mesh, of more than two faces, or at a vertex whose faces make no fan is left as it is; the node
   warns with the counts, and gives the input mesh on when it bevels nothing. The new faces have the tag `bevel`.
 - **Inset**: the new faces have the tag `rim` beside those of the face they lie in. A region without an outline, such as every face of a
   closed mesh, gives the input mesh on with a warning. The corner normals of the input are kept where `depth` is 0.
 - **Delete** takes the faces and the vertices no face is left to use, and leaves the mesh open. Every face gives an empty mesh and a warning.
-- A width or thickness too large for the faces makes them cross each other. The nodes do not clamp it.
+- **Extrude**: the faces move, and side faces with the tag `side` join them to what stays. In the mode `region` each face keeps the distance from
+  where it was, also around corners, up to 10 times the distance at a sharp one. A closed mesh stays closed and an open one
+  open: at the boundary of the mesh the side faces hang on that boundary. All faces of a closed mesh have no side faces: it grows, or with
+  `vector` moves. The faces keep their corner normals and the side faces are flat. The texture of a face goes on down its side faces. A warning
+  counts the vertices whose normals cancel each other, which stay.
+- **Material**: a face has a material slot of a level kit shape, the facet attribute `kit_slot`. `geometry_part` with `slots` `of_facets` takes it; its
+  default `of_part` gives all faces the slot of that node. The faces not taken keep the slot they have, or have 0. The Output node publishes the
+  mesh with its one material and does not read the slots, so a scene mesh of a graph has one material for each Output node.
+  `extrude_faces`, `tag_faces`, `set_crease`, `transform`, `join`, `kit_map` and `realize` keep the slots, and the operations that build a new
+  mesh, such as bevel, inset, subdivide and boolean, drop them. The tags stay through these: set the materials last, by tag.
+- **Crease**: how many steps of a Catmull-Clark `subdivide` keep the edge sharp, a fraction blends (`doc/erhe/subdivision_crease_edges.md`). Edges not
+  taken keep their sharpness. Sqrt3 does not read it, and at the boundary of a mesh it changes nothing.
+- A width, thickness or distance too large for the faces makes them cross each other. The nodes do not clamp it.
 
 ### Mesh report
 
@@ -1911,7 +1947,8 @@ facet tags: each operation, each source, the spreadsheet and the extrude tool.
 `Selection_rule.*` (`erhe_geometry_tests`), `Selection_nodes.*` and the section
 `selections` cover the selections: each term in both forms, the laws of the
 combinations, the four examples with the operations they are for, and `tag_faces`.
-`Selection_consumers.*` and the section `selection_consumers` cover `bevel_edges`, `inset_faces` and `delete_faces`.
+`Selection_consumers.*` and the section `selection_consumers` cover the nodes that change a
+selection and the highlight of their previews, `Extrude_faces.*` (`erhe_geometry_tests`) the extrusion.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
@@ -2191,7 +2228,7 @@ src/editor/geometry_graph/
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         mesh_measure_nodes                -- mesh_measure and mesh_clearance
         selection_consumer_node           -- The base of the nodes with a selection input ("A node with a selection input")
-        selection_consumer_nodes          -- bevel_edges, inset_faces and delete_faces ("Bevel, inset and delete")
+        selection_consumer_nodes          -- bevel_edges, inset_faces, delete_faces, extrude_faces, set_material, set_crease ("Nodes that change a selection")
         selection_nodes                   -- select_tag and the other selections ("Selections")
         tag_faces_node                    -- tag_faces ("Facet tags")
         nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, stem, tube, rock piece, wind branch, leaf coordinate

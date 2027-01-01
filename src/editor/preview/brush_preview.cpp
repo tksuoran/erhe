@@ -7,6 +7,7 @@
 #include "editor_log.hpp"
 #include "brushes/brush.hpp"
 #include "config/generated/editor_settings_config.hpp"
+#include "config/generated/mesh_component_style.hpp"
 #include "content_library/content_library.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
@@ -37,6 +38,8 @@
 #include "erhe_scene_renderer/shader_key.hpp"
 
 #include <fmt/format.h>
+
+#include <array>
 
 namespace editor {
 
@@ -120,6 +123,19 @@ void Brush_preview::make_preview_scene()
         }
     );
 
+    // The color of selected mesh components, the same from every side.
+    m_highlight_material = std::make_shared<erhe::primitive::Material>(
+        erhe::primitive::Material_create_info{
+            .name = "Highlight preview material",
+            .values = {
+                .base_color = glm::vec3{0.0f},
+                .roughness  = glm::vec2{1.0f, 1.0f},
+                .metallic   = 0.0f,
+                .emissive   = glm::vec3{Mesh_component_style{}.edge_color}
+            }
+        }
+    );
+
     {
         // R5.2b explicit definition registration: the preview scene's
         // library owns the preview materials (this Scene_root is part-owned
@@ -130,6 +146,7 @@ void Brush_preview::make_preview_scene()
         std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{content_library->mutex};
         content_library->add(m_material);
         content_library->add(m_headlight_material);
+        content_library->add(m_highlight_material);
     }
 
     // A Camera is a prim (doc/erhe/usd_compatibility_design.md C5): it carries its
@@ -299,6 +316,26 @@ void Brush_preview::render_preview(
         std::span<const std::shared_ptr<erhe::primitive::Primitive>>{&primitive, 1},
         std::span<const std::shared_ptr<erhe::primitive::Material>>{&render_material, 1},
         orientation, headlight_shading ? Preview_lighting::headlight : Preview_lighting::key_and_fill, edge_lines
+    );
+}
+
+void Brush_preview::render_node_preview(
+    erhe::graphics::Command_buffer&                    command_buffer,
+    const std::shared_ptr<erhe::graphics::Texture>&    texture,
+    const std::shared_ptr<erhe::primitive::Primitive>& primitive,
+    const std::shared_ptr<erhe::primitive::Primitive>& highlight,
+    const glm::quat&                                   orientation,
+    const Preview_edge_lines_config*                   edge_lines
+)
+{
+    const std::array<std::shared_ptr<erhe::primitive::Primitive>, 2> primitives{primitive, highlight};
+    const std::array<std::shared_ptr<erhe::primitive::Material>, 2>  materials {m_headlight_material, m_highlight_material};
+    const std::size_t                                                count = highlight ? 2 : 1;
+    render_primitives(
+        command_buffer, texture, 0,
+        std::span<const std::shared_ptr<erhe::primitive::Primitive>>{primitives}.first(count),
+        std::span<const std::shared_ptr<erhe::primitive::Material>>{materials}.first(count),
+        orientation, Preview_lighting::headlight, edge_lines
     );
 }
 

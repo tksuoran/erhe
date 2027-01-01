@@ -37,6 +37,7 @@ class IGeometry_graph_owner;
 class Operation;
 class Render_geometries;
 class Scene_root;
+class Preview_highlight;
 class Taken_elements;
 
 // Applies the Geometry::process() flags every generator / operation node
@@ -275,6 +276,10 @@ public:
     void build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Render_geometries& render_geometries, Sdf_raymarch_renderer* renderer);
     void take_preview(Geometry_graph_node& from);
     [[nodiscard]] auto get_preview_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&;
+    // The edges of the highlight, drawn beside the preview primitive; null without.
+    [[nodiscard]] auto get_preview_highlight_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&;
+    // How many elements of a selection the preview highlights.
+    [[nodiscard]] auto get_preview_highlight_count() const -> std::size_t;
     // What a node with a selection input took of its mesh, while it has a preview; null for the other nodes.
     [[nodiscard]] auto get_preview_elements() const -> const std::shared_ptr<const Taken_elements>&;
     // The raymarched thumbnail of an sdf_function on output 0 (Sdf_raymarch_renderer);
@@ -354,6 +359,8 @@ protected:
 
     // What the preview shows: the first geometry, part or region output, the last two as a mesh. On the evaluation worker.
     [[nodiscard]] virtual auto make_preview_payload() -> Geometry_payload;
+    // What the preview highlights, called after make_preview_payload() when it gave a mesh.
+    [[nodiscard]] virtual auto make_preview_highlight() const -> Preview_highlight;
 
     // Whether a mesh can be drawn; if not, sets the mesh problem.
     [[nodiscard]] auto check_drawable(const Geometry_payload& payload) -> bool;
@@ -379,6 +386,8 @@ protected:
     std::optional<double>         m_evaluate_ms; // shadow side until adopt_evaluation_state()
     std::optional<double>         m_preview_ms;
     std::shared_ptr<erhe::primitive::Primitive> m_preview_primitive;
+    std::shared_ptr<erhe::primitive::Primitive> m_preview_highlight_primitive;
+    std::size_t                                 m_preview_highlight_count{0};
     std::shared_ptr<const Taken_elements>       m_preview_elements; // for a node with a selection input; kept and dropped as the preview is
     std::shared_ptr<erhe::graphics::Texture>    m_preview_texture;
     Sdf_raymarch_source                         m_preview_sdf;

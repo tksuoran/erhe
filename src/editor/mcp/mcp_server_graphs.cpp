@@ -998,6 +998,9 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 }
                 node.add_payload_bytes(counted_geometries, geometry_bytes);
                 const std::shared_ptr<erhe::primitive::Primitive>& preview_primitive = node.get_preview_primitive();
+                if (const std::shared_ptr<erhe::primitive::Primitive>& highlight = node.get_preview_highlight_primitive(); highlight) {
+                    preview_buffer_bytes += get_primitive_gpu_bytes(*highlight);
+                }
                 if (preview_primitive && counted_previews.insert(preview_primitive.get()).second) {
                     add_primitive_geometry_bytes(*preview_primitive, counted_preview_geometries, preview_geometry_bytes);
                     preview_buffer_bytes += get_primitive_gpu_bytes(*preview_primitive);
@@ -1005,7 +1008,9 @@ auto Mcp_server::query_geometry_graph_memory(const json& args) -> std::string
                 preview_count         += node.has_preview() ? 1 : 0;
                 preview_texture_count += node.get_preview_texture() ? 1 : 0;
                 if (is_shown && node.has_preview() && (node.get_preview_draw().display_size > 0.0f)) {
-                    previews.push_back(preview_json(node));
+                    json preview = preview_json(node);
+                    preview["highlighted_count"] = node.get_preview_highlight_count(); // elements of its selection
+                    previews.push_back(std::move(preview));
                 }
             });
             // The published products: CPU geometry, GPU buffers, ray tracing. The collision shape is not counted.

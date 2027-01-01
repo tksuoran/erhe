@@ -5,7 +5,10 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/selection_consumer_node.hpp"
+#include "geometry_graph/preview_highlight.hpp"
 #include "geometry_graph/selection_input.hpp"
+#include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -22,6 +25,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -418,7 +423,7 @@ TEST(Selection_nodes, a_group_holds_them)
     EXPECT_EQ(instance.get_result().meshes.size(), 1u);
 }
 
-// The nodes that bevel, inset and delete what a selection takes (doc/editor/geometry_nodes.md "Bevel, inset and delete").
+// doc/editor/geometry_nodes.md "Nodes that change a selection"
 
 namespace {
 
@@ -557,12 +562,219 @@ TEST(Selection_consumers, delete_faces)
     EXPECT_FALSE(unlinked.get_output(0).has_value());
 }
 
+TEST(Selection_consumers, extrude_faces)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box");
+    Geometry_graph_node& top    = test.add("select_tag");
+    const double         volume = get_report(*test.get_mesh(box)).volume.value_or(0.0);
+    const std::size_t    rim    = test.get_edges(test.add("select_outline", json::object(), {{"a", &top}}), *test.get_mesh(box)).size();
+    const std::size_t    faces  = count_facets(*test.get_mesh(box), "top");
+    for (const float distance : {0.25f, -0.25f}) {
+        Geometry_graph_node& node = test.add("extrude_faces", {{"distance", distance}}, {{"geometry", &box}, {"selection", &top}});
+        const std::shared_ptr<Geometry> mesh = test.get_mesh(node);
+        EXPECT_EQ(test.get_warnings(node), Texts{});
+        EXPECT_TRUE(get_report(*mesh).closed);
+        EXPECT_EQ(get_report(*mesh).inconsistent_edge_count, 0u);
+        EXPECT_NEAR(get_report(*mesh).volume.value_or(0.0), volume + distance, 1.0e-5); // a box of 1 x 1 x 1
+        EXPECT_EQ(count_facets(*mesh, "side"), rim);
+        EXPECT_EQ(count_facets(*mesh, "top"), faces);
+        // Flat faces and walls, each corner with its normal.
+        EXPECT_EQ(node.get_output(0).normal_style, erhe::primitive::Normal_style::corner_normals);
+        for (const GEO::index_t corner : mesh->get_mesh().facet_corners) {
+            const GEO::vec3f normal = mesh->get_attributes().corner_normal.get(corner);
+            EXPECT_NEAR(std::max({std::abs(normal.x), std::abs(normal.y), std::abs(normal.z)}), 1.0f, 1.0e-5f);
+        }
+    }
+    EXPECT_EQ(count_facets(*test.get_mesh(box), "side"), 0u); // the source stays
+
+    // The modes, with the four sides of a plate with a hole, whose corners keep the distance.
+    Geometry_graph_node& plate = test.add_plate();
+    Geometry_graph_node& walls = test.add("select_tag", {{"tag", "side"}});
+    const double         area  = get_report(*test.get_mesh(plate)).volume.value_or(0.0) / 0.5;
+    Geometry_graph_node& wide  = test.add("extrude_faces", {{"distance", 0.5f}}, {{"geometry", &plate}, {"selection", &walls}});
+    EXPECT_TRUE(get_report(*test.get_mesh(wide)).closed);
+    EXPECT_NEAR(get_report(*test.get_mesh(wide)).volume.value_or(0.0), (area - 2.0 + (3.0 * 2.0)) * 0.5, 1.0e-4); // 2 x 1 becomes 3 x 2
+    Geometry_graph_node& each = test.add("extrude_faces", {{"distance", 0.5f}, {"mode", "individual"}}, {{"geometry", &plate}, {"selection", &walls}});
+    EXPECT_TRUE(get_report(*test.get_mesh(each)).closed);
+    EXPECT_NEAR(get_report(*test.get_mesh(each)).volume.value_or(0.0), (area + (2.0 * 1.0) + (2.0 * 0.5)) * 0.5, 1.0e-4); // without the corners
+    Geometry_graph_node& lifted = test.add("extrude_faces", {{"distance", 0.5f}, {"mode", "vector"}, {"direction", {0.0f, 3.0f, 0.0f}}}, {{"geometry", &plate}, {"selection", &top}});
+    EXPECT_TRUE(get_report(*test.get_mesh(lifted)).closed);
+    EXPECT_NEAR(get_report(*test.get_mesh(lifted)).volume.value_or(0.0), area, 1.0e-4); // of the length 0.5, whatever that of the vector
+
+    // No link: all faces. Those of an open mesh leave it open.
+    Geometry_graph_node& all = test.add("extrude_faces", {{"distance", 0.5f}}, {{"geometry", &box}});
+    EXPECT_NEAR(get_report(*test.get_mesh(all)).volume.value_or(0.0), 8.0, 1.0e-4);
+    Geometry_graph_node& open  = test.add("delete_faces",  json::object(),      {{"geometry", &box}, {"selection", &top}});
+    Geometry_graph_node& shell = test.add("extrude_faces", {{"distance", 0.1f}}, {{"geometry", &open}});
+    EXPECT_EQ(get_report(*test.get_mesh(shell)).boundary_edge_count, get_report(*test.get_mesh(open)).boundary_edge_count);
+    EXPECT_EQ(get_report(*test.get_mesh(shell)).non_manifold_edge_count, 0u);
+}
+
+TEST(Selection_consumers, set_material)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box", {{"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& top    = test.add("select_tag");
+    Geometry_graph_node& bottom = test.add("select_tag", {{"tag", "bottom"}});
+    Geometry_graph_node& first  = test.add("set_material", {{"slot", 2}}, {{"geometry", &box}, {"selection", &top}});
+    Geometry_graph_node& second = test.add("set_material", {{"slot", 1}}, {{"geometry", &first}, {"selection", &bottom}});
+    EXPECT_EQ(test.get_warnings(second), Texts{});
+    const auto count_slot = [](const GEO::Mesh& mesh, const uint32_t slot) {
+        std::vector<uint32_t> slots;
+        editor::read_kit_facet_slots(mesh, slots);
+        return std::ranges::count(slots, slot);
+    };
+    const GEO::Mesh& mesh = test.get_mesh(second)->get_mesh();
+    EXPECT_EQ(count_slot(mesh, 2), 1);
+    EXPECT_EQ(count_slot(mesh, 1), 1);
+    EXPECT_EQ(count_slot(mesh, 0), 4);
+    EXPECT_FALSE(test.get_mesh(box)->get_mesh().facets.attributes().is_defined(editor::c_kit_slot_attribute)); // the source stays
+    EXPECT_EQ(second.get_output(0).normal_style, box.get_output(0).normal_style);
+
+    // Geometry Part takes them, also through an extrusion, whose walls have the slot of their face.
+    Geometry_graph_node& higher = test.add("extrude_faces", json::object(), {{"geometry", &second}, {"selection", &top}});
+    EXPECT_EQ(count_slot(test.get_mesh(higher)->get_mesh(), 2), 5);
+    Geometry_graph_node& part   = test.add("geometry_part", {{"slots", "of_facets"}}, {{"geometry", &higher}});
+    Geometry_graph_node& again  = test.add("part_to_geometry", json::object(), {{"part", &part}});
+    EXPECT_EQ(count_slot(test.get_mesh(again)->get_mesh(), 2), 5);
+    EXPECT_EQ(part.get_output(0).get_part()->get_slot_count(), 3u);
+
+    // Nodes that keep the faces keep the slots; a bevel makes a new mesh without.
+    Geometry_graph_node& moved  = test.add("transform", {{"translation", {3.0f, 0.0f, 0.0f}}}, {{"in", &second}});
+    Geometry_graph_node& joined = test.add("join",      json::object(), {{"in", &box}, {"in", &moved}});
+    Geometry_graph_node& named  = test.add("tag_faces", json::object(), {{"geometry", &joined}});
+    Geometry_graph_node& sharp  = test.add("set_crease", json::object(), {{"geometry", &named}});
+    Geometry_graph_node& mapped = test.add("kit_map",   json::object(), {{"in", &sharp}});
+    Geometry_graph_node& copies = test.add("repeat",    {{"count", 2}}, {{"in", &mapped}});
+    for (Geometry_graph_node* const node : {&moved, &joined, &named, &sharp, &mapped}) {
+        EXPECT_EQ(count_slot(test.get_mesh(*node)->get_mesh(), 2), 1) << node->get_name();
+        EXPECT_EQ(count_slot(test.get_mesh(*node)->get_mesh(), 1), 1) << node->get_name();
+    }
+    EXPECT_EQ(count_slot(test.get_mesh(test.add("realize", json::object(), {{"instances", &copies}}))->get_mesh(), 2), 2);
+    Geometry_graph_node& bevel = test.add("bevel_edges", json::object(), {{"geometry", &second}, {"selection", &top}});
+    EXPECT_EQ(count_slot(test.get_mesh(bevel)->get_mesh(), 2), 0);
+}
+
+TEST(Selection_consumers, set_crease)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box", {{"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& top    = test.add("select_tag");
+    Geometry_graph_node& crease = test.add("set_crease", {{"sharpness", 10.0f}}, {{"geometry", &box}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(crease), Texts{});
+    const auto count_creases = [](const Geometry& geometry) {
+        std::size_t count = 0;
+        for (const GEO::index_t edge : geometry.get_mesh().edges) {
+            count += geometry.get_attributes().edge_sharpness.has(edge) ? 1 : 0;
+        }
+        return count;
+    };
+    EXPECT_EQ(count_creases(*test.get_mesh(crease)), 4u);
+    EXPECT_EQ(count_creases(*test.get_mesh(box)), 0u); // the source stays
+
+    // The rim of the top stays at its height after a subdivision, and the box without creases rounds there.
+    const auto get_highest = [&test](Geometry_graph_node& source) {
+        const std::shared_ptr<Geometry> round = test.get_mesh(test.add("subdivide", {{"iterations", 3}}, {{"in", &source}}));
+        EXPECT_TRUE(get_report(*round).closed);
+        float highest = -1000.0f;
+        for (const GEO::index_t vertex : round->get_mesh().vertices) {
+            highest = std::max(highest, erhe::geometry::get_pointf(round->get_mesh().vertices, vertex).y);
+        }
+        return std::pair{highest, get_report(*round).volume.value_or(0.0)};
+    };
+    EXPECT_NEAR(get_highest(crease).first, 0.5f, 1.0e-5f);
+    EXPECT_LT(get_highest(box).first, 0.45f);
+    EXPECT_GT(get_highest(crease).second, get_highest(box).second);
+    Geometry_graph_node& every = test.add("set_crease", {{"sharpness", 10.0f}}, {{"geometry", &box}});
+    EXPECT_NEAR(get_highest(every).second, 1.0, 1.0e-5); // still the box
+
+    // 0 takes them away.
+    Geometry_graph_node& none = test.add("set_crease", {{"sharpness", 0.0f}}, {{"geometry", &crease}, {"selection", &top}});
+    EXPECT_EQ(count_creases(*test.get_mesh(none)), 0u);
+    EXPECT_EQ(get_highest(none), get_highest(box));
+}
+
+// What the preview of each node highlights. The faces a node keeps have their old index in its result.
+TEST(Selection_consumers, highlight_of_the_preview)
+{
+    class Preview_access : public Geometry_graph_node
+    {
+    public:
+        static auto make(Geometry_graph_node& node) -> editor::Preview_highlight
+        {
+            const auto payload = &Preview_access::make_preview_payload;
+            static_cast<void>((node.*payload)());
+            const auto highlight = &Preview_access::make_preview_highlight;
+            return (node.*highlight)();
+        }
+    };
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box");
+    Geometry_graph_node& top    = test.add("select_tag");
+    const std::shared_ptr<Geometry> source = test.get_mesh(box);
+    const std::vector<GEO::index_t> facets = test.get_facets(top, *source);
+    for (const char* const type : {"tag_faces", "inset_faces", "extrude_faces", "set_material"}) {
+        for (const json& parameters : {json::object(), json{{"mode", "individual"}}}) {
+            if (parameters.contains("mode") && (std::string_view{type} != "inset_faces") && (std::string_view{type} != "extrude_faces")) {
+                continue;
+            }
+            Geometry_graph_node&            node      = test.add(type, parameters, {{"geometry", &box}, {"selection", &top}});
+            const std::shared_ptr<Geometry> result    = test.get_mesh(node);
+            EXPECT_FALSE(node.get_preview_elements()); // evaluated hidden; taken anew for the preview
+            const editor::Preview_highlight highlight = Preview_access::make(node);
+            EXPECT_EQ(highlight.facets, facets) << type;
+            EXPECT_TRUE(highlight.edges.empty()) << type;
+            EXPECT_EQ(highlight.taken_count, facets.size());
+            const uint64_t mask = result->get_facet_tag_names().get_mask("top") | result->get_facet_tag_names().get_mask("rim");
+            for (const GEO::index_t facet : facets) {
+                EXPECT_EQ(result->get_facet_tags()[facet] & mask, result->get_facet_tag_names().get_mask("top")) << type;
+            }
+        }
+    }
+    const std::vector<Selection_edge> edges = test.get_edges(top, *source);
+    for (const char* const type : {"bevel_edges", "set_crease"}) {
+        Geometry_graph_node& node = test.add(type, json::object(), {{"geometry", &box}, {"selection", &top}});
+        static_cast<void>(test.get_mesh(node));
+        const editor::Preview_highlight highlight = Preview_access::make(node);
+        EXPECT_EQ(highlight.edges, edges) << type;
+        EXPECT_EQ(highlight.edge_geometry, source);
+        EXPECT_TRUE(highlight.facets.empty());
+    }
+    // Where the faces are gone: their outline.
+    Geometry_graph_node& deleted = test.add("delete_faces", json::object(), {{"geometry", &box}, {"selection", &top}});
+    static_cast<void>(test.get_mesh(deleted));
+    EXPECT_EQ(Preview_access::make(deleted).edges, test.get_edges(test.add("select_outline", json::object(), {{"a", &top}}), *source));
+    EXPECT_EQ(Preview_access::make(deleted).taken_count, facets.size());
+    // All without a selection, and nothing with an empty one, have no highlight.
+    for (const Links& links : {Links{{"geometry", &box}}, Links{{"geometry", &box}, {"selection", &test.add("select_tag", {{"tag", "lid"}})}}}) {
+        Geometry_graph_node& node = test.add("extrude_faces", json::object(), links);
+        static_cast<void>(test.get_mesh(node));
+        const editor::Preview_highlight highlight = Preview_access::make(node);
+        EXPECT_TRUE(highlight.facets.empty() && highlight.edges.empty());
+        EXPECT_EQ(highlight.taken_count, 0u);
+    }
+
+    const std::shared_ptr<Geometry> bars = editor::make_edge_bars(*source, edges);
+    ASSERT_TRUE(bars);
+    EXPECT_EQ(bars->get_mesh().facets.nb(), 6 * edges.size());
+    bars->process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});
+    EXPECT_TRUE(get_report(*bars).closed);
+    EXPECT_GT(get_report(*bars).volume.value_or(0.0), 0.0); // the sides look outward
+    EXPECT_FALSE(editor::make_edge_bars(*source, {}));
+    const std::shared_ptr<Geometry> tinted = editor::make_tinted_geometry(*source, facets);
+    for (const GEO::index_t facet : source->get_mesh().facets) {
+        EXPECT_EQ(tinted->get_attributes().corner_color_0.has(tinted->get_mesh().facets.corners_begin(facet)), std::ranges::find(facets, facet) != facets.end());
+    }
+    EXPECT_FALSE(source->get_attributes().corner_color_0.has(0));
+}
+
 TEST(Selection_consumers, an_empty_selection_gives_the_input_on)
 {
     Selection_graph      test;
     Geometry_graph_node& box = test.add("mesh_box");
     Geometry_graph_node& lid = test.add("select_tag", {{"tag", "lid"}});
-    for (const char* const type : {"bevel_edges", "inset_faces", "delete_faces"}) {
+    for (const char* const type : {"bevel_edges", "inset_faces", "delete_faces", "extrude_faces", "set_material", "set_crease"}) {
         Geometry_graph_node& node = test.add(type, json::object(), {{"geometry", &box}, {"selection", &lid}});
         EXPECT_EQ(test.get_mesh(node), test.get_mesh(box)) << type;
         const Texts warnings = test.get_warnings(node);
@@ -586,19 +798,30 @@ TEST(Selection_consumers, wrong_values_are_refused)
     EXPECT_NE(refuse_parameter("inset_faces",  {{"thickness", 0.0f}}),   "");
     EXPECT_NE(refuse_parameter("inset_faces",  {{"mode", "both"}}),      "");
     EXPECT_NE(refuse_parameter("delete_faces", {{"mode", "faces"}}),     "");
+    EXPECT_EQ(refuse_parameter("extrude_faces", {{"distance", 0.0f}}),   "The distance is 0, which makes side faces without area");
+    EXPECT_NE(refuse_parameter("extrude_faces", {{"mode", "both"}}),     "");
+    EXPECT_EQ(refuse_parameter("extrude_faces", {{"mode", "vector"}, {"direction", {0.0f, 0.0f, 0.0f}}}), "The direction is 0, 0, 0, which is no direction");
+    EXPECT_EQ(refuse_parameter("extrude_faces", {{"direction", {0.0f, 0.0f, 0.0f}}}), ""); // not used
+    EXPECT_NE(refuse_parameter("set_material", {{"slot", 16}}),          "");
+    EXPECT_NE(refuse_parameter("set_material", {{"slot", -1}}),          "");
+    EXPECT_EQ(refuse_parameter("set_crease",   {{"sharpness", -1.0f}}),  "The sharpness is -1; it takes 0 to 100");
 
     // Of a link, also with a selection that takes nothing.
     Geometry_graph_node& negative = test.add("float", {{"value", -1.0f}});
     for (const auto& [type, pin, reason] : {
         std::tuple{"bevel_edges", "width",     "The width is -1; it takes more than 0"},
         std::tuple{"bevel_edges", "profile",   "The profile is -1; it takes 0 to 1"},
-        std::tuple{"inset_faces", "thickness", "The thickness is -1; it takes 0 or more"}
+        std::tuple{"inset_faces", "thickness", "The thickness is -1; it takes 0 or more"},
+        std::tuple{"set_crease",  "sharpness", "The sharpness is -1; it takes 0 to 100"}
     }) {
         Geometry_graph_node& node = test.add(type, json::object(), {{"geometry", &box}, {"selection", &test.add("select_tag", {{"tag", "lid"}})}, {pin, &negative}});
         EXPECT_EQ(test.get_warnings(node), Texts{reason});
         EXPECT_EQ(node.get_evaluation_problem(), reason);
         EXPECT_FALSE(node.get_output(0).has_value());
     }
+    Geometry_graph_node& slot = test.add("set_material", json::object(), {{"geometry", &box}, {"slot", &test.add("integer", {{"value", 16}})}});
+    EXPECT_EQ(test.get_warnings(slot), Texts{"The slot is 16; it takes 0 to 15"});
+    EXPECT_FALSE(slot.get_output(0).has_value());
 }
 
 TEST(Selection_consumers, equal_meshes_on_every_thread)
@@ -610,7 +833,8 @@ TEST(Selection_consumers, equal_meshes_on_every_thread)
         return {
             editor::test::get_mesh_content(*test.get_mesh(test.add("bevel_edges",  {{"width", 0.02f}, {"segments", 2}}, {{"geometry", &plate}, {"selection", &top}}))),
             editor::test::get_mesh_content(*test.get_mesh(test.add("inset_faces",  {{"depth", -0.05f}, {"thickness", 0.02f}}, {{"geometry", &plate}, {"selection", &top}}))),
-            editor::test::get_mesh_content(*test.get_mesh(test.add("delete_faces", json::object(), {{"geometry", &plate}, {"selection", &top}})))
+            editor::test::get_mesh_content(*test.get_mesh(test.add("delete_faces", json::object(), {{"geometry", &plate}, {"selection", &top}}))),
+            editor::test::get_mesh_content(*test.get_mesh(test.add("extrude_faces", {{"distance", 0.1f}}, {{"geometry", &plate}, {"selection", &top}, {"selection", &test.add("select_tag", {{"tag", "side"}})}})))
         };
     };
     const std::vector<editor::test::Mesh_content>        expected = make_meshes();

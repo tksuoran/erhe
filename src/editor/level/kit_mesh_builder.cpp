@@ -1673,6 +1673,18 @@ auto Kit_mesh_copy::get_highest_slot() const -> uint32_t
     return facet_slots.empty() ? 0u : *std::ranges::max_element(facet_slots);
 }
 
+void set_kit_facet_slots(GEO::Mesh& mesh, const std::span<const GEO::index_t> facets, const uint32_t slot)
+{
+    const bool                   is_new = !mesh.facets.attributes().is_defined(c_kit_slot_attribute);
+    GEO::Attribute<GEO::index_t> slots{mesh.facets.attributes(), c_kit_slot_attribute};
+    if (is_new) {
+        slots.fill(0);
+    }
+    for (const GEO::index_t facet : facets) {
+        slots[facet] = static_cast<GEO::index_t>(slot);
+    }
+}
+
 void read_kit_facet_slots(const GEO::Mesh& mesh, std::vector<uint32_t>& out_slots)
 {
     out_slots.assign(mesh.facets.nb(), 0u);

@@ -1,6 +1,7 @@
 #include "transform/mesh_component_extrude.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/operation/extrude_faces.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -16,31 +17,6 @@ using erhe::geometry::set_pointf;
 using erhe::geometry::mesh_facet_normalf;
 
 namespace {
-
-// True when the directed edge (va, vb) is on the boundary of the selected facet set:
-// the edge is shared by at most one selected facet (its other side, if any, is an
-// unselected facet or the open mesh boundary). Edges shared by two selected facets are
-// interior and stay welded.
-auto is_boundary_edge(
-    const Geometry&               source,
-    const GEO::index_t            va,
-    const GEO::index_t            vb,
-    const std::set<GEO::index_t>& selected_facets
-) -> bool
-{
-    const GEO::index_t edge = source.get_edge(va, vb);
-    if (edge == GEO::NO_EDGE) {
-        return true;
-    }
-    const std::span<const GEO::index_t> facets = source.get_edge_facets(edge);
-    int selected_count = 0;
-    for (const GEO::index_t facet : facets) {
-        if (selected_facets.count(facet) != 0) {
-            ++selected_count;
-        }
-    }
-    return selected_count < 2;
-}
 
 // Orient (a, b) to match the traversal direction of an adjacent source facet, so the
 // bridge quad (a, b, dup[b], dup[a]) winds consistently with the surrounding surface.
@@ -375,68 +351,11 @@ auto extrude_mesh_components(
             break;
         }
         case Mesh_component_mode::face: {
-            // 1. Collect directed boundary edges (a -> b in a selected facet's corner
-            //    order) and the boundary vertex set, from the source connectivity.
-            const GEO::Mesh&                                  src_mesh = source.get_mesh();
-            std::vector<std::pair<GEO::index_t, GEO::index_t>> boundary_edges;
-            std::set<GEO::index_t>                             boundary_vertices;
-            for (const GEO::index_t facet : selected_facets) {
-                const GEO::index_t corner_begin = src_mesh.facets.corners_begin(facet);
-                const GEO::index_t corner_end   = src_mesh.facets.corners_end(facet);
-                const GEO::index_t corner_count = corner_end - corner_begin;
-                for (GEO::index_t i = 0; i < corner_count; ++i) {
-                    const GEO::index_t va = src_mesh.facet_corners.vertex(corner_begin + i);
-                    const GEO::index_t vb = src_mesh.facet_corners.vertex(corner_begin + ((i + 1) % corner_count));
-                    if (is_boundary_edge(source, va, vb, selected_facets)) {
-                        boundary_edges.emplace_back(va, vb);
-                        boundary_vertices.insert(va);
-                        boundary_vertices.insert(vb);
-                    }
-                }
-            }
-
-            // 2. Duplicate the boundary vertices.
-            for (const GEO::index_t vertex : boundary_vertices) {
-                duplicate(vertex);
-            }
-
-            // 3. Re-point the selected facets: boundary-vertex corners take the
-            //    duplicate; interior-vertex corners are left and move directly.
-            std::set<GEO::index_t> interior_vertices;
-            for (const GEO::index_t facet : selected_facets) {
-                const GEO::index_t corner_begin = mesh.facets.corners_begin(facet);
-                const GEO::index_t corner_end   = mesh.facets.corners_end(facet);
-                const GEO::index_t corner_count = corner_end - corner_begin;
-                for (GEO::index_t i = 0; i < corner_count; ++i) {
-                    const GEO::index_t corner = corner_begin + i;
-                    const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
-                    const auto         it     = duplicate_of.find(vertex);
-                    if (it != duplicate_of.end()) {
-                        mesh.facets.set_vertex(facet, i, it->second);
-                    } else {
-                        interior_vertices.insert(vertex);
-                    }
-                }
-            }
-            for (const GEO::index_t vertex : interior_vertices) {
-                result.moved_vertices.push_back(vertex);
-                moved_origin.push_back(vertex);
-            }
-
-            // 4. Bridge quads (a, b, dup[b], dup[a]) along each boundary edge.
-            for (const std::pair<GEO::index_t, GEO::index_t>& boundary_edge : boundary_edges) {
-                const GEO::index_t a     = boundary_edge.first;
-                const GEO::index_t b     = boundary_edge.second;
-                const GEO::index_t a_dup = duplicate_of.at(a);
-                const GEO::index_t b_dup = duplicate_of.at(b);
-                const GEO::index_t facet = mesh.facets.create_polygon(4);
-                mesh.facets.set_vertex(facet, 0, a);
-                mesh.facets.set_vertex(facet, 1, b);
-                mesh.facets.set_vertex(facet, 2, b_dup);
-                mesh.facets.set_vertex(facet, 3, a_dup);
-            }
-
-            // 5. The selected facets keep their indices (now re-pointed) and stay selected.
+            erhe::geometry::operation::Detached_facets detached = erhe::geometry::operation::detach_facets_with_walls(
+                source, *result.geometry, selected_facets, erhe::geometry::operation::Extrude_sharing::vertex
+            );
+            result.moved_vertices = std::move(detached.moved_vertices);
+            moved_origin          = std::move(detached.origins);
             result.selection_facets = selected_facets;
             break;
         }

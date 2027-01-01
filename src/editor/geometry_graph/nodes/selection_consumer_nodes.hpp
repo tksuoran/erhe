@@ -3,8 +3,11 @@
 #include "geometry_graph/nodes/selection_consumer_node.hpp"
 
 #include "erhe_geometry/operation/bevel_edges.hpp"
+#include "erhe_geometry/operation/extrude_faces.hpp"
 
-// The mesh operations that work on a selection (doc/editor/geometry_nodes.md "Bevel, inset and delete").
+#include <glm/glm.hpp>
+
+// The mesh operations that work on a selection (doc/editor/geometry_nodes.md "Nodes that change a selection").
 
 namespace editor {
 
@@ -85,8 +88,77 @@ public:
 
 private:
     [[nodiscard]] auto get_unlinked_selection() const -> Unlinked_selection override { return Unlinked_selection::refused; }
+    [[nodiscard]] auto get_taken_faces() const -> Taken_faces override { return Taken_faces::removed; }
     [[nodiscard]] auto make(const erhe::geometry::Geometry& source, const Taken_elements& taken) const -> Made override;
     void parameters_imgui() override {}
+};
+
+class Extrude_faces_node : public Selection_consumer_node
+{
+public:
+    Extrude_faces_node();
+
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+private:
+    class Fields
+    {
+    public:
+        float                                   distance {0.1f};
+        erhe::geometry::operation::Extrude_mode mode     {erhe::geometry::operation::Extrude_mode::region};
+        glm::vec3                               direction{0.0f, 1.0f, 0.0f}; // of Extrude_mode::vector, of any length
+    };
+
+    [[nodiscard]] auto check_values() const -> std::string override;
+    [[nodiscard]] auto make(const erhe::geometry::Geometry& source, const Taken_elements& taken) const -> Made override;
+    void parameters_imgui() override;
+    [[nodiscard]] static auto read_fields(const nlohmann::json& in, Fields& io_fields) -> std::string;
+    [[nodiscard]] static auto check_fields(const Fields& fields) -> std::string;
+    [[nodiscard]] auto get_used() const -> Fields;
+
+    Fields m_fields;
+};
+
+// Gives the faces a material slot of a level kit shape.
+class Set_material_node : public Selection_consumer_node
+{
+public:
+    Set_material_node();
+
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+private:
+    [[nodiscard]] auto check_values() const -> std::string override;
+    [[nodiscard]] auto make(const erhe::geometry::Geometry& source, const Taken_elements& taken) const -> Made override;
+    void parameters_imgui() override;
+    [[nodiscard]] static auto read_slot(const nlohmann::json& in, int& io_slot) -> std::string;
+    [[nodiscard]] auto get_used() const -> int;
+
+    int m_slot{0};
+};
+
+// Gives the edges the sharpness that a Catmull-Clark subdivision reads.
+class Set_crease_node : public Selection_consumer_node
+{
+public:
+    Set_crease_node();
+
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+private:
+    [[nodiscard]] auto check_values() const -> std::string override;
+    [[nodiscard]] auto make(const erhe::geometry::Geometry& source, const Taken_elements& taken) const -> Made override;
+    void parameters_imgui() override;
+    [[nodiscard]] static auto read_sharpness(const nlohmann::json& in, float& io_sharpness) -> std::string;
+    [[nodiscard]] auto get_used() const -> float;
+
+    float m_sharpness{1.0f};
 };
 
 } // namespace editor

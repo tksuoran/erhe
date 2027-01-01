@@ -105,6 +105,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../mesh_reports.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../graph_mesh_serialization.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../preview_highlight.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../render_geometries.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../selection_input.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/block_part_node.cpp

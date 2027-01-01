@@ -23,7 +23,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   seam. **Tag Faces** adds your own, and the Geometry Spreadsheet lists them.
 - Geometry graph **Selections** say which faces or edges a node takes: **Select Tag**, **Normal**, **Slope**, **Sharp**, **Boundary**, **Between**,
   **Outline** and **All**, put together with **Select Combine**. **Tag Faces** takes one, and tags those faces alone.
-- Geometry graph nodes **Bevel Edges**, **Inset Faces** and **Delete Faces** work on the edges or faces of a selection.
+- Geometry graph nodes **Bevel Edges**, **Inset Faces**, **Delete Faces** and **Extrude Faces** work on the edges or faces of a selection. **Set
+  Material** gives faces a material slot of a level kit shape, and **Set Crease** keeps edges sharp in a Catmull-Clark subdivision. The preview
+  of each shows what its selection takes.
 - Level kit shape **Wall with a row of windows** (`architecture.window_row`): as many windows as you ask for and the wall has room for, with flat
   heads, rounded corners or round arches by one radius, and sill boards if you give them a depth.
 - Three more demonstration graphs to load in a Group node and change: `res/editor/graphs/demo/region_booleans.json`, `region_offset_fillet.json`
@@ -59,6 +61,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::geometry`: `Selection_rule` (`selection_rule.hpp`) describes facets or edges of a mesh by tag, normal, slope, sharpness, boundary, or where two
   selections meet, with and / or / without / not; `evaluate_facets()` and `evaluate_edges()` apply it (`doc/erhe/geometry.md` "Selection rules").
   `Geometry::add_facet_tag()` also takes a list of facets.
+- `erhe::geometry`: `operation::extrude_faces()` (`operation/extrude_faces.hpp`) moves facets along their normals, together or each by itself, or along a
+  direction, and adds side walls; `operation::detach_facets_with_walls()` is its change of the topology alone.
 - `erhe::geometry`: `compute_mesh_clearance()` and `compute_triangle_clearance()` (`mesh_clearance.hpp`) give the least distance between two
   meshes, whether they overlap, and the closest points (`doc/erhe/geometry.md` "Mesh clearance").
 - `erhe::property`: `Sealed_write_scope`, for a reader that finishes items which the file locks (`doc/erhe/item.md` "Locks of a loaded tree").

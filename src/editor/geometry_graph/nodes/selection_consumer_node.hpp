@@ -16,6 +16,12 @@ enum class Unlinked_selection : unsigned int {
     refused
 };
 
+// Where the faces that a node took are in its result, for the highlight of the preview.
+enum class Taken_faces : unsigned int {
+    keep_index = 0, // the facets of the source are the first of the result, in their order
+    removed
+};
+
 // A node that changes the faces or edges a selection takes of its mesh (doc/editor/geometry_nodes.md "A node with a selection input").
 class Selection_consumer_node : public Mesh_value_node
 {
@@ -41,6 +47,7 @@ protected:
     };
 
     [[nodiscard]] virtual auto get_unlinked_selection() const -> Unlinked_selection { return Unlinked_selection::all; }
+    [[nodiscard]] virtual auto get_taken_faces() const -> Taken_faces { return Taken_faces::keep_index; }
     // Why the node's own values are refused, else empty; also with a selection that takes nothing.
     [[nodiscard]] virtual auto check_values() const -> std::string { return {}; }
     // A new mesh; taken is not empty. On the evaluation worker.
@@ -50,6 +57,7 @@ protected:
 
 private:
     [[nodiscard]] auto make_preview_payload() -> Geometry_payload override;
+    [[nodiscard]] auto make_preview_highlight() const -> Preview_highlight override;
     [[nodiscard]] auto check_selection() const -> std::string;
     void refuse(std::string&& reason);
 

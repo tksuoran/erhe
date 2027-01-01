@@ -2800,21 +2800,23 @@ def section_selections():
 
 
 def section_selection_consumers():
-    """bevel_edges, inset_faces and delete_faces: what each does to a box, undo and redo of every parameter, warnings, refusals,
-    save and load."""
+    """The nodes that change a selection: what each does to a box, undo and redo of every parameter, warnings, refusals, the
+    highlight of the previews, save and load."""
     S = "selection_consumers"
     sn = scene_name_of_test()
-    types = ["bevel_edges", "inset_faces", "delete_faces"]
+    types = ["bevel_edges", "inset_faces", "delete_faces", "extrude_faces", "set_material", "set_crease"]
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
     check(S, "the palette has each type", all(palette.get(name) == "Mesh Operations" for name in types), str({name: palette.get(name) for name in types}))
     fresh_graph()
     asset_name = _current_graph_name
     box, top, sides = [add_node(name)["id"] for name in ("mesh_box", "select_tag", "select_slope")]
-    bevel, inset, delete = [add_node(name)["id"] for name in types]
-    for node_id in (bevel, inset, delete):
+    bevel, inset, delete, extrude, material, crease = consumers = [add_node(name)["id"] for name in types]
+    for node_id in consumers:
         connect(box, 0, node_id, 0)
     connect(top, 0, bevel, 1)
     connect(sides, 0, inset, 1)
+    for node_id in (extrude, material, crease):
+        connect(top, 0, node_id, 1)
 
     def warnings(node_id):
         return node_by_id(get_graph(), node_id).get("warnings", [])
@@ -2824,7 +2826,7 @@ def section_selection_consumers():
         return payload.get("mesh_report", {})
 
     def counts():
-        return [geometry_counts(node_id) for node_id in (bevel, inset, delete)]
+        return [geometry_counts(node_id) for node_id in consumers]
 
     check(S, "a delete without a selection is refused", warnings(delete) == ["The input selection has no link"] and out_payload(delete) == {"type": "empty"}, str(warnings(delete)))
     connect(top, 0, delete, 1)
@@ -2834,10 +2836,25 @@ def section_selection_consumers():
     report = closed(delete)
     check(S, "a delete of the top leaves an open mesh", report.get("closed") is False and report.get("non_manifold_edge_count") == 0 and geometry_counts(delete)[1] < plain[1], str(report))
 
+    report = closed(extrude)
+    volume = closed(box)["volume"]
+    check(S, "an extrusion gives a closed mesh that is larger", report.get("closed") is True and report["volume"] > volume and warnings(extrude) == [], str(report))
+    check(S, "a material and a crease keep the mesh", counts()[4:] == [plain, plain] and warnings(material) == [] and warnings(crease) == [], str(counts()))
+    round_mesh = add_node("subdivide")["id"]
+    connect(crease, 0, round_mesh, 0)
+    creased = closed(round_mesh)["volume"]
+    set_param(crease, {"sharpness": 0.0})
+    check(S, "a crease leaves more of the box after a subdivision", creased > closed(round_mesh)["volume"], f"{creased} {closed(round_mesh)['volume']}")
+    undo()
+    mutate("geometry_graph_remove_node", {"node_id": round_mesh})
+
     edits = {
         bevel: [{"width": 0.02}, {"segments": 3}, {"profile": 0.9}, {"width_type": "width"}, {"loop_slide": False}],
         inset: [{"thickness": 0.02}, {"depth": -0.1}, {"mode": "individual"}, {"even_offset": False}, {"relative_offset": True},
                 {"boundary": False}, {"edge_rail": True}, {"outset": True}],
+        extrude: [{"distance": -0.2}, {"mode": "individual"}, {"mode": "vector"}, {"direction": [1.0, 1.0, 0.0]}],
+        material: [{"slot": 2}],
+        crease: [{"sharpness": 3.5}],
     }
     for node_id, cases in edits.items():
         wrong = []
@@ -2857,13 +2874,14 @@ def section_selection_consumers():
             undo()
         check(S, f"{node_by_id(get_graph(), node_id)['type']}: each parameter with undo and redo", not wrong, str(wrong))
 
-    for node_id, parameters in ((bevel, {"width": 0.0}), (bevel, {"segments": 40}), (inset, {"thickness": -1.0}), (delete, {"mode": "x"})):
+    for node_id, parameters in ((bevel, {"width": 0.0}), (bevel, {"segments": 40}), (inset, {"thickness": -1.0}), (delete, {"mode": "x"}),
+                                (extrude, {"distance": 0.0}), (extrude, {"mode": "x"}), (material, {"slot": 99}), (crease, {"sharpness": -1.0})):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
         check(S, f"refused: {parameters}", error is not None, str(error))
 
     set_param(top, {"tag": "lid"})
     empty = ["No face has the tag 'lid'", "The selection takes no face of the mesh"]
-    check(S, "an empty selection gives the mesh on, with a warning", counts()[2] == plain and warnings(delete) == empty and counts()[0] == plain, f"{counts()} {warnings(delete)}")
+    check(S, "an empty selection gives the mesh on, with a warning", counts() == [plain, counts()[1]] + [plain] * 4 and warnings(delete) == empty and warnings(extrude) == empty, f"{counts()} {warnings(delete)}")
     undo()
 
     connect(sides, 0, delete, 1)
@@ -2876,12 +2894,29 @@ def section_selection_consumers():
     undo()
 
     expected = counts()
-    parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in (bevel, inset, delete)]
-    for k, node_id in enumerate((box, top, sides, bevel, inset, delete)):
+    parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in consumers]
+    for k, node_id in enumerate((box, top, sides, *consumers)):
         place(node_id, (k % 3) * 420, (k // 3) * 420)
     mutate("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
     wait_frames(5)
+
+    def highlighted():
+        previews = preview_settle()[2]
+        return [previews.get(node_id, {}).get("highlighted_count") for node_id in (box, *consumers)]
+
+    faces = {tag["name"]: tag["facet_count"] for tag in node_by_id(call("get_geometry_graph", {"facet_tags": True}), box)["output_payloads"][0]["facet_tags"]}
+    rim = highlighted()[1]
+    walls = sum(faces[name] for name in ("left", "right", "front", "back"))
+    check(S, "the previews highlight what each selection takes", rim > 0 and highlighted() == [0, rim, walls, faces["top"], faces["top"], faces["top"], rim], f"{highlighted()} {faces}")
     screenshot("logs/smoke_selection_consumers.png")
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": False})
+    released = wait_release()
+    call("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    wait_memory(lambda entry: entry["shown"] and not entry["evaluation_pending"])
+    check(S, "and again when a hidden graph is shown", is_released(released) and highlighted() == [0, rim, walls, faces["top"], faces["top"], faces["top"], rim], str(highlighted()))
+    set_param(top, {"tag": "left"})
+    check(S, "the highlight follows the selection", highlighted()[3] == faces["left"], str(highlighted()))
+    undo()
     scene_path = pathlib.Path("logs/geometry_smoke/smoke_selection_consumers.glb")
     scene_path.parent.mkdir(parents=True, exist_ok=True)
     wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
@@ -2890,8 +2925,8 @@ def section_selection_consumers():
     check(S, "the saved scene loads", wait_for_scene(loaded))
     mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
     by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
-    bevel, inset, delete = [by_type[name] for name in types]
-    loaded_parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in (bevel, inset, delete)]
+    consumers = [by_type[name] for name in types]
+    loaded_parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in consumers]
     check(S, "the loaded nodes give the same meshes", counts() == expected and loaded_parameters == parameters, f"{counts()} {expected}")
     mutate("set_geometry_graph_target", {"graph_mesh": ""})
     mutate("close_scene", {"scene_name": loaded})
