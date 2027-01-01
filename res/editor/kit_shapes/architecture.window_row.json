@@ -450,7 +450,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "twice_tall",
-            "source_slot": 9
+            "source_slot": 10
         },
         {
             "sink_node": 13,
@@ -458,7 +458,7 @@
             "sink_slot": 2,
             "source_node": 12,
             "source_pin": "radius",
-            "source_slot": 6
+            "source_slot": 7
         },
         {
             "sink_node": 13,
@@ -466,7 +466,7 @@
             "sink_slot": 3,
             "source_node": 12,
             "source_pin": "chord",
-            "source_slot": 7
+            "source_slot": 8
         },
         {
             "sink_node": 14,
@@ -482,7 +482,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "first",
-            "source_slot": 8
+            "source_slot": 9
         },
         {
             "sink_node": 14,
@@ -538,7 +538,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "two_bays",
-            "source_slot": 10
+            "source_slot": 11
         },
         {
             "sink_node": 18,
@@ -570,7 +570,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "four_bays",
-            "source_slot": 11
+            "source_slot": 12
         },
         {
             "sink_node": 20,
@@ -586,7 +586,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "over",
-            "source_slot": 16
+            "source_slot": 17
         },
         {
             "sink_node": 21,
@@ -602,7 +602,7 @@
             "sink_slot": 2,
             "source_node": 12,
             "source_pin": "clip_at",
-            "source_slot": 17
+            "source_slot": 18
         },
         {
             "sink_node": 22,
@@ -658,7 +658,7 @@
             "sink_slot": 2,
             "source_node": 12,
             "source_pin": "middle",
-            "source_slot": 18
+            "source_slot": 19
         },
         {
             "sink_node": 25,
@@ -690,7 +690,7 @@
             "sink_slot": 2,
             "source_node": 12,
             "source_pin": "front",
-            "source_slot": 21
+            "source_slot": 22
         },
         {
             "sink_node": 0,
@@ -698,7 +698,7 @@
             "sink_slot": 3,
             "source_node": 12,
             "source_pin": "behind",
-            "source_slot": 22
+            "source_slot": 23
         },
         {
             "sink_node": 26,
@@ -706,7 +706,7 @@
             "sink_slot": 0,
             "source_node": 12,
             "source_pin": "board_count",
-            "source_slot": 14
+            "source_slot": 15
         },
         {
             "sink_node": 26,
@@ -714,7 +714,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "first",
-            "source_slot": 8
+            "source_slot": 9
         },
         {
             "sink_node": 26,
@@ -746,7 +746,7 @@
             "sink_slot": 5,
             "source_node": 12,
             "source_pin": "front",
-            "source_slot": 21
+            "source_slot": 22
         },
         {
             "sink_node": 26,
@@ -770,7 +770,7 @@
             "sink_slot": 3,
             "source_node": 12,
             "source_pin": "plain",
-            "source_slot": 13
+            "source_slot": 14
         },
         {
             "sink_node": 27,
@@ -778,7 +778,7 @@
             "sink_slot": 4,
             "source_node": 12,
             "source_pin": "plain",
-            "source_slot": 13
+            "source_slot": 14
         },
         {
             "sink_node": 27,
@@ -786,7 +786,7 @@
             "sink_slot": 5,
             "source_node": 12,
             "source_pin": "plain",
-            "source_slot": 13
+            "source_slot": 14
         },
         {
             "sink_node": 27,
@@ -794,7 +794,7 @@
             "sink_slot": 6,
             "source_node": 12,
             "source_pin": "plain",
-            "source_slot": 13
+            "source_slot": 14
         },
         {
             "sink_node": 27,
@@ -818,7 +818,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "start",
-            "source_slot": 20
+            "source_slot": 21
         },
         {
             "sink_node": 27,
@@ -834,7 +834,7 @@
             "sink_slot": 1,
             "source_node": 12,
             "source_pin": "half_length",
-            "source_slot": 19
+            "source_slot": 20
         },
         {
             "sink_node": 27,
@@ -874,7 +874,7 @@
             "sink_slot": 3,
             "source_node": 12,
             "source_pin": "front",
-            "source_slot": 21
+            "source_slot": 22
         },
         {
             "sink_node": 27,
@@ -890,7 +890,7 @@
             "sink_slot": 3,
             "source_node": 12,
             "source_pin": "behind",
-            "source_slot": 22
+            "source_slot": 23
         },
         {
             "sink_node": 27,
@@ -1126,19 +1126,19 @@
         },
         {
             "sink_node": 27,
-            "sink_pin": "handles",
-            "sink_slot": 10,
+            "sink_pin": "checks",
+            "sink_slot": 14,
             "source_node": 46,
-            "source_pin": "handle",
+            "source_pin": "check",
             "source_slot": 0
         },
         {
             "sink_node": 46,
-            "sink_pin": "parameter",
+            "sink_pin": "a",
             "sink_slot": 0,
-            "source_node": 1,
-            "source_pin": "float",
-            "source_slot": 0
+            "source_node": 12,
+            "source_pin": "header",
+            "source_slot": 5
         },
         {
             "sink_node": 27,
@@ -1168,7 +1168,7 @@
             "sink_node": 48,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 2,
+            "source_node": 1,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -1184,7 +1184,7 @@
             "sink_node": 49,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 3,
+            "source_node": 2,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -1216,14 +1216,6 @@
             "sink_node": 51,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 7,
-            "source_pin": "float",
-            "source_slot": 0
-        },
-        {
-            "sink_node": 51,
-            "sink_pin": "z of",
-            "sink_slot": 4,
             "source_node": 3,
             "source_pin": "float",
             "source_slot": 0
@@ -1240,7 +1232,7 @@
             "sink_node": 52,
             "sink_pin": "parameter",
             "sink_slot": 0,
-            "source_node": 6,
+            "source_node": 7,
             "source_pin": "float",
             "source_slot": 0
         },
@@ -1253,7 +1245,31 @@
             "source_slot": 0
         },
         {
-            "sink_node": 52,
+            "sink_node": 27,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 53,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 53,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 53,
+            "sink_pin": "z of",
+            "sink_slot": 4,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 53,
             "sink_pin": "starts at",
             "sink_slot": 1,
             "source_node": 7,
@@ -1313,7 +1329,7 @@
                 },
                 "description": "Size along Y",
                 "max": 32.0,
-                "min": 1.0,
+                "min": 2.5,
                 "name": "height",
                 "order": 1,
                 "type": "float",
@@ -1386,12 +1402,12 @@
             "parameters": {
                 "default": 1.4,
                 "derive": {
-                    "max": 1.6,
-                    "min": 1.1,
+                    "max": 1.3,
+                    "min": 1.0,
                     "step": 0.05
                 },
                 "description": "Clear height of a window from its sill to its crown",
-                "max": 16.0,
+                "max": 8.0,
                 "min": 0.3,
                 "name": "window_height",
                 "order": 5,
@@ -1411,7 +1427,7 @@
                     "step": 0.05
                 },
                 "description": "Height of the sills above the base",
-                "max": 16.0,
+                "max": 4.0,
                 "min": 0.1,
                 "name": "sill_height",
                 "order": 6,
@@ -1533,8 +1549,9 @@
                     "int count = clamp(windows, 1, max(1, floor(length / 0.45)))",
                     "bay = length / count",
                     "width = min(window_width, bay - 0.15)",
-                    "sill = min(sill_height, height - 0.45)",
-                    "tall = min(window_height, height - sill - 0.15)",
+                    "sill = sill_height",
+                    "tall = window_height",
+                    "header = height - sill_height - window_height",
                     "fits = min(arch_radius, min(width / 2, tall - 0.05))",
                     "radius = select(lt(fits, 0.02), 0, select(gt(fits, width / 2 - 0.01), width / 2, fits))",
                     "chord = max(1.05 * radius * (1 - cos(pi / (4 * arc))), 0.00001)",
@@ -2084,6 +2101,21 @@
             "type": "map_property",
             "x": 4760.0,
             "y": 1570.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.15000000596046448,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "less",
+                "kind": "combination",
+                "message": "the windows leave {a} m of wall over them, less than {b} m",
+                "order": 0
+            },
+            "type": "check",
+            "x": 4420.0,
+            "y": 2300.0
         },
         {
             "parameters": {

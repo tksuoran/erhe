@@ -17,7 +17,7 @@ Each headless editor runs in a working directory with its own copy of the files 
   geometry  a shape made by geometry nodes (architecture.opening_wall): placed, saved, prepared and loaded; the opening moved in the
         graph; a geometry that is no part keeps the last good shape and names its node; the times of a drag
   region  a shape made of a 2D region that is to be closed (architecture.window_row): placed at values within its ranges and at
-        all corners of them, which give no refused piece; as many windows as the length has room for; saved, prepared and loaded;
+        the corners of them that leave wall over the windows; as many windows as the length has room for; saved, prepared and loaded;
         an open end in the graph gives no shape, names its node and leaves the pieces the last good one
   safe  what is not lost: the file of a deleted shape once the undo history is gone; the declaration a saved scene's records are of,
         when the editor ends without an exit; what holds a deleted or renamed shape
@@ -1219,21 +1219,26 @@ def run_region(exe, work, screenshot):
     status = editor.status(scene)
     check("a later session makes the same meshes: the prepared scene matches", status["matches"] and set(pav.mesh_items(status["prepared_asset"])) == keys and len(keys) >= 6, json.dumps(status.get("mismatch")))
 
-    # No value of the ranges gives a refused piece: every corner of them, but for the detail.
+    # At every corner of its ranges, but for the detail: a piece where the wall is 0.15 m or more higher than the crown, which the
+    # handles of the sill and of the height of a window stop at; the check refuses the others.
     shape = shape_of(editor, scene, WINDOW_ROW)
     ranges = [(parameter["name"], parameter["min"], parameter["max"]) for parameter in shape["parameters"] if "min" in parameter and parameter["name"] not in ("seed", "detail")]
     corners = [{name: (high if (corner >> bit) & 1 else low) for bit, (name, low, high) in enumerate(ranges)} for corner in range(2 ** len(ranges))]
+    fitting = [values for values in corners if values["height"] - values["sill_height"] - values["window_height"] >= 0.15]
     editor.call("create_scene")
     editor.wait_idle()
     sweep = editor.scene_names()[-1]
     error = files.call_error(editor, "level_place_pieces", {"scene_name": sweep, "pieces": [
-        {"shape": WINDOW_ROW, "name": f"corner {i}", "position": [70.0 * (i % 16), 0.0, 40.0 * (i // 16)], "parameters": values} for i, values in enumerate(corners)]})
+        {"shape": WINDOW_ROW, "name": f"corner {i}", "position": [70.0 * (i % 16), 0.0, 40.0 * (i // 16)], "parameters": values} for i, values in enumerate(fitting)]})
     editor.wait_idle()
     swept = files.pieces_of(editor, sweep)
     refused = [piece["parameters_text"] for piece in swept.values() if piece["problem"] != "" or triangles_of(piece) == 0]
-    check(f"the {len(corners)} corners of its ranges are pieces", error == "" and len(ranges) == 9 and len(swept) == len(corners) and not refused, f"{error}; {len(swept)} pieces; {refused[:3]}")
+    check(f"the {len(fitting)} corners of its ranges with wall over the windows are pieces",
+          error == "" and len(ranges) == 9 and len(fitting) == 320 and len(swept) == len(fitting) and not refused, f"{error}; {len(fitting)} of {len(corners)}; {len(swept)} pieces; {refused[:3]}")
     most = max(triangles_of(piece) for piece in swept.values())
     check("none of them has more triangles than the kit's ceiling", most <= 2000, str(most))
+    error = files.call_error(editor, "level_place_pieces", {"scene_name": sweep, "pieces": [{"shape": WINDOW_ROW, "name": "too high", "position": [0.0, 0.0, -50.0], "parameters": {"sill_height": 1.5}}]})
+    check("a sill that leaves no wall over the windows is refused with the lengths", "the windows leave 0.100 m of wall over them, less than 0.150 m" in error and len(files.pieces_of(editor, sweep)) == len(fitting), error)
     editor.close(sweep)
 
     show_graph(editor, scene, WINDOW_ROW, zoom=0.4)

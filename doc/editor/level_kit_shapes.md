@@ -1872,10 +1872,10 @@ distances, each with a flat head, rounded upper corners or a round arch. It has
 no C++ shape: its mesh is a 2D region, the face of the wall minus the windows,
 extruded (`doc/editor/geometry_nodes.md` "Regions", "Solids from regions"), and
 its `shape_output` asks for a closed mesh (`require_closed`). Parameters
-`length` (4 modules, 1 - 64 m), `height` (1 wall height, 1 - 32 m), `thickness`
+`length` (4 modules, 1 - 64 m), `height` (1 wall height, 2.5 - 32 m), `thickness`
 (0.25 m, 0.05 - 4), `windows` (3, 1 - 8), `window_width` (0.7 m, 0.3 - 8),
-`window_height` (the clear height from the sill to the crown, 1.4 m, 0.3 - 16),
-`sill_height` (0.9 m, 0.1 - 16), `arch_radius` (the radius of the two upper
+`window_height` (the clear height from the sill to the crown, 1.4 m, 0.3 - 8),
+`sill_height` (0.9 m, 0.1 - 4), `arch_radius` (the radius of the two upper
 corners of a window, 0.35 m, 0 - 4), `sill_depth` (0 m, 0 - 0.3; not derivable)
 and `seed` (draws nothing); slots `wall` and `trim` (the reveals and the sill
 boards); the wall's six connectors (start, end, base, top, front, back); a
@@ -1888,13 +1888,18 @@ boards widen the bounds) and, on the front face at the middle of the wall, of
 `sill_height` (+y) and `window_height` (+y, from the sill up). The widths, the count and the radius have none: a window is at the
 middle of the wall at an odd count alone.
 
-- No value in the ranges is refused; the wall decides what it has room for:
+- Refused combination (a `check`): windows that leave less than 0.15 m of wall
+  over their crown (`height` against `sill_height` plus `window_height`). The
+  sill and the height of a window are as stated, so their handles stand at the
+  mesh, and a drag of them or of the height stops where the check starts. The
+  least height holds every derived sill and window, and the defaults at every
+  wall height.
+- Along the wall no value is refused; the length decides what it has room for:
   - `windows` is at most the whole number of bays of 0.45 m in `length`, a bay
     being `length` divided by the count.
   - A window is at the middle of its bay and at most the bay less 0.15 m wide.
     So two windows have a pier of 0.15 m or more between them, and an end of
     the wall half of it: walls joined end to end have one rhythm.
-  - The sill is at most 0.45 m under the top, and the crown 0.15 m or more.
   - The radius is at most half the width and 0.05 m less than the height of
     the window. Under 0.02 m it is none (a flat head), and within 0.01 m of
     half the width it is half the width (a round arch): a wall of 64 m cannot
@@ -1920,7 +1925,7 @@ middle of the wall at an odd count alone.
 
 Derive ranges: `length` 2 - 6 modules (step 0.5), `height` 0.85 - 1.25 wall
 heights, `thickness` 0.15 - 0.4 m, `window_width` 0.5 - 0.9 m, `window_height`
-1.1 - 1.6 m, `sill_height` 0.7 - 1.0 m, `arch_radius` 0 - 0.45 m (step 0.05
+1.0 - 1.3 m, `sill_height` 0.7 - 1.0 m, `arch_radius` 0 - 0.45 m (step 0.05
 each), `windows` 2 - 4. No parameter is in the default mask.
 
 At the defaults it has 252 triangles; the most at the default detail is 780
@@ -1928,7 +1933,7 @@ At the defaults it has 252 triangles; the most at the default detail is 780
 `res/editor/kit_shapes/architecture.window_row.json`, which
 `scripts/kit_shape_author.py architecture.window_row` makes;
 `scripts/kit_shape_graph_verify.py --only-region` places it at the corners of
-its ranges.
+its ranges that the check accepts.
 
 ## Nature kit
 

@@ -4093,12 +4093,13 @@ def author_window_row(editor):
     shape = Shape_author(editor, "Wall with a row of windows", part="extrude_region")
     shape.image_zoom = 0.4
     length = shape.length((0, 0), "length", "Size along X", 4.0, (1.0, 64.0), (2.0, 6.0, 0.5))
-    height = shape.length((0, 260), "height", "Size along Y", 1.0, (1.0, 32.0), (0.85, 1.25, 0.05), scale="wall_heights")
+    # The least height holds every sill and window a seed gives, and the defaults at every wall height.
+    height = shape.length((0, 260), "height", "Size along Y", 1.0, (2.5, 32.0), (0.85, 1.25, 0.05), scale="wall_heights")
     thickness = shape.length((0, 520), "thickness", "Size along Z", 0.25, (0.05, 4.0), (0.15, 0.4, 0.05), scale="meters")
     windows = shape.seeded_int((0, 780), "windows", "Windows along the wall, as many of them as the length has room for", 3, (1, 8), (2, 4))
     window_width = shape.length((0, 1040), "window_width", "Clear width of a window", 0.7, (0.3, 8.0), (0.5, 0.9, 0.05), scale="meters")
-    window_height = shape.length((0, 1300), "window_height", "Clear height of a window from its sill to its crown", 1.4, (0.3, 16.0), (1.1, 1.6, 0.05), scale="meters")
-    sill_height = shape.length((0, 1560), "sill_height", "Height of the sills above the base", 0.9, (0.1, 16.0), (0.7, 1.0, 0.05), scale="meters")
+    window_height = shape.length((0, 1300), "window_height", "Clear height of a window from its sill to its crown", 1.4, (0.3, 8.0), (1.0, 1.3, 0.05), scale="meters")
+    sill_height = shape.length((0, 1560), "sill_height", "Height of the sills above the base", 0.9, (0.1, 4.0), (0.7, 1.0, 0.05), scale="meters")
     arch_radius = shape.length((0, 1820), "arch_radius", "Radius of the upper corners of a window: 0 is a flat head, half the width a round arch", 0.35, (0.0, 4.0),
                                (0.0, 0.45, 0.05), scale="meters")
     # No value of a seed: a wall with boards is wider than its ends, and is no seam side there.
@@ -4107,17 +4108,19 @@ def author_window_row(editor):
     shape.seed((-300, 0))
     arc = shape.add("detail", (0, 2340), own=8, least=4, most=16)  # edges of a quarter turn of an arch
 
-    # What the wall has room for decides: every window keeps a pier of 0.15 m to the next one, half of it to an end of the wall, so
-    # walls in a row have one rhythm, and 0.15 m of wall over its crown. A radius is none, a corner of its own, or the round arch:
-    # never an arc or a flat of a millimetre, which a long wall could not tell from a point.
+    # Along the wall its length decides: every window keeps a pier of 0.15 m to the next one, half of it to an end of the wall, so
+    # walls in a row have one rhythm. Upward the sill and the height of a window are as stated, since they have handles, and a
+    # check refuses what leaves no wall over the crown. A radius is none, a corner of its own, or the round arch: never an arc or a
+    # flat of a millimetre, which a long wall could not tell from a point.
     sizes = shape.formulas((340, 0), {"length": length, "height": height, "thickness": thickness, "windows": ("int", windows), "window_width": window_width,
                                       "window_height": window_height, "sill_height": sill_height, "arch_radius": arch_radius, "sill_depth": sill_depth,
                                       "arc": ("int", (arc, "count"))}, [
         "int count = clamp(windows, 1, max(1, floor(length / 0.45)))",
         "bay = length / count",
         "width = min(window_width, bay - 0.15)",
-        "sill = min(sill_height, height - 0.45)",
-        "tall = min(window_height, height - sill - 0.15)",
+        "sill = sill_height",
+        "tall = window_height",
+        "header = height - sill_height - window_height",      # the wall over the crown
         "fits = min(arch_radius, min(width / 2, tall - 0.05))",
         "radius = select(lt(fits, 0.02), 0, select(gt(fits, width / 2 - 0.01), width / 2, fits))",
         "chord = max(1.05 * radius * (1 - cos(pi / (4 * arc))), 0.00001)",
@@ -4201,6 +4204,8 @@ def author_window_row(editor):
     shape.connector((x, y + 1050), "back", SIDES["-z"], at=("z", sizes["behind"]))
     wall_supplies(shape, connectors, length, height, thickness)
     wall_properties(shape, length, height, thickness)
+
+    shape.check((x, y + 1300), "combination", "less", "the windows leave {a} m of wall over them, less than {b} m", sizes["header"], 0.15)
 
     for side in ("+x", "-x"):
         shape.handle(length, side)
