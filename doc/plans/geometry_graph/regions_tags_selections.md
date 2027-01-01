@@ -114,7 +114,7 @@ nothing of it is linked or ported) and the 2D work uses Clipper2
 - One node per operation in `geometry_graph/nodes/modifier_nodes.{hpp,cpp}`.
 
 ### Kit shapes (R5.4)
-- `architecture.window_wall`: a wall region minus arched window regions, extruded; parameters width, height, window count, arch radius. Needs B.
+- `architecture.window_row`: a wall region minus arched window regions, extruded; parameters width, height, window count, arch radius. Needs B.
 - `prop.gear`: region polygon teeth by formula, filleted roots, centre bore, extruded; top rim bevelled by selection. Needs B and C.
 - `prop.bracket`: L region with filleted corners and slot holes, extruded, bolt holes; outer vertical edges bevelled. Needs B and C.
 - `architecture.gutter`: an open-top channel: region swept along a path, shelled. Needs B and D.
@@ -135,10 +135,10 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **B1b Offset by `ClipperOffset`**: Done, 7e5a95806. A taper is made by shrinking the larger outline, as growing can leave extra short edges (`doc/erhe/region_2d.md` "Offset").
 - **B2 Region nodes and preview**: Done, 1eb46707c. `editor_geometry_graph_tests` 968, smoke `region_nodes` 36 of 36, `kit_shape_files_verify.py` 18 and 326. A profile holds at most 256 points, which limits a gear outline made by one formula.
 - **B3 Region solids**: Done, f427de241, reviewed by Fable. `erhe_geometry_tests` 448, `editor_geometry_graph_tests` 992, `editor_level_tests` 1341, `kit_shape_files_verify.py` 18 and 326; `--compare-editor` against the editor of 671cce2e3: 0 of 1818 kit meshes differ.
-- **B4 Region demonstrations and `architecture.window_wall`** (fable). Built in a worktree beside C1.
+- **B4 Region demonstrations and the window wall**: Done, eda0b1025 and 3b691348c. The shape is `architecture.window_row`, as `architecture.window_wall` is a shipped shape. `graph_demos_verify.py` 344 of 344, `editor_level_tests` 1343, `kit_shape_graph_verify.py --only-region` 13 of 13.
 - **C1 Tags**: Done, a2b65e3fa. `erhe_geometry_tests` 463, `editor_geometry_graph_tests` 998, `editor_level_tests` 1341, gltf 165, kit meshes against the earlier editor 0 of 1818 differ. Geogram's boolean keeps no facet attribute, so a cut with tags makes the same calls and carries them (`doc/erhe/geometry.md` "Facet tags").
-- **C2 Selection values and nodes** (D5 first two bullets, without consumers). Check: unit tests per leaf on known meshes. Review point. (opus)
-- **C3 Selection consumers** (D5 consumers and highlight), one node per coder run. kit: `prop.gear`, `prop.bracket`. (sonnet)
+- **C2 Selection values and nodes**: Done, 1f0da5e64, reviewed by Fable. `erhe_geometry_tests` 481, `editor_geometry_graph_tests` 1008, smoke `tags,selections,every_node_type,linked_inputs` 1545 of 1545. The next nodes derive from `Selection_consumer_node`.
+- **C3 Selection consumers** (D5 consumers and highlight), in two coder runs: bevel, inset, delete; then extrude, material, crease and the highlight. kit: `prop.gear`, `prop.bracket`. (sonnet)
 - **D1 Modifiers** (D6), one operation per coder run. kit: `architecture.gutter`, `prop.crate_open`. (sonnet)
 - **F1 Demonstration scene and gallery.** `creation_28_region_workshop.py`, the gallery images of the five shapes, handed to the user to look at. (fable)
 - **F2 Final pass.** Whole `geometry_nodes_smoke_test.py` (also `--jobs 3`), `kit_shape_graph_verify.py`, `kit_shape_files_verify.py`, `sdf_function_verify.py`, `ctest`, builds of editor, example, hello_swap, power_deluxe, bfxr; `check_doc_links.py`, `check_source_rules.py`. Then this plan is reduced to what is left, or deleted.
@@ -181,3 +181,8 @@ Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 - `region_to_sdf2d` takes up to 64 points per outline, the limit of the function node.
 - An operation adds its own tag (`bevel`, `seam`, `cap`) only to a mesh that has tags already; `mesh_box` and region solids have them, `tag_faces` gives them to any other mesh.
 - Where a cut joins flat faces of two meshes, a triangle can have the tags of both.
+- No selection of edges takes an edge inside a flat face, also where two tags meet in it, so that tagging a face never changes what "all" means.
+- A selection of faces, as edges, is all edges of those faces; the outline is a node of its own, `select_outline`.
+- A linked selection without a value refuses the node that reads it; an unlinked one means all, but for `delete_faces`.
+- The file format of the selection nodes (names, parameters, pins) is fixed from the first saved file on.
+- `architecture.window_row` refuses a sill and window too high for the wall, as `architecture.window_wall` does, and adapts the count and width of windows to the length.
