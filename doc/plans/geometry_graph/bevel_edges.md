@@ -152,10 +152,11 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
    - For step 4: the choice of the chain end that a flat edge is joined to sets the limit. At 10 to 100 % of the room 6 to 19 of about 800
      random plates get a concave piece or a wrong top area, and none an open or moved face. Pick the end with the larger limit, and count the
      corners at the far vertices of the flat edges. Fan triangles are pieces of the face: they are in neither `edge_facets` nor `vertex_facets`.
-2. **Attributes behind a corner** (R5): a signed parameter; for 0 <= t <= 1 the code of today, else linear
-   extrapolation along the edge. Green: C6.
-3. **Two-facet fans** (R4): accept a closed fan of two wedges when both its edges are bevelled (two spans, parallel
-   offset lines, the existing mean). One bevelled: decision 4. Green: B8 (B10 by decision 4).
+2. **Attributes behind a corner**: Done, c9975648b. A vertex past the far corner extrapolates too, which the limit of step 4 keeps from happening.
+3. **Two-facet fans**: Done, e503df2f3, with the hip end of decision 4, which is a fan of triangles from its tip when the bevel has segments.
+   For step 4: the tip runs the full amount along the crease, so the length of that edge limits it, and two tips that face each other on one
+   edge have half of it each. Open: a selected flat edge together with a sharp edge where the flat one starts bends faces by up to 0.09 (the mesh
+   tool only); profile 1 with segments on rim and uprights of a box gives bevel facets without area in the corner (section 6: as today).
 4. **The limit** (R2). `Bevel_edges_result::amount_limit`: the least amount at which a corner of a rebuilt facet
    degenerates or a vertex reaches a non-adjacent edge of its facet. All vertices move linearly, so each test is the least
    positive root of a quadratic; corners that are straight for every amount are skipped. Computed from the directions,
