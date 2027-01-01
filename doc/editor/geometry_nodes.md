@@ -902,8 +902,9 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     Triangulate node goes between.
   - The width stops where an edge or a face is used up (`Bevel_overlap::clamp`, `doc/erhe/geometry.md` "Bevel limit"), with a warning:
     `The width 0.1 is limited to 0.05, where an edge 0.1414 long is used up`, or `where face 12 of the input has no room left`, its index
-    in the spreadsheet of the input mesh. A width up to the number named has room. A bevel that leaves no closed mesh of a closed one, as a
-    solid used up as a whole, is refused.
+    in the spreadsheet of the input mesh. A width up to the number named has room. Where joining what met at the limit leaves no
+    sound mesh, as a solid used up as a whole, the bevel stops at 0.999 of the limit and the warning ends with `: the faces stop just
+    short of it`, as for `extrude_faces`. `inset_faces` limits its thickness in the same words.
   - To bevel the upright edges and the top rim of a solid: both in one node, or the uprights first and then `select_tag` `top`. The bevelled
     uprights leave a short edge at each corner of the top, 1.41 widths at a right angle, which the tag takes too. `select_between` `top` and
     `side` leaves these short edges out, so the bevels from both sides run into them, and the width is limited to what they have room for: half

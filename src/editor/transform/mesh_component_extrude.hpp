@@ -4,6 +4,7 @@
 #include "transform/component_edit_limit.hpp"
 
 #include "erhe_geometry/operation/extrude_faces.hpp"
+#include "erhe_primitive/enums.hpp"
 
 #include <geogram/basic/numeric.h>
 #include <geogram/basic/geometry.h> // GEO::vec3f
@@ -100,7 +101,6 @@ public:
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     std::vector<GEO::index_t>                 moved_vertices;
     std::vector<GEO::vec3>                    move_directions; // mesh space, per unit of distance, parallel to moved_vertices
-    std::vector<GEO::index_t>                 wall_facets;     // ascending
     Component_edit_limit                      limit;           // of the distances above 0
 
     [[nodiscard]] auto is_valid() const -> bool
@@ -115,7 +115,6 @@ class Normal_extrude_commit
 public:
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     std::set<GEO::index_t>                    selected_facets; // what the facets taken are now
-    std::vector<GEO::index_t>                 wall_facets;     // ascending
     bool                                      is_welded{false}; // at the limit: vertices, facets and corners have other indices than in the drag
 };
 
@@ -124,7 +123,9 @@ public:
 // The limit of the distances of one sign (below 0: sign < 0), and where a drag stops.
 [[nodiscard]] auto get_normal_extrude_limit(const erhe::geometry::Geometry& source, const std::set<GEO::index_t>& facets, float sign) -> Component_edit_limit;
 
-[[nodiscard]] auto commit_normal_extrude(const erhe::geometry::Geometry& source, const std::set<GEO::index_t>& facets, float distance) -> Normal_extrude_commit;
+// normal_style: of the build that shows the mesh. Where the weld joins vertices, a corner keeps on it the normal its
+// corner of the source shows, as the node Extrude Faces does for every corner.
+[[nodiscard]] auto commit_normal_extrude(const erhe::geometry::Geometry& source, const std::set<GEO::index_t>& facets, float distance, erhe::primitive::Normal_style normal_style) -> Normal_extrude_commit;
 
 // After the move of an edge or vertex extrude: stores the facet normal on the corners that
 // carry no normal (the new faces), which is what they show. Degenerate facets are skipped.

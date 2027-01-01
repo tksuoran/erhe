@@ -116,11 +116,16 @@ namespace {
 }
 
 // Why a closed input gives no mesh.
-[[nodiscard]] auto describe_not_closed(const Amount_limit& limit, const bool is_limited) -> std::string
+[[nodiscard]] auto describe_not_closed(const Amount_limit& limit) -> std::string
 {
-    return is_limited
-        ? fmt::format("The {} {:.4g} is too much: at {}, the most there is room for, no closed mesh is left. Take less", limit.name, limit.asked, describe_room(limit))
-        : fmt::format("The {} {:.4g} leaves a mesh that is not closed, and the input is closed", limit.name, limit.asked);
+    return fmt::format("The {} {:.4g} leaves a mesh that is not closed, and the input is closed", limit.name, limit.asked);
+}
+
+// The warning of an amount that the clamp ended at `used`: at the limit, or just short of it where the weld leaves no sound mesh.
+[[nodiscard]] auto describe_limited(const Amount_limit& limit, const float used, const float room) -> std::string
+{
+    const bool is_short = std::abs(used) < (room * (1.0f - 1.0e-5f));
+    return describe_limit(limit) + (is_short ? ": the faces stop just short of it" : "");
 }
 
 // Why bevel_edges() left edges out.
@@ -183,17 +188,17 @@ auto Bevel_edges_node::make(const Geometry& source, const Taken_elements& taken)
     const Amount_limit limit{
         .name        = "width",
         .asked       = used.width,
-        .limit       = report.amount_limit,
+        .limit       = is_limited ? report.amount_used : report.amount_limit, // where it stops, which can be short of the limit
         .cause       = report.limit_cause,
         .edge_length = report.limit_edge_length,
         .facet       = report.limit_facet
     };
     if (!is_closed(*result) && is_closed(source)) {
-        made.refusal = describe_not_closed(limit, is_limited);
+        made.refusal = describe_not_closed(limit);
         return made;
     }
     if (is_limited) {
-        made.warnings.push_back(describe_limit(limit));
+        made.warnings.push_back(describe_limited(limit, report.amount_used, report.amount_limit));
     }
     finish_operation_geometry(*result);
     made.geometry = result;
@@ -359,17 +364,17 @@ auto Inset_faces_node::make(const Geometry& source, const Taken_elements& taken)
     const Amount_limit limit{
         .name        = "thickness",
         .asked       = used.thickness,
-        .limit       = report.thickness_limit,
+        .limit       = is_limited ? report.thickness_used : report.thickness_limit, // where it stops, which can be short of the limit
         .cause       = report.limit_cause,
         .edge_length = report.limit_edge_length,
         .facet       = report.limit_facet
     };
     if (!is_closed(*result) && is_closed(source)) {
-        made.refusal = describe_not_closed(limit, is_limited);
+        made.refusal = describe_not_closed(limit);
         return made;
     }
     if (is_limited) {
-        made.warnings.push_back(describe_limit(limit));
+        made.warnings.push_back(describe_limited(limit, report.thickness_used, report.thickness_limit));
     }
     if ((report.bent_vertices > 0) && (report.thickness_used > 0.0f)) { // depth alone bends nothing
         made.warnings.push_back(describe_bent_vertices(report.bent_vertices, report.bent_vertices - report.bent_rail_vertices, used.edge_rail));
@@ -634,7 +639,7 @@ auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& take
         .facet       = report.limit_facet
     };
     if (!is_closed(*result) && is_closed(source)) {
-        made.refusal = describe_not_closed(limit, is_limited);
+        made.refusal = describe_not_closed(limit);
         return made;
     }
     std::vector<GEO::index_t> taken_now = get_taken_now(report, facets);
@@ -642,8 +647,9 @@ auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& take
     finish_operation_geometry(*result);
     if (is_limited) {
         // At the room the faces that meet are joined where that leaves a sound mesh, else they stop short as at a reach.
-        const bool is_short = !is_reach && (std::abs(report.distance_used) < (report.distance_limit * (1.0f - 1.0e-5f)));
-        made.warnings.push_back(describe_limit(limit) + (is_reach ? ": the faces stop just short of it. A hole through the solid takes a Boolean" : (is_short ? ": the faces stop just short of it" : "")));
+        made.warnings.push_back(is_reach
+            ? (describe_limit(limit) + ": the faces stop just short of it. A hole through the solid takes a Boolean")
+            : describe_limited(limit, report.distance_used, report.distance_limit));
     }
     if (report.turned_wall_count > 0) {
         made.warnings.push_back(describe_turned_walls(

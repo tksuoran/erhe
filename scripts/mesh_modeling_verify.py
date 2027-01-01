@@ -93,6 +93,14 @@ a sphere at 0.5 and at a ratio its poles do not allow (the status line tells
 the count kept), a box with tags, a material slot and texture seams, a sphere
 with a slot on a cap; the arguments bins and regenerate_attributes and the
 ratios 0 and 1 are refused.
+Stops (section stops): a bevel of every edge of a box to the limit is an
+octahedron and is queued; a bevel of two opposite edges and an individual
+inset of a subdivided quadrant stop at 0.999 of a limit whose weld would leave
+no closed mesh, numeric and dragged; transform_selection is refused during the
+inset mode; an extrude released where it started on a turned node far from the
+origin queues nothing; the extrude along normals is refused on a node of scale
+0; the release of a band of a ball sunk to its stop changes no shown normal;
+a stopped value is told as its limit is.
 The editor's stderr (where a crash stack goes) is written to
 logs/editor_stderr.txt of the working directory.
 
@@ -3833,6 +3841,227 @@ def run_decimate(e):
     e.advance(2)
 
 
+STOP_BOX = "mm_stop_box"
+STOP_CC = "mm_stop_cc"
+STOP_BALL = "mm_stop_ball"
+STOP_SLAB = "mm_stop_slab"
+
+
+def shown_by_place(e, node_name):
+    """{(place, shown normal)} of the corners of the facets with area: what a mesh shows, whatever its indices."""
+    vertex_count, _, facet_count = geometry_counts(e, node_name)
+    p = vertex_positions(e, node_name, range(vertex_count))
+    vertices = elements_of(e, node_name, "vertex", range(vertex_count), ["vertex_normal", "vertex_normal_smooth"])
+    shown = set()
+    for facet in elements_of(e, node_name, "facet", range(facet_count), ["facet_normal"]):
+        q = [p[v] for v in facet["vertices"]]
+        area = [sum((q[i][(k + 1) % 3] - q[(i + 1) % len(q)][(k + 1) % 3]) * (q[i][(k + 2) % 3] + q[(i + 1) % len(q)][(k + 2) % 3]) for i in range(len(q))) for k in range(3)]
+        if math.sqrt(sum(x * x for x in area)) < 1e-5:
+            continue
+        for corner in elements_of(e, node_name, "corner", facet["corners"], ["corner_normal"]):
+            of_vertex = vertices[corner["vertex"]]["attributes"]
+            for value in (corner["attributes"]["corner_normal"], facet["attributes"]["facet_normal"], of_vertex["vertex_normal"], of_vertex["vertex_normal_smooth"]):
+                if value.get("present", False):
+                    shown.add((tuple(round(x, 4) + 0.0 for x in p[corner["vertex"]]), tuple(round(x, 3) + 0.0 for x in value["value"])))
+                    break
+    return shown
+
+
+def facets_at(e, node_name, where):
+    """The facets whose centre, in mesh space, where() takes."""
+    vertex_count, _, facet_count = geometry_counts(e, node_name)
+    p = vertex_positions(e, node_name, range(vertex_count))
+    taken = []
+    for facet in elements_of(e, node_name, "facet", range(facet_count)):
+        if where([sum(p[v][k] for v in facet["vertices"]) / len(facet["vertices"]) for k in range(3)]):
+            taken.append(facet["index"])
+    return taken
+
+
+def run_stops(e):
+    """Where the weld at a limit leaves no sound mesh, and what a drag shows at a stop (doc/editor/transform.md "Limit
+    of a drag", "Extrude along normals"; doc/erhe/geometry.md "Bevel limit", "Inset limit")."""
+    def shape(name, translation, **kwargs):
+        if not scene_has(e, name):
+            e.call("create_shape", dict(kwargs, scene_name=e.scene, name=name, motion_mode="none"))
+            e.advance(4)
+            wait_idle(e)
+        e.call("set_node_transform", {"scene_name": e.scene, "node_name": name, "translation": translation, "rotation_xyzw": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]})
+        e.advance(2)
+
+    shape(STOP_BOX, [0.0, -540.0, 0.0], shape="box", steps=[0, 0, 0])
+    base = geometry_counts(e, STOP_BOX)
+    p = vertex_positions(e, STOP_BOX, range(base[0]))
+    edges = [edge["vertices"] for edge in elements_of(e, STOP_BOX, "edge", range(base[1]))]
+
+    def bevel(taken, amount):
+        e.call("set_mesh_component_mode", {"mode": "edge"})
+        select_on(e, STOP_BOX, mode="edge", edges=taken)
+        before = undo_count(e)
+        reply = e.call("bevel_mesh_edges", {"amount": amount})
+        wait_idle(e)
+        return reply, before
+
+    # Every edge of a box: at the limit the weld uses up every edge facet and leaves an octahedron.
+    label = "bevel of all edges of a box to their limit"
+    reply, before = bevel(edges, 1.0)
+    check_true(f"{label}: it changes the mesh and is queued", bool(reply.get("changed")) and bool(reply.get("limited")) and (reply.get("amount_used") == reply.get("amount_limit")) and (undo_count(e) == before + 1), str(reply))
+    check_true(f"{label}: an octahedron, closed", (geometry_counts(e, STOP_BOX) == (6, 12, 8)) and is_closed(e, STOP_BOX), str(geometry_counts(e, STOP_BOX)))
+    while undo_count(e) > before:
+        e.call("undo")
+        wait_idle(e)
+    expect(f"{label}: undo -> the box", geometry_counts(e, STOP_BOX), base)
+
+    # Two opposite uprights: the weld at the limit would leave one quad, so the bevel stops just short of it.
+    label = "bevel of two opposite edges of a box"
+    opposite = [edge for edge in edges if near([p[edge[0]][0], p[edge[0]][2]], [p[edge[1]][0], p[edge[1]][2]]) and ((p[edge[0]][0] * p[edge[0]][2]) > 0.0)]
+    expect(f"{label}: two edges", len(opposite), 2)
+    reply, before = bevel(opposite, 5.0)
+    check_true(f"{label}: numeric, it stops at 0.999 of the limit", bool(reply.get("limited")) and near([reply.get("amount_used", 0.0)], [0.999 * (reply.get("amount_limit") or 0.0)], 1e-6), str(reply))
+    check_true(f"{label}: numeric, the mesh is closed", is_closed(e, STOP_BOX), str(geometry_counts(e, STOP_BOX)))
+    short_of_limit = unique_places(e, STOP_BOX)
+    while undo_count(e) > before:
+        e.call("undo")
+        wait_idle(e)
+    expect(f"{label}: undo -> the box", geometry_counts(e, STOP_BOX), base)
+    viewport = place_in_front_of_camera(e, STOP_BOX, 9.0)
+    x, y = left_of_centre(viewport)
+    pointer_to(e, x, y)
+    select_on(e, STOP_BOX, mode="edge", edges=opposite)
+    before = undo_count(e)
+    e.key("b", ["ctrl"])
+    pointer_to(e, x + min(300.0, viewport["width"] * 0.4), y)
+    edit = component_edit(e)
+    check_true(f"{label}: the drag stops where the commit ends, just short of the limit",
+               (edit is not None) and edit["stopped"] and (edit["value"] == edit["stop"]) and near([edit["stop"]], [0.999 * edit["limit"]], 1e-6), str(edit))
+    held = unique_places(e, STOP_BOX)
+    e.key("enter", [])
+    wait_idle(e)
+    check_true(f"{label}: the commit has the places of the drag and of the numeric form, closed, one undo entry",
+               (unique_places(e, STOP_BOX) == held == short_of_limit) and is_closed(e, STOP_BOX) and (undo_count(e) == before + 1), f"{undo_count(e) - before} entries")
+    while undo_count(e) > before:
+        e.call("undo")
+        wait_idle(e)
+    expect(f"{label}: undo of the drag -> the box", geometry_counts(e, STOP_BOX), base)
+
+    # MCP transform_selection during the inset mode is refused; the mode goes on.
+    label = "transform_selection during the inset mode"
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    select_on(e, STOP_BOX, mode="face", facets=[0])
+    before = undo_count(e)
+    e.key("i", [])
+    pointer_to(e, x + 10.0, y)
+    held_edit = component_edit(e)
+    check_refused(f"{label}: refused", lambda: e.call("transform_selection", {"space": "global", "translation": [0.0, 0.0, 0.0], "end_edit": True}), "Inset is held")
+    e.advance(2)
+    check_true(f"{label}: the mode and its value stay", (held_edit is not None) and (component_edit(e) == held_edit) and (undo_count(e) == before), f"{held_edit} / {component_edit(e)}")
+    e.key("escape", [])
+    wait_idle(e)
+    expect(f"{label}: Escape ends it with the box", (geometry_counts(e, STOP_BOX), undo_count(e), component_edit(e)), (base, before, None))
+
+    # A turned node far from the origin: an extrude released where it started queues nothing, in every mode.
+    turn = [0.18257419, 0.36514837, 0.54772256, 0.73029674]
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": STOP_BOX, "translation": [37.3, -540.7, 21.9], "rotation_xyzw": turn})
+    e.advance(2)
+    for mode in ("extrude", "extrude_group_normal", "extrude_vertex_normal"):
+        label = f"{mode} released at its start on a turned node"
+        e.call("set_transform_mode", {"mode": mode})
+        select_on(e, STOP_BOX, mode="face", facets=[0])
+        begin_component_drag(e)
+        before = undo_count(e)
+        for offset in ([0.21, 0.33, -0.17], [-0.4, 0.1, 0.3], [0.0, 0.0, 0.0]):
+            drag_component_selection(e, offset, False)
+        drag_component_selection(e, [0.0, 0.0, 0.0], True)
+        expect(f"{label}: no undo entry, the box", (undo_count(e) - before, geometry_counts(e, STOP_BOX)), (0, base))
+        while undo_count(e) > before:
+            e.call("undo")
+            wait_idle(e)
+
+    # A node scaled to nothing along an axis has no distance: the extrude along normals is refused with a reason.
+    label = "extrude along normals on a node of scale 0"
+    e.call("set_transform_mode", {"mode": "extrude_group_normal"})
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": STOP_BOX, "translation": [0.0, -540.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 0.0, 1.0]})
+    e.advance(2)
+    select_on(e, STOP_BOX, mode="face", facets=[0])
+    begin_component_drag(e)
+    before = undo_count(e)
+    drag_component_selection(e, [0.3, 0.2, 0.1], False)
+    e.advance(2)
+    notice = e.call("get_async_status").get("refusal_notice")
+    check_true(f"{label}: refused with the reason", (notice is not None) and ("scale of 0" in notice), str(notice))
+    expect(f"{label}: no edit is left, the box, no undo entry", (component_edit(e), geometry_counts(e, STOP_BOX), undo_count(e)), (None, base, before))
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": STOP_BOX, "scale": [1.0, 1.0, 1.0]})
+    e.advance(2)
+
+    # A quadrant of the top of a box subdivided twice, each facet inset by itself: the weld at the limit would leave
+    # edges of four facets.
+    label = "individual inset of a subdivided quadrant"
+    if not scene_has(e, STOP_CC):
+        shape(STOP_CC, [0.0, -560.0, 0.0], shape="box", steps=[0, 0, 0])
+        e.call("set_mesh_component_mode", {"mode": "object"})  # the whole mesh
+        for _ in range(2):
+            e.call("catmull_clark", {"scene_name": e.scene, "node_name": STOP_CC})
+            wait_idle(e)
+        e.call("set_mesh_component_mode", {"mode": "face"})
+    cc_base = geometry_counts(e, STOP_CC)
+    quadrant = facets_at(e, STOP_CC, lambda c: (c[1] > 0.2) and (c[0] > 0.0))
+    select_on(e, STOP_CC, mode="face", facets=quadrant)
+    before = undo_count(e)
+    reply = e.call("inset_mesh_faces", {"thickness": 0.5, "individual": True})
+    wait_idle(e)
+    check_true(f"{label}: it stops at 0.999 of the limit", (len(quadrant) >= 8) and bool(reply.get("limited")) and near([reply.get("thickness_used", 0.0)], [0.999 * (reply.get("thickness_limit") or 0.0)], 1e-7),
+               f"{len(quadrant)} facets, {reply}")
+    check_true(f"{label}: the mesh is closed", is_closed(e, STOP_CC), str(geometry_counts(e, STOP_CC)))
+    while undo_count(e) > before:
+        e.call("undo")
+        wait_idle(e)
+    expect(f"{label}: undo -> the subdivided box", geometry_counts(e, STOP_CC), cc_base)
+
+    # A band of a ball sunk to its stop, where the commit welds: the release changes no normal that was shown.
+    label = "extrude along normals, a band of a ball"
+    shape(STOP_BALL, [0.0, -580.0, 0.0], shape="uv_sphere", radius=1.0, slice_count=8, stack_count=4)
+    ball_base = geometry_counts(e, STOP_BALL)
+    band = facets_at(e, STOP_BALL, lambda c: 0.0 < c[1] < 0.6)
+    expect(f"{label}: eight quads", len(band), 8)
+    for offset, is_stop in (([0.0, -0.05, 0.0], False), ([0.0, -60.0, 0.0], True)):
+        where = "at the stop" if is_stop else "below the limit"
+        select_on(e, STOP_BALL, mode="face", facets=band)
+        begin_component_drag(e)
+        before = undo_count(e)
+        drag_component_selection(e, offset, False)
+        edit = component_edit(e)
+        check_true(f"{label}: {where}, the value", (edit is not None) and (edit["stopped"] == is_stop) and (edit["value"] < 0.0), str(edit))
+        held, held_normals = shown_by_place(e, STOP_BALL), shown_normals(e, STOP_BALL)
+        drag_component_selection(e, offset, True)
+        committed = shown_by_place(e, STOP_BALL)
+        check_true(f"{label}: {where} the commit shows the normals of the drag, place by place", held == committed,
+                   f"{len(held - committed)} only held, {len(committed - held)} only committed, e.g. {sorted(held - committed)[:2]} / {sorted(committed - held)[:2]}")
+        if not is_stop:
+            differing = differing_normals(held_normals, shown_normals(e, STOP_BALL))
+            check_true(f"{label}: {where} corner by corner", differing == "", differing[:300])
+        check_true(f"{label}: {where}, one undo entry", undo_count(e) == before + 1, "")
+        undo_and_check(e, f"{label}, {where}", STOP_BALL, ball_base)
+
+    # A stopped value is told as its limit is, not rounded above it.
+    label = "extrude along normals, a stop of more than four digits"
+    if not scene_has(e, STOP_SLAB):
+        e.call("create_graph_mesh", {"name": STOP_SLAB + "_graph", "scene_name": e.scene})
+        slab = graph_node(e, "mesh_box", {"size": [1.0, 0.1234, 1.0], "subdivisions": [0, 0, 0]})
+        output = graph_node(e, "output")
+        graph_link(e, slab, output, 0)
+        bind_graph_mesh(e, STOP_SLAB, STOP_SLAB + "_graph", [0.0, -600.0, 0.0])
+    top = facets_at(e, STOP_SLAB, lambda c: c[1] > 0.06)
+    select_on(e, STOP_SLAB, mode="face", facets=top)
+    begin_component_drag(e)
+    drag_component_selection(e, [0.0, -5.0, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: the value and the limit are told alike", (edit is not None) and edit["stopped"] and near([edit["value"]], [-0.1232766], 1e-6)
+               and edit["text"].startswith(f"{GROUP_NORMAL} -0.1232, limit -0.1232: face "), str(edit))
+    e.call("cancel_component_edit")
+    e.advance(2)
+    e.call("set_transform_mode", {"mode": "move"})
+
+
 # In the order of the whole run: region_select first, while nothing is object-selected (it moves the box).
 SECTIONS = {
     "region_select":   run_region_select,
@@ -3854,7 +4083,8 @@ SECTIONS = {
     "normals_smooth":  run_normals_smooth,
     "empty_results":   run_empty_results,
     "extrude":         run_extrude,
-    "decimate":        run_decimate
+    "decimate":        run_decimate,
+    "stops":           run_stops  # leaves a refusal in the status line
 }
 
 

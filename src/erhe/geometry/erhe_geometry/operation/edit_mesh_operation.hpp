@@ -20,6 +20,10 @@ class Edit_mesh_operation : public Geometry_operation
 public:
     Edit_mesh_operation(const Geometry& source, Geometry& destination);
 
+    // By facet of the destination that emit() wrote: whether it is another facet than the one of the source it comes
+    // from (other vertices, or one of them at another place), or comes from none.
+    [[nodiscard]] auto get_changed_facets() const -> std::vector<bool>;
+
 protected:
     // Compacts the scratch (tombstoned elements dropped) into the
     // destination: vertices in one create_vertices(n), then one polygon per

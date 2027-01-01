@@ -151,8 +151,11 @@ is divided: the rim follows its outline, in individual mode too.
   line say why: `Inset 0.5`, `limit 0.5: an edge 1 long is used up`
   (`doc/editor/transform.md` "Limit of a drag"). The pointer can go on; the
   value follows it again when it comes back below the limit, or when an
-  option raises the limit. The thickness of a new segment starts from the
-  value shown. Where the depth moves the inset vertices in more than one
+  option raises the limit. Where the weld at the limit would leave no sound
+  mesh the value stops at 0.999 of it, which the mode asks of `inset_faces()`
+  when the value first gets that near (`doc/editor/transform.md` "Limit of a
+  drag"); the bevel mode does the same. The thickness of a new segment starts from the
+  value shown. Where the depth moves the inset vertices of a region in more than one
   direction (a region over a fold) it changes the limit: each new depth runs
   `inset_faces()` once more at thickness 0 for its report (about 85 ms in a
   Debug build for 3362 of 10086 facets; a flat region asks nothing).
@@ -334,7 +337,8 @@ mode runs and declines a plain wheel before S, so the camera still zooms.
 live edge (vertex) selection with the options' amount and
 `Bevel_overlap::clamp`, and queues one `Fork_geometry_operation` "Bevel" (D6);
 a selection without a bevelable edge changes nothing (`Bevel_result::changed`
-false, nothing queued). `Bevel_result` has the amount used and the limit with
+false, nothing queued; `changed` is true whenever an edge was beveled, also
+where the weld at the limit leaves no edge facet). `Bevel_result` has the amount used and the limit with
 its cause. The Operations window's "Bevel" button (Components section) runs it
 with the window's amount, offset type, loop slide, segments and profile, and
 tells an amount that the limit stopped in the status line. MCP
@@ -502,6 +506,12 @@ S, two wheel steps, Enter: the three segment strip and one "Bevel" entry), and
 its limit (the uprights of a box of 2 by Ctrl+B and by `bevel_mesh_edges` at
 3: the stop at 1, the weld, the four edge facets selected; the limit after
 segments, profile, width and loop slide; the commit against the drag); the
+stops (section `stops`: every edge of a box bevelled to an octahedron, two
+opposite edges and an individual inset of a subdivided quadrant stopped at
+0.999 of the limit, `transform_selection` refused during the inset mode, an
+extrude released at its start on a turned node, the extrude along normals on a
+node of scale 0, the normals of a band of a ball sunk to its stop, the text of
+a stopped value); the
 knife through
 `knife_cut_mesh` on the box (two edge midpoints across the top face, a
 vertex to vertex diagonal, three points over two faces with and without cut

@@ -4054,6 +4054,11 @@ auto Transform_tool::is_scalar_edit_active() const -> bool
     return m_component_transform.is_scalar_active();
 }
 
+auto Transform_tool::get_held_step_label() const -> const std::string*
+{
+    return m_component_transform.get_held_step_label();
+}
+
 auto Transform_tool::run_scalar_edit(
     const Scalar_edit_kind            kind,
     const Scalar_input&               input,

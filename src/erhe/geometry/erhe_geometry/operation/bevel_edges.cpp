@@ -514,6 +514,11 @@ public:
         std::sort(result->vertex_facets.begin(), result->vertex_facets.end());
     }
 
+    [[nodiscard]] auto is_at_limit() const -> bool
+    {
+        return m_is_at_limit;
+    }
+
     // The edge facets with their edges and vertices.
     void remap(Geometry_component_selection& dst) const
     {
@@ -2083,11 +2088,30 @@ void bevel_edges(
     Component_remap* const                                 remap
 )
 {
-    Bevel_edges operation{source, destination, selected_edges, options};
-    operation.build(result);
-    if ((remap != nullptr) && (remap->source != nullptr) && (remap->destination != nullptr)) {
+    const bool          has_remap = (remap != nullptr) && (remap->source != nullptr) && (remap->destination != nullptr);
+    Bevel_edges_result  own_report;
+    Bevel_edges_result& report = (result != nullptr) ? *result : own_report;
+    {
+        Bevel_edges operation{source, destination, selected_edges, options};
+        operation.build(((result != nullptr) || (options.overlap == Bevel_overlap::clamp)) ? &report : nullptr);
+        if (has_remap) {
+            operation.remap(*remap->destination);
+        }
+        if (!operation.is_at_limit() || is_sound_weld(source, destination, operation.get_changed_facets())) {
+            return;
+        }
+    }
+    // The weld at the limit leaves no mesh to go on with: just short of it (doc/erhe/geometry.md "Bevel limit").
+    Bevel_edges_options short_options = options;
+    short_options.amount = report.amount_limit * c_limit_stop;
+    Geometry    short_of_limit{destination.get_name()};
+    Bevel_edges operation{source, short_of_limit, selected_edges, short_options};
+    operation.build(&report);
+    if (has_remap) {
+        *remap->destination = Geometry_component_selection{};
         operation.remap(*remap->destination);
     }
+    destination.copy_with_transform(short_of_limit, GEO::create_scaling_matrix(1.0f));
 }
 
 } // namespace erhe::geometry::operation

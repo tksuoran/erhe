@@ -537,6 +537,8 @@ public:
     void apply_scalar_edit (const Scalar_input& input);
     void commit_scalar_edit();
     [[nodiscard]] auto is_scalar_edit_active() const -> bool;
+    // "Inset", "Bevel" or the label of another edit begun with a topology step while it is held; else null.
+    [[nodiscard]] auto get_held_step_label  () const -> const std::string*;
     // Numeric scalar edit (MCP slide_mesh_components): begin, one step with
     // `input`, commit. False (error set) when refused.
     auto run_scalar_edit(

@@ -23,6 +23,9 @@ public:
     GEO::index_t                           facet      {GEO::NO_INDEX};
 };
 
+// "none", "edge", "facet", "reach": the cause in MCP replies.
+[[nodiscard]] auto c_str(erhe::geometry::operation::Limit_cause cause) -> const char*;
+
 // Down to four digits, so that the amount named is one with room.
 [[nodiscard]] auto describe_room(float limit) -> std::string;
 

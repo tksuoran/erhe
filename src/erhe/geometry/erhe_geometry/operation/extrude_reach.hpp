@@ -20,9 +20,6 @@ namespace erhe::geometry::operation {
 // A direction leaves a plane by less through round-off and the slack of the solve alone.
 inline constexpr double c_in_plane_slack = 1.0e-6;
 
-// The clamp stops at this share of a reach, so that a wall is left.
-inline constexpr float c_reach_stop = 0.999f;
-
 // The share of the angle of a corner, from the edge to the next vertex, at which get_corner_inside() points: on no line
 // of symmetry of the facet, so that what starts there meets edges and vertices of a regular solid nowhere.
 inline constexpr double c_corner_inside_turn = 0.381966;

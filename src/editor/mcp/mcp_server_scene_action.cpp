@@ -1757,6 +1757,13 @@ auto Mcp_server::action_transform_selection(const json& args) -> std::string
         return r.dump();
     }
 
+    // The pointer and the keys of its mode drive such an edit; a gizmo pose would be taken for its value and end it.
+    if (const std::string* const held = transform_tool->get_held_step_label(); held != nullptr) {
+        return make_error_content(fmt::format(
+            "transform_selection: {} is held, and its own mode drives it; confirm it (Enter) or cancel it (cancel_component_edit) first; nothing was changed", *held
+        ));
+    }
+
     Transform_tool_shared& shared = transform_tool->shared;
     // A node selection populates shared.entries; an active mesh-component selection
     // instead sets shared.component_mode (entries stays empty). Either is a valid target,

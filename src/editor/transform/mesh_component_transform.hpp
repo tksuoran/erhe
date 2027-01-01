@@ -128,6 +128,9 @@ public:
     // ask it for another depth (doc/editor/transform.md "Limit of a drag").
     Component_edit_limit                               limit         {};
     std::function<Component_edit_limit(float depth)>   limit_at_depth{};
+    // Where the clamp of the commit ends a factor over the limit at this depth: the limit, or just short of it.
+    // Asked when the factor first gets that near at a depth.
+    std::function<float(float limit, float depth)>     stop_at_limit {};
 
     // Optional. commit() calls it with the last Scalar_input and commits what it returns instead of the
     // edited geometry (doc/editor/transform.md "Scalar edits"). A null geometry falls back to the edited one.
@@ -195,6 +198,8 @@ public:
     [[nodiscard]] auto is_active       () const -> bool { return m_active; }
     [[nodiscard]] auto is_scalar_active() const -> bool { return m_active && m_scalar; }
     [[nodiscard]] auto get_scalar_kind () const -> Scalar_edit_kind { return m_scalar_kind; }
+    // The label of the held edit that a caller began with a topology step (inset, bevel, loop cut), which its own input drives; else null.
+    [[nodiscard]] auto get_held_step_label() const -> const std::string* { return (m_active && m_has_topology_step) ? &m_topology_description : nullptr; }
     // Null unless the active edit has a value with a limit (doc/editor/transform.md "Limit of a drag").
     [[nodiscard]] auto get_edit_state  () const -> const Component_edit_state* { return (m_active && m_has_edit_state) ? &m_edit_state : nullptr; }
     [[nodiscard]] auto get_slide_vertex_count() const -> std::size_t { return m_slide_vertices.size(); }
@@ -283,6 +288,7 @@ private:
         erhe::geometry::Frame_carry               frames;
         std::vector<GEO::index_t>                 corners;      // whose points, facets or frames the edit changes
         bool                                      is_extruded{false}; // built by an extrude or a topology step
+        std::optional<GEO::index_t>               first_wall_facet;   // of a group with normal_extrude: the facets from here on are its walls
     };
 
     // One vertex of a scalar edit. Edge slide: side[0] / side[1] are the
@@ -356,8 +362,8 @@ private:
     // Extrude along normals by the library: gives every group its distance for the gizmo amount (world
     // units along the mean direction), stopped at the least limit, and returns the amount taken.
     [[nodiscard]] auto limit_normal_extrude(float amount) -> float;
-    // The commit of a group with normal_extrude: the geometry of extrude_faces() with its clamp and the frames the drag showed.
-    [[nodiscard]] auto commit_normal_extrude_group(const Group& group, std::set<GEO::index_t>& out_selected_facets) const -> std::shared_ptr<erhe::geometry::Geometry>;
+    // The commit of a group with normal_extrude: the geometry of extrude_faces() with its clamp.
+    [[nodiscard]] auto commit_normal_extrude_group(const Group& group, erhe::primitive::Normal_style normal_style, std::set<GEO::index_t>& out_selected_facets) const -> std::shared_ptr<erhe::geometry::Geometry>;
     // The frames of `state` as the drag shows them, into attributes of the same topology.
     void write_frames_to(const Geometry_edit& edit, erhe::geometry::Mesh_attributes& attributes, erhe::geometry::Frame_carry_state state) const;
 
@@ -386,6 +392,9 @@ private:
     Component_edit_limit                             m_scalar_limit{};       // inset and bevel, of m_scalar_limit_depth
     float                                            m_scalar_limit_depth{0.0f};
     std::function<Component_edit_limit(float depth)> m_scalar_limit_at_depth{};
+    std::function<float(float limit, float depth)>   m_scalar_stop_at_limit{};
+    bool                                             m_scalar_is_stop_asked{false}; // m_scalar_limit.stop is the library's for m_scalar_stop_depth
+    float                                            m_scalar_stop_depth{0.0f};
     Component_edit_state m_edit_state;          // strings keep their capacity
     bool                 m_has_edit_state{false};
     std::size_t          m_edit_state_group{0}; // whose limit the texts tell

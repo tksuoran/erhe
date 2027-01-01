@@ -3339,7 +3339,7 @@ namespace {
     return glm::vec3{v.x, v.y, v.z};
 }
 
-// Where a drag of the thickness stops: the limit is the thickness the clamp of the commit ends at.
+// The limit of the thickness; the drag asks where a thickness at it stops (Scalar_topology_step::stop_at_limit).
 [[nodiscard]] auto make_inset_limit(const erhe::geometry::operation::Inset_faces_result& result) -> Component_edit_limit
 {
     return Component_edit_limit{
@@ -3479,7 +3479,18 @@ auto Mesh_component_selection_tool::perform_inset(
     // The depth changes the limit where it moves vertices in other directions than one, a region over a fold:
     // there one inset of thickness 0 per depth, for its report alone.
     out_step.limit = make_inset_limit(inset_result);
-    const bool is_one_direction = std::all_of(
+    out_step.stop_at_limit = [before_geometry, facets, options](const float limit, const float depth) -> float {
+        erhe::geometry::operation::Inset_faces_options over = options;
+        over.thickness = (2.0f * limit) + 1.0f;
+        over.depth     = depth;
+        over.overlap   = erhe::geometry::operation::Inset_overlap::clamp;
+        erhe::geometry::Geometry                      unused{before_geometry->get_name()};
+        erhe::geometry::operation::Inset_faces_result report;
+        erhe::geometry::operation::inset_faces(*before_geometry, unused, facets, over, &report);
+        return report.thickness_used;
+    };
+    // Each flat face of an individual inset sinks along its own normal, which changes no limit.
+    const bool is_one_direction = options.individual || std::all_of(
         inset_result.depth_directions.begin(), inset_result.depth_directions.end(),
         [&inset_result](const GEO::vec3f& direction) {
             const GEO::vec3f& first = inset_result.depth_directions.front();
@@ -3629,7 +3640,7 @@ auto Mesh_component_selection_tool::begin_inset() -> bool
         if (a.has_value() && b.has_value()) {
             const float pixels_per_world_unit = glm::length(glm::vec2{b.value()} - glm::vec2{a.value()});
             // Mesh units per world unit: the inverse of the node's mean scale.
-            const float node_scale = std::cbrt(std::abs(glm::determinant(glm::mat3{world_from_node})));
+            const float node_scale = get_mean_scale(world_from_node);
             if ((pixels_per_world_unit > 0.0f) && (node_scale > 0.0f)) {
                 m_inset.units_per_pixel = 1.0f / (pixels_per_world_unit * node_scale);
             }
@@ -3947,7 +3958,7 @@ auto Mesh_component_selection_tool::perform_bevel(
     out_result.boundary_vertices = bevel_result.boundary_vertices.size();
     out_result.edge_facets       = bevel_result.edge_facets.size();
     out_result.vertex_facets     = bevel_result.vertex_facets.size();
-    out_result.changed           = !bevel_result.edge_facets.empty();
+    out_result.changed           = (bevel_result.beveled_edges > 0); // at the limit the weld can use up every edge facet
     out_result.amount_used       = bevel_result.amount_used;
     out_result.limit             = Amount_limit{
         .name        = "amount",
@@ -4005,13 +4016,21 @@ auto Mesh_component_selection_tool::perform_bevel(
     for (const GEO::vec3f& direction : bevel_result.boundary_directions) {
         out_step.inset_directions.push_back(bevel_vec3(direction));
     }
-    // Where a drag of the amount stops: the limit is the amount the clamp of the commit ends at.
     out_step.limit = Component_edit_limit{
         .limit       = bevel_result.amount_limit,
         .stop        = bevel_result.amount_limit,
         .cause       = bevel_result.limit_cause,
         .edge_length = bevel_result.limit_edge_length,
         .facet       = bevel_result.limit_facet
+    };
+    out_step.stop_at_limit = [before_geometry, edges, options](const float limit, const float) -> float {
+        erhe::geometry::operation::Bevel_edges_options over = options;
+        over.amount  = (2.0f * limit) + 1.0f;
+        over.overlap = erhe::geometry::operation::Bevel_overlap::clamp;
+        erhe::geometry::Geometry                      unused{before_geometry->get_name()};
+        erhe::geometry::operation::Bevel_edges_result report;
+        erhe::geometry::operation::bevel_edges(*before_geometry, unused, edges, over, &report);
+        return report.amount_used;
     };
     // The directions are exact for any segments and profile (every new
     // vertex is linear in the amount), so the drag moves the vertices along
@@ -4150,7 +4169,7 @@ auto Mesh_component_selection_tool::begin_bevel() -> bool
         if (a.has_value() && b.has_value()) {
             const float pixels_per_world_unit = glm::length(glm::vec2{b.value()} - glm::vec2{a.value()});
             // Mesh units per world unit: the inverse of the node's mean scale.
-            const float node_scale = std::cbrt(std::abs(glm::determinant(glm::mat3{world_from_node})));
+            const float node_scale = get_mean_scale(world_from_node);
             if ((pixels_per_world_unit > 0.0f) && (node_scale > 0.0f)) {
                 m_bevel.units_per_pixel = 1.0f / (pixels_per_world_unit * node_scale);
             }

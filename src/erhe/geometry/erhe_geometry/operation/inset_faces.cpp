@@ -252,6 +252,11 @@ public:
         std::sort(result->inset_facets.begin(), result->inset_facets.end());
     }
 
+    [[nodiscard]] auto is_at_limit() const -> bool
+    {
+        return m_is_at_limit;
+    }
+
     // The general remap, without the rim facets (they carry their region
     // facet as source facet).
     void remap(const Geometry_component_selection& src, Geometry_component_selection& dst) const
@@ -529,6 +534,7 @@ private:
             return;
         }
         m_thickness_used = limit;
+        m_is_at_limit    = true;
     }
 
     // Welds the inset vertices that lie on another vertex or an edge of their facet, which drops the facets without area.
@@ -1258,6 +1264,7 @@ private:
 
     Inset_faces_options                  m_options;
     float                                m_thickness_used{0.0f};
+    bool                                 m_is_at_limit{false};
     bool                                 m_wants_limit{false};
     Limit_event                          m_limit;
     Limit_cause                          m_limit_cause{Limit_cause::none};
@@ -1301,11 +1308,30 @@ void inset_faces(
     Component_remap* const        remap
 )
 {
-    Inset_faces operation{source, destination, selected_facets, options};
-    operation.build(result);
-    if ((remap != nullptr) && (remap->source != nullptr) && (remap->destination != nullptr)) {
+    const bool          has_remap = (remap != nullptr) && (remap->source != nullptr) && (remap->destination != nullptr);
+    Inset_faces_result  own_report;
+    Inset_faces_result& report = (result != nullptr) ? *result : own_report;
+    {
+        Inset_faces operation{source, destination, selected_facets, options};
+        operation.build(((result != nullptr) || (options.overlap == Inset_overlap::clamp)) ? &report : nullptr);
+        if (has_remap) {
+            operation.remap(*remap->source, *remap->destination);
+        }
+        if (!operation.is_at_limit() || is_sound_weld(source, destination, operation.get_changed_facets())) {
+            return;
+        }
+    }
+    // The weld at the limit leaves no mesh to go on with: just short of it (doc/erhe/geometry.md "Inset limit").
+    Inset_faces_options short_options = options;
+    short_options.thickness = report.thickness_limit * c_limit_stop;
+    Geometry    short_of_limit{destination.get_name()};
+    Inset_faces operation{source, short_of_limit, selected_facets, short_options};
+    operation.build(&report);
+    if (has_remap) {
+        *remap->destination = Geometry_component_selection{};
         operation.remap(*remap->source, *remap->destination);
     }
+    destination.copy_with_transform(short_of_limit, GEO::create_scaling_matrix(1.0f));
 }
 
 } // namespace erhe::geometry::operation

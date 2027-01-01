@@ -31,7 +31,7 @@ enum class Bevel_offset_type : unsigned int
 enum class Bevel_overlap : unsigned int
 {
     allow = 0, // the amount as it is: facets fold above the limit
-    clamp = 1  // the limit, with the vertices that meet there welded
+    clamp = 1  // the limit, with the vertices that meet there welded; just short of it where the weld leaves no sound mesh
 };
 
 // The new vertices where unbeveled edges that are not flat lie between two beveled ones (doc/erhe/geometry.md "Bevel corners").

@@ -8,6 +8,7 @@
 #include "erhe_geometry/operation/extrude_faces.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/inset_faces.hpp"
+#include "erhe_geometry/operation/subdivision/catmull_clark_subdivision.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -1017,4 +1018,98 @@ TEST(UnifyCases, W8_vertex_attributes_of_the_copies)
         EXPECT_TRUE(attributes.vertex_normal.has(copy));
         EXPECT_EQ(GEO::length(position(*drag.geometry, copy) - position(*drag.source, origin)), 0.0);
     }
+}
+
+// R3. A value that only some corners of a facet have is no value of a corner that takes of them all: the corner shows what
+// the corners without it show. A corner that stands for one source corner keeps what that one has.
+TEST(UnifyCases, R3_values_of_some_corners_are_not_blended)
+{
+    std::unique_ptr<Geometry> source = to_geometry(box);
+    const Facet_set           top    = facets_of(box, "top");
+    const GEO::index_t        first  = source->get_mesh().facets.corners_begin(*top.begin());
+    source->get_attributes().corner_normal  .set(first, GEO::vec3f{1.0f, 0.0f, 0.0f});
+    source->get_attributes().corner_color_0 .set(first, GEO::vec4f{1.0f, 0.0f, 0.0f, 1.0f});
+    for (GEO::index_t i = 0; i < 4; ++i) {
+        source->get_attributes().corner_color_1.set(first + i, GEO::vec4f{0.25f * static_cast<float>(i), 0.0f, 0.0f, 1.0f});
+    }
+    Geometry           result{"inset"};
+    Inset_faces_result report;
+    erhe::geometry::operation::inset_faces(*source, result, top, Inset_faces_options{.thickness = 0.25f}, &report);
+    ASSERT_EQ(report.inset_facets.size(), 1u);
+    ASSERT_EQ(report.rim_facets.size(), 4u);
+    const erhe::geometry::Mesh_attributes& attributes = result.get_attributes();
+    for (const GEO::index_t corner : result.get_mesh().facets.corners(report.inset_facets.front())) {
+        EXPECT_FALSE(attributes.corner_normal .has(corner)) << corner;
+        EXPECT_FALSE(attributes.corner_color_0.has(corner)) << corner;
+        EXPECT_TRUE (attributes.corner_color_1.has(corner)) << corner; // all four have it
+    }
+    std::size_t kept = 0;
+    for (const GEO::index_t rim : report.rim_facets) {
+        for (const GEO::index_t corner : result.get_mesh().facets.corners(rim)) {
+            if (attributes.corner_normal.has(corner)) {
+                ++kept;
+                EXPECT_EQ(attributes.corner_normal.get(corner).x, 1.0f);
+                EXPECT_LT(GEO::length(position(result, result.get_mesh().facet_corners.vertex(corner)) - position(*source, source->get_mesh().facet_corners.vertex(first))), 1e-6);
+            }
+        }
+    }
+    EXPECT_EQ(kept, 2u); // the outer corner of the two rims at that vertex
+}
+
+// R4a. Where the weld at the limit leaves no sound mesh the inset stops just short of it, as extrude_faces() does: a
+// quadrant of the top of a box subdivided twice, each facet by itself.
+TEST(UnifyCases, R4a_inset_stops_short_of_an_unsound_weld)
+{
+    std::unique_ptr<Geometry> mesh = to_geometry(box);
+    for (int i = 0; i < 2; ++i) {
+        std::unique_ptr<Geometry> next  = std::make_unique<Geometry>("subdivided");
+        const uint64_t            flags = erhe::geometry::operation::Geometry_operation::structural_post_process_flags;
+        erhe::geometry::operation::catmull_clark_subdivision(*mesh, *next, nullptr, nullptr, flags, flags);
+        mesh = std::move(next);
+    }
+    const Shape source = to_shape(*mesh);
+    Facet_set   quadrant;
+    for (std::size_t f = 0; f < source.facets.size(); ++f) {
+        Vec3 centre{0.0, 0.0, 0.0};
+        for (const int point : source.facets[f]) {
+            centre += source.points[point] / static_cast<double>(source.facets[f].size());
+        }
+        if ((centre.z > 1.4) && (centre.x > 1.0)) {
+            quadrant.insert(static_cast<GEO::index_t>(f));
+        }
+    }
+    ASSERT_GE(quadrant.size(), 8u);
+    const Inset_run committed = inset(source, quadrant, {.individual = true}, 0.5, Inset_overlap::clamp);
+    EXPECT_NONE(check_closed(committed.result));
+    EXPECT_NONE(check_facets(committed.result, Planarity::not_required));
+    EXPECT_LT(committed.report.thickness_used, committed.report.thickness_limit);
+    EXPECT_FLOAT_EQ(committed.report.thickness_used, 0.999f * committed.report.thickness_limit);
+    // It is the mesh of that thickness asked for.
+    const Inset_run asked = inset(source, quadrant, {.individual = true}, committed.report.thickness_used, Inset_overlap::clamp);
+    EXPECT_NONE(check_same_geometry(*asked.geometry, *committed.geometry));
+    EXPECT_EQ(committed.selection.facets, asked.selection.facets);
+}
+
+// R4b. Two opposite uprights of a box bevelled until they use up their faces: the weld would leave one quad.
+TEST(UnifyCases, R4b_bevel_stops_short_of_an_unsound_weld)
+{
+    const Edge_set  edges{{0, 4}, {2, 6}};
+    const Bevel_run committed = bevel(box, edges, 5.0, Bevel_overlap::clamp);
+    EXPECT_NONE(check_closed(committed.result));
+    EXPECT_NONE(check_facets(committed.result));
+    EXPECT_NEAR(committed.report.amount_limit, 2.0f, 1e-5f);
+    EXPECT_FLOAT_EQ(committed.report.amount_used, 0.999f * committed.report.amount_limit);
+    EXPECT_FALSE(committed.selection.facets.empty());
+    // A weld that leaves a sound mesh stays: all twelve edges of the box meet in an octahedron.
+    Edge_set all;
+    for (int i = 0; i < 4; ++i) {
+        all.insert({std::min(i, (i + 1) % 4), std::max(i, (i + 1) % 4)});
+        all.insert({std::min(4 + i, 4 + ((i + 1) % 4)), std::max(4 + i, 4 + ((i + 1) % 4))});
+        all.insert({i, i + 4});
+    }
+    const Bevel_run octahedron = bevel(box, all, 5.0, Bevel_overlap::clamp);
+    EXPECT_EQ(octahedron.report.amount_used, octahedron.report.amount_limit);
+    EXPECT_EQ(octahedron.result.points.size(), 6u);
+    EXPECT_EQ(octahedron.result.facets.size(), 8u);
+    EXPECT_NONE(check_closed(octahedron.result));
 }

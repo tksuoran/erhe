@@ -119,4 +119,30 @@ auto Edit_mesh_operation::get_emitted_vertex(const GEO::index_t scratch_vertex) 
     return (scratch_vertex < m_scratch_to_dst_vertex.size()) ? m_scratch_to_dst_vertex[scratch_vertex] : GEO::NO_INDEX;
 }
 
+auto Edit_mesh_operation::get_changed_facets() const -> std::vector<bool>
+{
+    std::vector<bool>  is_changed;
+    const GEO::index_t source_vertex_count = source_mesh.vertices.nb();
+    for (GEO::index_t facet = 0, end = m_edit_mesh.get_facet_slot_count(); facet < end; ++facet) {
+        if (!m_edit_mesh.is_facet_alive(facet)) {
+            continue;
+        }
+        const Edit_facet&  edit_facet   = m_edit_mesh.get_facet(facet);
+        const GEO::index_t source_facet = edit_facet.source_facet;
+        bool               is_same      = (source_facet != GEO::NO_INDEX) && (source_mesh.facets.nb_vertices(source_facet) == edit_facet.corners.size());
+        for (GEO::index_t local_corner = 0; is_same && (local_corner < edit_facet.corners.size()); ++local_corner) {
+            const GEO::index_t vertex = edit_facet.corners[local_corner].vertex;
+            if ((vertex >= source_vertex_count) || (vertex != source_mesh.facets.vertex(source_facet, local_corner))) {
+                is_same = false;
+                break;
+            }
+            const GEO::vec3f place = m_edit_mesh.get_position(vertex);
+            const GEO::vec3f was   = get_pointf(source_mesh.vertices, vertex);
+            is_same = (place.x == was.x) && (place.y == was.y) && (place.z == was.z);
+        }
+        is_changed.push_back(!is_same);
+    }
+    return is_changed;
+}
+
 } // namespace erhe::geometry::operation

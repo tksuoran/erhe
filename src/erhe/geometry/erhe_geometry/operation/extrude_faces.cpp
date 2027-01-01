@@ -596,85 +596,6 @@ public:
     }
 };
 
-[[nodiscard]] auto get_normal_or_zero(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dvec3
-{
-    double squared_edge_lengths = 0.0;
-    for (const GEO::index_t corner : mesh.facets.corners(facet)) {
-        const glm::dvec3 along = get_position(mesh, mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner))) - get_position(mesh, mesh.facet_corners.vertex(corner));
-        squared_edge_lengths += glm::dot(along, along);
-    }
-    return get_facet_normal_or_zero(surface::get_vector_area(mesh, facet), squared_edge_lengths);
-}
-
-// Whether the weld left a mesh to go on with: what moved has area, is closed where the source is, has no edge of more
-// than two facets that the source has none of, no two facets that lie on each other at an edge, and no two vertices at
-// one place, which are surfaces that met and were not joined. origins name, by facet of welded, a facet of the source
-// or, from its facet count on, a wall.
-[[nodiscard]] auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::span<const GEO::index_t> origins, const std::set<GEO::index_t>& facets) -> bool
-{
-    const GEO::Mesh& source_mesh = source.get_mesh();
-    const GEO::Mesh& mesh        = welded.get_mesh();
-    if (mesh.facets.nb() == 0) {
-        return false;
-    }
-    bool is_open  = false;
-    bool has_fins = false;
-    for (GEO::index_t edge = 0, end = source_mesh.edges.nb(); edge < end; ++edge) {
-        const std::size_t count = source.get_edge_facets(edge).size();
-        is_open  = is_open  || (count < 2);
-        has_fins = has_fins || (count > 2);
-    }
-    std::vector<bool>                            is_listed(mesh.vertices.nb(), false);
-    std::vector<std::pair<double, GEO::index_t>> places; // along a line that no edge of a regular solid is square to
-    double                                       place_size = 0.0;
-    const glm::dvec3                             line{0.3717, 0.6015, 0.7074};
-    for (const GEO::index_t facet : mesh.facets) {
-        if ((origins[facet] < source_mesh.facets.nb()) && !facets.contains(origins[facet])) {
-            continue; // it stays
-        }
-        const glm::dvec3 normal = get_normal_or_zero(mesh, facet);
-        if (normal == glm::dvec3{0.0}) {
-            return false;
-        }
-        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
-            const GEO::index_t a    = mesh.facet_corners.vertex(corner);
-            if (!is_listed[a]) {
-                const glm::dvec3 place = get_position(mesh, a);
-                is_listed[a] = true;
-                place_size   = std::max(place_size, glm::length(place));
-                places.emplace_back(glm::dot(place, line), a);
-            }
-            const GEO::index_t b    = mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner));
-            const GEO::index_t edge = welded.get_edge(a, b);
-            if (edge == GEO::NO_EDGE) {
-                return false;
-            }
-            const std::span<const GEO::index_t> edge_facets = welded.get_edge_facets(edge);
-            if (((edge_facets.size() < 2) && !is_open) || ((edge_facets.size() > 2) && !has_fins)) {
-                return false;
-            }
-            if ((edge_facets.size() != 2) || (edge_facets[0] == edge_facets[1])) {
-                continue;
-            }
-            const GEO::index_t other        = (edge_facets[0] == facet) ? edge_facets[1] : edge_facets[0];
-            const glm::dvec3   other_normal = get_normal_or_zero(mesh, other);
-            if (is_directed_in_facet(mesh, other, b, a) && (other_normal != glm::dvec3{0.0}) && (get_angle_degrees(normal, other_normal) > (180.0 - selection_angle_slack_degrees))) {
-                return false; // back to back
-            }
-        }
-    }
-    std::ranges::sort(places);
-    const double met = c_weld_distance * place_size;
-    for (std::size_t i = 0; i < places.size(); ++i) {
-        for (std::size_t j = i + 1; (j < places.size()) && !((places[j].first - places[i].first) > met); ++j) {
-            if (!(glm::length(get_position(mesh, places[j].second) - get_position(mesh, places[i].second)) > met)) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 [[nodiscard]] auto detach(
     const Geometry&               source,
     Geometry&                     io_geometry,
@@ -884,8 +805,8 @@ void extrude_faces(
     const bool          has_limit  = is_reach || (room.event.kind != Limit_event_kind::none);
     const float         limit      = static_cast<float>(is_reach ? reach.amount : room.event.amount);
     const float         at_limit   = std::copysign(limit, options.distance);
-    const float         at_stop    = std::copysign(limit * c_reach_stop, options.distance);
-    const bool          is_over    = is_clamp && has_limit && (options.distance != 0.0f) && (std::abs(options.distance) > (limit * c_reach_stop));
+    const float         at_stop    = std::copysign(limit * c_limit_stop, options.distance);
+    const bool          is_over    = is_clamp && has_limit && (options.distance != 0.0f) && (std::abs(options.distance) > (limit * c_limit_stop));
     const bool          is_at_room = is_over && !is_reach && !(std::abs(options.distance) < (limit * (1.0f - c_limit_snap)));
 
     // The places of the moved vertices and what the facets hold there; the topology is that of every distance.
@@ -939,7 +860,14 @@ void extrude_faces(
         Geometry                  welded{destination.get_name()};
         Extrude_weld              weld{destination, welded};
         std::vector<GEO::index_t> welded_walls = wall_facets;
-        const bool                is_sound     = weld.build(moved, static_cast<double>(limit), welded_walls, facet_origins, corner_origins) && is_sound_weld(source, welded, facet_origins, facets);
+        bool                      is_sound     = weld.build(moved, static_cast<double>(limit), welded_walls, facet_origins, corner_origins);
+        if (is_sound) {
+            std::vector<bool> is_changed(facet_origins.size(), false); // the facets taken and the walls
+            for (std::size_t facet = 0; facet < facet_origins.size(); ++facet) {
+                is_changed[facet] = (facet_origins[facet] >= source_facet_count) || facets.contains(facet_origins[facet]);
+            }
+            is_sound = is_sound_weld(source, welded, is_changed);
+        }
         if (is_sound && is_at_room) {
             destination.copy_with_transform(welded, GEO::create_scaling_matrix(1.0f));
             wall_facets = std::move(welded_walls);

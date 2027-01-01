@@ -9,7 +9,10 @@
 #include <span>
 #include <vector>
 
-namespace erhe::geometry { class Edit_mesh; }
+namespace erhe::geometry {
+    class Edit_mesh;
+    class Geometry;
+}
 
 namespace erhe::geometry::operation {
 
@@ -90,5 +93,14 @@ public:
 
 // Adds to `facets` every piece that was cut from one of them, and removes the facets that are gone.
 void follow_weld(const Edit_mesh& edit_mesh, std::span<const Limit_piece> pieces, std::vector<GEO::index_t>& facets);
+
+// Whether a weld left a mesh to go on with: what changed has area, is closed where the source is, has no edge of more
+// than two facets that the source has none of, no two facets that lie on each other at an edge, and no two vertices at
+// one place, which are surfaces that met and were not joined. is_changed is by facet of welded: the facets that the
+// operation moved or made. Both meshes have edges.
+[[nodiscard]] auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::vector<bool>& is_changed) -> bool;
+
+// The clamp stops at this share of a limit whose weld leaves no sound mesh, and of a reach, so that every facet keeps an area.
+inline constexpr float c_limit_stop = 0.999f;
 
 } // namespace erhe::geometry::operation

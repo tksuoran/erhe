@@ -2818,7 +2818,7 @@ void add_amount_limit(json& out, const char* const limit_key, const Amount_limit
     using erhe::geometry::operation::Limit_cause;
     out[limit_key]     = std::isfinite(limit.limit) ? json(limit.limit) : json(nullptr);
     out["limited"]     = (used < limit.asked);
-    out["limit_cause"] = (limit.cause == Limit_cause::edge) ? "edge" : (limit.cause == Limit_cause::facet) ? "facet" : (limit.cause == Limit_cause::reach) ? "reach" : "none";
+    out["limit_cause"] = editor::c_str(limit.cause);
     if (limit.cause == Limit_cause::edge) {
         out["limit_edge_length"] = limit.edge_length;
     }

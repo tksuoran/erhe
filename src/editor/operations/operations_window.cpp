@@ -3523,7 +3523,7 @@ void note_limited_amount(App_context& context, const char* const label, const fl
     state.value       = used;
     state.is_stopped  = true;
     state.limit.limit       = limit.limit;
-    state.limit.stop        = limit.limit;
+    state.limit.stop        = used; // the limit, or just short of it
     state.limit.cause       = limit.cause;
     state.limit.edge_length = limit.edge_length;
     state.limit.facet       = limit.facet;

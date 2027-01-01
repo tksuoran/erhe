@@ -1,5 +1,6 @@
 #include "transform/mesh_component_extrude.hpp"
 
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/extrude_faces.hpp"
 #include "erhe_verify/verify.hpp"
@@ -275,10 +276,9 @@ auto extrude_facets_along_normals(const Geometry& source, const std::set<GEO::in
     result.limit           = make_limit(source, facets, report, 1.0f);
     result.moved_vertices  = std::move(report.moved_vertices);
     result.move_directions = std::move(report.move_directions);
-    result.wall_facets     = std::move(report.wall_facets);
     // A stored facet normal is what the live move recomputes (Frame_carry).
     const std::unique_lock<std::shared_mutex> content_lock = result.geometry->lock_content_for_edit();
-    for (const GEO::index_t facet : result.wall_facets) {
+    for (const GEO::index_t facet : report.wall_facets) {
         result.geometry->get_attributes().facet_normal.set(facet, GEO::vec3f{0.0f, 0.0f, 0.0f});
     }
     return result;
@@ -292,7 +292,7 @@ auto get_normal_extrude_limit(const Geometry& source, const std::set<GEO::index_
     return make_limit(source, facets, report, sign);
 }
 
-auto commit_normal_extrude(const Geometry& source, const std::set<GEO::index_t>& facets, const float distance) -> Normal_extrude_commit
+auto commit_normal_extrude(const Geometry& source, const std::set<GEO::index_t>& facets, const float distance, const erhe::primitive::Normal_style normal_style) -> Normal_extrude_commit
 {
     Normal_extrude_commit result;
     Extrude_faces_result  report;
@@ -304,7 +304,34 @@ auto commit_normal_extrude(const Geometry& source, const std::set<GEO::index_t>&
             result.selected_facets.insert(facet);
         }
     }
-    result.wall_facets = std::move(report.wall_facets);
+    if (result.is_welded) {
+        // By vertex of the result: the vertex of the source its corners come from, and whether they come from several.
+        const GEO::Mesh&          mesh        = result.geometry->get_mesh();
+        const GEO::Mesh&          source_mesh = source.get_mesh();
+        std::vector<GEO::index_t> origin   (mesh.vertices.nb(), GEO::NO_INDEX);
+        std::vector<bool>         is_joined(mesh.vertices.nb(), false);
+        for (GEO::index_t corner = 0, end = static_cast<GEO::index_t>(report.corner_sources.size()); corner < end; ++corner) {
+            if (report.corner_sources[corner] == GEO::NO_INDEX) {
+                continue;
+            }
+            const GEO::index_t vertex        = mesh.facet_corners.vertex(corner);
+            const GEO::index_t source_vertex = source_mesh.facet_corners.vertex(report.corner_sources[corner]);
+            is_joined[vertex] = is_joined[vertex] || ((origin[vertex] != GEO::NO_INDEX) && (origin[vertex] != source_vertex));
+            origin[vertex]    = source_vertex;
+        }
+        const std::unique_lock<std::shared_mutex> content_lock = result.geometry->lock_content_for_edit();
+        erhe::geometry::Mesh_attributes&          attributes   = result.geometry->get_attributes();
+        for (GEO::index_t corner = 0, end = static_cast<GEO::index_t>(report.corner_sources.size()); corner < end; ++corner) {
+            const GEO::index_t source_corner = report.corner_sources[corner];
+            if ((source_corner == GEO::NO_INDEX) || !is_joined[mesh.facet_corners.vertex(corner)] || attributes.corner_normal.has(corner)) {
+                continue;
+            }
+            const GEO::vec3f normal = erhe::geometry::resolve_raw_corner_frame(source_mesh, source.get_attributes(), source.get_corner_facet(source_corner), source_corner, normal_style).normal;
+            if (GEO::length(normal) > 0.0f) {
+                attributes.corner_normal.set(corner, normal);
+            }
+        }
+    }
     return result;
 }
 

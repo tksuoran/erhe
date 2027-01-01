@@ -672,12 +672,12 @@ its moved edge with a moved facet and is not looked at.
     normals tell: mostly none. With turned walls no distance is right and the limit tells nothing: it differs with the
     division of the faces.
 - `Extrude_overlap::allow` (the default) takes the distance as it is. `Extrude_overlap::clamp` at a reach stops at
-  0.999 of it (`c_reach_stop`) and welds nothing: a wall of a thousandth of the reach is left between the floor and
+  0.999 of it (`c_limit_stop`) and welds nothing: a wall of a thousandth of the reach is left between the floor and
   the far side, so the solid stays closed and sound, and no two surfaces lie on each other. At the room of the moved
   facets it gives the result of the limit for every distance from 0.99999 of it up, welded as bevel and inset weld
   (`weld_at_limit()`): moved vertices of one facet at one place become one vertex, an edge with a moved vertex inside
   it gets a vertex there, and the facets left with fewer than three corners go. That holds where the welded mesh is
-  sound (`is_sound_weld()` in `extrude_faces.cpp`, a pass over what moved): it has facets, every facet that moved has
+  sound (`is_sound_weld()` in `polygon_limit.cpp`, a pass over what moved, which the bevel and the inset ask too): it has facets, every facet that moved has
   area, it is closed where the source is, it has no edge of more than two facets unless the source has one, no two
   facets back to back at an edge (normals within 0.1 degrees of opposite), and no two vertices at one place, which
   are surfaces that met and were not joined. Else the clamp stops at 0.999 of the room as at a reach, and welds
@@ -1014,8 +1014,14 @@ room for once an edge or a piece of it is gone, are outside of it.
   of the size of the mesh, below which float positions tell nothing. Where an edge facet sets the limit nothing meets, and
   nothing is welded. The result is closed as the source is, has no facet without area, and does not depend on the amount
   asked for. A piece that the weld cuts off an edge facet or a vertex facet is in the list of that facet
-  (`follow_weld()`, `erhe_geometry/operation/polygon_limit.hpp`). A solid that is used up as a whole (a tetrahedron with a path of three beveled
-  edges) is left as one facet.
+  (`follow_weld()`, `erhe_geometry/operation/polygon_limit.hpp`).
+- The weld stays where it leaves a sound mesh, by `is_sound_weld()` of "Extrude limit" over the facets that the bevel
+  made or changed (`Edit_mesh_operation::get_changed_facets()`): all twelve edges of a box meet in an octahedron. Else
+  the clamp gives the bevel of 0.999 of the limit (`c_limit_stop`), in `amount_used`, and welds nothing, which is the
+  result of that amount asked for, bit for bit: two opposite parallel edges of a box, whose weld would leave one quad,
+  and a tetrahedron with a path of three beveled edges, which would be left as one facet, keep a solid a thousandth
+  of the limit thick. So of a closed source the result of a clamp is closed and has facets. The remap and the lists of
+  the result are those of the mesh returned.
 
 ## Inset
 
@@ -1138,7 +1144,10 @@ thickness 0. A region without an outline has no limit.
   vertex on an old vertex becomes that vertex, an edge with an inset vertex inside it gets a vertex there, and the
   facets left with fewer than three corners go. So the copies that lie on their vertices where the outline turns back
   are welded below the limit too, and at thickness and depth 0 the result is the source. Of an input without coincident
-  vertices the result is closed as the source is and has no facet without area. `inset_vertices`, `inset_facets` and
+  vertices the result is closed as the source is and has no facet without area. Where the weld at the limit leaves
+  no sound mesh (`is_sound_weld()`, "Extrude limit", over the moved facets and the rims: each facet of a curved
+  quadrant inset by itself, whose rims meet four at an edge) the clamp gives the inset of 0.999 of the limit
+  (`c_limit_stop`) in `thickness_used`, which is the result of that thickness asked for, bit for bit. `inset_vertices`, `inset_facets` and
   `rim_facets` leave out what the weld removed, and a piece that the weld cut off a facet is in the list of that facet:
   a piece of a rim is a rim, which the remap leaves out. Where vertices are bent nothing meets in space, and nothing is
   welded there. Where two pairs of vertices meet at thicknesses within a ten-thousandth of each other (a rail between
@@ -1259,7 +1268,16 @@ plane, with booleans, offsets, fillets and a triangulation
 - Operations that run a Geogram algorithm refuse a mesh it cannot take with `Geogram_input_error` (`doc/erhe/geogram.md` "Input check").
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
 - Conversion helpers exist between `glm` and `GEO` vector/matrix types.
-- Attribute interpolation during operations uses weighted source tracking per destination element.
+- Attribute interpolation during operations uses weighted source tracking per destination element
+  (`interpolate_attribute()`, `geometry.hpp`). A destination element has a value of an attribute when every source
+  element it takes of with a weight other than 0 has one; when one of them has none, it has none, and shows what an
+  element without the value shows (a corner without a corner normal: the normal of its facet or vertex, by the normal
+  style of its build). So a corner inset into a facet of which only some corners carry a normal, as the triangles at
+  the poles of a UV sphere, keeps the shading of the facet, and a corner that stands for one source corner keeps what
+  that corner has. An attribute that every source element has is blended as before, to the bit. This holds for every
+  operation on a `Geometry_operation`: subdivision, the Conway operators, and the `Edit_mesh_operation`s (inset,
+  bevel, dissolve, merge, knife and the others). `extrude_faces()` moves the corner values of a reshaped facet by the
+  same rule (`move_corner_values()`: all corners of the facet, or none).
 - Wind attributes: `Mesh_attributes::vertex_wind_branch_origin` (xyz the level 1 root in node space, w w1 from 0 at the root to 1 at the tip), `vertex_wind_branch_axis` (xyz the tip minus the root, a zero vector for a vertex of level 0 only; w the phase in turns) and `vertex_wind_leaf` (x leaf x, y leaf side in [-1, 1], z the level 1 flexibility factor, w reserved 0), per-vertex `vec4f`, unencoded (`doc/plans/foliage_wind.md` D5; the encoded stream is `doc/erhe/scene_renderer.md` "Wind vertex stream"). A transform moves the origin as a point and the axis as a vector and keeps their w (`Transform_mode::mat_mul_vec3_one_keep_float`, `mat_mul_vec3_zero_keep_float`); the leaf attribute is not transformed. Geometry operations interpolate them linearly and copy them like the other vertex attributes; the interpolated values mean something only between vertices of one branch, and the results of geometry operations are built with the unskinned vertex format, which has no wind stream.
 - **Hand-building a `GEO::Mesh`** (rather than producing one through the geometry operations) has two requirements that are easy to miss, both of which fail far from the cause:
   - End with `mesh.vertices.set_single_precision()`. The primitive builder reads points through `get_pointf()`, and leaving the mesh in double precision trips a geogram assertion.

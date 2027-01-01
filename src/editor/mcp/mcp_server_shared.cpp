@@ -2,6 +2,7 @@
 // Mcp_server translation units (mcp_server*.cpp).
 
 #include "mcp/mcp_server_shared.hpp"
+#include "operations/amount_limit.hpp"
 
 #include "json_read.hpp"
 
@@ -456,7 +457,7 @@ auto component_edit_state_to_json(const Component_edit_state* const state) -> nl
         {"depth",        state->depth},
         {"stopped",      state->is_stopped},
         {"mesh",         state->mesh_name},
-        {"cause",        (limit.cause == Limit_cause::edge) ? "edge" : (limit.cause == Limit_cause::facet) ? "facet" : (limit.cause == Limit_cause::reach) ? "reach" : "none"},
+        {"cause",        editor::c_str(limit.cause)},
         {"turned_walls", limit.turned_walls},
         {"text",         state->status_text}
     };

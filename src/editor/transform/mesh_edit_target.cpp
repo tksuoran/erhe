@@ -17,7 +17,9 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -169,6 +171,27 @@ auto is_nontrivial_delta(const glm::mat4& m) -> bool
         }
     }
     return false;
+}
+
+auto is_resolved_travel(const glm::mat4& world_delta, const glm::mat4& from, const glm::mat4& to) -> bool
+{
+    const glm::mat4 id{1.0f};
+    for (int c = 0; c < 3; ++c) {
+        for (int r = 0; r < 4; ++r) {
+            if (std::abs(world_delta[c][r] - id[c][r]) > 1e-6f) {
+                return true;
+            }
+        }
+    }
+    constexpr float c_last_places = 4.0f; // the delta is a product of two matrices at these places
+    const float     place         = std::max(glm::length(glm::vec3{from[3]}), glm::length(glm::vec3{to[3]}));
+    const float     resolved      = std::max(1e-6f, c_last_places * std::numeric_limits<float>::epsilon() * place);
+    return glm::length(glm::vec3{world_delta[3]}) > resolved;
+}
+
+auto get_mean_scale(const glm::mat4& world_from_node) -> float
+{
+    return std::cbrt(std::abs(glm::determinant(glm::mat3{world_from_node})));
 }
 
 auto make_frame_rotation_normal_up(const glm::vec3 normal_ws, const glm::vec3 tangent_ws) -> glm::quat

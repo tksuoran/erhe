@@ -85,6 +85,13 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   material slots, tags, texture coordinates and hard edges of the mesh, and a closed mesh stays closed. A mesh that cannot go down to the
   share keeps more triangles, and the status line tells how many. The MCP tool `decimate` takes `ratio` in place of `bins` and
   `regenerate_attributes`. A hotbar slot that held Decimate runs with 0.5.
+- **Bevel**, **Inset** and their nodes stop just short of a limit where joining what met there would leave no closed mesh: two opposite
+  edges of a box bevelled all the way leave a thin solid and not one face, and the nodes give that mesh with a warning (`... the faces
+  stop just short of it`) in place of a refusal. A bevel of every edge of a box to its limit gives the octahedron from the **Bevel** button
+  too. **Extrude (Group Normal)** shows while dragging the normals of the released mesh, at the stop as well, and is refused on an item
+  scaled to 0 along an axis. An extrude released where it started leaves no undo entry on a turned item far from the origin. A value at
+  its stop is written as its limit is (`-0.1232, limit -0.1232`). An inset or bevel of a face of which only some corners carry a normal
+  or a colour, as at the poles of a sphere, no longer spreads that value over the new corners.
 
 #### power_deluxe
 
@@ -287,6 +294,13 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::geometry`: `interpolate_attribute()`, which every `Geometry_operation` blends attributes with, gives a destination element a
+  value only where every source element it takes of has one; before, it blended the ones that had it. Attributes that all source
+  elements have are blended as before, to the bit (`doc/erhe/geometry.md` "Notes").
+- `erhe::geometry`: `operation::inset_faces()` and `operation::bevel_edges()` with their clamp weld at the limit only where that
+  leaves a sound mesh, and else give the result of 0.999 of the limit, as `extrude_faces()` does. `operation::is_sound_weld()` and
+  `c_limit_stop` are in `polygon_limit.hpp` (`c_reach_stop` of `extrude_reach.hpp` is that constant now), and
+  `Edit_mesh_operation::get_changed_facets()` names the facets an operation made or changed.
 - `erhe::geometry`: the vertex copies of `operation::detach_facets_with_walls()` have the attributes of their vertices, not the
   position alone. A wall of `extrude_faces()` whose area is within the rounding of its float places has no normal.
 - `erhe::gltf`: `Gltf_export_arguments::external_assets` maps a node to a `Gltf_export_instance`.

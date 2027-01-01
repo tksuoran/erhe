@@ -57,6 +57,13 @@ public:
 // Whether the matrix differs from identity by more than rounding.
 [[nodiscard]] auto is_nontrivial_delta(const glm::mat4& m) -> bool;
 
+// Whether a gizmo went further from `from` to `to` than float places there tell apart: a turn or a scale, or a
+// translation of more than a few units in the last place of the two positions.
+[[nodiscard]] auto is_resolved_travel(const glm::mat4& world_delta, const glm::mat4& from, const glm::mat4& to) -> bool;
+
+// World units per mesh unit of a node: the cube root of what it does to a volume.
+[[nodiscard]] auto get_mean_scale(const glm::mat4& world_from_node) -> float;
+
 // A rotation with the normal as +Y and the tangent, made square to it, as +X.
 [[nodiscard]] auto make_frame_rotation_normal_up(glm::vec3 normal_ws, glm::vec3 tangent_ws) -> glm::quat;
 

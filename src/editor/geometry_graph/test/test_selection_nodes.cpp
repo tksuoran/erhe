@@ -568,8 +568,8 @@ TEST(Selection_consumers, bevel_slides_only_when_told)
     EXPECT_EQ(stored.at("loop_slide"), true);
 }
 
-// Three edges in a row use up a tetrahedron: one face is left at the limit.
-TEST(Selection_consumers, bevel_that_uses_up_a_solid_is_refused)
+// Three edges in a row use up a tetrahedron: one face would be left at the limit, so the bevel stops just short of it.
+TEST(Selection_consumers, bevel_that_uses_up_a_solid_stops_short)
 {
     Selection_graph      test;
     Geometry_graph_node& cone = test.add("mesh_cone", {{"slices", 3}, {"stacks", 1}});
@@ -589,10 +589,14 @@ TEST(Selection_consumers, bevel_that_uses_up_a_solid_is_refused)
     EXPECT_EQ(test.get_warnings(narrow), Texts{});
     EXPECT_TRUE(get_report(*test.get_mesh(narrow)).closed);
     Geometry_graph_node& wide   = test.add("bevel_edges", {{"width", 5.0f}}, links);
-    const std::string    reason = "The width 5 is too much: at 0.7984, the most there is room for, no closed mesh is left. Take less";
-    EXPECT_EQ(test.get_warnings(wide), Texts{reason});
-    EXPECT_FALSE(wide.get_output(0).has_value());
-    EXPECT_EQ(wide.get_evaluation_problem(), reason);
+    ASSERT_EQ(test.get_warnings(wide).size(), 1u);
+    EXPECT_TRUE(test.get_warnings(wide).front().starts_with("The width 5 is limited to 0.797")) << test.get_warnings(wide).front();
+    EXPECT_TRUE(test.get_warnings(wide).front().ends_with(": the faces stop just short of it")) << test.get_warnings(wide).front();
+    ASSERT_TRUE(wide.get_output(0).has_value());
+    EXPECT_TRUE(get_report(*test.get_mesh(wide)).closed);
+    EXPECT_EQ(get_report(*test.get_mesh(wide)).non_manifold_edge_count, 0u);
+    EXPECT_GT(get_report(*test.get_mesh(wide)).volume.value_or(0.0), 0.0);
+    EXPECT_EQ(wide.get_evaluation_problem(), std::string{});
 }
 
 TEST(Selection_consumers, inset_faces)

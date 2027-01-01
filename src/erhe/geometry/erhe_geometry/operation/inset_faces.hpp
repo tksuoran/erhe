@@ -25,7 +25,7 @@ class Component_remap;
 enum class Inset_overlap : unsigned int
 {
     allow = 0, // the thickness as it is: facets fold above the limit
-    clamp = 1  // the limit, with the vertices that meet there welded
+    clamp = 1  // the limit, with the vertices that meet there welded; just short of it where the weld leaves no sound mesh
 };
 
 class Inset_faces_options

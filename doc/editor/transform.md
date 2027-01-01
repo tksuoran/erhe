@@ -72,6 +72,8 @@ meshes stay smooth and hand-set normals keep their angle.
   an area, and show their facet normal. The moved faces keep their corner
   frames, turned with the drag. A vertex normal at the cut takes the smooth
   normal. The commit stores the facet normals on the corners of the new faces.
+  The extrude along normals shows the frames of its operation instead
+  ("Extrude along normals").
 - Extrude of faces: the side faces come from
   `erhe::geometry::operation::detach_facets_with_walls()` and
   `finish_detached_walls()` (`doc/erhe/geometry.md` "Walls of detached
@@ -82,7 +84,12 @@ meshes stay smooth and hand-set normals keep their angle.
   side face that has an area keeps the normal the drag showed, one without
   has none. New vertices have the attributes of the vertex they are a copy of.
 - An extrude dragged back to its start has side faces without area alone: its
-  release cancels it, and nothing is queued.
+  release cancels it, and nothing is queued. The gizmo is at its start when its
+  travel is below what float places there tell apart (`is_resolved_travel()`,
+  `transform/mesh_edit_target.hpp`: no turn or scale, and a translation of at
+  most four units in the last place of the anchor position, 1e-6 at least);
+  such a step writes the captured start places, so on a turned node far from
+  the origin too the release finds no moved vertex.
 
 `scripts/normal_edit_verify.py --only move` checks the held bytes against the
 committed ones, undo, redo and cancel; `scripts/mesh_modeling_verify.py --only
@@ -111,13 +118,28 @@ and all three modes on edges and vertices, move the vertices of
   is not uniform moves the faces along their mesh normals, and a mirrored node
   moves them outward. Each vertex goes to its place of distance 0 plus the
   distance times its direction, computed as `extrude_faces()` does, so the
-  places of a step are those of the commit to the bit.
+  places of a step are those of the commit to the bit. A node whose scale is 0
+  along an axis has no such distance: the first step refuses the edit
+  (`Mesh component edit refused: the node has a scale of 0, ...`).
+- **The frames of a step** are those `extrude_faces()` stores, as for inset
+  and bevel ("Scalar edits"): the faces taken keep their planes, so the stored
+  normals, tangents and bitangents of their corners, of their vertices and of
+  the faces themselves stay those of the source, also at the vertices at the
+  cut, which keep their vertex normal. A side face shows its facet normal,
+  which follows the places. Smooth vertex normals follow the places.
 - **The commit** runs `extrude_faces()` from the geometry of before the drag
   with the distance of the last step and `Extrude_overlap::clamp`
-  (`commit_normal_extrude()`). Below the limit the result has the topology of
-  the drag: it takes the frames the drag showed, and each side face the normal
-  it showed, so the drawn normals do not change. At the room of the faces the
-  clamp welds what met, and the normals are those of the operation. The
+  (`commit_normal_extrude()`): the mesh of the node Extrude Faces at that
+  distance, below the limit and at it, where the clamp welds what met. So the
+  release changes no normal that was drawn. Below the limit the smooth vertex
+  normals are those of the drag, and each side face takes as its facet normal
+  and on its corners the normal the drag showed, which is the operation's but
+  for the last bit. A
+  welded commit computes the smooth vertex normals where the source has any. Where the weld joins
+  vertices, a corner without a normal of its own gets the one its corner of
+  the source shows (`resolve_raw_corner_frame()` with the normal style of the
+  build), as the node sets it on every corner: one vertex normal cannot hold
+  what several vertices showed. The
   selection is the facets that the facets taken are now: none where a face is
   used up. Texture coordinates of side faces and of faces that changed shape
   come with the commit. One `Fork_geometry_operation` per mesh, "Extrude (Group
@@ -144,16 +166,22 @@ normals, inset and bevel.
   0.999 of it at a reach and where it does not (`doc/erhe/geometry.md`
   "Extrude limit"). The limit above 0 comes with the first step, the one
   below 0 with the first step whose value is below 0.
-- **The stop of an inset or a bevel** is the limit the topology step reports
-  (`Inset_faces_result::thickness_limit`, `Bevel_edges_result::amount_limit`),
-  which is the amount the clamp of the commit ends at
-  (`Scalar_topology_step::limit`). `Mesh_component_transform::apply_scalar()`
+- **The stop of an inset or a bevel** is where the clamp of the commit ends an
+  amount over the limit that the topology step reports
+  (`Inset_faces_result::thickness_limit`, `Bevel_edges_result::amount_limit`,
+  `Scalar_topology_step::limit`): the limit where the weld leaves a sound
+  mesh, 0.999 of it where it does not (`doc/erhe/geometry.md` "Bevel limit",
+  "Inset limit"). The stop is the limit until the factor first comes within
+  that last thousandth at a depth; then
+  `Scalar_topology_step::stop_at_limit` asks the operation with the clamp,
+  once per depth, so a drag that stays below asks nothing.
+  `Mesh_component_transform::apply_scalar()`
   stops the factor there, so the vertices, the value told and the input of the
   rebuild are the stopped ones, while the mode keeps what the pointer asks
   for. The depth of an inset changes the limit of a region over a fold:
-  `Scalar_topology_step::limit_at_depth`, set where the depth directions of
-  the step are not all one, is asked when the depth of a step is another than
-  that of the limit. Value and limit are in the units of the mesh. Between
+  `Scalar_topology_step::limit_at_depth`, set for a region where the depth
+  directions of the step are not all one, is asked when the depth of a step is
+  another than that of the limit. Value and limit are in the units of the mesh. Between
   0.99999 of the limit and the limit the commit is that of the limit.
 - **Several meshes** in one drag stop at the least stop in world units (the
   stop times the mean scale of the node). The state names that mesh, its value
@@ -166,7 +194,9 @@ normals, inset and bevel.
   the functions of `operations/amount_limit.hpp`, which the nodes of the
   geometry graph use for their warnings: `limit 1: an edge 1 long is used up`,
   `limit -1.998: face 3 is reached`, `face 12 has no room left`, and `4 side
-  faces lie on the faces beside them or go through them`.
+  faces lie on the faces beside them or go through them`. A stopped value is
+  written as the limit is, cut to four digits, so the two are the same number
+  in the text.
 - **Where it shows.** The drag readout of a translate handle has the limit and
   the turned walls under the yellow travel; an edit without a handle (inset,
   bevel) has label and value (`Inset 0.5`, with `depth` where there is one)
@@ -177,7 +207,9 @@ normals, inset and bevel.
   used up`. MCP `get_transform_state` gives `component_edit` (kind, value,
   depth, stopped, mesh, limit, stop, cause, edge_length, limit_facet,
   turned_walls, text), and `transform_selection` gives the same for the edit
-  of its call, read before `end_edit` commits it.
+  of its call, read before `end_edit` commits it. `transform_selection` is
+  refused while an edit begun with a topology step is held (inset, bevel, loop
+  cut): the pointer and the keys of its mode drive that edit.
 
 `Mesh_edit_target` (`transform/mesh_edit_target.hpp`) is what the vertex edits and
 the frame rotation share per mesh primitive: the hold that keeps an optimized build

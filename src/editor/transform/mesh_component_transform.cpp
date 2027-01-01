@@ -24,6 +24,7 @@
 
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/operation/polygon_limit.hpp"
 #include "erhe_item/item_host.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_primitive/primitive.hpp"
@@ -480,13 +481,17 @@ auto Mesh_component_transform::begin_scalar(
     m_topology_rebuild = {};
     m_scalar_limit          = Component_edit_limit{};
     m_scalar_limit_depth    = 0.0f;
+    m_scalar_is_stop_asked  = false;
+    m_scalar_stop_depth     = 0.0f;
     m_scalar_limit_at_depth = {};
+    m_scalar_stop_at_limit  = {};
     if (topology_step != nullptr) {
         m_topology_description  = topology_step->description;
         m_topology_mode_before  = topology_step->mode_before;
         m_topology_rebuild      = topology_step->rebuild;
         m_scalar_limit          = topology_step->limit;
         m_scalar_limit_at_depth = topology_step->limit_at_depth;
+        m_scalar_stop_at_limit  = topology_step->stop_at_limit;
         for (Group& group : m_groups) {
             group.extruded       = true;
             group.extrude_before = topology_step->before;
@@ -542,7 +547,8 @@ auto Mesh_component_transform::apply(App_context& context, Transform_tool_shared
         return updated_world_from_anchor;
     }
     const glm::mat4 world_delta = updated_world_from_anchor * shared.world_from_anchor_initial_state.get_inverse_matrix();
-    const bool      moved       = is_nontrivial_delta(world_delta);
+    // A release where the gizmo started changes nothing, whatever rounding makes of the delta far from the origin.
+    const bool      moved       = is_resolved_travel(world_delta, shared.world_from_anchor_initial_state.get_matrix(), updated_world_from_anchor);
 
     // Slide transform modes: the gizmo translation drives the scalar path (the
     // rotation and scale of the gizmo delta do not apply to a slide).
@@ -703,6 +709,7 @@ void Mesh_component_transform::commit(App_context& context)
     const std::function<Scalar_rebuild(const Scalar_input&)> topology_rebuild = std::move(m_topology_rebuild);
     m_topology_rebuild      = {};
     m_scalar_limit_at_depth = {};
+    m_scalar_stop_at_limit  = {};
 
     // Release the optimization holds begin() took (transferred by fork /
     // extrude), one per group, before the commit operations run - their
@@ -774,7 +781,7 @@ void Mesh_component_transform::commit(App_context& context)
                     finalize_extrude_normals(*group.geometry);
                 }
             } else if (group.normal_extrude.has_value()) {
-                group.geometry = commit_normal_extrude_group(group, committed_facets);
+                group.geometry = commit_normal_extrude_group(group, primitive.render_shape->get_normal_style(), committed_facets);
             } else if (group.extrude_walls.has_value()) {
                 finish_extrude_walls(*group.geometry, group.extrude_walls.value());
                 group.extrude_walls.reset();
@@ -899,6 +906,9 @@ void Mesh_component_transform::begin_live_writes(App_context& context)
         Geometry_edit& edit = (i != m_geometry_edits.end()) ? *i : m_geometry_edits.emplace_back();
         edit.geometry    = group.geometry;
         edit.is_extruded = edit.is_extruded || group.extruded;
+        if (group.normal_extrude.has_value()) {
+            edit.first_wall_facet = group.normal_extrude->source->get_mesh().facets.nb();
+        }
         edit.vertices.insert(edit.vertices.end(), group.vertices.begin(), group.vertices.end());
     }
     for (Geometry_edit& edit : m_geometry_edits) {
@@ -938,9 +948,10 @@ void Mesh_component_transform::write_frames(Geometry_edit& edit, const erhe::geo
 void Mesh_component_transform::write_frames_to(const Geometry_edit& edit, erhe::geometry::Mesh_attributes& attributes, const erhe::geometry::Frame_carry_state state) const
 {
     edit.frames.write(attributes, state);
-    // Inset and bevel: the facets at a new vertex start without area, so nothing turns the frames of its
-    // corners and of the vertex; they keep those of the operation (doc/editor/transform.md "Scalar edits").
-    if (m_scalar && m_has_topology_step && m_topology_rebuild && (state == erhe::geometry::Frame_carry_state::after)) {
+    // Inset, bevel and the extrude along normals show the frames their operation stores: nothing turns there
+    // (doc/editor/transform.md "Scalar edits", "Extrude along normals").
+    const bool is_of_operation = (m_scalar && m_has_topology_step && m_topology_rebuild) || edit.first_wall_facet.has_value();
+    if (is_of_operation && (state == erhe::geometry::Frame_carry_state::after)) {
         const auto keep = [](const erhe::geometry::Frame_carry::Element& element, erhe::geometry::Attribute_present<GEO::vec3f>& normal, erhe::geometry::Attribute_present<GEO::vec4f>& tangent, erhe::geometry::Attribute_present<GEO::vec3f>& bitangent) {
             if (element.before.normal.has_value()) {
                 normal.set(element.index, element.before.normal.value());
@@ -958,10 +969,17 @@ void Mesh_component_transform::write_frames_to(const Geometry_edit& edit, erhe::
         for (const erhe::geometry::Frame_carry::Vertex_element& element : edit.frames.get_vertices()) {
             keep(element, attributes.vertex_normal, attributes.vertex_tangent, attributes.vertex_bitangent);
         }
+        if (edit.first_wall_facet.has_value()) {
+            for (const erhe::geometry::Frame_carry::Facet_element& element : edit.frames.get_facets()) {
+                if (element.index < edit.first_wall_facet.value()) {
+                    keep(element, attributes.facet_normal, attributes.facet_tangent, attributes.facet_bitangent);
+                }
+            }
+        }
     }
-    // Extrude cut the selected faces off the vertices around them: a turned vertex normal
+    // The free extrude cut the selected faces off the vertices around them: a turned vertex normal
     // would keep the cut-off faces' share, so the vertices take the smooth normal.
-    if (m_extrude && edit.is_extruded && (state == erhe::geometry::Frame_carry_state::after)) {
+    if (m_extrude && edit.is_extruded && !edit.first_wall_facet.has_value() && (state == erhe::geometry::Frame_carry_state::after)) {
         for (const erhe::geometry::Frame_carry::Vertex_element& element : edit.frames.get_vertices()) {
             const std::optional<GEO::vec3f> smooth_normal = attributes.vertex_normal_smooth.try_get(element.index);
             if (attributes.vertex_normal.has(element.index) && smooth_normal.has_value()) {
@@ -1038,6 +1056,12 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     std::optional<Group::Normal_extrude_state>   normal_extrude;
     // Taken now: the selection entry and group.geometry are about to change.
     if (by_library) {
+        // The distance is the gizmo travel over the scale of the node.
+        const float mean_scale = get_mean_scale(group.world_from_node);
+        if (!std::isnormal(mean_scale)) {
+            group.refuse(context, "the node has a scale of 0, so no distance in the scene is one in the mesh");
+            return;
+        }
         Normal_extrude made = extrude_facets_along_normals(*group.geometry, entry->facets);
         if (!made.is_valid()) {
             return;
@@ -1047,7 +1071,7 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
         selection_facets  = entry->facets; // facets keep their indices at distance 0
         normal_extrude    = Group::Normal_extrude_state{.source = group.geometry, .facets = entry->facets, .directions = std::move(made.move_directions)};
         normal_extrude->limits[0]  = made.limit;
-        normal_extrude->mean_scale = std::cbrt(std::abs(glm::determinant(glm::mat3{group.world_from_node})));
+        normal_extrude->mean_scale = mean_scale;
     } else {
         Extrude_result extrude = extrude_mesh_components(*group.geometry, mode, entry->vertices, entry->edges, entry->facets, normal_mode);
         if (!extrude.is_valid()) {
@@ -1189,6 +1213,20 @@ void Mesh_component_transform::limit_scalar(Scalar_input& input)
         m_scalar_limit_depth = input.depth;
         is_told              = false;
     }
+    if (m_scalar_is_stop_asked && (input.depth != m_scalar_stop_depth)) {
+        is_told                = is_told && (m_scalar_limit.stop == m_scalar_limit.limit);
+        m_scalar_limit.stop    = m_scalar_limit.limit;
+        m_scalar_is_stop_asked = false;
+    }
+    // Within the last share of the limit the library says where the commit ends: at it, or just short of it.
+    const bool is_near = std::isfinite(m_scalar_limit.limit) && !(input.factor < (m_scalar_limit.limit * erhe::geometry::operation::c_limit_stop));
+    if (is_near && !m_scalar_is_stop_asked && m_scalar_stop_at_limit) {
+        const float stop = m_scalar_stop_at_limit(m_scalar_limit.limit, input.depth);
+        is_told                = is_told && (stop == m_scalar_limit.stop);
+        m_scalar_limit.stop    = stop;
+        m_scalar_is_stop_asked = true;
+        m_scalar_stop_depth    = input.depth;
+    }
     const bool is_stopped = !(input.factor < m_scalar_limit.stop);
     if (is_stopped) {
         input.factor = m_scalar_limit.stop;
@@ -1213,7 +1251,12 @@ void Mesh_component_transform::limit_scalar(Scalar_input& input)
 void describe_status(Component_edit_state& state)
 {
     state.status_text.clear();
-    fmt::format_to(std::back_inserter(state.status_text), "{} {:.4g}", state.label, state.value);
+    if (state.is_stopped) {
+        // As the limit is told, so that the value is not above it in the text.
+        fmt::format_to(std::back_inserter(state.status_text), "{} {}{}", state.label, (state.value < 0.0f) ? "-" : "", describe_room(std::abs(state.value)));
+    } else {
+        fmt::format_to(std::back_inserter(state.status_text), "{} {:.4g}", state.label, state.value);
+    }
     if (state.depth != 0.0f) {
         fmt::format_to(std::back_inserter(state.status_text), ", depth {:.4g}", state.depth);
     }
@@ -1245,27 +1288,45 @@ void describe(Component_edit_state& state, const std::string& of_what)
     }
 }
 
-auto Mesh_component_transform::commit_normal_extrude_group(const Group& group, std::set<GEO::index_t>& out_selected_facets) const -> std::shared_ptr<erhe::geometry::Geometry>
+auto Mesh_component_transform::commit_normal_extrude_group(const Group& group, const erhe::primitive::Normal_style normal_style, std::set<GEO::index_t>& out_selected_facets) const -> std::shared_ptr<erhe::geometry::Geometry>
 {
     const Group::Normal_extrude_state& state = group.normal_extrude.value();
-    Normal_extrude_commit              made  = commit_normal_extrude(*state.source, state.facets, state.distance);
+    Normal_extrude_commit              made  = commit_normal_extrude(*state.source, state.facets, state.distance, normal_style);
     out_selected_facets = std::move(made.selected_facets);
     if (made.is_welded || !group.geometry_edit.has_value()) {
-        // Vertices and corners have other indices than in the drag: the normals are those of the operation.
-        made.geometry->process({.flags = erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals});
+        // Vertices have other indices than in the drag. A mesh without smooth normals gets none: they would be shown.
+        const erhe::geometry::Attribute_present<GEO::vec3f>& source_smooth = state.source->get_attributes().vertex_normal_smooth;
+        bool                                                 has_smooth    = false;
+        for (GEO::index_t vertex = 0, end = state.source->get_mesh().vertices.nb(); (vertex < end) && !has_smooth; ++vertex) {
+            has_smooth = source_smooth.has(vertex);
+        }
+        if (has_smooth) {
+            made.geometry->process({.flags = erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals});
+        }
         return made.geometry;
     }
+    // The topology of the drag: the smooth normals it showed, and on each wall its normal, which is the operation's but for the last bit.
+    const Geometry_edit&                      edit         = m_geometry_edits[group.geometry_edit.value()];
     const std::unique_lock<std::shared_mutex> content_lock = made.geometry->lock_content_for_edit();
     erhe::geometry::Mesh_attributes&          attributes   = made.geometry->get_attributes();
     const GEO::Mesh&                          mesh         = made.geometry->get_mesh();
-    // The topology of the drag: its frames, and on each wall the normal it showed, which is the operation's but for the last bit.
-    write_frames_to(m_geometry_edits[group.geometry_edit.value()], attributes, erhe::geometry::Frame_carry_state::after);
-    for (const GEO::index_t facet : made.wall_facets) {
-        const GEO::vec3f shown = attributes.facet_normal.try_get(facet).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
-        if ((GEO::length2(shown) < 1e-20f) || !attributes.corner_normal.has(mesh.facets.corners_begin(facet))) {
+    for (const erhe::geometry::Frame_carry::Vertex_element& element : edit.frames.get_vertices()) {
+        if (element.smooth_after.has_value()) {
+            attributes.vertex_normal_smooth.set(element.index, element.smooth_after.value());
+        } else {
+            attributes.vertex_normal_smooth.unset(element.index);
+        }
+    }
+    for (const erhe::geometry::Frame_carry::Facet_element& element : edit.frames.get_facets()) {
+        const GEO::vec3f shown = element.after.normal.value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
+        if ((element.index < edit.first_wall_facet.value()) || (GEO::length2(shown) < 1e-20f)) {
             continue;
         }
-        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+        attributes.facet_normal.set(element.index, shown); // what the point at its centre is drawn with
+        if (!attributes.corner_normal.has(mesh.facets.corners_begin(element.index))) {
+            continue;
+        }
+        for (const GEO::index_t corner : mesh.facets.corners(element.index)) {
             attributes.corner_normal.set(corner, shown);
         }
     }
@@ -2303,6 +2364,7 @@ void Mesh_component_transform::cancel(App_context& context)
     m_has_topology_step     = false;
     m_topology_rebuild      = {};
     m_scalar_limit_at_depth = {};
+    m_scalar_stop_at_limit  = {};
 
     revert_live_writes(context);
     // An edit that ran on a copy never wrote the before primitive's vertices; with it back,

@@ -8,6 +8,16 @@ namespace editor {
 
 using erhe::geometry::operation::Limit_cause;
 
+auto c_str(const Limit_cause cause) -> const char*
+{
+    switch (cause) {
+        case Limit_cause::edge:  return "edge";
+        case Limit_cause::facet: return "facet";
+        case Limit_cause::reach: return "reach";
+        default:                 return "none";
+    }
+}
+
 auto describe_room(const float limit) -> std::string
 {
     if (!(limit > 0.0f)) {

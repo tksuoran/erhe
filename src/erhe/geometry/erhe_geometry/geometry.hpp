@@ -678,12 +678,18 @@ inline void interpolate_attribute(
         if (use_precomputed_sums) {
             sum_weights = (*precomputed_sum_weights)[dst_key];
         } else {
+            // A source without the value shows something else there, so a blend over the rest is no value of this element.
+            bool is_missing = false;
             for (auto j : src_keys) {
                 const GEO::index_t src_key = j.second;
                 if (!source_present[src_key]) {
+                    is_missing = is_missing || (j.first != 0.0f);
                     continue;
                 }
                 sum_weights += j.first;
+            }
+            if (is_missing) {
+                continue;
             }
         }
 
