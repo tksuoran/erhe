@@ -109,7 +109,7 @@ public:
     };
 }
 
-// The booleans and decimate take the second facet as one more surface; repair() drops it.
+// The booleans take the second facet as one more surface; repair() drops it.
 void add_cube_with_a_facet_twice(GEO::Mesh& mesh)
 {
     add_cube(mesh);
@@ -154,18 +154,6 @@ TEST(Repair, facets_with_their_own_vertices_are_joined)
     Geometry destination{"repaired"};
     erhe::geometry::operation::repair(source, destination);
     expect_unit_cube(destination);
-}
-
-TEST(Repair, decimate_takes_the_bad_meshes)
-{
-    for (const Bad_mesh& bad_mesh : get_bad_meshes()) {
-        SCOPED_TRACE(bad_mesh.name);
-        Geometry source{"source"};
-        bad_mesh.make(source.get_mesh());
-        Geometry decimated{"decimated"};
-        erhe::geometry::operation::decimate(source, decimated, 100, true);
-        EXPECT_NEAR(get_volume(decimated.get_mesh()), 1.0, 1e-5);
-    }
 }
 
 TEST(Repair, union_takes_the_other_bad_meshes)

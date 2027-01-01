@@ -7,7 +7,6 @@
 
 #include <geogram/mesh/mesh.h>
 #include <geogram/mesh/mesh_remesh.h>     // remesh_smooth
-#include <geogram/mesh/mesh_decimate.h>   // mesh_decimate_vertex_clustering
 #include <geogram/mesh/mesh_geometry.h>   // set_anisotropy
 
 #include <algorithm>
@@ -387,61 +386,6 @@ void Remesh::build()
 void remesh(const Geometry& source, Geometry& destination, unsigned int target_point_count, double anisotropy, bool regenerate_attributes)
 {
     Remesh operation{source, destination, target_point_count, anisotropy, regenerate_attributes};
-    operation.build();
-}
-
-// Vertex-clustering decimation via Geogram. Operates in place on a triangulated
-// double-precision copy of the source; the result replaces the destination mesh.
-class Decimate : public Geometry_operation
-{
-public:
-    Decimate(const Geometry& source, Geometry& destination, unsigned int nb_bins, bool regenerate_attributes)
-        : Geometry_operation     {source, destination}
-        , m_nb_bins              {nb_bins}
-        , m_regenerate_attributes{regenerate_attributes}
-    {
-    }
-
-    void build();
-
-private:
-    unsigned int m_nb_bins;
-    bool         m_regenerate_attributes;
-};
-
-void Decimate::build()
-{
-    check_geogram_input(source_mesh);
-
-    // Geogram algorithms (mesh_decimate, mesh_repair) - see geogram_lock().
-    const std::lock_guard<std::recursive_mutex> geogram_guard{geogram_lock()};
-
-    destination.get_attributes().unbind();
-    destination_mesh.copy(source_mesh, true);
-    destination_mesh.vertices.set_double_precision();
-    destination_mesh.facets.triangulate();
-    // mesh_decimate_vertex_clustering() is a surface (facet) operation: when it
-    // clusters and deletes merged vertices it only remaps facet-corner
-    // connectivity, never the independent edge store. erhe's processed source
-    // meshes carry a populated edge list (Geometry::build_edges()), and copy()
-    // brings it along, so the merged vertices leave those edges dangling.
-    // MeshVertices::delete_elements() then rewrites the dangling endpoints to
-    // NO_VERTEX, and the mesh_repair() that runs at the end of decimation
-    // asserts in MeshVertices::remove_isolated() when it dereferences
-    // to_delete[NO_VERTEX]. The edges are irrelevant to decimation and
-    // post_processing() rebuilds them, so drop them from the working mesh first.
-    destination_mesh.edges.clear();
-    GEO::mesh_decimate_vertex_clustering(destination_mesh, m_nb_bins, GEO::MESH_DECIMATE_DEFAULT);
-    destination_mesh.vertices.set_single_precision();
-    assign_nearest_facet_tags(source_mesh, destination_mesh);
-    destination.get_attributes().bind();
-
-    post_processing(remesh_process_flags(m_regenerate_attributes));
-}
-
-void decimate(const Geometry& source, Geometry& destination, unsigned int nb_bins, bool regenerate_attributes)
-{
-    Decimate operation{source, destination, nb_bins, regenerate_attributes};
     operation.build();
 }
 

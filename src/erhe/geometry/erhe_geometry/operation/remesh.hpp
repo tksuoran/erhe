@@ -14,11 +14,6 @@ namespace erhe::geometry::operation {
 //                    mesh then has no normals / texture coordinates).
 void remesh(const Geometry& source, Geometry& destination, unsigned int target_point_count, double anisotropy, bool regenerate_attributes);
 
-// Vertex-clustering decimation (Geogram mesh_decimate_vertex_clustering).
-// nb_bins is the grid resolution: higher -> more detail retained.
-// regenerate_attributes: see remesh().
-void decimate(const Geometry& source, Geometry& destination, unsigned int nb_bins, bool regenerate_attributes);
-
 // Topology-preserving Taubin lambda/mu Laplacian smoothing of vertex positions.
 // iterations is the number of lambda/mu cycles; strength is the per-step Laplacian
 // factor lambda in [0,1] (the inflating mu step is derived from it).

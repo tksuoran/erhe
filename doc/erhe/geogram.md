@@ -75,8 +75,8 @@ Guarded choke points (each takes the lock internally):
   call; the rest of the conversion is element and attribute construction and
   runs unlocked, so conversions of different soups overlap
 - `erhe::geometry::make_convex_hull()` (Delaunay branch)
-- `operation::Repair/Weld/Remesh/Decimate/Smooth::build()` (mesh_repair,
-  MeshSurfaceIntersection, CVT remesh/decimate/smooth)
+- `operation::Repair/Weld/Remesh/Smooth::build()` (mesh_repair,
+  MeshSurfaceIntersection, CVT remesh/smooth)
 - `Geometry_operation::run_mesh_boolean_operation()` (mesh_boolean_operation;
   MeshSurfaceIntersection for meshes with facet tags, `doc/erhe/geometry.md`
   "Facet tags")
@@ -152,7 +152,7 @@ the mesh once and throws `Geogram_input_error`, whose text is for the user:
 
 | Entry | On a refusal |
 |---|---|
-| `operation::repair()`, `remesh()`, `decimate()`, `generate_frame_field_tangents()` | throws, the destination is untouched |
+| `operation::repair()`, `remesh()`, `generate_frame_field_tangents()` | throws, the destination is untouched |
 | `operation::union_()`, `intersection()`, `difference()` | throws, and names the first or the second mesh |
 | `operation::make_atlas()`, `generate_mesh_atlas_texture_coordinates()`, except `per_facet`, which has no Geogram algorithm | throws, the attributes are bound |
 | `make_convex_hull()` | false and a warning, as for points without volume; it reads the positions only |

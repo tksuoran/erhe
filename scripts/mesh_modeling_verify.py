@@ -86,6 +86,13 @@ moved edge; the sharpness of a top edge on the moved edge too; one undo entry
 with the label of the mode), undone and redone, and dragged back to the start
 and released (no undo entry); and one edge and one vertex in each of the three
 modes (the counts, the tag side of the new face, undo).
+Decimate (section decimate): the button of the Operations window and the tool
+decimate give the mesh of the decimate node at the same ratio (places, tags,
+texture coordinates, normals), closed, as one undo entry, undone and redone:
+a sphere at 0.5 and at a ratio its poles do not allow (the status line tells
+the count kept), a box with tags, a material slot and texture seams, a sphere
+with a slot on a cap; the arguments bins and regenerate_attributes and the
+ratios 0 and 1 are refused.
 The editor's stderr (where a crash stack goes) is written to
 logs/editor_stderr.txt of the working directory.
 
@@ -3655,6 +3662,177 @@ def run_extrude_along_normals(e, pair, tops, tagged_top):
     e.advance(2)
 
 
+DECIMATE_BALL = "mm_decimate_ball"
+DECIMATE_BOX = "mm_decimate_box"
+DECIMATE_CAP = "mm_decimate_cap"
+DECIMATE_IMAGE = os.path.join("logs", "mesh_modeling_decimate_{}.png")
+
+
+def mesh_content(e, node_name):
+    """Per facet, in order: the places of its vertices, its tags, and the texture coordinate and normal of each corner."""
+    vertex_count, _, facet_count = geometry_counts(e, node_name)
+    vertices = elements_of(e, node_name, "vertex", range(vertex_count), ["vertex_texcoord_0"])
+    facets = elements_of(e, node_name, "facet", range(facet_count), ["facet_normal"])
+    corner_count = sum(len(facet["corners"]) for facet in facets)
+    corners = elements_of(e, node_name, "corner", range(corner_count), ["corner_normal", "corner_texcoord_0"])
+
+    def texcoord(corner):
+        own = corner["attributes"]["corner_texcoord_0"]
+        return (own if own.get("present", False) else vertices[corner["vertex"]]["attributes"]["vertex_texcoord_0"]).get("value")
+
+    return [
+        ([list(vertices[v]["position"]) for v in facet["vertices"]], facet.get("tags"),
+         [(texcoord(corners[c]), corners[c]["attributes"]["corner_normal"].get("value")) for c in facet["corners"]])
+        for facet in facets
+    ]
+
+
+def triangle_count(content):
+    return sum(len(places) - 2 for places, _, _ in content)
+
+
+def run_decimate(e):
+    """Decimate of the Operations window and the MCP tool decimate are the decimate node (doc/editor/geometry_nodes.md
+    "Modifiers"): a scene mesh of a graph against the same graph with the node, bound to a second scene node."""
+    print("\n[decimate] the button and the tool give the mesh of the decimate node")
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+    def make_pair(name, source_type, source_parameters, translation, more=None):
+        """The source as a scene mesh, and beside it the scene mesh of source -> decimate. Returns the decimate node."""
+        for graph, with_node in ((name + "_graph", False), (name + "_node_graph", True)):
+            e.call("create_graph_mesh", {"name": graph, "scene_name": e.scene})
+            last = graph_node(e, source_type, source_parameters)
+            if more is not None:
+                last = more(last)
+            decimate = graph_node(e, "decimate") if with_node else None
+            output = graph_node(e, "output")
+            if with_node:
+                graph_link(e, last, decimate, 0)
+                last = decimate
+            graph_link(e, last, output, 0)
+            offset = [translation[0] + (4.0 if with_node else 0.0), translation[1], translation[2]]
+            bind_graph_mesh(e, name + ("_node" if with_node else ""), graph, offset)
+        return decimate  # its graph is the open one
+
+    def of_node(name, decimate, ratio):
+        e.call("geometry_graph_set_parameter", {"node_id": decimate, "parameters": {"ratio": ratio}})
+        node = next(n for n in e.call("get_geometry_graph")["nodes"] if n["id"] == decimate)
+        wait_idle(e)
+        return mesh_content(e, name + "_node"), node.get("warnings", [])
+
+    def decimated(label, name, run, decimate, ratio, base):
+        """Runs Decimate on the scene mesh and compares with the node at the ratio; undoes. Returns the notice."""
+        expected, warnings = of_node(name, decimate, ratio)
+        e.call("select_items", {"scene_name": e.scene, "paths": [name]})
+        e.advance()
+        before, earlier = undo_count(e), e.call("get_async_status").get("refusal_notice")  # a notice stays until the next press
+        run()
+        wait_idle(e)
+        notice = e.call("get_async_status").get("refusal_notice")
+        stack = e.call("get_undo_redo_stack")["undo"]
+        check_true(f"{label}: one undo entry Decimate", (len(stack) == before + 1) and stack[-1]["description"].startswith("Decimate"), str(stack[-1:]))
+        content = mesh_content(e, name)
+        triangles, asked = triangle_count(content), int(triangle_count(base) * ratio)
+        check_true(f"{label}: triangles alone, {asked} asked", all(len(places) == 3 for places, _, _ in content) and (triangles < triangle_count(base))
+                   and ((triangles <= asked + 2) or bool(warnings)), f"{triangles} triangles, warnings {warnings}")
+        check_true(f"{label}: closed", is_closed(e, name), "")
+        check_true(f"{label}: every corner has a normal and a texture coordinate", all((uv is not None) and (normal is not None) for _, _, of_corners in content for uv, normal in of_corners),
+                   str(next((of_corners for _, _, of_corners in content if any((uv is None) or (normal is None) for uv, normal in of_corners)), "")))
+        check_true(f"{label}: the mesh is that of the node (places, tags, texture coordinates, normals)", content == expected,
+                   f"{len(content)} facets against {len(expected)}; first difference {next((pair for pair in zip(content, expected) if pair[0] != pair[1]), None)}")
+        expect(f"{label}: bounds of the node", bounds_of(e, name), bounds_of(e, name + "_node"))
+        expect(f"{label}: the status line tells what the node warns of", notice, f"Decimate: mesh '{name} Mesh': {warnings[0]}" if warnings else earlier)
+        if ratio in decimated.images:
+            e.call("render_scene_image", {"camera": decimated.images[ratio], "width": 800, "height": 800, "path": os.path.join(run_extrude_along_normals.cwd, DECIMATE_IMAGE.format(ratio))})
+        e.call("undo")
+        wait_idle(e)
+        check_true(f"{label}: undo gives the mesh back", mesh_content(e, name) == base, "")
+        e.call("redo")
+        wait_idle(e)
+        check_true(f"{label}: redo gives the result again", mesh_content(e, name) == content, "")
+        e.call("undo")
+        wait_idle(e)
+        return notice
+
+    def by_tool(name, ratio):
+        return lambda: e.call("decimate", {"scene_name": e.scene, "node_name": name, "ratio": ratio})
+
+    # A sphere: at 0.5 by the button (its slider starts at the ratio of the node) and by the tool, and at a ratio its poles do not allow.
+    ball_node = make_pair(DECIMATE_BALL, "mesh_sphere", None, [0.0, -480.0, 0.0])
+    ball = mesh_content(e, DECIMATE_BALL)
+    camera = {"eye": [1.4, -478.6, 3.2], "target": [0.0, -480.0, 0.0]}
+    decimated.images = {0.5: camera, 0.02: camera}
+    e.call("render_scene_image", {"camera": camera, "width": 800, "height": 800, "path": os.path.join(run_extrude_along_normals.cwd, DECIMATE_IMAGE.format("before"))})
+    def by_button():
+        e.call("imgui_scroll_to_item", {"window": "Operations", "label": "Decimate"})  # below the edge of the window
+        e.advance(2)
+        e.call("imgui_click", {"window": "Operations", "label": "Decimate"})
+
+    decimated("Decimate button on a sphere", DECIMATE_BALL, by_button, ball_node, 0.5, ball)
+    hover_viewport(e)
+    decimated.images = {}
+    decimated("decimate 0.5 on a sphere", DECIMATE_BALL, by_tool(DECIMATE_BALL, 0.5), ball_node, 0.5, ball)
+    decimated.images = {0.02: camera}
+    notice = decimated("decimate 0.02 on a sphere", DECIMATE_BALL, by_tool(DECIMATE_BALL, 0.02), ball_node, 0.02, ball)
+    check_true("decimate 0.02 on a sphere: the ratio is not reached, and the notice says so", "the mesh keeps" in str(notice), str(notice))
+    decimated.images = {}
+    plain = of_node(DECIMATE_BALL, ball_node, 0.1)[0]
+
+    # A box of 4 x 4 faces a side with its tags, a material slot for the top and the texture seams of its edges.
+    def with_slot(box):
+        slot = graph_node(e, "set_material", {"slot": 1})
+        graph_link(e, box, slot, 0)
+        graph_link(e, graph_node(e, "select_tag", {"tag": "top"}), slot, 1)
+        return slot
+
+    box_node = make_pair(DECIMATE_BOX, "mesh_box", {"size": [2.0, 2.0, 2.0], "subdivisions": [3, 3, 3]}, [0.0, -500.0, 0.0], with_slot)
+    box, expected = mesh_content(e, DECIMATE_BOX), of_node(DECIMATE_BOX, box_node, 0.25)[0]
+    e.call("select_items", {"scene_name": e.scene, "paths": [DECIMATE_BOX]})
+    e.advance()
+    before = undo_count(e)
+    e.call("decimate", {"scene_name": e.scene, "node_name": DECIMATE_BOX, "ratio": 0.25})
+    wait_idle(e)
+    content = mesh_content(e, DECIMATE_BOX)
+    label = "decimate 0.25 on a box with tags, a slot and seams"
+    check_true(f"{label}: one entry, fewer triangles, closed", (undo_count(e) == before + 1) and (triangle_count(content) < triangle_count(box)) and is_closed(e, DECIMATE_BOX),
+               f"{triangle_count(content)} of {triangle_count(box)}, entries {undo_count(e) - before}, closed {is_closed(e, DECIMATE_BOX)}")
+    tops = [places for places, tags, _ in content if tags == ["top"]]
+    check_true(f"{label}: the faces with the tag top are the top", bool(tops) and all(place[1] == 1.0 for places in tops for place in places)
+               and all(tags == ["top"] for places, tags, _ in content if all(place[1] == 1.0 for place in places)), str(len(tops)))
+    expect(f"{label}: every side keeps its tag", sorted({tags[0] for _, tags, _ in content if tags}), ["back", "bottom", "front", "left", "right", "top"])
+    corner_places = {}
+    for places, _, of_corners in content:
+        for place, (uv, _) in zip(places, of_corners):
+            corner_places.setdefault(tuple(place), set()).add(tuple(uv))
+    check_true(f"{label}: a corner of the box keeps the texture coordinates of its three sides", len(corner_places.get((1.0, 1.0, 1.0), ())) == 3, str(corner_places.get((1.0, 1.0, 1.0))))
+    check_true(f"{label}: the mesh is that of the node", content == expected,
+               f"{len(content)} facets against {len(expected)}; first difference {next((pair for pair in zip(content, expected) if pair[0] != pair[1]), None)}")
+    undo_and_check(e, label, DECIMATE_BOX, (98, 192, 96))
+
+    # A sphere whose cap has a material slot of its own: the boundary of the slot stays, so the result is another than without.
+    def with_cap(sphere):
+        slot = graph_node(e, "set_material", {"slot": 1})
+        graph_link(e, sphere, slot, 0)
+        graph_link(e, graph_node(e, "select_normal", {"direction": [0.3, 1.0, 0.2]}), slot, 1)
+        return slot
+
+    cap_node = make_pair(DECIMATE_CAP, "mesh_sphere", None, [0.0, -520.0, 0.0], with_cap)
+    cap = mesh_content(e, DECIMATE_CAP)
+    check_true("decimate 0.1 on a sphere with a slot: the node keeps the boundary of the slot", (cap == ball) and (of_node(DECIMATE_CAP, cap_node, 0.1)[0] != plain), "")
+    decimated("decimate 0.1 on a sphere with a slot", DECIMATE_CAP, by_tool(DECIMATE_CAP, 0.1), cap_node, 0.1, cap)
+
+    # Refusals: the arguments of the clustering, and ratios that leave nothing to do or are out of range.
+    before = undo_count(e)
+    for args, reason in (({"bins": 8}, "'bins' is not an argument"), ({"regenerate_attributes": True}, "'regenerate_attributes' is not an argument"),
+                         ({"ratio": 1.0}, "a ratio of 1 keeps every triangle"), ({"ratio": 0.0}, "The ratio is 0; it takes more than 0 and at most 1")):
+        check_refused(f"decimate {args} is refused", lambda: e.call("decimate", dict(args, scene_name=e.scene, node_name=DECIMATE_BOX)), reason)
+    wait_idle(e)
+    expect("refused calls leave no undo entry", undo_count(e), before)
+    e.call("select_items", {"scene_name": e.scene, "paths": [BOX]})
+    e.advance(2)
+
+
 # In the order of the whole run: region_select first, while nothing is object-selected (it moves the box).
 SECTIONS = {
     "region_select":   run_region_select,
@@ -3675,7 +3853,8 @@ SECTIONS = {
     "bridge":          run_bridge,
     "normals_smooth":  run_normals_smooth,
     "empty_results":   run_empty_results,
-    "extrude":         run_extrude
+    "extrude":         run_extrude,
+    "decimate":        run_decimate
 }
 
 

@@ -145,7 +145,7 @@ protected:
     // asserts on erhe's single precision meshes, so this runs the
     // operation on double precision copies of both inputs and converts
     // the result back to single precision (same bridging pattern as
-    // Remesh / Decimate).
+    // Remesh).
     void run_mesh_boolean_operation(const char* operation, Boolean_mode mode);
 
     // Optional selection of source facets the operation should act on. When

@@ -3,6 +3,8 @@
 
 #include "app_context.hpp"
 #include "app_settings.hpp"
+#include "geometry_graph/decimate_mesh.hpp"
+#include "operations/operation_stack.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "renderers/lightmap_report.hpp"
 #include "tools/selection_tool.hpp"
@@ -863,16 +865,37 @@ Anisotropic_remesh_operation::Anisotropic_remesh_operation(Mesh_operation_parame
     set_description(fmt::format("Anisotropic remesh {}", describe_entries()));
 }
 
-Decimate_operation::Decimate_operation(Mesh_operation_parameters&& context, unsigned int nb_bins, bool regenerate_attributes)
+Decimate_operation::Decimate_operation(Mesh_operation_parameters&& context, const erhe::geometry::operation::Decimate_options& options)
     : Mesh_operation{std::move(context)}
 {
     set_description("Decimate");
+    m_result_process_flags = 0; // decimate_shown_mesh() has finished the mesh, as for the node
+    m_result_normal_style  = erhe::primitive::Normal_style::corner_normals;
     make_entries(
-        [nb_bins, regenerate_attributes](const erhe::geometry::Geometry& source, erhe::geometry::Geometry& destination) {
-            erhe::geometry::operation::decimate(source, destination, nb_bins, regenerate_attributes);
+        [this, &options](const erhe::geometry::Geometry& source, erhe::geometry::Geometry& destination, const Mesh_operation_source& mesh) {
+            const Decimate_outcome outcome = decimate_shown_mesh(source, mesh.normal_style, options, destination);
+            if (!outcome.refusal.empty()) {
+                set_refused(fmt::format("mesh '{}': {}", mesh.name, outcome.refusal));
+                return;
+            }
+            if (!outcome.warning.empty()) {
+                m_notes += fmt::format("{}mesh '{}': {}", m_notes.empty() ? "" : "; ", mesh.name, outcome.warning);
+            }
+            if (!outcome.is_made) { // a mesh without facets
+                destination.copy_with_transform(source, GEO::create_scaling_matrix(1.0f));
+            }
         }
     );
     set_description(fmt::format("Decimate {}", describe_entries()));
+}
+
+void Decimate_operation::execute(App_context& context)
+{
+    Mesh_operation::execute(context);
+    if (!m_notes.empty() && !is_refused() && context.operation_stack->is_recording()) {
+        log_operations->info("Decimate: {}", m_notes);
+        context.operation_stack->set_notice(fmt::format("Decimate: {}", m_notes));
+    }
 }
 
 Smooth_operation::Smooth_operation(Mesh_operation_parameters&& context, unsigned int iterations, float strength, bool regenerate_attributes)

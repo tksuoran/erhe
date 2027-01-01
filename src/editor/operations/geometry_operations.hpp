@@ -4,6 +4,7 @@
 #include "operations/compound_operation.hpp"
 
 #include "erhe_geometry/operation/bridge_loops.hpp"
+#include "erhe_geometry/operation/decimate.hpp"
 #include "erhe_geometry/operation/dissolve.hpp"
 #include "erhe_geometry/operation/flip_facets.hpp"
 #include "erhe_geometry/operation/lattice_deform.hpp"
@@ -16,6 +17,7 @@
 #include <glm/glm.hpp>
 
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -338,7 +340,12 @@ public:
 class Decimate_operation : public Mesh_operation
 {
 public:
-    Decimate_operation(Mesh_operation_parameters&& context, unsigned int nb_bins, bool regenerate_attributes);
+    Decimate_operation(Mesh_operation_parameters&& context, const erhe::geometry::operation::Decimate_options& options);
+
+    void execute(App_context& context) override;
+
+private:
+    std::string m_notes; // what the meshes did not reach, for the first execute
 };
 
 class Smooth_operation : public Mesh_operation

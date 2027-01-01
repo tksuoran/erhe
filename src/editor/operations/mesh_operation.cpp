@@ -33,6 +33,12 @@ namespace editor {
 
 Mesh_operation::Mesh_operation(Mesh_operation_parameters&& parameters)
     : m_parameters{std::move(parameters)}
+    , m_result_process_flags{
+        erhe::geometry::Geometry::process_flag_connect |
+        erhe::geometry::Geometry::process_flag_build_edges |
+        erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals |
+        erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates
+    }
 {
 }
 
@@ -291,6 +297,9 @@ void Mesh_operation::make_entry(
             set_refused(fmt::format("mesh '{}': {}", captured.source.name, error.what()));
             return;
         }
+        if (is_refused()) { // by the callback
+            return;
+        }
 
         auto sanitize_warnings = after_geometry->sanitize();
         if (!sanitize_warnings.empty()) {
@@ -322,19 +331,13 @@ void Mesh_operation::make_entry(
             return;
         }
 
-        const uint64_t flags =
-            erhe::geometry::Geometry::process_flag_connect |
-            erhe::geometry::Geometry::process_flag_build_edges |
-            erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals |
-            erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates;
-
-        after_geometry->process({.flags = flags});
+        after_geometry->process({.flags = m_result_process_flags});
 
         std::shared_ptr<erhe::primitive::Primitive> after_primitive = std::make_shared<erhe::primitive::Primitive>(after_geometry);
         // The edited primitive keeps the LOD request of the one it
         // replaces; its build regenerates the chain.
         after_primitive->lod_settings = captured.lod_settings;
-        if (!build_edit_primitive(*after_primitive, m_parameters.build_info, captured.normal_style)) {
+        if (!build_edit_primitive(*after_primitive, m_parameters.build_info, m_result_normal_style.value_or(captured.normal_style))) {
             set_refused(c_primitive_build_refusal);
             return;
         }
@@ -438,7 +441,8 @@ auto Mesh_operation::capture_meshes(std::vector<Captured_mesh>& out_meshes) -> b
                         .world_from_node = scene_mesh->world_from_node(),
                         .node_from_world = scene_mesh->node_from_world(),
                         .transform       = m_parameters.transform,
-                        .scene_geometry  = scene_geometry.get()
+                        .scene_geometry  = scene_geometry.get(),
+                        .normal_style    = render_shape->get_normal_style()
                     },
                     .geometry     = std::move(geometry),
                     .material     = mesh_primitive.material,

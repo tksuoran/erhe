@@ -473,7 +473,7 @@ its cut tagged.
 | `difference`, `intersection` | keep, of both meshes | `seam` and their own tags for the facets of the second mesh, which close the first one |
 | `repair` | keep | `cap` in a filled hole |
 | `weld` | keep; of facets that fall together one stays with its tags | none |
-| `remesh`, `decimate` | replaced | the tags of the nearest facet |
+| `remesh` | replaced | the tags of the nearest facet |
 | `chamfer_old` (no caller but a test) | dropped | dropped; `chamfer3` is used in its place |
 | `make_convex_hull`, and a mesh made from a signed distance | dropped: the faces are of a new surface | none |
 
@@ -807,9 +807,6 @@ all its corners show its own normal. A crease is a hard edge ("Welded corners an
 flat; it is a seam, and the corner groups of its vertices are the sides. A result corner shows the mean normal of the
 not flat source corners of its point and side, and the normal of its own triangle where there are none, so a flat shaded
 mesh needs no seams. A source without corner normals gives a result without normals.
-
-Geogram's `decimate()` (`remesh.hpp`) is the vertex clustering of the mesh tools: it takes a grid resolution instead of a
-count or a distance and does not keep a mesh closed.
 
 ## Bevel edges
 

@@ -89,6 +89,7 @@ public:
     glm::mat4                       node_from_world{1.0f};
     std::optional<glm::mat4>        transform{};             // Mesh_operation_parameters::transform of this node
     const erhe::geometry::Geometry* scene_geometry{nullptr}; // identity only: the operation reads a copy
+    erhe::primitive::Normal_style   normal_style{erhe::primitive::Normal_style::corner_normals}; // as the primitive is shown
 };
 
 class Mesh_operation : public Operation
@@ -207,6 +208,9 @@ protected:
     // different meshes run in parallel on worker threads) sets this false
     // in its constructor BEFORE calling make_entries().
     bool                      m_callback_requires_geogram_lock{true};
+    // What make_entries() does to each result, and the normals it shows (none: as its source). Set before make_entries().
+    uint64_t                                     m_result_process_flags;
+    std::optional<erhe::primitive::Normal_style> m_result_normal_style{};
 
 private:
     class Captured_primitive

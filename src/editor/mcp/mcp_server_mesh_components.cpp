@@ -48,6 +48,7 @@
 #include "transform/transform_tool_settings.hpp"
 
 #include "erhe_geometry/corner_frame.hpp"
+#include "erhe_geometry/operation/decimate.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/dissolve.hpp"
 #include "erhe_geometry/operation/lattice_deform.hpp"
@@ -1798,19 +1799,25 @@ auto Mcp_server::action_decimate(const json& args) -> std::string
     if (m_context.operations == nullptr) {
         return make_error_content("Operations not available");
     }
-    int bin_count = 50;
-    if (const std::string error = read_integer(args, "bins", 4, 512, bin_count); !error.empty()) {
-        return make_error_content(error);
+    for (const char* const gone : {"bins", "regenerate_attributes"}) {
+        if (args.contains(gone)) {
+            return make_error_content(fmt::format("decimate: '{}' is not an argument; it takes ratio, the share of the triangles to keep", gone));
+        }
     }
-    const unsigned int bins  = static_cast<unsigned int>(bin_count);
-    const bool         regen = args.value("regenerate_attributes", true);
-    const std::string  target_error = run_geometry_op_with_target(args, [&]() {
-        m_context.operations->decimate(bins, regen);
+    float ratio = erhe::geometry::operation::Decimate_options{}.ratio;
+    if (args.contains("ratio")) {
+        if (!args["ratio"].is_number()) {
+            return make_error_content("decimate: ratio must be a number");
+        }
+        ratio = args["ratio"].get<float>();
+    }
+    const std::string target_error = run_geometry_op_with_target(args, [&]() {
+        m_context.operations->decimate(ratio);
     });
     if (!target_error.empty()) {
         return make_error_content(target_error);
     }
-    return make_json_content({{"queued", true}, {"bins", bins}, {"regenerate_attributes", regen}}).dump();
+    return make_json_content({{"queued", true}, {"ratio", ratio}}).dump();
 }
 
 auto Mcp_server::action_smooth(const json& args) -> std::string

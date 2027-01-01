@@ -26,9 +26,9 @@ Concretely:
   argument with its own fixed default (`catmull_clark.generate_texcoords`,
   default `true`). The handler passes the explicit value through and never
   reads the widget's current state.
-- The same applies to numeric operation parameters: `remesh` /
-  `decimate` / `smooth` take `regenerate_attributes`, target counts, etc. as
-  arguments rather than reusing the window's slider values.
+- The same applies to numeric operation parameters: `remesh` and `smooth`
+  take `regenerate_attributes`, target counts, etc., and `decimate` its
+  `ratio`, as arguments rather than reusing the window's slider values.
 - Echo the effective values of such arguments in the tool's response where
   practical, so a transcript records what actually ran.
 

@@ -1,5 +1,6 @@
 #include "operations/operations_window.hpp"
 #include "operations/normal_weld.hpp"
+#include "geometry_graph/decimate_mesh.hpp"
 #include "geometry_graph/geometry_graph_window.hpp"
 #include "geometry_graph/geometry_group_edit.hpp"
 #include "prefabs/instance_structure.hpp"
@@ -1173,7 +1174,7 @@ Operations::Operations(
     m_param_invokers[&m_weld_command]                          = [this](const Operation_params&  ){ weld(); };
     m_param_invokers[&m_remesh_command]                        = [this](const Operation_params& p){ remesh(static_cast<unsigned int>(p.remesh_target_vertex_count), p.remesh_regenerate_attributes); };
     m_param_invokers[&m_anisotropic_remesh_command]            = [this](const Operation_params& p){ anisotropic_remesh(static_cast<unsigned int>(p.remesh_target_vertex_count), p.anisotropy, p.remesh_regenerate_attributes); };
-    m_param_invokers[&m_decimate_command]                      = [this](const Operation_params& p){ decimate(static_cast<unsigned int>(p.decimate_bins), p.remesh_regenerate_attributes); };
+    m_param_invokers[&m_decimate_command]                      = [this](const Operation_params& p){ decimate(p.decimate_ratio); };
     m_param_invokers[&m_smooth_command]                        = [this](const Operation_params& p){ smooth(static_cast<unsigned int>(p.smooth_iterations), p.smooth_strength, p.remesh_regenerate_attributes); };
     m_param_invokers[&m_make_atlas_command]                    = [this](const Operation_params& p){ make_atlas(static_cast<std::size_t>(p.atlas_texcoord_slot), p.atlas_hard_angles_deg, p.atlas_parameterizer, p.atlas_packer); };
     m_param_invokers[&m_catmull_clark_command]                 = [this](const Operation_params& p){ catmull_clark(p.subdivision_generate_texcoords); };
@@ -1986,7 +1987,7 @@ void Operations::imgui()
         if (visible("Isotropic Remesh")) {
             ImGui::PushID("Remesh");
             ImGui::Checkbox("Regenerate Normals/UVs", &m_remesh_regenerate_attributes);
-            if (ImGui::IsItemHovered()) { ImGui::SetTooltip("When on, process() recomputes smooth normals and texture coordinates.\nWhen off, Smooth keeps the original UVs/attributes; Isotropic/Anisotropic Remesh and Decimate produce none (new topology)."); }
+            if (ImGui::IsItemHovered()) { ImGui::SetTooltip("When on, process() recomputes smooth normals and texture coordinates.\nWhen off, Smooth keeps the original UVs/attributes; Isotropic/Anisotropic Remesh produce none (new topology)."); }
             ImGui::PushID("target");
             ImGui::SliderInt("##", &m_remesh_target_vertex_count, 50, 100000, "%d", ImGuiSliderFlags_Logarithmic);
             if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Remesh: target vertex count"); }
@@ -2009,9 +2010,9 @@ void Operations::imgui()
         }
         if (visible("Decimate")) {
             ImGui::PushID("Decimate");
-            ImGui::PushID("bins");
-            ImGui::SliderInt("##", &m_decimate_bins, 4, 512, "%d");
-            if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Decimate: clustering grid resolution (higher = more detail kept)"); }
+            ImGui::PushID("ratio");
+            ImGui::SliderFloat("##", &m_decimate_ratio, 0.001f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Decimate: the share of the triangles to keep"); }
             ImGui::PopID();
             if (operation_button("Decimate", &m_decimate_command, has_selection_mode, button_size)) {
                 decimate();
@@ -2106,7 +2107,7 @@ auto Operations::current_params() const -> Operation_params
     params.bevel_ratio                  = m_bevel_ratio;
     params.truncate_ratio               = m_truncate_ratio;
     params.remesh_target_vertex_count   = m_remesh_target_vertex_count;
-    params.decimate_bins                = m_decimate_bins;
+    params.decimate_ratio               = m_decimate_ratio;
     params.anisotropy                   = m_anisotropy;
     params.smooth_iterations            = m_smooth_iterations;
     params.smooth_strength              = m_smooth_strength;
@@ -2856,15 +2857,24 @@ void Operations::anisotropic_remesh(const unsigned int target_point_count, const
 
 void Operations::decimate()
 {
-    decimate(static_cast<unsigned int>(m_decimate_bins), m_remesh_regenerate_attributes);
+    decimate(m_decimate_ratio);
 }
 
-void Operations::decimate(const unsigned int nb_bins, const bool regenerate_attributes)
+void Operations::decimate(const float ratio)
 {
+    const erhe::geometry::operation::Decimate_options options{.ratio = ratio};
+    if (std::string refusal = check_decimate_options(options); !refusal.empty()) {
+        static_cast<void>(refuse(fmt::format("Decimate: {}", refusal)));
+        return;
+    }
+    if (ratio == 1.0f) {
+        static_cast<void>(refuse("Decimate: a ratio of 1 keeps every triangle"));
+        return;
+    }
     async_for_selected_nodes_with_mesh(
-        [this, nb_bins, regenerate_attributes](Mesh_operation_parameters&& params) {
+        [this, options](Mesh_operation_parameters&& params) {
             m_context.operation_stack->queue_from_thread(
-                std::make_shared<Decimate_operation>(std::move(params), nb_bins, regenerate_attributes)
+                std::make_shared<Decimate_operation>(std::move(params), options)
             );
         }
     );

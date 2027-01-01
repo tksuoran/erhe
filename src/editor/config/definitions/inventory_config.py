@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Operation_params",
-    version=1,
+    version=2,
     short_desc="Operation parameters",
     long_desc="Frozen snapshot of the Operations-window parameter sliders, captured when an operation is dragged into an inventory slot and replayed verbatim when the slot is invoked. An all-scalar superset of every operation's parameters; an operation reads only the field(s) it needs and ignores the rest.",
     developer=False,
@@ -12,7 +12,9 @@ struct("Operation_params",
         field("bevel_ratio",                  Float, added_in=1, default="0.5f",       short_desc="Chamfer bevel ratio",        long_desc="Conway Chamfer: bevel ratio (how much each face shrinks).",                          visible=True, developer=False),
         field("truncate_ratio",               Float, added_in=1, default="1.0f / 3.0f", short_desc="Truncate ratio",             long_desc="Conway Truncate: cut depth (1/3 = standard, 0.5 = ambo).",                           visible=True, developer=False),
         field("remesh_target_vertex_count",   Int,   added_in=1, default="2000",       short_desc="Remesh target vertex count", long_desc="Isotropic / Anisotropic Remesh: target vertex count (Geogram nb_points).",            visible=True, developer=False),
-        field("decimate_bins",                Int,   added_in=1, default="50",         short_desc="Decimate bins",              long_desc="Decimate: vertex-clustering grid resolution (higher = more detail kept).",           visible=True, developer=False),
+        # decimate_bins (v1) was the grid of the vertex clustering that Decimate ran; an older file's key is ignored on
+        # load. (Deleted rather than marked removed_in, as in load_config.py.)
+        field("decimate_ratio",               Float, added_in=2, default="0.5f",       short_desc="Decimate ratio",             long_desc="Decimate: the share of the triangles to keep, over 0 and at most 1.",                visible=True, developer=False),
         field("anisotropy",                   Float, added_in=1, default="0.04f",      short_desc="Anisotropy",                 long_desc="Anisotropic Remesh: anisotropy strength.",                                           visible=True, developer=False),
         field("smooth_iterations",            Int,   added_in=1, default="5",          short_desc="Smooth iterations",          long_desc="Smooth: number of Taubin lambda/mu cycles.",                                         visible=True, developer=False),
         field("smooth_strength",              Float, added_in=1, default="0.5f",       short_desc="Smooth strength",            long_desc="Smooth: per-step Laplacian strength (lambda).",                                      visible=True, developer=False),

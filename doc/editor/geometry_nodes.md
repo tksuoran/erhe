@@ -1018,6 +1018,11 @@ The range parameters of `bend`, `twist` and `taper` are `center` (0, 0, 0), `lim
   where the input shows them so (`doc/erhe/geometry.md` "Decimate"): a box with rounded corners keeps flat faces and
   round corners. A closed mesh stays closed with the same holes and parts; when that or a seam does not allow the ratio,
   the node gives the smallest result it finds and warns with the triangle count asked for and the count kept.
+  "Decimate" of the Operations window and the MCP tool `decimate` run the same function with a ratio
+  (`decimate_shown_mesh()`, `geometry_graph/decimate_mesh.hpp`) on each primitive of the selected meshes, as one undo
+  entry: the result is the node's, and shows corner normals. A ratio of 1 is refused; the warning goes to the log and the
+  status line (`Decimate: mesh 'ball': The ratio asks for 19 triangles; the mesh keeps 72`).
+  `py -3 scripts/mesh_modeling_verify.py --only decimate` compares the two.
 - **Shell and the box**: the sides of `mesh_box` are `top`, `bottom`, `left`, `right`, `front` and `back` (there is no `side`
   tag). After a shell the outer side walls of a box are `select_combine` `without` of `or` of `left`, `right`, `front`,
   `back` and the tag `inner`.

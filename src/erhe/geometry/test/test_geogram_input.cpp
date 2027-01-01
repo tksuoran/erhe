@@ -75,7 +75,6 @@ void make_box(Geometry& geometry)
         {"difference, second",  as_second(&difference)},
         {"remesh",              [](const Geometry& source, Geometry& destination) { remesh(source, destination, 100, 0.0,  true); }},
         {"anisotropic remesh",  [](const Geometry& source, Geometry& destination) { remesh(source, destination, 100, 0.04, true); }},
-        {"decimate",            [](const Geometry& source, Geometry& destination) { decimate(source, destination, 10, true); }},
         {"frame field",         [](const Geometry& source, Geometry& destination) { generate_frame_field_tangents(source, destination); }}
     };
     for (const Atlas_parameterizer parameterizer : {Atlas_parameterizer::projection, Atlas_parameterizer::lscm, Atlas_parameterizer::spectral_lscm, Atlas_parameterizer::abf}) {
@@ -218,7 +217,7 @@ TEST(Geogram_input, facet_with_a_vertex_twice_in_a_row)
                 continue;
             }
 #if !defined(NDEBUG)
-            if ((name != "repair") && (name != "decimate") && (name != "atlas")) {
+            if ((name != "repair") && (name != "atlas")) {
                 continue; // a debug build of Geogram asserts, a release build drops the facet
             }
 #endif

@@ -11189,13 +11189,9 @@
     "name": "remesh"
   },
   {
-    "description": "Geogram vertex-clustering decimation of the selected mesh node(s) (queued). bins is the clustering grid resolution (higher = more detail kept). Acts on the current object selection, or on explicit node targets (node_ids / node_id / node_name + scene_name; the previous selection is restored).",
+    "description": "Fewer triangles for the selected mesh node(s) (queued), as the decimate node of the geometry graph makes them: material slots, tags, texture seams and hard edges stay, a closed mesh stays closed, and the result shows corner normals. A mesh that cannot go down to the ratio keeps more triangles; the log and the status bar say so. A ratio of 1 is refused (nothing to do). Acts on the current object selection, or on explicit node targets (node_ids / node_id / node_name + scene_name; the previous selection is restored).",
     "inputSchema": {
       "properties": {
-        "bins": {
-          "description": "Vertex-clustering grid resolution (4 - 512, default 50)",
-          "type": "integer"
-        },
         "node_id": {
           "description": "Single explicit target node id",
           "minimum": 0,
@@ -11213,9 +11209,11 @@
           "description": "Single explicit target node name",
           "type": "string"
         },
-        "regenerate_attributes": {
-          "description": "Regenerate smooth normals and texture coordinates (default true)",
-          "type": "boolean"
+        "ratio": {
+          "description": "The share of the triangles to keep, over 0 and under 1 (default 0.5)",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
         },
         "scene_name": {
           "description": "Scene for node targets (required with node_ids / node_id / node_name)",

@@ -205,7 +205,7 @@ public:
     void anisotropic_remesh();
     void anisotropic_remesh(unsigned int target_point_count, float anisotropy, bool regenerate_attributes);
     void decimate();
-    void decimate(unsigned int nb_bins, bool regenerate_attributes);
+    void decimate(float ratio); // the share of the triangles to keep, as the ratio of the decimate node
     void smooth();
     void smooth(unsigned int iterations, float strength, bool regenerate_attributes);
 
@@ -646,16 +646,15 @@ private:
     Add_joint_avoidance m_add_joint_avoidance{Add_joint_avoidance::joint_pair};
 
     // Remesh parameters. m_remesh_target_vertex_count is shared by isotropic
-    // and anisotropic remesh (maps to Geogram's nb_points); m_decimate_bins is
-    // the vertex-clustering grid resolution (higher = more detail kept).
+    // and anisotropic remesh (maps to Geogram's nb_points).
     int   m_remesh_target_vertex_count{2000};
-    int   m_decimate_bins{50};
+    float m_decimate_ratio{0.5f};
     float m_anisotropy{0.04f};
     int   m_smooth_iterations{5};
     float m_smooth_strength{0.5f};
-    // Shared by all four remesh operations: when on, process() regenerates smooth
+    // Shared by the remesh operations and Smooth: when on, process() regenerates smooth
     // vertex normals and facet texture coordinates; when off they are left as-is
-    // (Smooth keeps the original UVs/attributes; Remesh/Decimate produce none).
+    // (Smooth keeps the original UVs/attributes; Remesh produces none).
     bool  m_remesh_regenerate_attributes{true};
 
     // Make Atlas (Geogram mesh_make_atlas) parameters. m_atlas_texcoord_slot is the

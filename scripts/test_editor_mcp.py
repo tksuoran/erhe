@@ -964,18 +964,14 @@ class UnitTestRunner:
         self.client.call_ok("select_items", {"scene_name": self.scene_name, "ids": [node_id]})
         undo_before = len(self.client.call_ok("get_undo_redo_stack")["undo"])
 
-        queued = self.client.call_ok("decimate", {"bins": 8})
+        queued = self.client.call_ok("decimate", {"ratio": 0.5})
         assert queued.get("queued") is True, f"decimate result {queued}"
-        if not self._wait_undo_growth(undo_before):
-            self.client.call("undo")  # undo create
-            raise SkipTest("decimate did not complete (Geogram may be unavailable)")
+        assert self._wait_undo_growth(undo_before), "decimate did not complete"
 
         after = self._node_vertex_count(node_id)
         assert (before is not None) and (after is not None), "vertex_count not reported"
-        # Validate the tool wiring and that the op yields a valid (non-increasing)
-        # vertex count; the exact reduction depends on Geogram's clustering and the
-        # bin count, which is not what this test pins down.
-        assert after <= before, f"decimate increased vertex count ({before} -> {after})"
+        # The tool wiring; scripts/mesh_modeling_verify.py --only decimate checks the result.
+        assert after < before, f"decimate kept the vertex count ({before} -> {after})"
 
         self.client.call("undo")  # undo decimate
         self.client.call("undo")  # undo create

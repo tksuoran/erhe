@@ -358,8 +358,7 @@ TEST(Facet_tags, operations_keep_the_sides)
         {"smooth",         [](const Geometry& s, Geometry& d) { op::smooth(s, d, 1, 0.5f, true); }},
         {"lattice",        [](const Geometry& s, Geometry& d) { op::lattice_deform(s, d, {}); }},
         {"weld",           [](const Geometry& s, Geometry& d) { op::weld(s, d); }},
-        {"repair",         [](const Geometry& s, Geometry& d) { Geometry fine{"fine"}; op::subdivide(s, fine); op::repair(fine, d); }, {}, false},
-        {"decimate",       [](const Geometry& s, Geometry& d) { Geometry large{"large"}; Geometry fine{"fine"}; op::subdivide(s, large); op::subdivide(large, fine); op::decimate(fine, d, 20, true); }}
+        {"repair",         [](const Geometry& s, Geometry& d) { Geometry fine{"fine"}; op::subdivide(s, fine); op::repair(fine, d); }, {}, false}
     };
     for (const Case& test_case : cases) {
         const std::unique_ptr<Geometry> box = make_cube();

@@ -81,6 +81,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   a face sunk into the solid gets to its far side, and the gizmo stops with it; the readout under the travel and the status line say why
   (`limit 1: an edge 1 long is used up`) and tell of side faces that lie on the faces beside them. The release gives what the drag showed,
   with the faces that met joined. Under a node scale that is not uniform the faces move along their own normals.
+- **Decimate** of the Operations window is the **Decimate** node: it keeps a share of the triangles (the slider, 0.5 at first), with the
+  material slots, tags, texture coordinates and hard edges of the mesh, and a closed mesh stays closed. A mesh that cannot go down to the
+  share keeps more triangles, and the status line tells how many. The MCP tool `decimate` takes `ratio` in place of `bins` and
+  `regenerate_attributes`. A hotbar slot that held Decimate runs with 0.5.
 
 #### power_deluxe
 
@@ -376,6 +380,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::geometry`: `operation::decimate()` (`remesh.hpp`), the vertex clustering of Geogram by a grid. `operation::decimate_by_simplification()`
+  (`decimate.hpp`) is the one decimation.
 - `erhe::graphics`: `Device_info::use_constant_alpha_color_blend_factors`, which was false on MoltenVK alone. MoltenVK is not supported on macOS; the Vulkan driver there is KosmicKrisp.
 
 ### Fixed

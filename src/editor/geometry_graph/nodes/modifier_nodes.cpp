@@ -1,5 +1,6 @@
 #include "geometry_graph/nodes/modifier_nodes.hpp"
 
+#include "geometry_graph/decimate_mesh.hpp"
 #include "geometry_graph/geometry_graph.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_field_reader.hpp"
@@ -618,15 +619,14 @@ auto Decimate_node::get_used() const -> Fields
     return used;
 }
 
-auto Decimate_node::check_fields(const Fields& fields) -> std::string
+auto Decimate_node::make_options(const Fields& fields) -> erhe::geometry::operation::Decimate_options
 {
-    if (!((fields.ratio > 0.0f) && (fields.ratio <= 1.0f))) {
-        return fmt::format("The ratio is {}; it takes more than 0 and at most 1", fields.ratio);
-    }
-    if (!(std::isfinite(fields.error) && (fields.error >= 0.0f))) {
-        return fmt::format("The error is {}; it takes 0 or more", fields.error);
-    }
-    return {};
+    return erhe::geometry::operation::Decimate_options{
+        .target  = fields.target,
+        .ratio   = fields.ratio,
+        .error   = fields.error,
+        .borders = fields.lock_borders ? Decimate_borders::locked : Decimate_borders::free
+    };
 }
 
 void Decimate_node::refuse(std::string&& reason)
@@ -641,47 +641,28 @@ void Decimate_node::evaluate(Geometry_graph&)
     pull_inputs();
     m_warnings.clear();
     m_problem.clear();
-    const Fields used = get_used();
-    if (std::string refusal = check_fields(used); !refusal.empty()) {
+    const erhe::geometry::operation::Decimate_options options = make_options(get_used());
+    if (std::string refusal = check_decimate_options(options); !refusal.empty()) {
         refuse(std::move(refusal));
         return;
     }
     const std::shared_ptr<Geometry> source = get_input(c_decimate_geometry_input).get_geometry();
-    const bool keeps_all = (used.target == Decimate_target::ratio) && (used.ratio == 1.0f);
-    if (!source || keeps_all || (source->get_mesh().facets.nb() == 0)) {
+    if (!source) {
         set_output(0, get_input(c_decimate_geometry_input));
         return;
     }
-    const std::shared_ptr<Geometry> shown = make_mesh_copy(*source, "decimate source");
-    std::vector<uint32_t> groups; // one per material slot
-    if (source->get_mesh().facets.attributes().is_defined(c_kit_slot_attribute)) {
-        read_kit_facet_slots(source->get_mesh(), groups);
-    }
-    const std::shared_ptr<Geometry>            result = std::make_shared<Geometry>("decimate");
-    erhe::geometry::operation::Decimate_result report;
-    try {
-        keep_shown_normals(*source, get_input(c_decimate_geometry_input).normal_style, *shown);
-        process_for_graph(*shown);
-        erhe::geometry::operation::decimate_by_simplification(
-            *shown, *result,
-            {
-                .target  = used.target,
-                .ratio   = used.ratio,
-                .error   = used.error,
-                .borders = used.lock_borders ? Decimate_borders::locked : Decimate_borders::free
-            },
-            groups, &report
-        );
-    } catch (const erhe::geometry::Geogram_input_error& error) {
-        report.refusal = error.what();
-    }
-    if (!report.refusal.empty()) {
-        refuse(std::move(report.refusal));
+    const std::shared_ptr<Geometry> result  = std::make_shared<Geometry>("decimate");
+    Decimate_outcome                outcome = decimate_shown_mesh(*source, get_input(c_decimate_geometry_input).normal_style, options, *result);
+    if (!outcome.refusal.empty()) {
+        refuse(std::move(outcome.refusal));
         return;
     }
-    finish_operation_geometry(*result);
-    if ((used.target == Decimate_target::ratio) && (report.triangle_count > (report.target_triangle_count + 2))) {
-        m_warnings.push_back(fmt::format("The ratio asks for {} triangles; the mesh keeps {}", report.target_triangle_count, report.triangle_count));
+    if (!outcome.is_made) {
+        set_output(0, get_input(c_decimate_geometry_input));
+        return;
+    }
+    if (!outcome.warning.empty()) {
+        m_warnings.push_back(std::move(outcome.warning));
     }
     set_output(0, Geometry_payload{.value = result, .normal_style = erhe::primitive::Normal_style::corner_normals});
 }
@@ -729,7 +710,7 @@ auto Decimate_node::read_fields(const nlohmann::json& in, Fields& io_fields) -> 
     reader.read_bool ("lock_borders", fields.lock_borders);
     std::string refusal = reader.finish();
     if (refusal.empty()) {
-        refusal = check_fields(fields);
+        refusal = check_decimate_options(make_options(fields));
     }
     if (refusal.empty()) {
         io_fields = fields;

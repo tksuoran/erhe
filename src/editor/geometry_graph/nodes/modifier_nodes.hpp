@@ -135,7 +135,7 @@ private:
     };
 
     [[nodiscard]] static auto read_fields(const nlohmann::json& in, Fields& io_fields) -> std::string;
-    [[nodiscard]] static auto check_fields(const Fields& fields) -> std::string;
+    [[nodiscard]] static auto make_options(const Fields& fields) -> erhe::geometry::operation::Decimate_options;
     [[nodiscard]] auto get_used() const -> Fields;
     void refuse(std::string&& reason);
 
