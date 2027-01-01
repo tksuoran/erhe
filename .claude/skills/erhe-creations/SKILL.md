@@ -21,7 +21,7 @@ and doc/plans/open_items.md only point here.
 
 ## Existing creations
 
-`creation_1_conway_cathedral` ... `creation_27_character_test_level` (henge,
+`creation_1_conway_cathedral` ... `creation_28_region_workshop` (henge,
 reef, robots, ragdoll, glass audience, sandbox + L-system oak, forest
 glade, monster portal island, UAP hangar, windswept glade = glade +
 physics foliage + wind, spider sentinel = motor-held STANDING ragdoll,
@@ -61,7 +61,11 @@ it self-launches the headless editor through prepared_asset_verify.Editor (no
 windowed run), sets terrain heights exactly with raise/lower strokes of a
 0.1 m hard-edged circle brush (one stroke per height), and removes the old
 .glb.erhe_terrain before saving (a rebuild is a new scene id, whose terrain
-store refuses the previous container).
+store refuses the previous container),
+region workshop = level kit pieces (`level_place_pieces` under group nodes)
+and the graph meshes of the demonstration group files as exhibits on a bench,
+a shelf and a table - see "Kit pieces and group-file graph meshes" below; its
+images are `render_views` renders.
 Look at the two or three most recent scripts before writing a new one -
 they carry the current idioms.
 
@@ -177,6 +181,15 @@ they carry the current idioms.
   dominating. Sub-call results come back in order; any sub-call error
   raises (earlier sub-calls stay applied). batch cannot nest and
   capture_screenshot cannot be inside one.
+- **Clean images: `c.render_views(base, SHOTS, size)`** (creation 28)
+  takes the same views as `screenshot_views` through `render_scene_image`
+  and the scene's camera: the scene alone at a stated size, where
+  `capture_screenshot` gives the whole editor window with its menu and
+  tool bars at the size the window happens to have. Pass
+  `render_size=` to `common.reframe` too; a reframe of the saved scene then
+  gives the build's images pixel for pixel. Set the camera's field of view
+  once (`edit_camera fov_y`, radians; 40 degrees keeps a building's
+  verticals calm) so that a windowed showing frames as the images do.
 - Screenshot from 2-3 angles per iteration
   (`c.screenshot_views(base, [(suffix, eye, target), ...])`) -
   composition problems (occlusion, a buried face, a floating prop) then
@@ -319,6 +332,60 @@ following its construction logic:
   the running editor (e.g. a 3-cone chain at 45 deg), then compare
   `get_scene_nodes` TRS against expectations, then screenshot.
 
+## Kit pieces and group-file graph meshes (creation 28)
+
+- **Kit pieces**: one `level_place_pieces` call per object with
+  `parent_id` = the object's group id; a piece that lies IN another (the
+  goods of a crate) names it with `parent_index`, the index of the earlier
+  piece in the same call. Positions stay world positions. `materials` maps
+  a slot to a palette name or to a material of the scene (`make_material`).
+  A parameter that a shape derives from its seed (`prop.barrel` height) is
+  refused unless `"derive": []` is in the same `parameters`.
+- **Poses of kit shapes** are in the shape's description
+  (`level_get_kits`): a `prop.cog_wheel` lies flat with its axis along Y,
+  so a quarter turn about X hangs it on a wall that faces +Z, its origin on
+  the wall face; leaning by an angle a about X, the origin goes to
+  `y = R sin(a)`, `z = wall + R cos(a)`. A `prop.bracket` turned half about
+  Z carries a shelf: origin at the underside of the board, `z = wall +
+  depth / 2`. Spin a hung wheel about its own axis with `quat_mul(on_edge,
+  about_y(angle))` - the local turn goes on the RIGHT.
+- **A graph mesh from a group file**: `create_graph_mesh`,
+  `geometry_graph_add_node`
+  `group` + `geometry_graph_set_parameter {"path": ..., "values": {...}}`,
+  an `output` node `{"name", "material"}` connected to the group's output
+  slot (the index of the name in `get_geometry_graph` ->
+  `node["group"]["interface"]["outputs"]`), then `create_node` +
+  `set_node_graph_mesh`. An Output node publishes ONE mesh: one Graph Mesh
+  per mesh output shown. `get_geometry_graph` is the evaluation barrier;
+  read the two nodes' `warnings` there and print them.
+- **Leave the Graph Mesh in the scene's "Graph Meshes" Scope** (no
+  `parent_id`): one created under an Xform comes back from a save and load
+  as an untyped prim beside a second asset `<name>_1`. Its name is unique
+  in the scene, so start it with the object's name (`"Bench: ..."`) and
+  let `--only` delete the Graph_mesh prims with that prefix
+  (`delete_nodes ids=`) together with the object's group.
+- **`set_node_graph_mesh` finds its node by NAME**, the first of that
+  name: a bound node named as its group binds the group. Name the node
+  `<exhibit> - <output>`.
+- **Check the saved scene, not only the build**: `--reframe` the saved
+  .glb and compare its images with the build's. They are equal when the
+  file holds the scene; both traps above showed only there.
+- **Build at the origin, measure, then place**: the outputs of a
+  demonstration file lie where its own layout puts them, metres apart.
+  Make the exhibit's group at the origin, bind its nodes there, read
+  `c.subtree_world_aabb(group_id)` (an id: exhibit names repeat), then
+  one `set_node_transform` of the group with a uniform scale, the rotation
+  and the translation that puts the base centre of the rotated, scaled
+  bounds on the spot. Outputs that belong together (the faces of one solid
+  by tag) go into ONE group and keep their relative places.
+- Rows on a bench: lay the measured widths side by side and print a
+  warning when the row is wider than the board - the first run then tells
+  every scale to change, instead of one per image.
+- Flat parts (plates of regions) read badly lying on a bench seen from
+  the yard: lean them on the wall (68 degrees about X, back edge on the
+  wall face). A set of loose flat parts needs a panel under it before it
+  can lean; add a thin box to the group before measuring.
+
 ## Materials & appearance
 
 - `common.make_material(name, **fields)` CREATES a fresh material via
@@ -335,6 +402,12 @@ following its construction logic:
   `blending_mode="alpha_blend"` + `opacity` (opacity alone renders
   OPAQUE; `transmission` only affects the ray tracer). Glass ~0.16
   opacity, water ~0.55-0.7 over a bright seabed, UFO shells ~0.30.
+- Metals under the procedural sky: `metallic` 0.9 turns flat faces dark
+  and olive (there is only the sky to mirror); the kit palette's 0.4 - 0.6
+  with a bright base colour reads as steel, brass and copper (creation 28).
+- Window glass in an open kit window: one thin box in the middle of the
+  wall's thickness behind all the openings, dark blue-grey,
+  `blending_mode="alpha_blend"`, `opacity` ~0.6.
 - Emissive: `emissive=[r,g,b]` with values ~2-3.5 for visible glow.
 - Procedural texture graphs (`c.texture_graph` + fbm/noise/colorize ->
   output, `bind_material_texture`) give sand/granite-style surfaces;

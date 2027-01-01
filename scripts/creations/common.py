@@ -376,15 +376,16 @@ class Creation:
             raise RuntimeError(f"node_world_pose: no transform for '{node_name}'")
         return list(position), list(rotation)
 
-    def subtree_world_aabb(self, node_name):
+    def subtree_world_aabb(self, node):
         """Merged world AABB (min, max) of every mesh in the node's subtree
-        (get_node_details subtree_world_aabb, 2026-08-09). Raises when the
+        (get_node_details subtree_world_aabb, 2026-08-09), by node name (str)
+        or id (int: names of exhibits and pieces repeat). Raises when the
         subtree has no meshes."""
-        details = self.call("get_node_details",
-                            {"scene_name": self.scene, "node_name": node_name})
+        key = "node_id" if isinstance(node, int) else "node_name"
+        details = self.call("get_node_details", {"scene_name": self.scene, key: node})
         aabb = details.get("subtree_world_aabb")
         if not aabb:
-            raise RuntimeError(f"subtree_world_aabb: '{node_name}' has no meshes")
+            raise RuntimeError(f"subtree_world_aabb: '{node}' has no meshes")
         return list(aabb["min"]), list(aabb["max"])
 
     def frame(self, node_name, azimuth=35.0, elevation=18.0, margin=1.3):
@@ -503,6 +504,29 @@ class Creation:
         for suffix, eye, target in views:
             self.place_camera(eye, target)
             self.screenshot(f"{root}_{suffix}{ext or '.png'}")
+
+    def camera_name(self):
+        """Name of the scene's first camera, which place_camera moves."""
+        cameras = self.call("get_scene_cameras", {"scene_name": self.scene}).get("cameras", [])
+        if not cameras:
+            raise RuntimeError("scene has no camera")
+        return cameras[0].get("node") or cameras[0].get("name")
+
+    def render_views(self, base_path, views, size=(1920, 1080)):
+        """As screenshot_views, through render_scene_image: the scene
+        alone at the given size, without the editor's windows and overlays,
+        through the scene's camera (its projection, exposure and shadow
+        range). The camera is left at the last view."""
+        root, ext = os.path.splitext(base_path)
+        os.makedirs(os.path.dirname(root) or ".", exist_ok=True)
+        camera = self.camera_name()
+        for suffix, eye, target in views:
+            self.place_camera(eye, target)
+            self.settle()
+            path = f"{root}_{suffix}{ext or '.png'}"
+            self.call("render_scene_image", {"scene": self.scene, "camera_node": camera, "width": int(size[0]),
+                                             "height": int(size[1]), "output": "png", "path": path})
+            print(f"image: {path}")
 
     def save(self, path):
         parent = os.path.dirname(path)
@@ -1530,7 +1554,7 @@ def sim(c, seconds, max_step_ms=500.0):
         pass  # each call is answered in a later frame
 
 
-def reframe(args, title, base_path, views):
+def reframe(args, title, base_path, views, render_size=None):
     """Generic --reframe stage: when --reframe <glb> was given, load the
     saved scene and run ONLY the camera/screenshot stage (views as for
     screenshot_views), then return True - the script should return without
@@ -1539,6 +1563,9 @@ def reframe(args, title, base_path, views):
 
         if common.reframe(args, "My Scene", "logs/creations/my_scene", SHOTS):
             return
+
+    render_size (width, height) takes the images with render_views instead
+    of screenshot_views, for a script that does so in its build.
     """
     if not getattr(args, "reframe", None):
         return False
@@ -1547,7 +1574,10 @@ def reframe(args, title, base_path, views):
                  manage_windows=not getattr(args, "keep_windows", False))
     scene = c.load(args.reframe)
     print(f"reframe: loaded {args.reframe} as scene {scene}")
-    c.screenshot_views(base_path, views)
+    if render_size is not None:
+        c.render_views(base_path, views, render_size)
+    else:
+        c.screenshot_views(base_path, views)
     print(f"{title} reframe complete.")
     return True
 

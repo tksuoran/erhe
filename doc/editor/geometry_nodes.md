@@ -1638,6 +1638,11 @@ a module states its materials, camera and expected values with. A `Case` names
 the warnings it is meant to show and the mesh outputs it is meant to leave
 empty; `scripts/graph_demos_verify.py` fails on any other.
 
+`scripts/creations/creation_28_region_workshop.py` builds one scene from all
+seven files, with the kit shapes made of the same nodes: each mesh output is
+a part on a bench, a shelf or a table, bound to a Graph Mesh of its own
+(`doc/agents/creations.md` "28 - Region Workshop").
+
 A count of copies in a region, such as the holes of the plate, is made without a
 loop: one copy, then two and four by `region_transform` and a union, and an
 intersection with a rectangle as long as the copies that are asked for. A file that is

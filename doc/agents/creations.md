@@ -149,7 +149,9 @@ re-derive" rule). Highlights:
   `shot_relative(node, local_eye, local_target)` object-local close-ups
   through the live world transform, `frame(node, azimuth, elevation,
   margin)` AABB-fitted framing (a fitted eye cannot land inside the
-  object), `screenshot_views()` multi-angle capture.
+  object), `screenshot_views()` multi-angle capture of the editor window,
+  `render_views()` the same views as `render_scene_image` renders of the
+  scene alone at a given size.
 - **Physics helpers**: `body()`, `joint()`, `joint_settings()`,
   `anchor()`, `wind()`, `play_physics()`, `stop_physics()`, `wake_physics()` (play only),
   `advance_time()` / `run_simulation()` / `sim()` for the manual clock.
@@ -245,6 +247,33 @@ specification before local content) is a natural fit for scaling
 creations up beyond single showcase scenes.
 
 ## The creations
+
+### 28 - Region Workshop
+
+![Region Workshop](../images/creations/28_region_workshop.png)
+
+The yard of a machine workshop, built from what 2D regions, facet tags,
+selections and the modifiers brought
+([../editor/geometry_nodes.md](../editor/geometry_nodes.md) "Regions",
+"Selections", "Demonstration graphs";
+[../editor/level_kit_graph_shapes.md](../editor/level_kit_graph_shapes.md)).
+The building is two `architecture.window_row` walls and a plain wall under a
+shed roof, with `architecture.gutter` pieces along the eave. A board on
+turned-over `prop.bracket` pieces carries the parts of the region
+demonstrations (the plates of `region_booleans` and the stars of
+`region_offset_fillet` lean on the wall, the solids of
+`region_extrude_holes` lie before them), `prop.cog_wheel` pieces hang on
+the wall as a train of three with one tooth pitch over a shelf with the six
+results of `modifiers`, a table shows the blocks of `selection_bevel_inset`,
+the lever of `tags_and_selection` whole and as its faces by tag and the
+meshes of `mesh_report`, and `prop.crate_open` pieces hold cog wheels,
+balls, rods, springs and bolts. Every exhibit is a group node with a scene
+node per mesh output of its demonstration file, each bound to a Graph Mesh
+of its own (a `group` node with the path of the file, an Output node with
+the exhibit's material); it is built at the origin, measured, then scaled
+and set on its place, so the scene follows a changed demonstration file. The
+images are `render_scene_image` renders through the scene's camera
+(`Creation.render_views`), which `--reframe` repeats from the saved scene.
 
 ### 27 - Character Test Level
 

@@ -119,12 +119,19 @@ rows in `kit_shape_rows_starter.cpp` and their tests in
 
 ## Shape gallery
 
-`scripts/level_kit_gallery.py [--port <n>] [--save <scene path>]` builds a
+`scripts/level_kit_gallery.py [--port <n>] [--save <scene path>] [--images
+<directory>] [--shapes <ids>]` builds a
 gallery in a running editor over MCP: a new scene with every shape of
 `level_get_kits` at its default values, one row per kit along +X (rows
 toward -Z, pieces named by their shape ids), a directional light "Gallery
 sun", saved to `res/editor/scenes/level_kit_gallery.glb` (the default path,
 gitignored) as the scene's source. The pieces keep their palette materials.
+`--images` then writes `gallery_<shape id>.png` into the directory for every
+shape, or for the shapes `--shapes` names (shape ids and id prefixes with
+commas between them): the piece in its row, framed to its bounds from the
+front, a little from the right and above, with its neighbours at the sides.
+The images are rendered with an ambient light that the saved scene does not
+have.
 
 ## Shape images
 
