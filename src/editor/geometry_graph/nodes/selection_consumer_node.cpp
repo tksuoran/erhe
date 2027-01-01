@@ -49,9 +49,11 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
     m_preview_elements.reset();
     m_taken_count = 0;
     m_total_count = 0;
-    if (std::string refusal = check_selection(); !refusal.empty()) {
-        refuse(std::move(refusal));
-        return;
+    for (std::string refusal : {check_selection(), check_values()}) {
+        if (!refusal.empty()) {
+            refuse(std::move(refusal));
+            return;
+        }
     }
     const std::shared_ptr<erhe::geometry::Geometry> source = get_input(c_geometry_input).get_geometry();
     if (!source) {
@@ -78,6 +80,10 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
         return;
     }
     m_warnings.insert(m_warnings.end(), made.warnings.begin(), made.warnings.end());
+    if (!made.geometry) {
+        set_output(0, get_input(c_geometry_input));
+        return;
+    }
     set_output(0, Geometry_payload{.value = made.geometry, .normal_style = made.normal_style});
 }
 

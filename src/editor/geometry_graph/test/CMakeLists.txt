@@ -111,6 +111,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/boolean_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/selection_consumer_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/selection_nodes.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/selection_consumer_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/tag_faces_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/compare_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp

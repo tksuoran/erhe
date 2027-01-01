@@ -1391,7 +1391,10 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "normalize",   .label = "Normalize"},
                 Palette_entry{.type_name = "smooth_normals", .label = "Smooth Normals"},
                 Palette_entry{.type_name = "reverse",     .label = "Reverse"},
-                Palette_entry{.type_name = "repair",      .label = "Repair"}
+                Palette_entry{.type_name = "repair",      .label = "Repair"},
+                Palette_entry{.type_name = "bevel_edges",  .label = "Bevel Edges"},
+                Palette_entry{.type_name = "inset_faces",  .label = "Inset Faces"},
+                Palette_entry{.type_name = "delete_faces", .label = "Delete Faces"}
             }
         },
         // The "Conway" category is inserted below, built from the operator

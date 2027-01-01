@@ -2799,6 +2799,106 @@ def section_selections():
     call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
+def section_selection_consumers():
+    """bevel_edges, inset_faces and delete_faces: what each does to a box, undo and redo of every parameter, warnings, refusals,
+    save and load."""
+    S = "selection_consumers"
+    sn = scene_name_of_test()
+    types = ["bevel_edges", "inset_faces", "delete_faces"]
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    check(S, "the palette has each type", all(palette.get(name) == "Mesh Operations" for name in types), str({name: palette.get(name) for name in types}))
+    fresh_graph()
+    asset_name = _current_graph_name
+    box, top, sides = [add_node(name)["id"] for name in ("mesh_box", "select_tag", "select_slope")]
+    bevel, inset, delete = [add_node(name)["id"] for name in types]
+    for node_id in (bevel, inset, delete):
+        connect(box, 0, node_id, 0)
+    connect(top, 0, bevel, 1)
+    connect(sides, 0, inset, 1)
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    def closed(node_id):
+        payload = node_by_id(call("get_geometry_graph", {"mesh_report": True}), node_id)["output_payloads"][0]
+        return payload.get("mesh_report", {})
+
+    def counts():
+        return [geometry_counts(node_id) for node_id in (bevel, inset, delete)]
+
+    check(S, "a delete without a selection is refused", warnings(delete) == ["The input selection has no link"] and out_payload(delete) == {"type": "empty"}, str(warnings(delete)))
+    connect(top, 0, delete, 1)
+    plain = geometry_counts(box)
+    check(S, "a bevel and an inset give closed meshes with more faces",
+          all(closed(node_id).get("closed") is True and geometry_counts(node_id)[1] > plain[1] and warnings(node_id) == [] for node_id in (bevel, inset)), str(counts()))
+    report = closed(delete)
+    check(S, "a delete of the top leaves an open mesh", report.get("closed") is False and report.get("non_manifold_edge_count") == 0 and geometry_counts(delete)[1] < plain[1], str(report))
+
+    edits = {
+        bevel: [{"width": 0.02}, {"segments": 3}, {"profile": 0.9}, {"width_type": "width"}, {"loop_slide": False}],
+        inset: [{"thickness": 0.02}, {"depth": -0.1}, {"mode": "individual"}, {"even_offset": False}, {"relative_offset": True},
+                {"boundary": False}, {"edge_rail": True}, {"outset": True}],
+    }
+    for node_id, cases in edits.items():
+        wrong = []
+        for parameters in cases:
+            before = node_by_id(get_graph(), node_id)["parameters"]
+            set_param(node_id, parameters)
+            edited = node_by_id(get_graph(), node_id)["parameters"]
+            shape = geometry_counts(node_id)
+            undo()
+            undone = node_by_id(get_graph(), node_id)["parameters"]
+            redo()
+            redone = node_by_id(get_graph(), node_id)["parameters"]
+            key, value = next(iter(parameters.items()))
+            taken = abs(edited[key] - value) < 1.0e-6 if isinstance(value, float) else edited[key] == value
+            if not taken or undone != before or redone != edited or shape is None or geometry_counts(node_id) != shape:
+                wrong.append((parameters, edited, undone, redone, shape))
+            undo()
+        check(S, f"{node_by_id(get_graph(), node_id)['type']}: each parameter with undo and redo", not wrong, str(wrong))
+
+    for node_id, parameters in ((bevel, {"width": 0.0}), (bevel, {"segments": 40}), (inset, {"thickness": -1.0}), (delete, {"mode": "x"})):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
+        check(S, f"refused: {parameters}", error is not None, str(error))
+
+    set_param(top, {"tag": "lid"})
+    empty = ["No face has the tag 'lid'", "The selection takes no face of the mesh"]
+    check(S, "an empty selection gives the mesh on, with a warning", counts()[2] == plain and warnings(delete) == empty and counts()[0] == plain, f"{counts()} {warnings(delete)}")
+    undo()
+
+    connect(sides, 0, delete, 1)
+    connect(box, 0, inset, 0)
+    set_param(sides, {"least": 0.0, "most": 180.0})
+    check(S, "every face deleted: an empty mesh with a warning", counts()[2] == (0, 0) and warnings(delete) == ["Every face is deleted: the mesh is empty"], f"{counts()[2]} {warnings(delete)}")
+    check(S, "a region inset of every face changes nothing and says so", counts()[1] == plain and len(warnings(inset)) == 1, f"{counts()[1]} {warnings(inset)}")
+    undo()
+    undo()
+    undo()
+
+    expected = counts()
+    parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in (bevel, inset, delete)]
+    for k, node_id in enumerate((box, top, sides, bevel, inset, delete)):
+        place(node_id, (k % 3) * 420, (k // 3) * 420)
+    mutate("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    wait_frames(5)
+    screenshot("logs/smoke_selection_consumers.png")
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_selection_consumers.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_selection_consumers"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
+    bevel, inset, delete = [by_type[name] for name in types]
+    loaded_parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in (bevel, inset, delete)]
+    check(S, "the loaded nodes give the same meshes", counts() == expected and loaded_parameters == parameters, f"{counts()} {expected}")
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
+    call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
+
+
 def section_region_nodes():
     """The region nodes: what each gives, undo and redo of every parameter, several links, edge names, warnings, the previews, a
     group, a scene curve that an edit changes, save and load."""
@@ -7455,6 +7555,7 @@ def main():
         section_mesh_measure,
         section_tags,
         section_selections,
+        section_selection_consumers,
         section_region_nodes,
         section_region_solids,
         section_multilink_partial_disconnect,

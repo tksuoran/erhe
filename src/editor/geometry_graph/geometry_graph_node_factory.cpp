@@ -46,6 +46,7 @@
 #include "geometry_graph/nodes/shape_run_nodes.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
 #include "geometry_graph/nodes/switch_node.hpp"
+#include "geometry_graph/nodes/selection_consumer_nodes.hpp"
 #include "geometry_graph/nodes/tag_faces_node.hpp"
 #include "geometry_graph/nodes/terrain_nodes.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
@@ -196,6 +197,9 @@ constexpr Node_type c_node_types[] = {
     { c_point_at_node_type,     &make_node<Point_at_node> },
     { "compare",                &make_node<Compare_node> },
     { "tag_faces",              &make_node<Tag_faces_node> },
+    { "bevel_edges",            &make_node<Bevel_edges_node> },
+    { "inset_faces",            &make_node<Inset_faces_node> },
+    { "delete_faces",           &make_node<Delete_faces_node> },
     { "select_all",             &make_node<Select_all_node> },
     { "select_tag",             &make_node<Select_tag_node> },
     { "select_normal",          &make_node<Select_normal_node> },

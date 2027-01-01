@@ -25,6 +25,8 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -414,4 +416,213 @@ TEST(Selection_nodes, a_group_holds_them)
     editor::test::Group_instance instance{definition};
     instance.evaluate();
     EXPECT_EQ(instance.get_result().meshes.size(), 1u);
+}
+
+// The nodes that bevel, inset and delete what a selection takes (doc/editor/geometry_nodes.md "Bevel, inset and delete").
+
+namespace {
+
+[[nodiscard]] auto get_report(const Geometry& geometry) -> erhe::geometry::Mesh_report
+{
+    erhe::geometry::Mesh_report_scratch scratch;
+    erhe::geometry::Mesh_report         report;
+    erhe::geometry::compute_mesh_report(geometry, scratch, report);
+    return report;
+}
+
+} // anonymous namespace
+
+TEST(Selection_consumers, bevel_edges)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box  = test.add("mesh_box");
+    Geometry_graph_node& top  = test.add("select_tag");
+    Geometry_graph_node& side = test.add("select_tag", {{"tag", "side"}});
+    const std::size_t    rim  = test.get_edges(top, *test.get_mesh(box)).size();
+    ASSERT_GE(rim, 4u);
+
+    Geometry_graph_node& beveled = test.add("bevel_edges", {{"width", 0.1f}}, {{"geometry", &box}, {"selection", &top}});
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(beveled);
+    EXPECT_EQ(test.get_warnings(beveled), Texts{});
+    EXPECT_TRUE(get_report(*mesh).closed);
+    EXPECT_EQ(get_report(*mesh).non_manifold_edge_count, 0u);
+    EXPECT_EQ(get_report(*mesh).inconsistent_edge_count, 0u);
+    EXPECT_GT(get_report(*mesh).volume.value_or(0.0), 0.0);
+    EXPECT_EQ(count_facets(*mesh, "bevel"), rim);
+    EXPECT_GT(count_facets(*mesh, "top"), 0u);
+    EXPECT_EQ(count_facets(*mesh, "bottom"), count_facets(*test.get_mesh(box), "bottom"));
+    EXPECT_EQ(count_facets(*test.get_mesh(box), "bevel"), 0u); // the source stays
+
+    // The rims of a solid of a region with a hole, and its upright outer edges in three segments.
+    Geometry_graph_node& plate = test.add_plate();
+    const std::size_t    bore  = count_facets(*test.get_mesh(plate), "hole");
+    Geometry_graph_node& rims  = test.add("bevel_edges", {{"width", 0.02f}}, {{"geometry", &plate}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(rims), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(rims)).closed);
+    EXPECT_EQ(count_facets(*test.get_mesh(rims), "bevel"), 4 + bore);
+    Geometry_graph_node& walls   = test.add("select_between", json::object(), {{"a", &side}, {"b", &side}});
+    Geometry_graph_node& upright = test.add("select_combine", {{"operation", "and"}}, {{"a", &walls}, {"b", &test.add("select_sharp")}});
+    Geometry_graph_node& round   = test.add("bevel_edges", {{"width", 0.05f}, {"segments", 3}}, {{"geometry", &plate}, {"selection", &upright}});
+    EXPECT_EQ(test.get_warnings(round), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(round)).closed);
+    EXPECT_GE(count_facets(*test.get_mesh(round), "bevel"), 12u);
+
+    // No link: every edge but the flat ones.
+    Geometry_graph_node& all = test.add("bevel_edges", {{"width", 0.05f}}, {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(all), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(all)).closed);
+    // Several links are united.
+    Geometry_graph_node& bottom = test.add("select_tag", {{"tag", "bottom"}});
+    Geometry_graph_node& both   = test.add("bevel_edges", {{"width", 0.1f}}, {{"geometry", &box}, {"selection", &top}, {"selection", &bottom}});
+    EXPECT_EQ(count_facets(*test.get_mesh(both), "bevel"), 2 * rim);
+}
+
+TEST(Selection_consumers, edges_that_a_bevel_does_not_take)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box");
+    Geometry_graph_node& open   = test.add("delete_faces", json::object(), {{"geometry", &box}, {"selection", &test.add("select_tag")}});
+    Geometry_graph_node& rim    = test.add("select_boundary");
+    const std::size_t    edges  = test.get_edges(rim, *test.get_mesh(open)).size();
+    Geometry_graph_node& none   = test.add("bevel_edges", json::object(), {{"geometry", &open}, {"selection", &rim}});
+    EXPECT_EQ(test.get_mesh(none), test.get_mesh(open));
+    const std::string reason = "selected edges are not bevelled: a bevel takes no edge at the boundary of the mesh or of more than two faces, and none at a vertex whose faces make no fan";
+    EXPECT_EQ(test.get_warnings(none), (Texts{std::to_string(edges) + " of " + std::to_string(edges) + " " + reason}));
+    // The edges of the bottom and of the rim: those of the bottom are bevelled.
+    Geometry_graph_node& part = test.add("bevel_edges", {{"width", 0.05f}}, {{"geometry", &open}, {"selection", &rim}, {"selection", &test.add("select_tag", {{"tag", "bottom"}})}});
+    EXPECT_NE(test.get_mesh(part), test.get_mesh(open));
+    ASSERT_EQ(test.get_warnings(part).size(), 1u);
+    EXPECT_TRUE(test.get_warnings(part)[0].ends_with(reason));
+    EXPECT_EQ(get_report(*test.get_mesh(part)).boundary_edge_count, get_report(*test.get_mesh(open)).boundary_edge_count);
+}
+
+TEST(Selection_consumers, inset_faces)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box");
+    Geometry_graph_node& walls  = test.add("select_slope");
+    const std::size_t    facets = test.get_facets(walls, *test.get_mesh(box)).size();
+    for (const char* const mode : {"region", "individual"}) {
+        Geometry_graph_node& inset = test.add("inset_faces", {{"mode", mode}, {"thickness", 0.05f}}, {{"geometry", &box}, {"selection", &walls}});
+        const std::shared_ptr<Geometry> mesh = test.get_mesh(inset);
+        EXPECT_EQ(test.get_warnings(inset), Texts{});
+        EXPECT_TRUE(get_report(*mesh).closed) << mode;
+        EXPECT_EQ(get_report(*mesh).non_manifold_edge_count, 0u) << mode;
+        EXPECT_NEAR(get_report(*mesh).volume.value_or(0.0), get_report(*test.get_mesh(box)).volume.value_or(1.0), 1.0e-4) << mode; // the surface is the same
+        EXPECT_GT(count_facets(*mesh, "rim"), 0u) << mode;
+        EXPECT_EQ(count_facets(*mesh, "top"), count_facets(*test.get_mesh(box), "top")) << mode;
+    }
+    EXPECT_EQ(count_facets(*test.get_mesh(test.add("inset_faces", {{"mode", "individual"}}, {{"geometry", &box}, {"selection", &walls}})), "rim"), 4 * facets);
+    // Sunk into the box.
+    Geometry_graph_node& sunk = test.add("inset_faces", {{"thickness", 0.1f}, {"depth", -0.1f}}, {{"geometry", &box}, {"selection", &test.add("select_tag")}});
+    EXPECT_TRUE(get_report(*test.get_mesh(sunk)).closed);
+    EXPECT_LT(get_report(*test.get_mesh(sunk)).volume.value_or(1.0), get_report(*test.get_mesh(box)).volume.value_or(0.0));
+
+    // Every face of a closed mesh, as a region, has no outline.
+    Geometry_graph_node& all = test.add("inset_faces", json::object(), {{"geometry", &box}});
+    EXPECT_EQ(test.get_mesh(all), test.get_mesh(box));
+    EXPECT_EQ(test.get_warnings(all), Texts{"The faces taken have no outline to inset, so nothing changes; take fewer faces or set the mode to individual"});
+    Geometry_graph_node& each = test.add("inset_faces", {{"mode", "individual"}}, {{"geometry", &box}});
+    EXPECT_NE(test.get_mesh(each), test.get_mesh(box));
+    EXPECT_TRUE(get_report(*test.get_mesh(each)).closed);
+}
+
+TEST(Selection_consumers, delete_faces)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box     = test.add("mesh_box", {{"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& top     = test.add("select_tag");
+    Geometry_graph_node& deleted = test.add("delete_faces", json::object(), {{"geometry", &box}, {"selection", &top}});
+    const std::shared_ptr<Geometry> open = test.get_mesh(deleted);
+    EXPECT_EQ(test.get_warnings(deleted), Texts{});
+    EXPECT_EQ(get_report(*open).boundary_edge_count, 4u);
+    EXPECT_EQ(get_report(*open).non_manifold_edge_count, 0u);
+    EXPECT_EQ(get_report(*open).inconsistent_edge_count, 0u);
+    EXPECT_EQ(count_facets(*open, "top"), 0u);
+    EXPECT_EQ(count_facets(*open, "bottom"), 1u);
+    EXPECT_EQ(open->get_mesh().vertices.nb(), test.get_mesh(box)->get_mesh().vertices.nb()); // each corner is still used
+    // Without the top and the four sides, the vertices of the top go too.
+    Geometry_graph_node& floor = test.add("delete_faces", json::object(), {{"geometry", &box}, {"selection", &top}, {"selection", &test.add("select_slope")}});
+    EXPECT_EQ(test.get_mesh(floor)->get_mesh().facets.nb(), 1u);
+    EXPECT_EQ(test.get_mesh(floor)->get_mesh().vertices.nb(), 4u);
+
+    Geometry_graph_node& all = test.add("delete_faces", json::object(), {{"geometry", &box}, {"selection", &test.add("select_all")}});
+    EXPECT_EQ(test.get_mesh(all)->get_mesh().facets.nb(), 0u);
+    EXPECT_EQ(test.get_mesh(all)->get_mesh().vertices.nb(), 0u);
+    EXPECT_EQ(test.get_warnings(all), Texts{"Every face is deleted: the mesh is empty"});
+
+    Geometry_graph_node& unlinked = test.add("delete_faces", json::object(), {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(unlinked), Texts{"The input selection has no link"});
+    EXPECT_EQ(unlinked.get_evaluation_problem(), "The input selection has no link");
+    EXPECT_FALSE(unlinked.get_output(0).has_value());
+}
+
+TEST(Selection_consumers, an_empty_selection_gives_the_input_on)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box = test.add("mesh_box");
+    Geometry_graph_node& lid = test.add("select_tag", {{"tag", "lid"}});
+    for (const char* const type : {"bevel_edges", "inset_faces", "delete_faces"}) {
+        Geometry_graph_node& node = test.add(type, json::object(), {{"geometry", &box}, {"selection", &lid}});
+        EXPECT_EQ(test.get_mesh(node), test.get_mesh(box)) << type;
+        const Texts warnings = test.get_warnings(node);
+        ASSERT_EQ(warnings.size(), 2u) << type;
+        EXPECT_EQ(warnings[0], "No face has the tag 'lid'");
+    }
+}
+
+TEST(Selection_consumers, wrong_values_are_refused)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box  = test.add("mesh_box");
+    const auto refuse_parameter = [](const char* const type, const json& parameters) {
+        return editor::make_geometry_graph_node(editor::test::get_empty_context(), type)->refuse_parameters(parameters);
+    };
+    EXPECT_EQ(refuse_parameter("bevel_edges",  {{"width", 0.0f}}),       "The width is 0; it takes more than 0");
+    EXPECT_EQ(refuse_parameter("bevel_edges",  {{"segments", 33}}),      "The segments are 33; they take 1 to 32");
+    EXPECT_EQ(refuse_parameter("bevel_edges",  {{"profile", 1.5f}}),     "The profile is 1.5; it takes 0 to 1");
+    EXPECT_NE(refuse_parameter("bevel_edges",  {{"width_type", "deep"}}), "");
+    EXPECT_EQ(refuse_parameter("inset_faces",  {{"thickness", -1.0f}}),  "The thickness is -1; it takes 0 or more");
+    EXPECT_NE(refuse_parameter("inset_faces",  {{"thickness", 0.0f}}),   "");
+    EXPECT_NE(refuse_parameter("inset_faces",  {{"mode", "both"}}),      "");
+    EXPECT_NE(refuse_parameter("delete_faces", {{"mode", "faces"}}),     "");
+
+    // Of a link, also with a selection that takes nothing.
+    Geometry_graph_node& negative = test.add("float", {{"value", -1.0f}});
+    for (const auto& [type, pin, reason] : {
+        std::tuple{"bevel_edges", "width",     "The width is -1; it takes more than 0"},
+        std::tuple{"bevel_edges", "profile",   "The profile is -1; it takes 0 to 1"},
+        std::tuple{"inset_faces", "thickness", "The thickness is -1; it takes 0 or more"}
+    }) {
+        Geometry_graph_node& node = test.add(type, json::object(), {{"geometry", &box}, {"selection", &test.add("select_tag", {{"tag", "lid"}})}, {pin, &negative}});
+        EXPECT_EQ(test.get_warnings(node), Texts{reason});
+        EXPECT_EQ(node.get_evaluation_problem(), reason);
+        EXPECT_FALSE(node.get_output(0).has_value());
+    }
+}
+
+TEST(Selection_consumers, equal_meshes_on_every_thread)
+{
+    const auto make_meshes = []() -> std::vector<editor::test::Mesh_content> {
+        Selection_graph      test;
+        Geometry_graph_node& plate = test.add_plate();
+        Geometry_graph_node& top   = test.add("select_tag");
+        return {
+            editor::test::get_mesh_content(*test.get_mesh(test.add("bevel_edges",  {{"width", 0.02f}, {"segments", 2}}, {{"geometry", &plate}, {"selection", &top}}))),
+            editor::test::get_mesh_content(*test.get_mesh(test.add("inset_faces",  {{"depth", -0.05f}, {"thickness", 0.02f}}, {{"geometry", &plate}, {"selection", &top}}))),
+            editor::test::get_mesh_content(*test.get_mesh(test.add("delete_faces", json::object(), {{"geometry", &plate}, {"selection", &top}})))
+        };
+    };
+    const std::vector<editor::test::Mesh_content>        expected = make_meshes();
+    std::vector<std::vector<editor::test::Mesh_content>> results(8);
+    std::vector<std::thread>                             threads;
+    for (std::vector<editor::test::Mesh_content>& result : results) {
+        threads.emplace_back([&result, &make_meshes]() { result = make_meshes(); });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    for (const std::vector<editor::test::Mesh_content>& result : results) {
+        EXPECT_EQ(result, expected);
+    }
 }

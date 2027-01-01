@@ -34,13 +34,15 @@ protected:
     class Made
     {
     public:
-        std::shared_ptr<erhe::geometry::Geometry> geometry; // processed for the graph
+        std::shared_ptr<erhe::geometry::Geometry> geometry; // processed for the graph; null without a refusal: the input mesh goes on
         erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::point_normals};
         std::string                               refusal;  // why there is no mesh
         std::vector<std::string>                  warnings; // of a mesh that is there
     };
 
     [[nodiscard]] virtual auto get_unlinked_selection() const -> Unlinked_selection { return Unlinked_selection::all; }
+    // Why the node's own values are refused, else empty; also with a selection that takes nothing.
+    [[nodiscard]] virtual auto check_values() const -> std::string { return {}; }
     // A new mesh; taken is not empty. On the evaluation worker.
     [[nodiscard]] virtual auto make(const erhe::geometry::Geometry& source, const Taken_elements& taken) const -> Made = 0;
     // The rows of the parameters.

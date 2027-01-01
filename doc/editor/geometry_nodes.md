@@ -493,7 +493,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Operations**: subdivide (Catmull-Clark / sqrt3, iteration count), conway
   (all 9 operators via an enum plus a per-operator ratio), `mesh_boolean` (CSG union /
   intersection / difference), transform and lattice deform
-  (`doc/editor/lattice_deform_geometry_node.md`).
+  (`doc/editor/lattice_deform_geometry_node.md`), and `bevel_edges`, `inset_faces` and
+  `delete_faces` on the edges or faces of a selection ("Bevel, inset and delete").
 - **Values**: `material` (no inputs, one `material` output on pin key
   `Geometry_pin_key::material`). Its parameter is a material of the owning
   scene's content library, picked and saved by name as the output node's
@@ -838,7 +839,9 @@ example. A derived class has:
 - its parameters, as every node, and `parameters_imgui()` for their rows;
 - `make(source, taken)`, which gives the new mesh, processed for the graph. `taken.facets` or `taken.edges` is never empty;
   edges are pairs of vertices for a set such as that of `bevel_edges()`. It returns a refusal when there is no mesh, warnings beside one, and the
-  `normal_style` only if the corner normals fit the new surface. A mesh that Geogram cannot take (`Geogram_input_error`) the base refuses;
+  `normal_style` only if the corner normals fit the new surface. No mesh and no refusal means that the input mesh goes on, with the warnings.
+  A mesh that Geogram cannot take (`Geogram_input_error`) the base refuses;
+- `check_values()`, if a value of its own can be wrong: its reason refuses the node, also with a selection that takes nothing;
 - `get_unlinked_selection()`, if an input without links is to be refused and not to mean all.
 
 The base does the rest: it refuses an input whose source gives no selection, warns of each tag that no face has and of a selection that takes
@@ -848,6 +851,24 @@ The taken elements are for a highlight of the preview: `get_preview_elements()` 
 shown graph keeps. They belong to the preview. A run that builds no previews drops them at once, a release drops them with the preview, and
 when the previews of a graph that gets shown are built without an evaluation, `make_preview_payload()` takes them anew. So a hidden graph and the
 instance of a kit shape hold none.
+
+### Bevel, inset and delete
+
+Three nodes of the category "Mesh Operations" change what a selection takes (`geometry_graph/nodes/selection_consumer_nodes.hpp`); the
+operations are those of the mesh tools (`doc/editor/mesh_modeling.md`), and a level kit shape can hold the nodes. The numbers have input pins.
+
+| Node | Selection | Parameters |
+|---|---|---|
+| `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (true) |
+| `inset_faces` | faces; no link: all | `thickness` (0.1, 0 or more), `depth` (0, negative sinks the faces), `mode` (`region`: one rim around the faces together; `individual`: a rim in each face), `even_offset` (true), `relative_offset` (false), `boundary` (true), `edge_rail` (false), `outset` (false); the last three are of `region` alone. `thickness` and `depth` are not both 0 |
+| `delete_faces` | faces; a link is needed, as all faces would be the whole mesh | none |
+
+- **Bevel**: an edge at the boundary of the mesh, of more than two faces, or at a vertex whose faces make no fan is left as it is; the node
+  warns with the counts, and gives the input mesh on when it bevels nothing. The new faces have the tag `bevel`.
+- **Inset**: the new faces have the tag `rim` beside those of the face they lie in. A region without an outline, such as every face of a
+  closed mesh, gives the input mesh on with a warning. The corner normals of the input are kept where `depth` is 0.
+- **Delete** takes the faces and the vertices no face is left to use, and leaves the mesh open. Every face gives an empty mesh and a warning.
+- A width or thickness too large for the faces makes them cross each other. The nodes do not clamp it.
 
 ### Mesh report
 
@@ -1890,6 +1911,7 @@ facet tags: each operation, each source, the spreadsheet and the extrude tool.
 `Selection_rule.*` (`erhe_geometry_tests`), `Selection_nodes.*` and the section
 `selections` cover the selections: each term in both forms, the laws of the
 combinations, the four examples with the operations they are for, and `tag_faces`.
+`Selection_consumers.*` and the section `selection_consumers` cover `bevel_edges`, `inset_faces` and `delete_faces`.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
@@ -2169,6 +2191,7 @@ src/editor/geometry_graph/
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         mesh_measure_nodes                -- mesh_measure and mesh_clearance
         selection_consumer_node           -- The base of the nodes with a selection input ("A node with a selection input")
+        selection_consumer_nodes          -- bevel_edges, inset_faces and delete_faces ("Bevel, inset and delete")
         selection_nodes                   -- select_tag and the other selections ("Selections")
         tag_faces_node                    -- tag_faces ("Facet tags")
         nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, stem, tube, rock piece, wind branch, leaf coordinate
