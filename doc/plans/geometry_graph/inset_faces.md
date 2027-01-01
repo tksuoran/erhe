@@ -150,12 +150,11 @@ Before step 1, one commit without a change of the library: the shared header, `t
    directions, outset with depth or the turn-back rule (section 6). D3: two rims beside the region bend, as their vertices move with one plane and
    with two. For step 3: where the outline turns straight back (C2) the copy lies on its vertex at depth 0, so a rim has an edge without length or
    no area; `clamp` welds these too, at any thickness, and they set no limit.
-3. **The limit.** `polygon_limit` and the weld moved out of the bevel (bits of the bevel unchanged, `bevel_probe` and
-   `BevelCases.*`). `Inset_faces_result`: `thickness_limit` (the least thickness at which a moved facet degenerates, at the depth
-   asked for, for any thickness asked, also 0), `limit_cause`, `limit_edge`, `limit_edge_length`, `limit_facet`, `thickness_used`.
-   `Inset_faces_options::overlap`: `allow` (default) and `clamp`, which gives the result of the limit from 0.99999 of it up and
-   welds there; the lists of the result leave out what the weld removed. `expect_room()` gains the check of `thickness_limit`,
-   `clamped()` sets the option. Gate: the probe's random outlines, limit from both sides. Green: E4.
+3. **The limit**: Done, 7654d466f, and 793841f06 (a rail is taken only inside the faces of its outline edges). How it works: `doc/erhe/geometry.md`
+   "Inset limit". Green: E4, and B7, E5 - E7, F5, F6 (new). Rims set the limit too: with uneven or relative offset a rim crosses itself before the face
+   has no room. `bevel_probe` is equal. Gate, 53760 insets of random outlines: right from both sides but for 20 of 2240 with depth and edge rail over a
+   fold, where the limit is an estimate, and three outlines at the edge of float. For step 4: where vertices are bent the cause can name an edge as
+   used up that still has length in space, so the warning of the bend comes with it.
 4. **Node, documents.** The node asks for `clamp`, warns as the bevel node does (the thickness used, and the edge or face that
    sets it), refuses when a closed input does not stay closed, and warns of `bent_vertices` ("turn edge rail on"); edge rail is on
    in a new node. Tooltips. `doc/erhe/geometry.md` gets "Inset" (the rules of `inset_faces.hpp`, which keeps the interface),
