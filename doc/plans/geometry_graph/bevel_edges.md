@@ -171,6 +171,18 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
      with segments, or turns over below the limit, which looks at the rebuilt facets alone.
    - C17: a vertex facet of more than three corners is in no plane, and at star apexes crosses itself seen along its normal. `one_vertex` has the same.
    - Slivers: on a round hole whose wall slopes the triangle at every vertex is a thousandth to a hundredth of the amount wide without slide.
+   Step 5b. **Findings of the review** of steps 1 to 5 (about 70 000 bevels of random solids; no other solid for triangulated faces, no crossing of
+   the whole mesh below the limit but by loop slide, mirrored, rotated and scaled input alike):
+   - Loop slide gives crossed edge facets below the limit, also under `clamp`, on a plain tetrahedron with four edges in a ring. The limit looks at the
+     edge facets (and the strips of their segments) too, and with `planar` slide gives way to the planar corner when the two places are far apart
+     (E5, C13).
+   - Two places that are almost one: the vertex goes on the edge between, with its attributes and sharpness; places within a hundredth are one
+     place. Slivers below that limited a following bevel to a thousandth of its width. The edge facets then leave their plane by about 1.5e-4 of
+     the size at most.
+   - `clamp` welds by the measure with which the limit calls two vertices met.
+   - A vertex facet that is in no plane is divided: along convex diagonals at a convex vertex, else as a fan around a centre (C17).
+   - New facets have the tag `bevel` also when the source has no tags.
+   - The limit depends on how a face is divided (down to two thirds), the solid does not.
 6. **Node, documents.** `selection_consumer_nodes.cpp:103 - 117`: options above, warnings (limit, skipped edges with the
    reason per kind). `bevel_edges.hpp` keeps a short contract; the rules move to `doc/erhe/geometry.md` "bevel_edges"
    and "Flat faces"; `doc/editor/geometry_nodes.md` "Bevel, inset and delete" (what a flat edge is for a bevel, the
