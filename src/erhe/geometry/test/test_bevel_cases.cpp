@@ -1,4 +1,6 @@
 // The cases of doc/plans/geometry_graph/bevel_edges.md (A1, B2, ... are its rows); DISABLED_ ones wait for their step.
+#include "bevel_limit_tools.hpp"
+
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/operation/bevel_edges.hpp"
@@ -23,7 +25,9 @@
 using erhe::geometry::Geometry;
 using erhe::geometry::operation::Bevel_edges_options;
 using erhe::geometry::operation::Bevel_edges_result;
+using erhe::geometry::operation::Bevel_limit_cause;
 using erhe::geometry::operation::Bevel_offset_type;
+using erhe::geometry::operation::Bevel_overlap;
 
 namespace {
 
@@ -788,6 +792,23 @@ const Bevel_edges_options no_slide{.amount = 0.25f, .loop_slide = false};
     return options;
 }
 
+[[nodiscard]] auto clamped(Bevel_edges_options options, const float amount) -> Bevel_edges_options
+{
+    options.amount  = amount;
+    options.overlap = Bevel_overlap::clamp;
+    return options;
+}
+
+// The limit is an edge of this length, used up at this amount.
+void expect_edge_limit(const Case_run& run, const double limit, const double length)
+{
+    EXPECT_NEAR(run.report.amount_limit, limit, 1e-5);
+    EXPECT_EQ(run.report.limit_cause, Bevel_limit_cause::edge);
+    EXPECT_NEAR(run.report.limit_edge_length, length, 1e-5);
+    ASSERT_LT(run.report.limit_edge.second, run.source.points.size());
+    EXPECT_NEAR(GEO::length(run.source.points[run.report.limit_edge.first] - run.source.points[run.report.limit_edge.second]), length, 1e-5);
+}
+
 } // anonymous namespace
 
 // ============================================================ A: reference
@@ -1152,6 +1173,25 @@ TEST(BevelCases, DISABLED_B13_box_of_grids_past_a_grid_line)
     expect_box_of_grids({0.6f});
 }
 
+// What the same gives without events: the limit is the grid line, and a clamped bevel is the plain box's at 0.5.
+TEST(BevelCases, B13_limit_of_box_of_grids)
+{
+    const Shape   shape   = make_box_of_grids();
+    const Outline outline = rectangle(2.0, 2.0);
+    for (const Bevel_edges_options& options : {clamped(slide, 0.6f), clamped(no_slide, 0.6f), clamped(slide, 0.5f)}) {
+        SCOPED_TRACE(options.loop_slide ? "slide" : "no slide");
+        const Case_run of_rim = bevel(shape, edges_between(shape, "top", ""), options);
+        expect_edge_limit(of_rim, 0.5, 0.5);
+        EXPECT_EQ(of_rim.report.amount_used, of_rim.report.amount_limit);
+        expect_sound(of_rim, Convexity::convex);
+        EXPECT_NEAR(volume(of_rim.result), rim_bevel_volume(outline, 2.0, 0.5), 1e-4);
+        const Case_run of_up = bevel(shape, edges_between(shape, "s", "s"), options);
+        expect_edge_limit(of_up, 0.5, 0.5);
+        expect_sound(of_up, Convexity::convex);
+        EXPECT_NEAR(volume(of_up.result), (area(outline) - corner_cut_area(outline, 0.5)) * 2.0, 1e-4);
+    }
+}
+
 // B10. The end of B9 at a vertex with two edges only (n-gon faces); plan, decision 4.
 TEST(BevelCases, B10_bevel_ends_mid_crease_two_edges)
 {
@@ -1442,6 +1482,15 @@ TEST(BevelCases, C8_very_sharp_edge)
     }
 }
 
+// C13. The sharp upright of the blade and one rim edge at its top, three segments, slide: at any amount a facet of the
+// strip crosses itself and one lies in the side (found by the limit sweep of step 4; c876dc35f gives the same).
+TEST(BevelCases, DISABLED_C13_blade_upright_and_rim_with_segments)
+{
+    const Outline  outline{{0.0, 0.0}, {4.0, 0.0}, {0.0, 0.5}};
+    const Case_run run = bevel(make_prism(outline, 1.0, Caps::ngon), {key(1, 4), key(3, 4)}, Bevel_edges_options{.amount = 0.005f, .loop_slide = true, .segments = 3});
+    expect_sound(run, Convexity::not_convex, Planarity::not_required);
+}
+
 // C4. Triangulated faces everywhere (every face of a box is two triangles):
 // rim, uprights and both. Same solids as A1, A2 and the all-edges bevel.
 TEST(BevelCases, C4_triangulated_box)
@@ -1584,38 +1633,149 @@ TEST(BevelCases, D2_segments_rim_flat_edges)
 
 // ============================================================ E: widths
 
-// E1. Amounts at and above what the faces have room for (plan, decision 5): the mesh is sound whatever the choice.
-TEST(BevelCases, DISABLED_E1_wider_than_the_faces)
+// E1. Amounts at and above what the faces have room for (plan, decision 5): clamped to the limit, where the faces that
+// ran out are gone.
+TEST(BevelCases, E1_wider_than_the_faces)
 {
-    // A slab 2 x 2 and 0.4 high: the uprights' bevels of the top and bottom
-    // rim meet at 0.2; the rim bevels of a 2 x 0.6 top meet at 0.3.
+    // A slab 2 x 2 and 0.4 high: the bevels of the top and bottom rim meet at 0.2 on the uprights.
     for (const float amount : {0.2f, 0.3f}) {
         SCOPED_TRACE(amount);
         Edge_set edges = top_rim(4);
         for (int i = 0; i < 4; ++i) {
             edges.insert(key(i, (i + 1) % 4));
         }
-        const Case_run run = bevel(make_prism(rectangle(2.0, 2.0), 0.4, Caps::ngon), edges, with_amount(slide, amount));
+        const Case_run run = bevel(make_prism(rectangle(2.0, 2.0), 0.4, Caps::ngon), edges, clamped(slide, amount));
+        expect_edge_limit(run, 0.2, 0.4);
+        EXPECT_EQ(run.report.amount_used, run.report.amount_limit);
         expect_sound(run, Convexity::convex);
+        EXPECT_EQ(run.result.facets.size(), 2u + 8u); // the sides are gone: caps and edge facets
     }
+    // The rim bevels of a 2 x 0.6 top meet at 0.3 on its short edges: the top is gone.
     for (const float amount : {0.3f, 0.45f}) {
         SCOPED_TRACE(amount);
-        const Case_run run = bevel(make_prism(rectangle(2.0, 0.6), 1.0, Caps::ngon), top_rim(4), with_amount(slide, amount));
+        const Shape    source = make_prism(rectangle(2.0, 0.6), 1.0, Caps::ngon);
+        const Case_run run    = bevel(source, top_rim(4), clamped(slide, amount));
+        expect_edge_limit(run, 0.3, 0.6);
         expect_sound(run, Convexity::convex);
+        EXPECT_TRUE(edges_between(run.result, "top", "").empty());
+        EXPECT_NEAR(volume(run.result), rim_bevel_volume(rectangle(2.0, 0.6), 1.0, 0.3), 1e-5);
     }
-    // Uprights of a hexagon of edge 1: neighbours meet at 0.5.
+    // Uprights of a hexagon of edge 1: neighbours meet at 0.5, where the sides are gone.
     for (const float amount : {0.5f, 0.7f}) {
         SCOPED_TRACE(amount);
-        const Case_run run = bevel(make_prism(regular(6, 1.0), 1.0, Caps::ngon), uprights(6), with_amount(slide, amount));
+        const Outline  outline = regular(6, 1.0);
+        const Case_run run     = bevel(make_prism(outline, 1.0, Caps::ngon), uprights(6), clamped(slide, amount));
+        expect_edge_limit(run, 0.5, 1.0);
         expect_sound(run, Convexity::convex);
+        EXPECT_EQ(run.result.facets.size(), 2u + 6u);
+        EXPECT_NEAR(volume(run.result), area(outline) - corner_cut_area(outline, 0.5), 1e-5);
+    }
+    // Below the limit nothing is clamped.
+    const Shape    hexagon = make_prism(regular(6, 1.0), 1.0, Caps::ngon);
+    const Case_run below   = bevel(hexagon, uprights(6), clamped(slide, 0.4f));
+    EXPECT_EQ(below.report.amount_used, 0.4f);
+    EXPECT_TRUE(bevel_limit_test::is_same_mesh(*below.geometry, *bevel(hexagon, uprights(6), with_amount(slide, 0.4f)).geometry));
+    // At the limit the lists of the result name what is left.
+    const Case_run at_limit = bevel(hexagon, uprights(6), clamped(slide, 0.6f));
+    EXPECT_EQ(at_limit.report.edge_facets.size(), 6u);
+    for (const GEO::index_t facet : at_limit.report.edge_facets) {
+        ASSERT_LT(facet, at_limit.result.facets.size());
+        EXPECT_TRUE(at_limit.result.tags[facet].contains(erhe::geometry::c_tag_bevel));
+    }
+    EXPECT_EQ(at_limit.report.boundary_vertices.size(), at_limit.report.boundary_directions.size());
+    for (const GEO::index_t vertex : at_limit.report.boundary_vertices) {
+        EXPECT_LT(vertex, at_limit.result.points.size());
     }
 }
 
-// E2. A short edge beside the bevelled one: the bevel of one upright reaches past the next upright.
-TEST(BevelCases, DISABLED_E2_short_neighbour_edge)
+// E2. A short edge beside the bevelled one: the bevel of one upright stops at the next upright.
+TEST(BevelCases, E2_short_neighbour_edge)
 {
-    const Case_run run = bevel(make_prism(rectangle(2.0, 0.1), 1.0, Caps::ngon), {key(0, 4)}, slide);
+    const Shape    source = make_prism(rectangle(2.0, 0.1), 1.0, Caps::ngon);
+    const Case_run run    = bevel(source, {key(0, 4)}, clamped(slide, 0.25f));
+    expect_edge_limit(run, 0.1, 0.1);
+    EXPECT_EQ(run.report.amount_used, run.report.amount_limit);
     expect_sound(run, Convexity::convex);
+    EXPECT_NEAR(volume(run.result), volume(source) - (0.5 * 0.1 * 0.1), 1e-5);
+    // Without the clamp the amount is taken as it is: the mesh folds, and the limit says so.
+    const Case_run folded = bevel(source, {key(0, 4)}, slide);
+    expect_edge_limit(folded, 0.1, 0.1);
+    EXPECT_EQ(folded.report.amount_used, 0.25f);
+    EXPECT_FALSE(check_facets(folded.result).empty());
+}
+
+// E3. The limit from both sides on the shapes of the cases: sound just below it, not just above, and a clamped bevel is a
+// closed mesh that no amount above the limit changes.
+TEST(BevelCases, E3_limit_from_both_sides)
+{
+    Shape     split = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    const int mid   = split_edge(split, 4, 5);
+    const Shape grids = make_box_of_grids();
+    std::vector<std::pair<Shape, Edge_set>> cases = {
+        {make_prism(regular(6, 1.0), 1.0, Caps::ngon),         top_rim(6)},
+        {make_prism(regular(6, 1.0), 1.0, Caps::ngon),         uprights(6)},
+        {make_prism(regular(6, 1.0), 1.0, Caps::fan),          top_rim(6)},
+        {make_prism(regular(6, 1.0), 1.0, Caps::fan),          uprights(6)},
+        {make_prism(regular(6, 1.0), 1.0, Caps::centre),       top_rim(6)},
+        {make_prism(regular(6, 1.0), 1.0, Caps::centre),       uprights(6)},
+        {make_prism(rectangle(3.0, 1.0), 1.0, Caps::fan),      top_rim(4)},
+        {make_prism(rectangle(3.0, 1.0), 1.0, Caps::fan),      uprights(4)},
+        {make_prism(rectangle(2.0, 0.1), 1.0, Caps::ngon),     {key(0, 4)}},
+        {make_prism(l_outline(), 1.0, Caps::ngon),             top_rim(6)},
+        {make_prism(l_outline(), 1.0, Caps::ngon),             uprights(6)},
+        {make_prism(l_outline(), 1.0, Caps::fan),              top_rim(6)},
+        {make_prism(l_outline(), 1.0, Caps::fan),              uprights(6)},
+        {make_prism(l_outline_from_reflex(), 1.0, Caps::fan),  top_rim(6)},
+        {make_prism(l_outline_from_reflex(), 1.0, Caps::fan),  uprights(6)},
+        {make_cross_prism(),                                   uprights(12)},
+        {make_cross_prism(),                                   top_rim(12)},
+        {make_ring_prism(regular(6, 0.55), regular(6, 0.15), 0.5), uprights(6)},
+        {split,                                                {key(4, mid), key(mid, 5), key(5, 6)}},
+        {split,                                                {key(4, mid)}},
+        {grids,                                                edges_between(grids, "top", "")},
+        {grids,                                                edges_between(grids, "s", "s")},
+        {grids,                                                edges_between(grids, "", "")}
+    };
+    {
+        const Shape ring = make_ring_prism(regular(6, 0.55), regular(6, 0.15), 0.5);
+        cases.push_back({ring, edges_between(ring, "top", "")});
+    }
+    int careful_count = 0;
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        const std::unique_ptr<Geometry> source = to_geometry(cases[i].first);
+        for (const bool loop_slide : {true, false}) {
+            for (const int segments : {1, 3}) {
+                SCOPED_TRACE(testing::Message{} << "case " << i << (loop_slide ? ", slide" : ", no slide") << ", segments " << segments);
+                const bevel_limit_test::Limit_check check = bevel_limit_test::check_limit(*source, cases[i].second, Bevel_edges_options{.loop_slide = loop_slide, .segments = segments});
+                EXPECT_TRUE(check.has_limit);
+                EXPECT_EQ(check.problem, std::string{});
+                EXPECT_FALSE(check.is_careful) << "sound at 1.01 of the limit " << check.report.amount_limit;
+                careful_count += check.is_careful ? 1 : 0;
+            }
+        }
+    }
+    EXPECT_EQ(careful_count, 0);
+}
+
+// E4. A flat edge is joined to the end of the chamfer that leaves the larger limit: divided caps have the limit of n-gon caps.
+TEST(BevelCases, E4_limit_of_divided_caps)
+{
+    const std::vector<Outline> outlines = {regular(6, 1.0), regular(5, 1.0), rectangle(3.0, 1.0), rectangle(1.0, 3.0), turned(rectangle(3.0, 1.0), 0.3), l_outline(), l_outline_from_reflex(), Outline{{0.0, 0.0}, {4.0, 0.0}, {4.5, 1.0}, {1.0, 1.5}, {-0.5, 1.0}}};
+    for (std::size_t i = 0; i < outlines.size(); ++i) {
+        const int n = static_cast<int>(outlines[i].size());
+        for (const bool is_rim : {false, true}) {
+            const Edge_set edges = is_rim ? top_rim(n) : uprights(n);
+            const Case_run whole = bevel(make_prism(outlines[i], 1.0, Caps::ngon), edges, Bevel_edges_options{});
+            for (const Caps caps : {Caps::fan, Caps::centre}) {
+                if ((caps == Caps::centre) && ((i == 5) || (i == 6))) {
+                    continue; // the mean of the corners of the L is its reflex corner
+                }
+                SCOPED_TRACE(testing::Message{} << "outline " << i << (is_rim ? ", rim" : ", uprights") << ((caps == Caps::fan) ? ", fan" : ", centre"));
+                const Case_run divided = bevel(make_prism(outlines[i], 1.0, caps), edges, Bevel_edges_options{});
+                EXPECT_NEAR(divided.report.amount_limit, whole.report.amount_limit, 1e-5);
+            }
+        }
+    }
 }
 
 // ============================================================ F: second bevel
@@ -1633,9 +1793,20 @@ void expect_uprights_then_rim(const Rim_edges rim_edges)
             const Shape    middle = retagged(first.result);
             const Edge_set edges  = is_between ? edges_between(middle, "top", "s") : edges_between(middle, "top", "");
             EXPECT_EQ(edges.size(), is_between ? 6u : 12u);
-            const Case_run second = bevel(middle, edges, options);
+            const Case_run second = bevel(middle, edges, is_between ? clamped(options, 0.04f) : options);
             EXPECT_EQ(second.report.beveled_edges, edges.size());
             expect_sound(second, Convexity::convex);
+            if (is_between) {
+                // Each end needs amount / sin(30 degrees) of an edge of 2 * 0.04 * sin(60 degrees), from both ends.
+                const double short_edge = 0.08 * std::sin(std::numbers::pi / 3.0);
+                expect_edge_limit(second, 0.25 * short_edge, short_edge);
+                EXPECT_EQ(second.report.amount_used, second.report.amount_limit);
+            } else {
+                EXPECT_GT(second.report.amount_limit, 0.04f);
+            }
+            const bevel_limit_test::Limit_check check = bevel_limit_test::check_limit(*to_geometry(middle), edges, options);
+            EXPECT_EQ(check.problem, std::string{});
+            EXPECT_FALSE(check.is_careful);
         }
     }
 }
@@ -1646,8 +1817,8 @@ TEST(BevelCases, F1_uprights_then_rim_by_tag)
     expect_uprights_then_rim(Rim_edges::of_tag_top);
 }
 
-// The rim between top and sides (script x3 d): each end wants more of a short edge than it has.
-TEST(BevelCases, DISABLED_F1_uprights_then_rim_between)
+// The rim between top and sides (script x3 d): each end wants more of a short edge than it has, so the bevel is clamped.
+TEST(BevelCases, F1_uprights_then_rim_between)
 {
     expect_uprights_then_rim(Rim_edges::between_top_and_sides);
 }

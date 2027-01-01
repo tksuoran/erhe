@@ -10,8 +10,10 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <numeric>
@@ -42,6 +44,25 @@ constexpr float c_same_weight_sum = 1e-3f;
 
 // A flat edge is on the inner side of a chain when the sine of its angle to the chain is above this.
 constexpr double c_least_inner_sine = 1e-3;
+
+// Three points whose sines are below this for every amount stay on one line (doc/erhe/geometry.md "Bevel limit").
+constexpr double c_limit_straight = 1e-5;
+
+// Two points closer than this share of the way they came have met.
+constexpr double c_limit_meet = 1e-5;
+
+// Amounts closer than this share are one amount.
+constexpr double c_limit_tie = 1e-6;
+
+// An amount this share below the limit is at the limit: the limit is a float.
+constexpr float c_limit_snap = 1e-5f;
+
+// At the limit, vertices closer than this share of the size of the mesh have met.
+constexpr double c_weld_distance = 1e-6;
+
+constexpr int c_max_weld_passes = 64;
+
+constexpr std::size_t c_no_boundary = std::numeric_limits<std::size_t>::max();
 
 // Segments are clamped to this.
 constexpr int c_max_segments = 1000;
@@ -231,6 +252,160 @@ public:
     return parameters->first;
 }
 
+// A vertex of a rebuilt facet in the plane of the facet: origin + amount * direction.
+class Limit_point
+{
+public:
+    glm::dvec2 origin   {0.0};
+    glm::dvec2 direction{0.0};
+    bool       is_edge  {false}; // from here to the next point runs an edge of the source that is not flat
+};
+
+enum class Limit_event_kind : unsigned int
+{
+    none = 0,
+    edge, // the edge of the source from point `edge` to the next one loses its length
+    facet // a point reaches another point or edge of the facet, or a flat edge loses its length
+};
+
+class Limit_event
+{
+public:
+    double           amount{std::numeric_limits<double>::infinity()};
+    Limit_event_kind kind  {Limit_event_kind::none};
+    std::size_t      edge  {0};
+    bool             is_new{false}; // set by get_polygon_limit()
+};
+
+[[nodiscard]] auto cross_2d(const glm::dvec2& a, const glm::dvec2& b) -> double
+{
+    return (a.x * b.y) - (a.y * b.x);
+}
+
+// The roots above zero of c0 + c1 a + c2 a^2, rising; a root at zero is the start and no root.
+[[nodiscard]] auto get_positive_roots(const double c0, const double c1, const double c2, std::array<double, 2>& out_roots) -> int
+{
+    int count = 0;
+    const auto add = [&out_roots, &count](const double root) {
+        if (std::isfinite(root) && (root > 0.0)) {
+            out_roots[count++] = root;
+        }
+    };
+    if (c0 == 0.0) {
+        if (c2 != 0.0) {
+            add(-c1 / c2);
+        }
+        return count;
+    }
+    if (c2 == 0.0) {
+        if (c1 != 0.0) {
+            add(-c0 / c1);
+        }
+        return count;
+    }
+    double discriminant = (c1 * c1) - (4.0 * c0 * c2);
+    if (discriminant < 0.0) {
+        if (discriminant < (-1e-9 * ((c1 * c1) + std::abs(4.0 * c0 * c2)))) {
+            return 0;
+        }
+        discriminant = 0.0; // a touch: the rounding of a double root
+    }
+    const double q = -0.5 * (c1 + std::copysign(std::sqrt(discriminant), c1));
+    add(q / c2);
+    if (q != 0.0) {
+        add(c0 / q);
+    }
+    if ((count == 2) && (out_roots[1] < out_roots[0])) {
+        std::swap(out_roots[0], out_roots[1]);
+    }
+    return count;
+}
+
+// Lowers `event` to the least amount at which the polygon degenerates: two points meet, or a point reaches an edge.
+void get_polygon_limit(const std::span<const Limit_point> points, Limit_event& event)
+{
+    const std::size_t n = points.size();
+    const auto offer = [&event](const double amount, const Limit_event_kind kind, const std::size_t edge) {
+        const bool is_less = amount < (event.amount * (1.0 - c_limit_tie));
+        const bool is_tie  = !is_less && (amount <= (event.amount * (1.0 + c_limit_tie)));
+        if (is_less || (is_tie && (kind == Limit_event_kind::edge) && (event.kind != Limit_event_kind::edge))) {
+            event = Limit_event{.amount = is_less ? amount : std::min(amount, event.amount), .kind = kind, .edge = edge, .is_new = true};
+        }
+    };
+    const glm::dvec2 zero{0.0};
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 1; j < n; ++j) {
+            const glm::dvec2 gap   = points[j].origin    - points[i].origin;
+            const glm::dvec2 speed = points[j].direction - points[i].direction;
+            if ((gap == zero) || (speed == zero)) {
+                continue;
+            }
+            const double amount = -glm::dot(gap, speed) / glm::dot(speed, speed);
+            if (!(amount > 0.0) || (amount > (event.amount * (1.0 + c_limit_tie)))) {
+                continue;
+            }
+            if (glm::length(gap + (amount * speed)) > (c_limit_meet * (glm::length(gap) + (amount * glm::length(speed))))) {
+                continue;
+            }
+            const bool is_next = (j == (i + 1));
+            const bool is_wrap = (i == 0) && (j == (n - 1));
+            const std::size_t edge = is_next ? i : j;
+            offer(amount, ((is_next || is_wrap) && points[edge].is_edge) ? Limit_event_kind::edge : Limit_event_kind::facet, edge);
+        }
+    }
+    std::array<double, 2> roots{};
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t j       = (i + 1) % n;
+        const glm::dvec2  s0      = points[j].origin    - points[i].origin;
+        const glm::dvec2  s1      = points[j].direction - points[i].direction;
+        const double      s0_size = glm::length(s0);
+        const double      s1_size = glm::length(s1);
+        for (std::size_t k = 0; k < n; ++k) {
+            if ((k == i) || (k == j)) {
+                continue;
+            }
+            const glm::dvec2 k0 = points[k].origin    - points[i].origin;
+            const glm::dvec2 k1 = points[k].direction - points[i].direction;
+            if ((s1 == zero) && (k1 == zero)) {
+                continue;
+            }
+            const double k0_size = glm::length(k0);
+            const double k1_size = glm::length(k1);
+            double       c0      = cross_2d(s0, k0);
+            const double c1      = cross_2d(s0, k1) + cross_2d(s1, k0);
+            const double c2      = cross_2d(s1, k1);
+            const bool   is_c0   = std::abs(c0) > (c_limit_straight * s0_size * k0_size);
+            const bool   is_c1   = std::abs(c1) > (c_limit_straight * ((s0_size * k1_size) + (s1_size * k0_size)));
+            const bool   is_c2   = std::abs(c2) > (c_limit_straight * s1_size * k1_size);
+            if (!is_c0 && !is_c1 && !is_c2) {
+                continue; // on one line for every amount: only a meeting of two points counts
+            }
+            if (!is_c0) {
+                c0 = 0.0; // the point starts on the line
+            }
+            const int count = get_positive_roots(c0, c1, c2, roots);
+            for (int r = 0; r < count; ++r) {
+                const double amount = roots[r];
+                if (amount > (event.amount * (1.0 + c_limit_tie))) {
+                    break;
+                }
+                const glm::dvec2 edge   = s0 + (amount * s1);
+                const glm::dvec2 to_k   = k0 + (amount * k1);
+                const double     length = glm::length(edge);
+                if (length <= (c_limit_meet * (s0_size + (amount * s1_size)))) {
+                    continue; // the edge has no length here: a meeting of two points
+                }
+                const double t = glm::dot(to_k, edge) / (length * length);
+                if ((t < -c_limit_meet) || (t > (1.0 + c_limit_meet))) {
+                    continue;
+                }
+                offer(amount, Limit_event_kind::facet, 0);
+                break;
+            }
+        }
+    }
+}
+
 // One facet around a bevel vertex: the facet order there is
 // prev_vertex, vertex, next_vertex.
 class Wedge
@@ -275,6 +450,18 @@ public:
     glm::dvec3 normal     {0.0};
 };
 
+// A sector whose chain of two can go to more than one of its wedges: wedges `low` up to `high` (not included).
+class Chain_choice
+{
+public:
+    GEO::index_t             vertex{GEO::NO_INDEX};
+    Face_ring::Sector        sector;
+    std::vector<std::size_t> chain;
+    std::size_t              low  {0};
+    std::size_t              high {0};
+    std::size_t              split{0};
+};
+
 // A flat edge that a chain of two boundary vertices is joined to by a fan of triangles.
 class Chain_fan
 {
@@ -301,6 +488,14 @@ public:
     GEO::index_t scratch_vertex {GEO::NO_INDEX};
 };
 
+// A corner of a rebuilt facet: a new vertex (an index to the boundary vertices) or the old one, at this corner of the original.
+class Rebuilt_corner
+{
+public:
+    std::size_t boundary{c_no_boundary};
+    std::size_t corner  {0};
+};
+
 // A facet with a corner at a bevel vertex, as it was before the bevel.
 class Facet_record
 {
@@ -322,6 +517,7 @@ public:
     )
         : Edit_mesh_operation{source, destination}
         , m_options          {options}
+        , m_amount_used      {options.amount}
     {
         m_options.segments = std::clamp(m_options.segments, 1, c_max_segments);
         m_options.profile  = std::clamp(m_options.profile, 0.0f, 1.0f);
@@ -350,10 +546,20 @@ public:
         }
         if (!m_beveled.empty()) {
             compute_offsets();
+            read_records();
             for (const std::pair<const GEO::index_t, Ring>& entry : m_rings) {
                 place_boundary_vertices(entry.first, entry.second);
             }
+            choose_chain_ends();
+            prepare_rebuild();
+            if ((result != nullptr) || (m_options.overlap == Bevel_overlap::clamp)) {
+                compute_limit();
+            }
+            clamp_amount();
             rebuild();
+            if (m_is_at_limit) {
+                weld_at_limit();
+            }
         }
 
         // Scratch facet -> destination facet: emit() writes the live facets in
@@ -391,8 +597,14 @@ public:
             result->boundary_vertices  .push_back(dst_vertex);
             result->boundary_directions.push_back(boundary.direction);
         }
-        result->edge_facets   = m_dst_edge_facets;
-        result->beveled_edges = m_edge_facet_sides.size();
+        result->edge_facets       = m_dst_edge_facets;
+        result->beveled_edges     = m_edge_facet_sides.size();
+        result->amount_limit      = static_cast<float>(m_limit.amount);
+        result->amount_used       = m_amount_used;
+        result->limit_cause       = m_limit_cause;
+        result->limit_edge        = m_limit_edge;
+        result->limit_edge_length = m_limit_edge_length;
+        result->limit_facet       = m_limit_facet;
         for (const GEO::index_t facet : m_vertex_facets) {
             result->vertex_facets.push_back(facet_to_dst[facet]);
         }
@@ -791,6 +1003,8 @@ private:
 
         // Wedges before `split` take the chain's back, those after it its front, and `split` the chain; a fan takes its place.
         std::size_t split  = 0;
+        std::size_t low    = 0;
+        std::size_t high   = 0;
         bool        is_fan = false;
         if (chain.size() == 2) {
             // Ray j: the sector's first edge (0), the flat edges inside, its last edge (count).
@@ -815,8 +1029,7 @@ private:
             while ((last < count) && is_inner(last + 1)) {
                 ++last;
             }
-            std::size_t low  = 0;
-            std::size_t high = count;
+            high = count;
             if (first <= count) {
                 if (last > first) {
                     low  = first;
@@ -849,6 +1062,9 @@ private:
                 takes_chain ? chain : std::vector<std::size_t>{(i < split) ? chain.back() : chain.front()}
             );
         }
+        if (!is_fan && (chain.size() == 2) && ((low + 1) < high)) {
+            m_choices.push_back(Chain_choice{.vertex = vertex, .sector = sector, .chain = chain, .low = low, .high = high, .split = split});
+        }
         if (is_fan) {
             m_fans.push_back(Chain_fan{
                 .bevel_vertex = vertex,
@@ -856,6 +1072,52 @@ private:
                 .facet        = wedge_facet(split - 1),
                 .chain        = std::move(chain)
             });
+        }
+    }
+
+    // The least amount at which a facet of the sector degenerates, with the chains as they are now and no profile.
+    [[nodiscard]] auto get_sector_limit(const Chain_choice& choice, std::vector<Rebuilt_corner>& rebuilt, std::vector<Limit_point>& points) -> double
+    {
+        const Ring& ring = m_rings.at(choice.vertex);
+        Limit_event event{};
+        for (std::size_t i = 0; i < choice.sector.wedge_count; ++i) {
+            const GEO::index_t  facet  = ring.wedges[(choice.sector.first_wedge + i) % ring.wedges.size()].facet;
+            const Facet_record& record = m_records.at(facet);
+            get_limit_points(facet, record, rebuilt, points);
+            get_polygon_limit(points, event);
+        }
+        return event.amount;
+    }
+
+    // Of the wedges that can take the chain of a sector, the one with the largest limit: the first choice stays unless another
+    // is better (doc/erhe/geometry.md "Bevel limit"). From directions and positions of the source, so the same for every amount.
+    void choose_chain_ends()
+    {
+        std::vector<Rebuilt_corner> rebuilt;
+        std::vector<Limit_point>    points;
+        for (const Chain_choice& choice : m_choices) {
+            const Ring&       ring = m_rings.at(choice.vertex);
+            const auto set_split = [this, &choice, &ring](const std::size_t split) {
+                for (std::size_t i = 0; i < choice.sector.wedge_count; ++i) {
+                    const GEO::index_t facet = ring.wedges[(choice.sector.first_wedge + i) % ring.wedges.size()].facet;
+                    m_chains[std::pair<GEO::index_t, GEO::index_t>{facet, choice.vertex}] =
+                        (i == split) ? choice.chain : std::vector<std::size_t>{(i < split) ? choice.chain.back() : choice.chain.front()};
+                }
+            };
+            std::size_t best       = choice.split;
+            double      best_limit = get_sector_limit(choice, rebuilt, points);
+            for (std::size_t split = choice.low; split < choice.high; ++split) {
+                if (split == choice.split) {
+                    continue;
+                }
+                set_split(split);
+                const double limit = get_sector_limit(choice, rebuilt, points);
+                if (limit > (best_limit * (1.0 + c_limit_tie))) {
+                    best       = split;
+                    best_limit = limit;
+                }
+            }
+            set_split(best);
         }
     }
 
@@ -1131,12 +1393,10 @@ private:
         }
     }
 
-    // Rebuilds the facets around the bevel vertices, creates the edge and
-    // vertex facets and deletes the bevel vertices (with the beveled edges).
-    void rebuild()
+    // The original facets touching a bevel vertex.
+    void read_records()
     {
-        // The original facets touching a bevel vertex.
-        std::map<GEO::index_t, Facet_record> records;
+        std::map<GEO::index_t, Facet_record>& records = m_records;
         for (const std::pair<const GEO::index_t, Ring>& entry : m_rings) {
             for (const Wedge& wedge : entry.second.wedges) {
                 if (records.contains(wedge.facet)) {
@@ -1152,7 +1412,11 @@ private:
                 records.emplace(wedge.facet, std::move(record));
             }
         }
+    }
 
+    // The sides of the edge facets and the profiles: the last new vertices, so that the limit sees them.
+    void prepare_rebuild()
+    {
         // One edge facet per beveled edge: (r, l, l', r'), r / r' at the two
         // ends in the facet traversing the edge from v to w, l / l' in the other.
         for (const Edge_key& key : m_beveled) {
@@ -1176,6 +1440,167 @@ private:
             make_profile(sides.v, m_chains.at({sides.facet_r, sides.v}).back (), m_chains.at({sides.facet_l, sides.v}).front());
             make_profile(sides.w, m_chains.at({sides.facet_r, sides.w}).front(), m_chains.at({sides.facet_l, sides.w}).back ());
         }
+    }
+
+    // The corners of a rebuilt facet: the chains in the place of its bevel vertices, with the profile samples between the two
+    // ends of a profile.
+    void get_rebuilt_corners(const GEO::index_t facet, const Facet_record& record, std::vector<Rebuilt_corner>& out_corners) const
+    {
+        out_corners.clear();
+        std::vector<std::size_t> interior;
+        for (std::size_t i = 0; i < record.corners.size(); ++i) {
+            const GEO::index_t vertex = record.corners[i].vertex;
+            const std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::size_t>>::const_iterator chain =
+                m_chains.find(std::pair<GEO::index_t, GEO::index_t>{facet, vertex});
+            if (chain == m_chains.end()) {
+                out_corners.push_back(Rebuilt_corner{.boundary = c_no_boundary, .corner = i});
+                continue;
+            }
+            const std::vector<std::size_t>& chain_vertices = chain->second;
+            for (std::size_t c = 0; c < chain_vertices.size(); ++c) {
+                out_corners.push_back(Rebuilt_corner{.boundary = chain_vertices[c], .corner = i});
+                if (((c + 1) < chain_vertices.size()) && get_profile_interior(vertex, chain_vertices[c], chain_vertices[c + 1], interior)) {
+                    for (const std::size_t sample_index : interior) {
+                        out_corners.push_back(Rebuilt_corner{.boundary = sample_index, .corner = i});
+                    }
+                }
+            }
+        }
+    }
+
+    // The corners of a fan: the far vertex of its flat edge, or the new vertex there, and the chain with its profile samples.
+    void get_fan_corners(const Chain_fan& fan, const Facet_record& record, Rebuilt_corner& out_apex, std::vector<Rebuilt_corner>& out_chain) const
+    {
+        std::size_t at     = 0;
+        std::size_t far_at = 0;
+        for (std::size_t i = 0; i < record.corners.size(); ++i) {
+            if (record.corners[i].vertex == fan.bevel_vertex) {
+                at = i;
+            }
+            if (record.corners[i].vertex == fan.far_vertex) {
+                far_at = i;
+            }
+        }
+        // A far vertex that is beveled too has its own new vertex beside this flat edge.
+        const std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::size_t>>::const_iterator far_chain =
+            m_chains.find(std::pair<GEO::index_t, GEO::index_t>{fan.facet, fan.far_vertex});
+        out_apex = Rebuilt_corner{.boundary = (far_chain != m_chains.end()) ? far_chain->second.back() : c_no_boundary, .corner = far_at};
+        out_chain.clear();
+        std::vector<std::size_t> interior;
+        for (std::size_t c = 0; c < fan.chain.size(); ++c) {
+            out_chain.push_back(Rebuilt_corner{.boundary = fan.chain[c], .corner = at});
+            if (((c + 1) < fan.chain.size()) && get_profile_interior(fan.bevel_vertex, fan.chain[c], fan.chain[c + 1], interior)) {
+                for (const std::size_t sample_index : interior) {
+                    out_chain.push_back(Rebuilt_corner{.boundary = sample_index, .corner = at});
+                }
+            }
+        }
+    }
+
+    // A corner of a rebuilt facet as a point of the facet's plane that moves with the amount.
+    [[nodiscard]] auto get_limit_point(const glm::dvec3& axis_u, const glm::dvec3& axis_v, const Facet_record& record, const Rebuilt_corner& corner) const -> Limit_point
+    {
+        if (corner.boundary == c_no_boundary) {
+            const glm::dvec3 position = to_dvec3(record.positions[corner.corner]);
+            return Limit_point{.origin = glm::dvec2{glm::dot(position, axis_u), glm::dot(position, axis_v)}, .direction = glm::dvec2{0.0}};
+        }
+        const Boundary_vertex& boundary  = m_boundary[corner.boundary];
+        const glm::dvec3       position  = to_dvec3(m_edit_mesh.get_position(boundary.bevel_vertex));
+        const glm::dvec3       direction = to_dvec3(boundary.direction);
+        return Limit_point{
+            .origin    = glm::dvec2{glm::dot(position,  axis_u), glm::dot(position,  axis_v)},
+            .direction = glm::dvec2{glm::dot(direction, axis_u), glm::dot(direction, axis_v)}
+        };
+    }
+
+    // The corners of a rebuilt facet as points of its plane.
+    void get_limit_points(const GEO::index_t facet, const Facet_record& record, std::vector<Rebuilt_corner>& out_corners, std::vector<Limit_point>& out_points)
+    {
+        const glm::dvec3 normal = to_dvec3(record.normal);
+        const glm::dvec3 axis_u = glm::normalize(glm::cross(normal, (std::abs(normal.x) < 0.9) ? glm::dvec3{1.0, 0.0, 0.0} : glm::dvec3{0.0, 1.0, 0.0}));
+        const glm::dvec3 axis_v = glm::cross(normal, axis_u);
+        get_rebuilt_corners(facet, record, out_corners);
+        out_points.clear();
+        for (const Rebuilt_corner& corner : out_corners) {
+            out_points.push_back(get_limit_point(axis_u, axis_v, record, corner));
+        }
+        for (std::size_t i = 0; i < out_corners.size(); ++i) {
+            const std::size_t from = out_corners[i].corner;
+            const std::size_t to   = out_corners[(i + 1) % out_corners.size()].corner;
+            out_points[i].is_edge = (from != to) && !is_flat(m_edit_mesh.find_edge(record.corners[from].vertex, record.corners[to].vertex));
+        }
+    }
+
+    // The least amount at which a rebuilt facet degenerates, and what sets it (doc/erhe/geometry.md "Bevel limit").
+    void compute_limit()
+    {
+        std::vector<Rebuilt_corner> rebuilt;
+        std::vector<Limit_point>    points;
+        Rebuilt_corner              apex{};
+        const auto take = [this](const Limit_event& event, const Facet_record& record, const GEO::index_t vertex_a, const GEO::index_t vertex_b) {
+            m_limit       = event;
+            m_limit_facet = record.source_facet;
+            if (event.kind == Limit_event_kind::edge) {
+                m_limit_cause       = Bevel_limit_cause::edge;
+                m_limit_edge        = make_key(vertex_a, vertex_b);
+                m_limit_edge_length = GEO::length(m_edit_mesh.get_position(vertex_a) - m_edit_mesh.get_position(vertex_b));
+            } else {
+                m_limit_cause       = Bevel_limit_cause::facet;
+                m_limit_edge        = Edge_key{GEO::NO_INDEX, GEO::NO_INDEX};
+                m_limit_edge_length = 0.0f;
+            }
+        };
+        for (const std::pair<const GEO::index_t, Facet_record>& entry : m_records) {
+            const Facet_record& record = entry.second;
+            get_limit_points(entry.first, record, rebuilt, points);
+            Limit_event event{.amount = m_limit.amount, .kind = m_limit.kind};
+            get_polygon_limit(points, event);
+            if (event.is_new) {
+                const std::size_t next = (event.edge + 1) % rebuilt.size();
+                take(event, record, record.corners[rebuilt[event.edge].corner].vertex, record.corners[rebuilt[next].corner].vertex);
+            }
+        }
+        for (const Chain_fan& fan : m_fans) {
+            const Facet_record& record = m_records.at(fan.facet);
+            const glm::dvec3    normal = to_dvec3(record.normal);
+            const glm::dvec3    axis_u = glm::normalize(glm::cross(normal, (std::abs(normal.x) < 0.9) ? glm::dvec3{1.0, 0.0, 0.0} : glm::dvec3{0.0, 1.0, 0.0}));
+            const glm::dvec3    axis_v = glm::cross(normal, axis_u);
+            get_fan_corners(fan, record, apex, rebuilt);
+            for (std::size_t c = 0; (c + 1) < rebuilt.size(); ++c) {
+                const Limit_point triangle[3] = {
+                    get_limit_point(axis_u, axis_v, record, apex),
+                    get_limit_point(axis_u, axis_v, record, rebuilt[c]),
+                    get_limit_point(axis_u, axis_v, record, rebuilt[c + 1])
+                };
+                Limit_event event{.amount = m_limit.amount, .kind = m_limit.kind};
+                get_polygon_limit(triangle, event);
+                if (event.is_new) {
+                    take(event, record, GEO::NO_INDEX, GEO::NO_INDEX);
+                }
+            }
+        }
+    }
+
+    // With Bevel_overlap::clamp an amount at or above the limit becomes the limit.
+    void clamp_amount()
+    {
+        const bool has_limit = (m_limit.kind != Limit_event_kind::none);
+        const float limit    = static_cast<float>(m_limit.amount);
+        if ((m_options.overlap != Bevel_overlap::clamp) || !has_limit || !(m_options.amount > 0.0f) || (m_options.amount < (limit * (1.0f - c_limit_snap)))) {
+            return;
+        }
+        m_amount_used = limit;
+        m_is_at_limit = true;
+        for (const Boundary_vertex& boundary : m_boundary) {
+            m_edit_mesh.set_position(boundary.scratch_vertex, m_edit_mesh.get_position(boundary.bevel_vertex) + (m_amount_used * boundary.direction));
+        }
+    }
+
+    // Rebuilds the facets around the bevel vertices, creates the edge and
+    // vertex facets and deletes the bevel vertices (with the beveled edges).
+    void rebuild()
+    {
+        const std::map<GEO::index_t, Facet_record>& records = m_records;
 
         // The sharpness of the unbeveled ring edges the boundary vertices lie
         // on, read before the rebuild replaces them.
@@ -1198,35 +1623,24 @@ private:
         // Rebuild every such facet with its bevel vertex corners replaced by
         // the chains (with the profile samples between the two ends of a
         // profile).
-        std::vector<Edit_corner>  corners;
-        std::vector<GEO::index_t> vertices;
-        std::vector<Edit_source>  sources;
-        std::vector<std::size_t>  interior;
+        std::vector<Edit_corner>    corners;
+        std::vector<GEO::index_t>   vertices;
+        std::vector<Edit_source>    sources;
+        std::vector<std::size_t>    interior;
+        std::vector<Rebuilt_corner> rebuilt_corners;
         for (const std::pair<const GEO::index_t, Facet_record>& entry : records) {
             const GEO::index_t  facet  = entry.first;
             const Facet_record& record = entry.second;
+            get_rebuilt_corners(facet, record, rebuilt_corners);
             corners.clear();
-            for (std::size_t i = 0; i < record.corners.size(); ++i) {
-                const Edit_corner& corner = record.corners[i];
-                const std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::size_t>>::const_iterator chain =
-                    m_chains.find(std::pair<GEO::index_t, GEO::index_t>{facet, corner.vertex});
-                if (chain == m_chains.end()) {
-                    corners.push_back(corner);
+            for (const Rebuilt_corner& rebuilt_corner : rebuilt_corners) {
+                if (rebuilt_corner.boundary == c_no_boundary) {
+                    corners.push_back(record.corners[rebuilt_corner.corner]);
                     continue;
                 }
-                const std::vector<std::size_t>& chain_vertices = chain->second;
-                for (std::size_t c = 0; c < chain_vertices.size(); ++c) {
-                    const Boundary_vertex& boundary = m_boundary[chain_vertices[c]];
-                    sample_corner(records, facet, i, boundary, sources);
-                    corners.push_back(Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources});
-                    if (((c + 1) < chain_vertices.size()) && get_profile_interior(corner.vertex, chain_vertices[c], chain_vertices[c + 1], interior)) {
-                        for (const std::size_t sample_index : interior) {
-                            const Boundary_vertex& sample = m_boundary[sample_index];
-                            sample_corner(records, facet, i, sample, sources);
-                            corners.push_back(Edit_corner{.vertex = sample.scratch_vertex, .sources = sources});
-                        }
-                    }
-                }
+                const Boundary_vertex& boundary = m_boundary[rebuilt_corner.boundary];
+                sample_corner(records, facet, rebuilt_corner.corner, boundary, sources);
+                corners.push_back(Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources});
             }
             if (corners.size() == record.corners.size()) {
                 // Same corner count: the facet keeps its handle.
@@ -1252,39 +1666,21 @@ private:
 
         // The fans: a triangle of the face between the far vertex of a flat edge and each two chain vertices in a row.
         std::vector<Edit_corner> fan_corners;
+        Rebuilt_corner           apex_corner{};
         for (const Chain_fan& fan : m_fans) {
             const Facet_record& record = records.at(fan.facet);
-            std::size_t         at     = 0;
-            std::size_t         far_at = 0;
-            for (std::size_t i = 0; i < record.corners.size(); ++i) {
-                if (record.corners[i].vertex == fan.bevel_vertex) {
-                    at = i;
-                }
-                if (record.corners[i].vertex == fan.far_vertex) {
-                    far_at = i;
-                }
-            }
-            // A far vertex that is beveled too has its own new vertex beside this flat edge.
-            Edit_corner apex = record.corners[far_at];
-            const std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::size_t>>::const_iterator far_chain =
-                m_chains.find(std::pair<GEO::index_t, GEO::index_t>{fan.facet, fan.far_vertex});
-            if (far_chain != m_chains.end()) {
-                const Boundary_vertex& boundary = m_boundary[far_chain->second.back()];
-                sample_corner(records, fan.facet, far_at, boundary, sources);
+            get_fan_corners(fan, record, apex_corner, rebuilt_corners);
+            Edit_corner apex = record.corners[apex_corner.corner];
+            if (apex_corner.boundary != c_no_boundary) {
+                const Boundary_vertex& boundary = m_boundary[apex_corner.boundary];
+                sample_corner(records, fan.facet, apex_corner.corner, boundary, sources);
                 apex = Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources};
             }
             fan_corners.clear();
-            for (std::size_t c = 0; c < fan.chain.size(); ++c) {
-                const Boundary_vertex& boundary = m_boundary[fan.chain[c]];
-                sample_corner(records, fan.facet, at, boundary, sources);
+            for (const Rebuilt_corner& rebuilt_corner : rebuilt_corners) {
+                const Boundary_vertex& boundary = m_boundary[rebuilt_corner.boundary];
+                sample_corner(records, fan.facet, rebuilt_corner.corner, boundary, sources);
                 fan_corners.push_back(Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources});
-                if (((c + 1) < fan.chain.size()) && get_profile_interior(fan.bevel_vertex, fan.chain[c], fan.chain[c + 1], interior)) {
-                    for (const std::size_t sample_index : interior) {
-                        const Boundary_vertex& sample = m_boundary[sample_index];
-                        sample_corner(records, fan.facet, at, sample, sources);
-                        fan_corners.push_back(Edit_corner{.vertex = sample.scratch_vertex, .sources = sources});
-                    }
-                }
             }
             for (std::size_t c = 0; (c + 1) < fan_corners.size(); ++c) {
                 const Edit_corner  triangle[3] = {apex, fan_corners[c], fan_corners[c + 1]};
@@ -1478,6 +1874,111 @@ private:
         m_edit_mesh.delete_elements(bevel_vertices, Delete_context::vertices);
     }
 
+    // At the limit: welds the new vertices that met another vertex or an edge of their facet, which drops the facets left
+    // without area (doc/erhe/geometry.md "Bevel limit").
+    void weld_at_limit()
+    {
+        std::vector<bool> is_new(m_edit_mesh.get_vertex_slot_count(), false);
+        for (const Boundary_vertex& boundary : m_boundary) {
+            is_new[boundary.scratch_vertex] = true;
+        }
+        glm::dvec3 low {std::numeric_limits<double>::max()};
+        glm::dvec3 high{std::numeric_limits<double>::lowest()};
+        for (GEO::index_t vertex = 0; vertex < m_edit_mesh.get_vertex_slot_count(); ++vertex) {
+            if (m_edit_mesh.is_vertex_alive(vertex)) {
+                low  = glm::min(low,  to_dvec3(m_edit_mesh.get_position(vertex)));
+                high = glm::max(high, to_dvec3(m_edit_mesh.get_position(vertex)));
+            }
+        }
+        const double tolerance = c_weld_distance * glm::length(high - low);
+
+        std::map<GEO::index_t, GEO::index_t>               targets; // vertex -> survivor: an old vertex, or the lower index
+        std::map<GEO::index_t, std::pair<float, GEO::index_t>> splits; // edge -> where, and the vertex that lies there
+        std::vector<std::pair<GEO::index_t, GEO::index_t>> merges;
+        std::vector<glm::dvec3>                            positions;
+        std::vector<GEO::index_t>                          vertices;
+        const auto read_facet = [&](const GEO::index_t facet) -> bool {
+            if (!m_edit_mesh.is_facet_alive(facet)) {
+                return false;
+            }
+            bool has_new = false;
+            positions.clear();
+            vertices.clear();
+            for (const Edit_corner& corner : m_edit_mesh.get_facet_corners(facet)) {
+                has_new = has_new || is_new[corner.vertex];
+                vertices.push_back(corner.vertex);
+                positions.push_back(to_dvec3(m_edit_mesh.get_position(corner.vertex)));
+            }
+            return has_new;
+        };
+        bool is_done = false;
+        for (int pass = 0; (pass < c_max_weld_passes) && !is_done; ++pass) {
+            targets.clear();
+            for (GEO::index_t facet = 0; facet < m_edit_mesh.get_facet_slot_count(); ++facet) {
+                if (!read_facet(facet)) {
+                    continue;
+                }
+                for (std::size_t i = 0; i < vertices.size(); ++i) {
+                    for (std::size_t j = i + 1; j < vertices.size(); ++j) {
+                        const GEO::index_t a = vertices[i];
+                        const GEO::index_t b = vertices[j];
+                        if ((!is_new[a] && !is_new[b]) || (glm::distance(positions[i], positions[j]) > tolerance)) {
+                            continue;
+                        }
+                        const bool a_stays = (is_new[a] == is_new[b]) ? (a < b) : !is_new[a];
+                        targets.emplace(a_stays ? b : a, a_stays ? a : b);
+                    }
+                }
+            }
+            if (targets.empty()) {
+                // A vertex inside an edge of its facet: the edge gets a vertex there, and the two are welded.
+                splits.clear();
+                for (GEO::index_t facet = 0; facet < m_edit_mesh.get_facet_slot_count(); ++facet) {
+                    if (!read_facet(facet)) {
+                        continue;
+                    }
+                    const std::size_t n = vertices.size();
+                    for (std::size_t i = 0; i < n; ++i) {
+                        const std::size_t  j    = (i + 1) % n;
+                        const GEO::index_t edge = m_edit_mesh.find_edge(vertices[i], vertices[j]);
+                        if ((edge == GEO::NO_INDEX) || splits.contains(edge)) {
+                            continue;
+                        }
+                        const bool        is_forward = (m_edit_mesh.get_edge(edge).vertices[0] == vertices[i]);
+                        const glm::dvec3& from       = positions[is_forward ? i : j];
+                        const glm::dvec3  along      = positions[is_forward ? j : i] - from;
+                        for (std::size_t k = 0; k < n; ++k) {
+                            if ((k == i) || (k == j) || (!is_new[vertices[k]] && !is_new[vertices[i]] && !is_new[vertices[j]])) {
+                                continue;
+                            }
+                            const double t = glm::dot(positions[k] - from, along) / glm::dot(along, along);
+                            if ((t > 0.0) && (t < 1.0) && (glm::distance(positions[k], from + (t * along)) <= tolerance)) {
+                                splits.emplace(edge, std::pair<float, GEO::index_t>{static_cast<float>(t), vertices[k]});
+                                break;
+                            }
+                        }
+                    }
+                }
+                for (const std::pair<const GEO::index_t, std::pair<float, GEO::index_t>>& split : splits) {
+                    const GEO::index_t vertex = m_edit_mesh.split_edge(split.first, split.second.first);
+                    is_new.resize(m_edit_mesh.get_vertex_slot_count(), true);
+                    targets.emplace(vertex, split.second.second);
+                }
+            }
+            is_done = targets.empty();
+            merges.assign(targets.begin(), targets.end());
+            m_edit_mesh.weld_vertices(merges);
+        }
+        if (!is_done) {
+            log_operation->warn("bevel_edges: the weld at the limit {} did not end in {} passes", m_amount_used, c_max_weld_passes);
+        }
+        const auto drop_dead = [this](std::vector<GEO::index_t>& facets) {
+            std::erase_if(facets, [this](const GEO::index_t facet) -> bool { return !m_edit_mesh.is_facet_alive(facet); });
+        };
+        drop_dead(m_edge_facets);
+        drop_dead(m_vertex_facets);
+    }
+
     class Edge_facet_sides
     {
     public:
@@ -1498,6 +1999,14 @@ private:
     };
 
     Bevel_edges_options                                                          m_options;
+    float                                                                        m_amount_used{0.0f};
+    bool                                                                         m_is_at_limit{false};
+    Limit_event                                                                  m_limit;
+    Bevel_limit_cause                                                            m_limit_cause{Bevel_limit_cause::none};
+    Edge_key                                                                     m_limit_edge{GEO::NO_INDEX, GEO::NO_INDEX};
+    float                                                                        m_limit_edge_length{0.0f};
+    GEO::index_t                                                                 m_limit_facet{GEO::NO_INDEX};
+    std::map<GEO::index_t, Facet_record>                                         m_records;       // the facets at the bevel vertices, as they were
     std::vector<GEO::vec2f>                                                      m_profile_samples; // unit (x, y), segments + 1
     std::map<Profile_key, Profile>                                               m_profiles;
     std::set<GEO::index_t>                                                       m_cutoff_vertices; // closed fans with three or more beveled edges
@@ -1510,6 +2019,7 @@ private:
     std::vector<std::vector<GEO::index_t>>                                       m_runs;          // the facets of each sector of more than one wedge
     std::map<std::pair<GEO::index_t, GEO::index_t>, std::size_t>                 m_run_of;        // (facet, bevel vertex) -> index to m_runs
     std::vector<Chain_fan>                                                       m_fans;
+    std::vector<Chain_choice>                                                    m_choices;
     std::vector<Edit_source>                                                     m_candidate_sources;
     std::vector<Boundary_vertex>                                                 m_boundary;
     std::map<std::pair<GEO::index_t, GEO::index_t>, std::vector<std::size_t>>    m_chains;        // (facet, bevel vertex) -> boundary vertices in facet order

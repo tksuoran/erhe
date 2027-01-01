@@ -4,6 +4,7 @@
 #include <geogram/basic/numeric.h>
 
 #include <cstddef>
+#include <limits>
 #include <set>
 #include <utility>
 #include <vector>
@@ -129,6 +130,13 @@ enum class Bevel_offset_type : unsigned int
     width  = 1  // the amount is the width of the bevel facet
 };
 
+// What an amount above Bevel_edges_result::amount_limit gives (doc/erhe/geometry.md "Bevel limit").
+enum class Bevel_overlap : unsigned int
+{
+    allow = 0, // the amount as it is: facets fold above the limit
+    clamp = 1  // the limit, with the vertices that meet there welded
+};
+
 class Bevel_edges_options
 {
 public:
@@ -137,6 +145,15 @@ public:
     bool              loop_slide {true};
     int               segments   {1};    // clamped to 1 .. 1000; 1 is the one segment bevel
     float             profile    {0.5f}; // clamped to 0 .. 1; see "Segments and profile" above
+    Bevel_overlap     overlap    {Bevel_overlap::allow};
+};
+
+// What sets Bevel_edges_result::amount_limit.
+enum class Bevel_limit_cause : unsigned int
+{
+    none  = 0, // no limit
+    edge  = 1, // an edge of the source is used up: limit_edge, limit_edge_length
+    facet = 2  // a facet of the source has no room: limit_facet
 };
 
 // Destination indices. boundary_vertices are the new vertices (the boundary
@@ -151,14 +168,27 @@ public:
 // re-running the operation. edge_facets are the edge facets (segments per
 // beveled edge), vertex_facets the vertex facets (with the cutoff patch
 // facets), both ascending; beveled_edges counts the beveled edges.
+//
+// amount_limit is the least amount at which a rebuilt facet degenerates
+// (infinity: none), whatever the amount asked for; limit_edge (source
+// vertices) and limit_facet (a source facet) say where, and amount_used is
+// the amount of the result (doc/erhe/geometry.md "Bevel limit"). With
+// Bevel_overlap::clamp at the limit the welded vertices are left out of
+// boundary_vertices, and a facet that the weld divides is in no list.
 class Bevel_edges_result
 {
 public:
-    std::vector<GEO::index_t> boundary_vertices;
-    std::vector<GEO::vec3f>   boundary_directions;
-    std::vector<GEO::index_t> edge_facets;
-    std::vector<GEO::index_t> vertex_facets;
-    std::size_t               beveled_edges{0};
+    std::vector<GEO::index_t>             boundary_vertices;
+    std::vector<GEO::vec3f>               boundary_directions;
+    std::vector<GEO::index_t>             edge_facets;
+    std::vector<GEO::index_t>             vertex_facets;
+    std::size_t                           beveled_edges    {0};
+    float                                 amount_limit     {std::numeric_limits<float>::infinity()};
+    float                                 amount_used      {0.0f};
+    Bevel_limit_cause                     limit_cause      {Bevel_limit_cause::none};
+    std::pair<GEO::index_t, GEO::index_t> limit_edge       {GEO::NO_INDEX, GEO::NO_INDEX};
+    float                                 limit_edge_length{0.0f};
+    GEO::index_t                          limit_facet      {GEO::NO_INDEX};
 };
 
 // selected_edges are source vertex pairs (either order); a pair that is not

@@ -62,6 +62,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `operation::bevel_edges()` reports the least amount at which a facet degenerates, and the edge or facet of the
+  source that sets it (`Bevel_edges_result::amount_limit`, `limit_cause`, `limit_edge`, `limit_edge_length`, `limit_facet`,
+  `amount_used`). `Bevel_edges_options::overlap` = `Bevel_overlap::clamp` bevels at the limit when more is asked for, with the
+  vertices that meet there welded; the default `allow` keeps the amount (`doc/erhe/geometry.md` "Bevel limit"). At a flat edge
+  the chamfer's end with the larger limit is taken, which changes some results on divided faces.
 - `erhe::geometry`: `compute_mesh_report()` (`mesh_report.hpp`) gives closedness, boundary and non-manifold edge counts, components with genus,
   signed volume, area and bounds of a mesh (`doc/erhe/geometry.md` "Mesh report").
 - `erhe::geometry`: `Region_2d` (`region_2d.hpp`), outlines with holes on a fixed-point grid, with named edges: `region_from_polylines()`,

@@ -195,7 +195,8 @@ profile (0 a straight chamfer, 0.5 a quarter circle, 1 the square corner);
 at a vertex with three or more beveled edges the corner is filled by the
 cutoff patch (a centre facet at the profiles' middle samples, triangles and
 quads toward each corner). Blender's adjacent-pattern grid patch (ADJ),
-offset adjustment, clamp overlap, vertex bevel and miters remain for M13b.
+offset adjustment, vertex bevel and miters remain for M13b; the tool does
+not clamp the amount (`doc/erhe/geometry.md` "Bevel limit").
 The rules are in `erhe_geometry/operation/bevel_edges.hpp` and
 `doc/erhe/geometry.md`.
 

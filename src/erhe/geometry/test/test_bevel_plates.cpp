@@ -1,3 +1,4 @@
+#include "bevel_limit_tools.hpp"
 #include "region_test_tools.hpp"
 
 #include "erhe_geometry/facet_tags.hpp"
@@ -289,6 +290,28 @@ enum class End : unsigned int { bottom, top };
     return room;
 }
 
+// The amount at which the ends of the bevels of uprights use up an edge of the outline: each end takes the amount of it.
+[[nodiscard]] auto get_upright_room(const Geometry& solid, const Region_2d& region, const std::set<Selection_edge>& uprights) -> double
+{
+    std::set<GEO::index_t> ends;
+    for (const Selection_edge& edge : uprights) {
+        ends.insert(edge.first);
+        ends.insert(edge.second);
+    }
+    double room = std::numeric_limits<double>::max();
+    for (const Region_loop& loop : region.get_loops()) {
+        for (uint32_t i = 0; i < loop.point_count; ++i) {
+            const GEO::index_t a     = loop.first_point + i;
+            const GEO::index_t b     = loop.first_point + ((i + 1) % loop.point_count);
+            const int          count = (ends.contains(a) ? 1 : 0) + (ends.contains(b) ? 1 : 0);
+            if (count > 0) {
+                room = std::min(room, glm::distance(get_position(solid, a), get_position(solid, b)) / static_cast<double>(count));
+            }
+        }
+    }
+    return room;
+}
+
 // A star or a polygon with up to three holes, every width of whose walls is at least some centimeters.
 [[nodiscard]] auto make_random_plate(std::mt19937& random) -> Region_2d
 {
@@ -362,4 +385,64 @@ TEST(BevelPlates, random_plates)
     }
     EXPECT_GT(bevel_count, 700);
     EXPECT_GT(round_count, 400);
+}
+
+// The limit of each bevel from both sides, and of a second bevel of the bevelled plate.
+TEST(BevelPlates, limit_of_random_plates)
+{
+    std::mt19937 random{23};
+    int          limit_count   = 0;
+    int          careful_count = 0;
+    int          second_count  = 0;
+    int          upright_count = 0;
+    int          below_outline_count = 0; // the pieces of an end limit the bevel before the outline does
+    const auto rules = [](const bool has_hole) -> std::vector<std::pair<const char*, Selection_rule_ptr>> {
+        std::vector<std::pair<const char*, Selection_rule_ptr>> list{
+            std::pair{"top", select_tag("top")}, std::pair{"outer rim", rule_outer_rim()}, std::pair{"uprights", rule_uprights()},
+            std::pair{"rim and uprights", select_either(rule_outer_rim(), rule_uprights())}, std::pair{"both ends", select_either(select_tag("top"), select_tag("bottom"))},
+            std::pair{"all uprights", rule_uprights(Edge_bend::both)}, std::pair{"all", select_sharp(5.0, Edge_bend::both)}
+        };
+        if (has_hole) {
+            list.push_back(std::pair{"hole", select_tag("hole")});
+        }
+        return list;
+    };
+    for (int i = 0; i < 40; ++i) {
+        const Region_2d    region = make_random_plate(random);
+        const Geometry_ptr solid  = make_solid(region, 0.5);
+        const bool         has_hole = region.get_loops().size() > 1;
+        for (const auto& [name, rule] : rules(has_hole)) {
+            const std::set<Selection_edge> edges = select_edges(*solid, rule);
+            for (const bool loop_slide : {true, false}) {
+                const int segments = 1 + static_cast<int>(random() % 3);
+                SCOPED_TRACE(testing::Message{} << "plate " << i << ", " << name << ", slide " << loop_slide << ", segments " << segments);
+                const bevel_limit_test::Limit_check check = bevel_limit_test::check_limit(*solid, edges, {.loop_slide = loop_slide, .segments = segments});
+                ASSERT_TRUE(check.has_limit);
+                EXPECT_EQ(check.problem, std::string{});
+                EXPECT_FALSE(check.is_careful) << "limit " << check.report.amount_limit;
+                ++limit_count;
+                careful_count += check.is_careful ? 1 : 0;
+                if ((std::string{name} == "uprights") || (std::string{name} == "all uprights")) {
+                    ++upright_count;
+                    below_outline_count += (check.report.amount_limit < (0.999 * get_upright_room(*solid, region, edges))) ? 1 : 0;
+                }
+                if ((std::string{name} != "uprights") || !check.problem.empty()) {
+                    continue;
+                }
+                // The rim of the plate whose uprights are bevelled at half of their limit.
+                Bevel_edges_result report;
+                const Geometry_ptr first = bevel(*solid, edges, {.amount = 0.5f * check.report.amount_limit, .loop_slide = loop_slide, .segments = segments}, report);
+                const bevel_limit_test::Limit_check second = bevel_limit_test::check_limit(*first, select_edges(*first, select_tag("top")), {.loop_slide = loop_slide});
+                ASSERT_TRUE(second.has_limit);
+                EXPECT_EQ(second.problem, std::string{}) << "the second bevel";
+                EXPECT_FALSE(second.is_careful) << "the second bevel, limit " << second.report.amount_limit;
+                ++second_count;
+            }
+        }
+    }
+    EXPECT_GT(limit_count, 500);
+    EXPECT_GT(second_count, 70);
+    EXPECT_EQ(careful_count, 0);
+    EXPECT_GT(upright_count, 150);
+    EXPECT_LE(below_outline_count, 6); // 4; more without the choice of the chain end by the limit
 }
