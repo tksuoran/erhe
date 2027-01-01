@@ -155,11 +155,11 @@ Before step 1, one commit without a change of the library: the shared header, `t
    has no room. `bevel_probe` is equal. Gate, 53760 insets of random outlines: right from both sides but for 20 of 2240 with depth and edge rail over a
    fold, where the limit is an estimate, and three outlines at the edge of float. For step 4: where vertices are bent the cause can name an edge as
    used up that still has length in space, so the warning of the bend comes with it.
-4. **Node, documents.** The node asks for `clamp`, warns as the bevel node does (the thickness used, and the edge or face that
-   sets it), refuses when a closed input does not stay closed, and warns of `bent_vertices` ("turn edge rail on"); edge rail is on
-   in a new node. Tooltips. `doc/erhe/geometry.md` gets "Inset" (the rules of `inset_faces.hpp`, which keeps the interface),
-   `doc/editor/mesh_modeling.md`, `doc/editor/geometry_nodes.md`, `CHANGELOG.md`; node tests for the warnings; the final pass of
-   section 7.
+4. **Node, documents**: Done, 5ce7c65ef. `prop.crate_open` and `selection_bevel_inset` come out of their author scripts byte for byte. Left for step 5:
+   `bent_vertices` counts vertices that do not bend (the four sides of a box as a region without edge rail: 8, though each corner moves straight down its
+   upright), and the node runs a second inset to see what edge rail would take, which the result could count. No input was found that reaches the
+   refusal (6600 insets).
+5. **Findings of the review** of steps 1 to 3, and what step 4 left.
 
 Harness: every step by one Fable coder (the user's word), fresh context, this plan and `test_inset_cases.cpp` as the brief; the
 orchestrator reads each diff and runs section 7 before the commit. A Fable review at medium effort after step 3.
