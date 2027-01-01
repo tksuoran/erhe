@@ -19,6 +19,11 @@ nothing of it is linked or ported) and the 2D work uses Clipper2
   orchestrator decides what the plan leaves open and lists it under "Decisions
   for review", and demonstration graphs, kit shapes, the creation script and
   the gallery are units of their own with Fable as the coder.
+- Ruling of the user (2027-01-01): "Clipper2 is very good reference for
+  offsetting. Use it and accept platform result difference - we will make a
+  fork and apply fixes for trig difference there later". So `region_offset()`
+  uses `ClipperOffset`; a `tksuoran` fork with repeatable trigonometry is later
+  work, outside of this plan.
 - `memory-bank/local/context.md` says where the Sculta and Clipper2 clones and
   the build tree of the machine are.
 
@@ -44,7 +49,7 @@ nothing of it is linked or ported) and the 2D work uses Clipper2
 - R2.3 Operations: union, difference, intersection, xor (b takes several links); offset (miter, round, bevel joins); fillet and chamfer of corners; transform; simplify.
 - R2.4 Solids from a region: `extrude_region` (holes, both caps, taper), `lathe` and `sweep` accept a region; `extrusion` accepts a region in place of hand-written convex `pieces`, and existing shapes with `pieces` keep their meshes to the bit.
 - R2.5 `region_to_sdf2d` gives the same outline to the SDF function path.
-- R2.6 Equal inputs give equal outputs to the bit, on every platform and thread count.
+- R2.6 Equal inputs give equal outputs to the bit, on every thread count, and on every platform but for offsets (ruling below).
 - R2.7 Curved edges have a stated tolerance parameter (chord error), not a hidden segment count.
 
 ### R3 Tags and selections
@@ -127,6 +132,7 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **A2 `mesh_measure`, `mesh_clearance`**: Done, 671cce2e3. `erhe_geometry_tests` 405 (one skipped, it needs a dump variable), `editor_geometry_graph_tests` 950, smoke sections 1408 of 1408. Two unit boxes 0.5 apart give 0.5.
 - **A3 Demonstration graph of A1 and A2**: Done, f929e2517. `res/editor/graphs/demo/mesh_report.json`, `scripts/graph_demo_author.py` (a later demo adds a module to `graph_demo_authors/`), `scripts/graph_demos_verify.py` 74 of 74.
 - **B1 Clipper2 and `Region_2d`**: Done, 654c99b3b, reviewed by Fable. 35 region cases, `erhe_geometry_tests` 440, all targets build; refusals in random tests: 0 at 10 cm and above (`doc/erhe/region_2d.md` "Refusals").
+- **B1b Offset by `ClipperOffset`** (the ruling above): `region_offset()` keeps its interface (names, source edges, joins, chord error, miter limit). Built in a worktree beside B2. (opus)
 - **B2 Region nodes and preview** (D3 first three bullets). Check: smoke section `region_nodes`; demo graphs. (opus)
 - **B3 Region solids** (D3 rest; R2.4, R2.5). Check: extruded region with holes is closed with genus = hole count (A1); every existing kit shape file gives the same mesh hash as before (`kit_shape_files_verify.py`). kit: `architecture.window_wall`. Review point. (opus)
 - **C1 Tags** (D4). Starts with the Geogram attribute test and reports its finding before building. Check: tags after box -> subdivide -> boolean -> transform; Spreadsheet column. (opus)
