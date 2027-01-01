@@ -143,17 +143,15 @@ Each step is one commit, checked by its cases alone (`--gtest_filter=BevelCases.
 Before step 1: add `test_bevel_cases.cpp` to `src/erhe/geometry/test/CMakeLists.txt` with the cases that fail at HEAD
 under `DISABLED_`; each step removes the prefix of the cases it turns green.
 
-1. **Ring by faces.** Take from the attempt: `Face_ring`, `make_face_ring()` (a flat edge stays in the ring when it is
-   bevelled or carries sharpness; when fewer than two edges stay, all stay - a vertex that is flat all around keeps
-   today's behaviour, so `BevelEdges.GridInterior*` do not change), `get_sector_normal()`, `assign_sector_chain()`, the
-   sector form of `place_boundary_vertices()`, `meet_in_plane()` only for sectors of more than one wedge, and
-   `compute_precise_mean_value_weights()` for corners of thin pieces. Leave out `Flat_faces::repair()`,
-   `replace_divided()` and `Concave_facets` in the operation. Flatness: the one definition of
-   `selection_rule.cpp:226 - 250`, moved to a function both use. Green: B2 - B6, C4, C5, C7, D1, D2, F1 (fan, `top`),
-   F2, G3; H1 stays green (the attempt's fails).
-   Open point to settle in this step, with C5 and H1 as its gate: at a reflex face corner with a flat edge, both chain
-   ends are inward corners of the face; the flat edge is doubled (one to each end, a triangle far - P - Q between) so that
-   no piece gets an inward corner from the bevel. No division by positions.
+1. **Ring by faces**: Done, 1bfae3171. How it works: `doc/erhe/geometry.md` "Flat faces". Line numbers of this plan are of the code before it.
+   `bevel_probe`: 3960 cases on meshes without flat edges are equal. Of 1860 that differ, 30 are worse: the flat end rings of a torus with
+   segments, which is C12. What it found for the later steps:
+   - C12 (fails at c876dc35f too): a rim edge and the upright at the reflex vertex of the n-gon L. The two offset lines reach the edge
+     between them on opposite sides of the vertex, so the new vertex lands on the vertex: bevel facets bent by 0.042, width off by the
+     whole 0.1, slide on and off. It belongs with C2 in step 5.
+   - For step 4: the choice of the chain end that a flat edge is joined to sets the limit. At 10 to 100 % of the room 6 to 19 of about 800
+     random plates get a concave piece or a wrong top area, and none an open or moved face. Pick the end with the larger limit, and count the
+     corners at the far vertices of the flat edges. Fan triangles are pieces of the face: they are in neither `edge_facets` nor `vertex_facets`.
 2. **Attributes behind a corner** (R5): a signed parameter; for 0 <= t <= 1 the code of today, else linear
    extrapolation along the edge. Green: C6.
 3. **Two-facet fans** (R4): accept a closed fan of two wedges when both its edges are bevelled (two spans, parallel
@@ -176,7 +174,7 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
      does today; inner ones at the amount along), the vertex facet takes them. This is the end rule (619 - 638) applied
      to a span. Green: C1, and the attempt's J.
    - one sharp edge, no slide, lines that do not intersect: a vertex for each line on the edge and a triangle with the
-     vertex of the face across (decision 3). When the two coincide (prisms), the code of today. Green: C2.
+     vertex of the face across (decision 3). When the two coincide (prisms), the code of today. Green: C2, C12.
 6. **Node, documents.** `selection_consumer_nodes.cpp:103 - 117`: options above, warnings (limit, skipped edges with the
    reason per kind). `bevel_edges.hpp` keeps a short contract; the rules move to `doc/erhe/geometry.md` "bevel_edges"
    and "Flat faces"; `doc/editor/geometry_nodes.md` "Bevel, inset and delete" (what a flat edge is for a bevel, the
