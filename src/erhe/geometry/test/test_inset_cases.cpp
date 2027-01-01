@@ -219,14 +219,19 @@ enum class Part : unsigned int { inner, rim };
     return sum;
 }
 
-// Every rim facet has the tag rim and one edge of the outline (its two corners that are no inset vertices); each other
-// corner is `thickness` from the line of that edge, inside the face, measured in the plane of the face, and `depth`
-// in front of that plane.
+// Every rim facet has the tag rim and one edge of the outline (its two corners without a thickness direction); each
+// other corner is `thickness` from the line of that edge, inside the face, measured in the plane of the face, and
+// `depth` in front of that plane.
 [[nodiscard]] auto check_rims(const Case_run& run, const double thickness, const double depth = 0.0) -> Problems
 {
     Problems                           problems;
     const std::map<std::string, Plane> planes = tag_planes(run.source);
-    const std::set<GEO::index_t>       moved{run.report.inset_vertices.begin(), run.report.inset_vertices.end()};
+    std::set<GEO::index_t>             moved;
+    for (std::size_t k = 0; k < run.report.inset_vertices.size(); ++k) {
+        if (GEO::length(run.report.inset_directions[k]) > 0.0f) {
+            moved.insert(run.report.inset_vertices[k]);
+        }
+    }
     for (const GEO::index_t f : run.report.rim_facets) {
         const std::vector<int>& facet = run.result.facets[f];
         const std::size_t       n     = facet.size();
@@ -368,6 +373,16 @@ void expect_fixed_topology(const Shape& source, const Facet_set& facets, const I
         const Vec3       expected = zero.result.points[zero.report.inset_vertices[k]] + (static_cast<double>(options.thickness) * Vec3{d.x, d.y, d.z}) + (static_cast<double>(options.depth) * Vec3{e.x, e.y, e.z});
         EXPECT_LT(GEO::length(some.result.points[some.report.inset_vertices[k]] - expected), 1e-5);
     }
+}
+
+// The length of the longest thickness direction.
+[[nodiscard]] auto longest_direction(const Case_run& run) -> double
+{
+    double longest = 0.0;
+    for (const GEO::vec3f& direction : run.report.inset_directions) {
+        longest = std::max(longest, static_cast<double>(GEO::length(direction)));
+    }
+    return longest;
 }
 
 const double pi = std::numbers::pi;
@@ -650,12 +665,81 @@ TEST(InsetCases, B6_edge_rail_and_flat_edge)
 // ============================================================ C: corners
 
 // C1. A 7 degree corner: the inset vertex is 16 thicknesses from the corner, and every rim is the thickness wide.
-TEST(InsetCases, DISABLED_C1_blade_corner)
+TEST(InsetCases, C1_blade_corner)
 {
     const Outline outline{{0.0, 0.0}, {4.0, 0.0}, {4.0, 4.0 * std::tan(7.0 * pi / 180.0)}};
     const Shape   source = make_prism(outline, 1.0, Caps::ngon);
     for (const Inset_faces_options& options : {region(0.05f), individual(0.05f)}) {
         expect_face_inset(inset(source, facets_of(source, "top"), options), "top", outline, 3, 0.05);
+    }
+}
+
+// C2. The outline turns back over a fold: the top of an L and the side s3 at its reflex corner. The two outline edges
+// at that corner are edges of the side s2, which is left out; the rim of the one lies in the top, of the other in s3,
+// on opposite sides of the corner, so no single vertex is at the thickness from both lines. The inset vertex stays
+// on the corner: both rims narrow to nothing there (an edge without length), every face stays in its plane, and the
+// result counts the vertex (and, without edge rail, the other end of the fold). The same at a reflex corner of the
+// cross, and for the outset of s2 where the top is a fan: there the rim of the upright edge has no area.
+TEST(InsetCases, C2_outline_turns_back_over_a_fold)
+{
+    const Shape l     = make_prism(l_outline(), 1.0, Caps::ngon);
+    const Shape cross = make_prism(cross_outline(), 1.0, Caps::ngon);
+    const Shape fan   = make_prism(l_outline(), 1.0, Caps::fan);
+    // Only rims are named, and only for what the vertex on the corner does to them.
+    const auto expect_tapered_rims = [](const Case_run& run, const std::size_t count) {
+        const Problems problems = get_problems(run, In_planes::yes);
+        EXPECT_EQ(problems.size(), count);
+        for (const std::string& problem : problems) {
+            const bool is_rim   = problem.find("rim") != std::string::npos;
+            const bool is_taper = (problem.find("an edge of no length") != std::string::npos) || (problem.find("no area") != std::string::npos) || (problem.find("cosine 0.000000") != std::string::npos);
+            EXPECT_TRUE(is_rim && is_taper) << problem;
+        }
+        EXPECT_LE(longest_direction(run), std::sqrt(2.0) + 1e-6);
+    };
+    for (const bool edge_rail : {false, true}) {
+        SCOPED_TRACE(edge_rail);
+        const Case_run of_l = inset(l, both(facets_of(l, "top"), facets_of(l, "s3")), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f});
+        expect_tapered_rims(of_l, 2);
+        EXPECT_EQ(of_l.report.bent_vertices, edge_rail ? 1u : 2u);
+        EXPECT_NEAR(tag_area(of_l, "top", Part::rim), 0.05 + 0.095 + 0.19 + 0.19 + 0.09, 1e-4);
+        EXPECT_NEAR(tag_area(of_l, "top", Part::inner), 3.0 - 0.615, 1e-4);
+        const Case_run of_cross = inset(cross, both(facets_of(cross, "top"), facets_of(cross, "s2")), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f});
+        expect_tapered_rims(of_cross, 2);
+        EXPECT_EQ(of_cross.report.bent_vertices, edge_rail ? 1u : 2u);
+        const Case_run outset = inset(fan, facets_of(fan, "s2"), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f, .outset = true});
+        expect_tapered_rims(outset, 4);
+        EXPECT_EQ(outset.report.bent_vertices, edge_rail ? 2u : 4u);
+    }
+}
+
+// C3. The same at a reflex corner of 225 degrees (c = -sin 45): the vertex moves by (t1 + t2) / (1 - c), in the plane
+// of the top, so both rims are (1 + c) / (1 - c) of the thickness wide there; the side leaves its plane, and the
+// result counts the vertex.
+TEST(InsetCases, C3_outline_turns_back_at_225_degrees)
+{
+    const Outline outline{{0.0, 0.0}, {2.0, 0.0}, {2.0, 1.0}, {1.0, 1.0}, {0.0, 2.0}};
+    const Shape   source = make_prism(outline, 1.0, Caps::ngon);
+    const double  c      = -std::sqrt(0.5);
+    for (const bool edge_rail : {false, true}) {
+        SCOPED_TRACE(edge_rail);
+        const Case_run run = inset(source, both(facets_of(source, "top"), facets_of(source, "s3")), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f});
+        EXPECT_NONE(check_closed(run.result));
+        EXPECT_NONE(check_moved_planes(run, {"top"}, 0.0));
+        EXPECT_EQ(run.report.bent_vertices, edge_rail ? 1u : 2u); // without edge rail the other end of the fold too
+        EXPECT_LE(longest_direction(run), std::sqrt(2.0) + 1e-6);
+        // Vertex 8 is the corner on the top: its copy is the only inset vertex there.
+        std::size_t found = 0;
+        for (std::size_t k = 0; k < run.report.inset_vertices.size(); ++k) {
+            const Vec3 moved = run.result.points[run.report.inset_vertices[k]] - Vec3{1.0, 1.0, 1.0};
+            if ((GEO::length(run.report.inset_directions[k]) == 0.0f) || (GEO::length(moved) > 0.09)) {
+                continue;
+            }
+            ++found;
+            EXPECT_NEAR(moved.y, -0.1 * (1.0 + c) / (1.0 - c), 1e-5); // from the line of the edge to s2, in the top
+            EXPECT_NEAR(GEO::dot(moved, Vec3{-std::sqrt(0.5), std::sqrt(0.5), 0.0}), 0.1 * (1.0 + c) / (1.0 - c), 1e-5); // along s3
+            EXPECT_NEAR(moved.z, 0.0, 1e-6);
+        }
+        EXPECT_EQ(found, 1u);
     }
 }
 
@@ -673,7 +757,7 @@ TEST(InsetCases, D1_depth_over_a_fold)
 }
 
 // D2. The same with every face as two triangles: the depth of a face does not depend on how it is divided.
-TEST(InsetCases, DISABLED_D2_depth_over_a_fold_of_triangles)
+TEST(InsetCases, D2_depth_over_a_fold_of_triangles)
 {
     const Shape     source = triangulated(make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon));
     const Facet_set facets = both(facets_of(source, "top"), facets_of(source, "s0"));
@@ -683,19 +767,25 @@ TEST(InsetCases, DISABLED_D2_depth_over_a_fold_of_triangles)
 }
 
 // D3. Three faces at a vertex whose angles differ (the top and two sides of a hexagonal prism): one point is at the
-// depth from all three planes, and the vertex goes there.
-TEST(InsetCases, DISABLED_D3_depth_at_a_vertex_of_three_faces)
+// depth from all three planes, and the vertex goes there. Two rims of the top are bent: each joins an outline vertex
+// of the top alone, which moves along its normal, to one of the top and a side, which moves along the sum of two
+// normals, and that sum leaves the plane of the rim where the fold is not square to the outline (120 degrees here).
+TEST(InsetCases, D3_depth_at_a_vertex_of_three_faces)
 {
     const Shape     source = make_prism(regular(6, 1.0), 1.0, Caps::ngon);
     const Facet_set facets = both(facets_of(source, "top"), both(facets_of(source, "s0"), facets_of(source, "s1")));
     const Case_run  run    = inset(source, facets, region(0.0f, 0.1f));
-    expect_sound(run, In_planes::no);
+    const Problems  problems = get_problems(run, In_planes::no);
+    EXPECT_EQ(problems.size(), 2u);
+    for (const std::string& problem : problems) {
+        EXPECT_TRUE((problem.find("[rim top ]") != std::string::npos) && (problem.find("not planar") != std::string::npos)) << problem;
+    }
     EXPECT_NONE(check_moved_planes(run, {"top", "s0", "s1"}, 0.1));
 }
 
 // D4. Outset with depth: the depth moves the faces taken, as without outset (decision 5). On a box the rim then lies
 // in the sides, and the box is the depth higher.
-TEST(InsetCases, DISABLED_D4_outset_depth_moves_the_faces_taken)
+TEST(InsetCases, D4_outset_depth_moves_the_faces_taken)
 {
     const Shape    source = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
     const Case_run run    = inset(source, facets_of(source, "top"), Inset_faces_options{.thickness = 0.25f, .depth = 0.2f, .outset = true});
@@ -703,6 +793,59 @@ TEST(InsetCases, DISABLED_D4_outset_depth_moves_the_faces_taken)
     EXPECT_NONE(check_moved_planes(run, {"top"}, 0.2));
     EXPECT_NONE(check_moved_planes(run, {"s", "bottom"}, 0.0));
     EXPECT_NEAR(volume(run.result), 8.8, 1e-4);
+}
+
+// D5. Outset with depth of two faces over a fold: both move by the depth, the fold with them, and the rims stay in
+// the planes of the faces around.
+TEST(InsetCases, D5_outset_depth_over_a_fold)
+{
+    const Shape     source = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    const Facet_set facets = both(facets_of(source, "top"), facets_of(source, "s0"));
+    const Case_run  run    = inset(source, facets, Inset_faces_options{.thickness = 0.25f, .depth = 0.1f, .outset = true});
+    expect_sound(run, In_planes::no);
+    EXPECT_EQ(run.report.rim_facets.size(), 6u);
+    EXPECT_NONE(check_moved_planes(run, {"top", "s0"}, 0.1));
+    EXPECT_NONE(check_moved_planes(run, {"s1", "s2", "s3", "bottom"}, 0.0));
+    EXPECT_NEAR(volume(run.result), 2.0 * 2.1 * 2.1, 1e-4);
+}
+
+// D6. Individual mode, a face of four squares with a vertex in its middle: every vertex of the face has the one
+// depth direction of the face, and the rims are at the thickness and the depth.
+TEST(InsetCases, D6_individual_depth_of_a_divided_face)
+{
+    const Shape     source = make_four_square_plate();
+    const Facet_set facets = both(both(facets_of(source, "q0"), facets_of(source, "q1")), both(facets_of(source, "q2"), facets_of(source, "q3")));
+    const Case_run  run    = inset(source, facets, individual(0.1f, 0.1f));
+    expect_sound(run, In_planes::no);
+    EXPECT_EQ(run.report.rim_facets.size(), 8u);
+    EXPECT_NONE(check_rims(run, 0.1, 0.1));
+    EXPECT_NONE(check_moved_planes(run, {"q"}, 0.1));
+    ASSERT_EQ(run.report.depth_directions.size(), 9u);
+    for (const GEO::vec3f& direction : run.report.depth_directions) {
+        EXPECT_EQ(direction.x, 0.0f);
+        EXPECT_EQ(direction.y, 0.0f);
+        EXPECT_EQ(direction.z, 1.0f);
+    }
+}
+
+// D7. Individual mode, two divided faces that share the vertex in their middle and nothing else: it goes to the
+// point at the depth from both planes, so each face moves along its own normal.
+TEST(InsetCases, D7_individual_depth_of_two_faces_at_one_vertex)
+{
+    Shape shape;
+    shape.points = {{0, 0, 0}, {-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {0, -1, -1}, {0, 1, -1}, {0, 1, 1}, {0, -1, 1}};
+    for (int i = 0; i < 4; ++i) {
+        shape.add({0, 1 + i, 1 + ((i + 1) % 4)}, "a");
+        shape.add({0, 5 + i, 5 + ((i + 1) % 4)}, "b");
+    }
+    Facet_set all;
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        all.insert(static_cast<GEO::index_t>(f));
+    }
+    const Case_run run = inset(shape, all, individual(0.1f, 0.1f));
+    EXPECT_EQ(run.report.rim_facets.size(), 8u);
+    EXPECT_NONE(check_rims(run, 0.1, 0.1));
+    EXPECT_NONE(check_moved_planes(run, {"a", "b"}, 0.1));
 }
 
 // ============================================================ E: the room of a thickness
@@ -774,6 +917,21 @@ TEST(InsetCases, F1_fold_with_edge_rail)
     const Case_run outset  = inset(frustum, facets_of(frustum, "top"), Inset_faces_options{.edge_rail = true, .thickness = 0.25f, .outset = true});
     expect_sound(outset);
     EXPECT_NONE(check_rims(outset, 0.25));
+}
+
+// F3. Without edge rail the faces at such a vertex bend, and the result counts those vertices; none with the rail
+// and none in a flat region.
+TEST(InsetCases, F3_bent_vertices)
+{
+    const Shape     prism   = make_prism(regular(6, 1.0), 1.0, Caps::ngon);
+    const Facet_set folded  = both(facets_of(prism, "top"), facets_of(prism, "s0"));
+    const Shape     frustum = triangulated(tapered(make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon), 4, 0.5));
+    EXPECT_EQ(inset(prism, folded, Inset_faces_options{.edge_rail = true, .thickness = 0.1f}).report.bent_vertices, 0u);
+    EXPECT_EQ(inset(prism, folded, region(0.1f)).report.bent_vertices, 2u);
+    EXPECT_EQ(inset(prism, facets_of(prism, "top"), region(0.1f)).report.bent_vertices, 0u);
+    EXPECT_EQ(inset(prism, folded, individual(0.1f)).report.bent_vertices, 0u);
+    EXPECT_EQ(inset(frustum, facets_of(frustum, "top"), Inset_faces_options{.edge_rail = true, .thickness = 0.25f, .outset = true}).report.bent_vertices, 0u);
+    EXPECT_EQ(inset(frustum, facets_of(frustum, "top"), Inset_faces_options{.thickness = 0.25f, .outset = true}).report.bent_vertices, 4u);
 }
 
 // F2. Edge rail where the faces beside the fold are triangles: the flat edges are no rails, the fold is.
@@ -896,6 +1054,7 @@ TEST(InsetCases, H1_zero_and_directions)
         for (const Inset_faces_options& options : {
             region(0.05f, 0.1f), individual(0.05f, -0.1f),
             Inset_faces_options{.edge_rail = true, .thickness = 0.05f, .outset = true},
+            Inset_faces_options{.thickness = 0.05f, .depth = 0.1f, .outset = true},
             Inset_faces_options{.even_offset = false, .relative_offset = true, .thickness = 0.05f}
         }) {
             expect_fixed_topology(cases[i].first, cases[i].second, options);

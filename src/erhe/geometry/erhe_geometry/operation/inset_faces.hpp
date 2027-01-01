@@ -43,7 +43,15 @@ class Component_remap;
 //   vertex's original position), even offset scaling it by the reciprocal of
 //   its mean dot product with the tangents. A rail is an edge between facets
 //   of the fan that is not inside a face: not flat, or with a sharpness
-//   (doc/erhe/geometry.md "Flat faces").
+//   (doc/erhe/geometry.md "Flat faces"). Where the two boundary edges lie in
+//   different planes and their tangents t1, t2 have a negative dot product c
+//   (the outline turns back over a fold, as at a reflex corner of a prism top
+//   taken with one side there), no point is at the thickness from both edges:
+//   the vertex moves by (t1 + t2) / (1 - c), the exact miter at c = 0 and
+//   nothing for opposite tangents, so the rim narrows to (1 + c) / (1 - c) of
+//   the thickness at the vertex (uneven offset: that vector / sqrt(2), its
+//   ratio to even offset at c = 0). A rail with a negative dot product with
+//   either tangent leaves a face and is not taken there.
 // - one boundary edge (the fan ends at a mesh boundary edge that is not a
 //   boundary edge, boundary off): along that unsplit mesh boundary edge, so
 //   the inset stays flush with the mesh boundary; even offset scales it by the
@@ -53,13 +61,21 @@ class Component_remap;
 //   reciprocal of the mean dot product with them.
 // Relative offset further scales the direction by the mean length of the
 // fan's boundary edges at the vertex. Every scaling reciprocal is taken of a
-// cosine clamped to at least 0.1.
+// cosine clamped to at least 0.001.
 //
 // Depth moves every vertex of the region facets (the inset vertices and the
-// unsplit vertices inside the region) along the normalized sum of the normals
-// of the region facets using it, scaled by the shell factor (the reciprocal of
-// the mean dot product of that direction with those facet normals, clamped as
-// above).
+// unsplit vertices inside the region) to the point at the depth in front of
+// the planes of its faces, a face being the region facets joined across the
+// edges inside a face, with the normal of its summed vector areas: one plane
+// moves along its normal, two along the sum of their normals, three to the
+// meet of the three moved planes. The normalized sum of the normals of the
+// facets using the vertex, scaled by the shell factor (the reciprocal of the
+// mean dot product of that direction with those normals, clamped as above), is
+// taken where it is that point, and where no such point exists (four or more
+// planes without a common point; faces of several facets then count once).
+// With outset, depth moves the facets taken in place of the region: their
+// vertices get the depth directions by the same rule and no thickness
+// direction, and the region stays.
 //
 // Individual (individual on; boundary, outset and edge rail do not apply).
 // The selected facets joined across the edges inside a face (flat, without a
@@ -69,7 +85,8 @@ class Component_remap;
 // facet's two edges at the corner, with the same even and relative scaling
 // (relative: the mean length of those two edges), and depth moves it along the
 // facet normal. A face of several facets is inset as a region of its own by
-// the rules above, with every mesh boundary edge a boundary edge.
+// the rules above, with every mesh boundary edge a boundary edge; depth moves
+// it along the normal of its summed vector areas.
 //
 // Provenance. An inset vertex copies its vertex. A moved region facet keeps
 // its source facet and corners; with interpolate on, the corners at moved
@@ -99,13 +116,17 @@ public:
 
 // Destination indices. inset_vertices are every vertex of the inset facets
 // (the inset copies and, in region mode, the unsplit vertices inside the
-// region), ascending. inset_directions[i] is the thickness direction of
+// region) and, with outset, of the facets taken, ascending. inset_directions[i] is the thickness direction of
 // inset_vertices[i], already scaled by the even / relative factors (zero for an
 // unsplit vertex), and depth_directions[i] its depth direction (scaled by the
 // shell factor), so inset_vertices[i] sits at
 // origin + (thickness * inset_directions[i]) + (depth * depth_directions[i]),
 // where origin is its position with thickness and depth 0. inset_facets are the
-// moved facets, rim_facets the rim facets, both ascending.
+// moved facets, rim_facets the rim facets, both ascending. bent_vertices counts
+// the inset vertices whose fan has boundary edges in two planes and either no
+// rail taken (their facets leave their planes) or an outline that turns back
+// over the fold (the rim is narrower than the thickness there, and the facets
+// bend unless the tangents are opposite).
 class Inset_faces_result
 {
 public:
@@ -114,6 +135,7 @@ public:
     std::vector<GEO::vec3f>   depth_directions;
     std::vector<GEO::index_t> inset_facets;
     std::vector<GEO::index_t> rim_facets;
+    std::size_t               bent_vertices{0};
 };
 
 // selected_facets are source facet indices; an index that is not a facet of

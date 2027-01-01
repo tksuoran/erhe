@@ -4,11 +4,14 @@
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
+#include "erhe_geometry/selection_rule.hpp"
 
 #include <geogram/basic/geometry.h>
 #include <geogram/mesh/mesh.h>
+#include <glm/glm.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -24,8 +27,11 @@ namespace erhe::geometry::operation {
 namespace {
 
 // Even offset, edge rail and shell factors are reciprocals of cosines; a
-// cosine below this (a near-degenerate corner) is clamped to it.
-constexpr float c_min_cosine = 0.1f;
+// cosine below this (a degenerate corner) is clamped to it.
+constexpr float c_min_cosine = 0.001f;
+
+// A depth direction is at distance 1 from the planes at its vertex within this.
+constexpr double c_depth_distance_tolerance = 1.0e-6;
 
 [[nodiscard]] auto safe_normalize(const GEO::vec3f& v, const GEO::vec3f& fallback) -> GEO::vec3f
 {
@@ -41,6 +47,21 @@ constexpr float c_min_cosine = 0.1f;
 [[nodiscard]] auto reciprocal_cosine(const float cosine) -> float
 {
     return 1.0f / std::max(cosine, c_min_cosine);
+}
+
+[[nodiscard]] auto to_dvec3(const GEO::vec3f& v) -> glm::dvec3
+{
+    return glm::dvec3{v.x, v.y, v.z};
+}
+
+[[nodiscard]] auto to_vec3f(const glm::dvec3& v) -> GEO::vec3f
+{
+    return GEO::vec3f{static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
+}
+
+[[nodiscard]] auto is_one_plane(const glm::dvec3& normal_a, const glm::dvec3& normal_b) -> bool
+{
+    return is_flat_edge_angle(get_angle_degrees(normal_a, normal_b));
 }
 
 // Adds scale * src into dst, merging entries with the same source index.
@@ -89,6 +110,15 @@ public:
     GEO::index_t b{GEO::NO_INDEX};
     GEO::vec3f   tangent{0.0f, 0.0f, 0.0f};
     float        length{0.0f};
+};
+
+// A facet that depth moves, at one of its vertices.
+class Depth_use
+{
+public:
+    GEO::index_t vertex{GEO::NO_INDEX};
+    GEO::index_t face  {GEO::NO_INDEX}; // a facet of its face
+    GEO::vec3f   normal{0.0f, 0.0f, 0.0f};
 };
 
 // A vertex of the inset facets: its position with thickness and depth 0, and
@@ -157,6 +187,7 @@ public:
         result->depth_directions.clear();
         result->inset_facets.clear();
         result->rim_facets.clear();
+        result->bent_vertices = 0;
         // m_inset_vertices is keyed by scratch vertex; emit() keeps the order.
         for (const std::pair<const GEO::index_t, Inset_vertex>& entry : m_inset_vertices) {
             const GEO::index_t dst_vertex = get_emitted_vertex(entry.first);
@@ -171,6 +202,7 @@ public:
             result->inset_facets.push_back(facet_to_dst[record.facet]);
         }
         result->rim_facets.assign(m_dst_rim_facets.begin(), m_dst_rim_facets.end());
+        result->bent_vertices = m_bent_vertices;
         std::sort(result->inset_facets.begin(), result->inset_facets.end());
     }
 
@@ -245,9 +277,21 @@ private:
             m_records.clear(); // nothing moves
             return;
         }
+        // Depth moves the region; with outset the facets taken.
+        if (m_options.outset) {
+            join_faces(std::vector<GEO::index_t>(m_selected.begin(), m_selected.end()), m_face);
+        } else {
+            join_faces(m_region, m_face);
+        }
         split_boundary_vertices(0);
         move_facets();
         add_region_vertices(0);
+        if (m_options.outset) {
+            add_taken_depth_uses();
+        } else {
+            add_record_depth_uses(0);
+        }
+        compute_depth_directions();
         place_and_finish();
     }
 
@@ -341,7 +385,6 @@ private:
         for (const std::pair<const GEO::index_t, GEO::vec3f>& entry : m_split_directions) {
             m_inset_vertices[entry.first].direction = entry.second;
         }
-        compute_region_depth_directions(first_record);
     }
 
     // The fans of the region facets around vertex (see the header); every fan
@@ -458,7 +501,17 @@ private:
                     sum += edge->tangent;
                 }
                 direction = safe_normalize(sum, fan_boundary.front()->tangent);
-                bool railed = false;
+                bool is_bent = false;
+                {
+                    const glm::dvec3 first_normal = to_dvec3(m_records[fan_boundary.front()->record].normal);
+                    for (const Boundary_edge* edge : fan_boundary) {
+                        is_bent = is_bent || !is_one_plane(first_normal, to_dvec3(m_records[edge->record].normal));
+                    }
+                }
+                // The outline turns back over a fold: doc/erhe/geometry.md "Inset".
+                const float tangent_cosine = GEO::dot(fan_boundary[0]->tangent, fan_boundary[1]->tangent);
+                const bool  turns_back     = is_bent && (fan_boundary.size() == 2) && (tangent_cosine < 0.0f);
+                bool        railed         = false;
                 if (use_rails) {
                     GEO::index_t rail_edge  = GEO::NO_INDEX;
                     std::size_t  rail_count = 0;
@@ -470,12 +523,23 @@ private:
                     }
                     if (rail_count == 1) {
                         const GEO::index_t other = m_edit_mesh.get_edge_other_vertex(rail_edge, vertex);
-                        direction = safe_normalize(m_edit_mesh.get_position(other) - vertex_position, direction);
-                        railed    = true;
+                        const GEO::vec3f   along = safe_normalize(m_edit_mesh.get_position(other) - vertex_position, direction);
+                        const bool         leaves_a_face = (GEO::dot(along, fan_boundary[0]->tangent) < 0.0f) || (GEO::dot(along, fan_boundary[1]->tangent) < 0.0f);
+                        if (!turns_back || !leaves_a_face) {
+                            direction = along;
+                            railed    = true;
+                        }
                     }
                 }
-                if (m_options.even_offset || railed) {
+                if (turns_back && !railed) {
+                    // Uneven offset keeps its ratio to even offset of a square corner.
+                    direction = sum;
+                    scale     = (m_options.even_offset ? 1.0f : std::sqrt(0.5f)) / (1.0f - tangent_cosine);
+                } else if (m_options.even_offset || railed) {
                     scale = m_options.even_offset ? reciprocal_cosine(mean_cosine(direction)) : 1.0f;
+                }
+                if (is_bent && (turns_back || !railed)) {
+                    ++m_bent_vertices;
                 }
             }
             if (m_options.relative_offset) {
@@ -503,38 +567,8 @@ private:
         }
     }
 
-    // Region depth: the normalized sum of the normals of the region facets
-    // using the vertex, scaled by the shell factor.
-    void compute_region_depth_directions(const std::size_t first_record)
-    {
-        std::map<GEO::index_t, GEO::vec3f> sums;
-        for (std::size_t record_index = first_record; record_index < m_records.size(); ++record_index) {
-            const Facet_record& record = m_records[record_index];
-            for (const GEO::index_t vertex : record.moved_vertices) {
-                const std::pair<std::map<GEO::index_t, GEO::vec3f>::iterator, bool> entry = sums.try_emplace(vertex, GEO::vec3f{0.0f, 0.0f, 0.0f});
-                entry.first->second += record.normal;
-            }
-        }
-        std::map<GEO::index_t, std::pair<float, float>> cosines; // (sum, count)
-        for (std::size_t record_index = first_record; record_index < m_records.size(); ++record_index) {
-            const Facet_record& record = m_records[record_index];
-            for (const GEO::index_t vertex : record.moved_vertices) {
-                const GEO::vec3f direction = safe_normalize(sums[vertex], record.normal);
-                std::pair<float, float>& entry = cosines[vertex];
-                entry.first  += GEO::dot(direction, record.normal);
-                entry.second += 1.0f;
-            }
-        }
-        for (const std::pair<const GEO::index_t, GEO::vec3f>& entry : sums) {
-            const GEO::vec3f              direction = safe_normalize(entry.second, GEO::vec3f{0.0f, 0.0f, 0.0f});
-            const std::pair<float, float> cosine    = cosines[entry.first];
-            const float                   mean      = (cosine.second > 0.0f) ? (cosine.first / cosine.second) : 1.0f;
-            m_inset_vertices[entry.first].depth_direction = direction * reciprocal_cosine(mean);
-        }
-    }
-
-    // The facets taken, joined across the edges inside a face: m_region gets the face of every facet in a face of several.
-    void find_faces()
+    // The facets of in_set joined across the edges inside a face: out_face gets a facet of the face of each, NO_INDEX outside the set.
+    void join_faces(const std::vector<GEO::index_t>& in_set, std::vector<GEO::index_t>& out_face)
     {
         const GEO::index_t        facet_count = m_edit_mesh.get_facet_slot_count();
         std::vector<GEO::index_t> parent(facet_count);
@@ -546,25 +580,222 @@ private:
             }
             return x;
         };
-        std::vector<std::uint8_t> joined(facet_count, 0);
         for (GEO::index_t edge = 0, end = m_edit_mesh.get_edge_slot_count(); edge < end; ++edge) {
             if (!m_edit_mesh.is_edge_alive(edge)) {
                 continue;
             }
             const std::vector<GEO::index_t>& edge_facets = m_edit_mesh.get_edge(edge).facets;
-            if ((edge_facets.size() != 2) || (m_selected[edge_facets[0]] == 0) || (m_selected[edge_facets[1]] == 0) || !m_flat_edges.is_inside_face(edge)) {
+            if ((edge_facets.size() != 2) || (in_set[edge_facets[0]] == 0) || (in_set[edge_facets[0]] != in_set[edge_facets[1]]) || !m_flat_edges.is_inside_face(edge)) {
                 continue;
             }
-            joined[edge_facets[0]] = 1;
-            joined[edge_facets[1]] = 1;
             parent[find_root(edge_facets[0])] = find_root(edge_facets[1]);
+        }
+        out_face.assign(facet_count, GEO::NO_INDEX);
+        for (GEO::index_t facet = 0; facet < facet_count; ++facet) {
+            if (in_set[facet] != 0) {
+                out_face[facet] = find_root(facet);
+            }
+        }
+    }
+
+    // The facets taken, joined across the edges inside a face: m_region gets the face of every facet in a face of several.
+    void find_faces()
+    {
+        const GEO::index_t        facet_count = m_edit_mesh.get_facet_slot_count();
+        std::vector<GEO::index_t> selected(m_selected.begin(), m_selected.end());
+        join_faces(selected, m_face);
+        std::vector<GEO::index_t> face_size(facet_count, 0);
+        for (GEO::index_t facet = 0; facet < facet_count; ++facet) {
+            if (m_face[facet] != GEO::NO_INDEX) {
+                ++face_size[m_face[facet]];
+            }
         }
         m_region.assign(facet_count, 0);
         for (GEO::index_t facet = 0; facet < facet_count; ++facet) {
-            if (joined[facet] != 0) {
-                m_region[facet] = find_root(facet) + 1;
+            if ((m_face[facet] != GEO::NO_INDEX) && (face_size[m_face[facet]] > 1)) {
+                m_region[facet] = m_face[facet] + 1;
             }
         }
+    }
+
+    // Depth moves the records from first_record on; m_face holds their faces.
+    void add_record_depth_uses(const std::size_t first_record)
+    {
+        for (std::size_t record_index = first_record; record_index < m_records.size(); ++record_index) {
+            const Facet_record& record = m_records[record_index];
+            for (const GEO::index_t vertex : record.moved_vertices) {
+                m_depth_uses.push_back(Depth_use{.vertex = vertex, .face = m_face[record.facet], .normal = record.normal});
+            }
+        }
+    }
+
+    // Outset: depth moves the facets taken, whose vertices join the inset vertices.
+    void add_taken_depth_uses()
+    {
+        const GEO::index_t      facet_count = m_edit_mesh.get_facet_slot_count();
+        std::vector<GEO::vec3f> positions;
+        for (GEO::index_t facet = 0; facet < facet_count; ++facet) {
+            if (m_selected[facet] == 0) {
+                continue;
+            }
+            positions.clear();
+            for (const Edit_corner& corner : m_edit_mesh.get_facet_corners(facet)) {
+                positions.push_back(m_edit_mesh.get_position(corner.vertex));
+            }
+            const GEO::vec3f normal = compute_newell_normal(positions);
+            for (const Edit_corner& corner : m_edit_mesh.get_facet_corners(facet)) {
+                m_inset_vertices.try_emplace(corner.vertex, Inset_vertex{.origin = m_edit_mesh.get_position(corner.vertex)});
+                m_depth_uses.push_back(Depth_use{.vertex = corner.vertex, .face = m_face[facet], .normal = normal});
+            }
+        }
+    }
+
+    // The unit normal of a face from the summed vector areas of its facets (zero without area).
+    [[nodiscard]] auto get_face_normal(const GEO::index_t face) -> glm::dvec3
+    {
+        const std::map<GEO::index_t, glm::dvec3>::const_iterator found = m_face_normals.find(face);
+        if (found != m_face_normals.end()) {
+            return found->second;
+        }
+        if (m_face_members.empty()) {
+            // Facets by face, once.
+            for (GEO::index_t facet = 0, end = static_cast<GEO::index_t>(m_face.size()); facet < end; ++facet) {
+                if (m_face[facet] != GEO::NO_INDEX) {
+                    m_face_members.emplace_back(m_face[facet], facet);
+                }
+            }
+            std::sort(m_face_members.begin(), m_face_members.end());
+        }
+        glm::dvec3 sum{0.0};
+        for (
+            std::vector<std::pair<GEO::index_t, GEO::index_t>>::const_iterator i = std::lower_bound(m_face_members.begin(), m_face_members.end(), std::pair<GEO::index_t, GEO::index_t>{face, 0});
+            (i != m_face_members.end()) && (i->first == face);
+            ++i
+        ) {
+            sum += m_flat_edges.get_facet_area(i->second).vector_area;
+        }
+        const double     length = glm::length(sum);
+        const glm::dvec3 normal = (length > 0.0) ? (sum / length) : glm::dvec3{0.0};
+        m_face_normals.emplace(face, normal);
+        return normal;
+    }
+
+    // The depth direction of every vertex of m_depth_uses: doc/erhe/geometry.md "Inset".
+    void compute_depth_directions()
+    {
+        std::stable_sort(
+            m_depth_uses.begin(), m_depth_uses.end(),
+            [](const Depth_use& a, const Depth_use& b) -> bool { return a.vertex < b.vertex; }
+        );
+        std::vector<glm::dvec3> planes;
+        std::vector<GEO::index_t> faces;
+        for (std::size_t begin = 0, end = 0; begin < m_depth_uses.size(); begin = end) {
+            const GEO::index_t vertex = m_depth_uses[begin].vertex;
+            for (end = begin; (end < m_depth_uses.size()) && (m_depth_uses[end].vertex == vertex); ++end) {
+            }
+            const std::span<const Depth_use> uses{m_depth_uses.data() + begin, end - begin};
+            Inset_vertex&                    inset = m_inset_vertices[vertex];
+
+            // The normalized sum of the facet normals, scaled by the shell factor: right where the facets are symmetric.
+            GEO::vec3f sum{0.0f, 0.0f, 0.0f};
+            for (const Depth_use& use : uses) {
+                sum += use.normal;
+            }
+            const GEO::vec3f direction  = safe_normalize(sum, GEO::vec3f{0.0f, 0.0f, 0.0f});
+            float            cosine_sum = 0.0f;
+            for (const Depth_use& use : uses) {
+                cosine_sum += GEO::dot(direction, use.normal);
+            }
+            const GEO::vec3f by_facets = direction * reciprocal_cosine(cosine_sum / static_cast<float>(uses.size()));
+            // A face of individual mode moves as one, along its own normal.
+            bool is_exact = !m_options.individual;
+            for (const Depth_use& use : uses) {
+                if (!is_exact) {
+                    break;
+                }
+                is_exact = std::abs(glm::dot(to_dvec3(by_facets), to_dvec3(use.normal)) - 1.0) <= c_depth_distance_tolerance;
+            }
+            if (is_exact) {
+                inset.depth_direction = by_facets;
+                continue;
+            }
+
+            // The planes of the faces at the vertex, each once.
+            planes.clear();
+            faces.clear();
+            for (const Depth_use& use : uses) {
+                if (std::find(faces.begin(), faces.end(), use.face) != faces.end()) {
+                    continue;
+                }
+                faces.push_back(use.face);
+                const glm::dvec3 normal = get_face_normal(use.face);
+                if (normal == glm::dvec3{0.0}) {
+                    continue;
+                }
+                const bool is_known = std::any_of(planes.begin(), planes.end(), [&normal](const glm::dvec3& plane) -> bool { return is_one_plane(plane, normal); });
+                if (!is_known) {
+                    planes.push_back(normal);
+                }
+            }
+            const std::optional<glm::dvec3> point = find_point_at_unit_distance(planes);
+            if (point.has_value()) {
+                inset.depth_direction = to_vec3f(point.value());
+            } else if (planes.size() == uses.size()) {
+                inset.depth_direction = by_facets; // no face of several facets
+            } else {
+                inset.depth_direction = to_vec3f(get_scaled_sum(planes));
+            }
+        }
+    }
+
+    // The normalized sum of the normals, scaled by the shell factor.
+    [[nodiscard]] static auto get_scaled_sum(const std::vector<glm::dvec3>& normals) -> glm::dvec3
+    {
+        glm::dvec3 sum{0.0};
+        for (const glm::dvec3& normal : normals) {
+            sum += normal;
+        }
+        const double length = glm::length(sum);
+        if (!(length > 1.0e-12)) {
+            return glm::dvec3{0.0};
+        }
+        const glm::dvec3 direction = sum / length;
+        double           cosine    = 0.0;
+        for (const glm::dvec3& normal : normals) {
+            cosine += glm::dot(direction, normal);
+        }
+        cosine /= static_cast<double>(normals.size());
+        return direction / std::max(cosine, static_cast<double>(c_min_cosine));
+    }
+
+    // The point at distance 1 in front of every plane through the origin that is nearest to it, when there is one.
+    [[nodiscard]] static auto find_point_at_unit_distance(const std::vector<glm::dvec3>& normals) -> std::optional<glm::dvec3>
+    {
+        if (normals.empty()) {
+            return glm::dvec3{0.0};
+        }
+        glm::dvec3 point{0.0};
+        if (normals.size() < 3) {
+            point = get_scaled_sum(normals);
+        } else {
+            // Least squares, which is the meet of the planes when they have one.
+            glm::dmat3 a{0.0};
+            glm::dvec3 b{0.0};
+            for (const glm::dvec3& normal : normals) {
+                a += glm::outerProduct(normal, normal);
+                b += normal;
+            }
+            if (!(std::abs(glm::determinant(a)) > 1.0e-12)) {
+                return std::nullopt;
+            }
+            point = glm::inverse(a) * b;
+        }
+        for (const glm::dvec3& normal : normals) {
+            if (!(std::abs(glm::dot(point, normal) - 1.0) <= c_depth_distance_tolerance)) {
+                return std::nullopt;
+            }
+        }
+        return point;
     }
 
     void build_individual()
@@ -630,6 +861,8 @@ private:
         move_facets();
         if (first_region_record < m_records.size()) {
             add_region_vertices(first_region_record);
+            add_record_depth_uses(first_region_record);
+            compute_depth_directions();
         }
         place_and_finish();
     }
@@ -733,6 +966,11 @@ private:
     std::map<GEO::index_t, GEO::vec3f>   m_split_directions; // region inset vertex -> scaled direction
     std::map<GEO::index_t, Inset_vertex> m_inset_vertices;   // keyed by scratch vertex
     std::vector<GEO::index_t>            m_rim_facets;       // scratch facets
+    std::vector<GEO::index_t>            m_face;             // per scratch facet that depth moves: a facet of its face
+    std::vector<std::pair<GEO::index_t, GEO::index_t>> m_face_members; // (face, facet), sorted
+    std::map<GEO::index_t, glm::dvec3>   m_face_normals;
+    std::vector<Depth_use>               m_depth_uses;
+    std::size_t                          m_bent_vertices{0};
     std::set<GEO::index_t>               m_dst_rim_facets;
 };
 
