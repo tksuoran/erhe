@@ -570,11 +570,18 @@ its moved edge with a moved facet and is not looked at.
 - **The reach** (`erhe_geometry/operation/extrude_reach.hpp`). A facet taken moves into the solid where its vertices
   move against its normal: in `region` and `individual` every one below 0 and none above, in `vector` each by the side
   of its plane that the direction points to, whatever the sign (a region over a fold can move one face in and one
-  out). Every vertex of such a facet is a ray from its place along its direction. The ray is looked at against every
-  facet of the source that does not hold the vertex, and against every wall: a facet taken is where the distance puts
-  it (its plane moves along its normal, its corners along their directions), and a wall is the quad that has grown
-  from its edge by then. Where the ray goes through one of these from behind it leaves the solid, and the least such
-  distance of all rays is the reach (a panel of a box of 2 sunk: 2, the bottom; along a direction that leans 37
+  out). Three things are looked for, and the least distance of them is the reach. (1) Every vertex of such a facet is
+  a ray from its place along its direction, against every facet of the source that does not hold the vertex and
+  against every wall: a facet taken is where the distance puts it (its plane moves along its normal, its corners along
+  their directions), and a wall is the quad that has grown from its edge by then. Where the ray goes through one of
+  these from behind it leaves the solid. (2) Every vertex of a facet that stays, against the facets taken that move
+  in: the distance at which the facet gets to it, inside the outline of the face by more than the rounding (a pit 0.4
+  wide from the other side under a panel 1 wide: the corners of its floor). An edge inside a face is no outline. (3)
+  Every edge of a facet that stays, against every wall: where the edge goes through the plane of the wall, the
+  distance at which the wall has grown to that point, between its uprights (a hole behind a panel that is wider: the
+  edges of the hole; this is the edge of a floor against an edge of the rest). An edge that ends in the plane of a
+  wall or lies in it touches the wall and is none, so the sides that a whole top slides down, the walls of an older
+  pit in the same planes and a hole whose side is flush with a wall set no reach. Examples of (1): a panel of a box of 2 sunk: 2, the bottom; along a direction that leans 37
   degrees: 5 / 6, a side; a panel from each side, one over the other: 1, where they meet; a panel of the top and one
   of a side: where a corner of one floor reaches a wall of the other pit). A ray that goes through something from the
   front first started outside the solid (a vertex at a fold whose other face moves out) and reaches nothing. Facets
@@ -588,21 +595,23 @@ its moved edge with a moved facet and is not looked at.
   - **Cost.** Nothing where no facet moves in. Else a tree of boxes over the facets and walls
     (`erhe_geometry/box_tree.hpp`, as "Mesh clearance" builds), each box with the least and the most rate of its
     corners, so that a ray is tested against the box as it is at each distance; facets that move as every ray does are
-    left out (a flat sheet sunk as a whole has walls alone). Debug build, with a result asked for: a sheet of 160 x 160
-    sunk 75 ms for 67 without the reach; a box of 49686 facets, its top of 8281 sunk 110 ms for 86, 4500 single facets
-    of five of its sides sunk (18000 rays, 18000 walls) 205 ms for 139.
-  - **What it does not see.** Rays start at the vertices of the moved facets alone, so the reach is exact where a
-    vertex of a floor is the first thing to arrive: every convex solid, panels over each other, pits that meet at
-    right angles. It is late, and the result goes through the solid below it, where the rest of the solid meets a
-    floor between its vertices. The smallest example: a tube of 4 x 4 with a hole 1 wide whose wall is 1.5 behind a
-    side; a panel of that side that is wider than the hole has its corners beside the hole and reaches the far side
-    at 4, while the edges of the hole come through its floor at 1.5. The same holds for a pit that an earlier extrude
-    made from the other side and that is narrower than the panel, for the whole top of a solid that is wider above
-    than below (its corners leave the solid at once; the walls are counted as turned), and for two pits that meet
-    edge against edge at a skew angle. Of 22 thousand random panels in frusta, sunk along their normals or a leaning
-    direction, every one in a convex solid was sound at 0.98 of its reach and went through the far side at 1.02 of
-    it, and so were all but 3 of those in a star; of 2800 pairs of panels in two faces of a frustum, 850 met edge
-    against edge before the reach (none after it). `mesh_report` after the node shows such a result. Outward nothing
+    left out (a flat sheet sunk as a whole has walls alone). The facets that stay, the facets taken and the walls have
+    a tree each: rays ask all three, vertices that of the facets taken, edges that of the walls. Debug build, with a
+    result asked for: a sheet of 160 x 160 sunk 79 ms for 67 without the reach; a box of 49686 facets, its top of 8281
+    sunk 131 ms for 85, 4500 single facets of five of its sides sunk (18000 rays, 18000 walls) 224 ms for 136.
+  - **What it does not see.** The reach is exact against everything that stays, for walls whose two moved vertices
+    have parallel directions (every wall of `individual` and `vector`, and of a region away from its folds). One
+    thing is not looked for: an edge of one pit against an edge of another pit of the same extrude, both moving. Pits
+    of a box-aligned solid meet at a corner of one of them, which is seen; two pits at a skew angle meet edge against
+    edge, and the result goes through itself below the reach. The smallest example: panels in two sides of a prism
+    that are no right angle apart. Of 18 thousand random single panels in frusta, a third of them in a star and a
+    third in a solid with an older pit, sunk along their normals or a leaning direction, every one was sound at 0.98
+    of its reach and all but 2 went through something at 1.02 of it (those two have a corner of the older pit 1e-4
+    inside a wall, less than the checks see); of 2800 pairs of panels in two faces of a frustum, 900 met edge against
+    edge before the reach (none after it). `mesh_report` after the node shows such a result. The whole top of a solid
+    that is wider above than below leaves the solid at once (its walls are counted as turned) and has the reach at
+    which it is over the corners of the bottom. Where a vertex or an edge that stays is what is met, `limit_facet` is
+    the facet taken that gets to it. Outward nothing
     is looked for: parts that meet there look united, which is Boolean's work. A sheet and a solid whose facets face
     inwards have no inside and get the reach that their normals tell: mostly none.
 - `Extrude_overlap::allow` (the default) takes the distance as it is. `Extrude_overlap::clamp` at a reach stops at

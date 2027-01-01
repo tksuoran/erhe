@@ -87,7 +87,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   clamp. `get_polygon_limit()` takes a coefficient below its float rounding as zero (`c_limit_rounding`).
 - `erhe::geometry`: `Extrude_faces_result::distance_limit` of `operation::extrude_faces()` is also held by the reach of
   the faces that move into the solid: the least distance at which a vertex of one leaves the solid through another
-  facet, a facet taken where the distance puts it, or a wall. The cause is the new `Limit_cause::reach`, with the facet
+  facet, a facet taken where the distance puts it, or a wall, and at which a facet taken or a wall gets to a vertex
+  or an edge that stays. The cause is the new `Limit_cause::reach`, with the facet
   reached in `limit_facet`, and `Extrude_overlap::clamp` stops at 0.999 of a reach without a weld. New
   `erhe_geometry/box_tree.hpp` (`build_box_tree()`), which `compute_mesh_clearance()` builds its trees with.
   `doc/erhe/geometry.md` "Extrude limit".

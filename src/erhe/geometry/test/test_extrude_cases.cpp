@@ -1501,10 +1501,9 @@ public:
     int cases       {0};
     int with_reach  {0};
     int grazing     {0}; // 2 % of the reach is under 0.001 across the facet reached: the checks tell nothing
-    int bad_below   {0}; // a convex solid: not sound at 0.98 of the reach
-    int late        {0}; // a star, or two panels: not sound at 0.98, something meets a floor between its vertices
+    int bad_below   {0}; // one panel: not sound at 0.98 of the reach
+    int late        {0}; // two panels: not sound at 0.98, the pits meet edge against edge
     int pairs       {0}; // two panels, with a reach
-    int late_pairs  {0}; // of `late`
     int sound_above {0};
     int bad_clamp   {0};
 };
@@ -1524,7 +1523,7 @@ public:
 };
 
 // A panel (an inset) in a side or the top of a random frustum, whose outline is convex or a star, sunk in a random mode;
-// in one case of three a panel in each of two faces.
+// in one case of three a panel in each of two faces, and in one of three a panel in a solid that has a pit already.
 [[nodiscard]] auto make_reach_gate_case(const unsigned seed, const int s) -> Reach_gate_case
 {
     std::mt19937 rng{(seed * 104729u) + static_cast<unsigned>(s)};
@@ -1541,11 +1540,13 @@ public:
     const Shape        solid = tapered(make_prism(outline, real(0.5, 1.5), Caps::ngon), n, real(0.6, 1.3));
     const GEO::index_t face  = (!is_star && ((rng() % 3) == 0)) ? static_cast<GEO::index_t>(n) : static_cast<GEO::index_t>(rng() % n);
     // Each panel with its own thickness, so that no edges of two pits lie in one plane by construction.
-    const bool         is_pair = (rng() % 3) == 0;
+    const int          kind     = static_cast<int>(rng() % 3);
+    const bool         is_pair  = (kind == 1);
+    const bool         is_older = (kind == 2); // the first panel is sunk before the second is made
     const GEO::index_t second  = static_cast<GEO::index_t>((face + 1 + (rng() % n)) % (n + 1));
     Shape              source  = solid;
     Facet_set          panel;
-    for (const GEO::index_t taken : is_pair ? std::vector<GEO::index_t>{face, second} : std::vector<GEO::index_t>{face}) {
+    for (const GEO::index_t taken : (is_pair || is_older) ? std::vector<GEO::index_t>{face, second} : std::vector<GEO::index_t>{face}) {
         double least_edge = std::numeric_limits<double>::max();
         for (std::size_t i = 0; i < solid.facets[taken].size(); ++i) {
             least_edge = std::min(least_edge, GEO::length(solid.points[solid.facets[taken][(i + 1) % solid.facets[taken].size()]] - solid.points[solid.facets[taken][i]]));
@@ -1559,6 +1560,18 @@ public:
             return Reach_gate_case{}; // the panel keeps the index of its face
         }
         panel.insert(taken);
+        if (is_older && (taken == face)) {
+            const Extrude_faces_result report = extrude(source, panel, region(-0.01)).report;
+            if (report.limit_cause != Limit_cause::reach) {
+                return Reach_gate_case{};
+            }
+            const Case_run pit = extrude(source, panel, region(-real(0.3, 0.8) * report.distance_limit));
+            if (!get_problems(pit).empty()) {
+                return Reach_gate_case{};
+            }
+            source = pit.result;
+            panel.clear();
+        }
     }
     if (panel.empty() || !check_facets(source).empty()) {
         return Reach_gate_case{};
@@ -1582,7 +1595,6 @@ public:
         const Vec3                  direction = gate_case.direction;
         const double                sign      = gate_case.sign;
         const int                   mode      = gate_case.mode;
-        const bool                  is_star   = gate_case.is_star;
         const bool                  is_pair   = gate_case.is_pair;
         ++counts.cases;
         if (panel.empty()) {
@@ -1603,14 +1615,13 @@ public:
         const Problems    below = get_problems(extrude(source, panel, with_distance(options, sign * 0.98 * reach)));
         const Problems    above = get_problems(extrude(source, panel, with_distance(options, sign * 1.02 * reach)));
         const Case_run    clamp = extrude(source, panel, clamped(with_distance(options, sign * 1.5 * reach)));
-        Problems          stopped = (is_star || is_pair) ? Problems{} : get_problems(clamp);
+        Problems          stopped = is_pair ? Problems{} : get_problems(clamp);
         if (std::abs(std::abs(clamp.report.distance_used) - (0.999 * reach)) > (1e-5 * reach)) {
             stopped.push_back("the distance used is " + std::to_string(clamp.report.distance_used));
         }
         if (!below.empty()) {
-            if (is_star || is_pair) {
+            if (is_pair) {
                 ++counts.late;
-                counts.late_pairs += is_pair ? 1 : 0;
             } else if (counts.bad_below++ < 3) {
                 ADD_FAILURE() << "below the reach: " << what << join(below);
             }
@@ -1688,21 +1699,55 @@ TEST(ExtrudeCases, R3_taken_faces_and_their_walls)
 }
 
 // R4. Solids that turn in. A panel under a step reaches it with two of its corners; one in the outside of a tube reaches
-// the wall of the hole when it is narrower than that wall. A wider one has its corners beside the hole and reaches the
-// far side: the edges of the hole meet its floor at 1.5 and are not seen.
+// the wall of the hole when it is narrower than that wall. A wider one has its corners beside the hole: the upright edges
+// of the hole go through the walls of its pit, and the pit gets to them at 1.5, also with one wall in the plane of a
+// side of the hole, and along a direction that leans.
 TEST(ExtrudeCases, R4_steps_and_holes)
 {
-    const Shape step = with_panel(make_prism(l_outline(), 2.0, Caps::ngon), "s0", Vec2{0.125, 0.25}, Vec2{0.875, 0.75}, "panel");
-    const Shape tube = make_ring_prism(rectangle(4.0, 4.0), Outline{{1.5, 1.0}, {2.5, 1.0}, {2.5, 3.0}, {1.5, 3.0}}, 2.0);
-    const Shape slim = with_panel(tube, "s1", Vec2{0.375, 0.25}, Vec2{0.625, 0.75}, "panel");
-    const Shape wide = with_panel(tube, "s1", Vec2{0.125, 0.25}, Vec2{0.875, 0.75}, "panel");
+    const Shape step  = with_panel(make_prism(l_outline(), 2.0, Caps::ngon), "s0", Vec2{0.125, 0.25}, Vec2{0.875, 0.75}, "panel");
+    const Shape tube  = make_ring_prism(rectangle(4.0, 4.0), Outline{{1.5, 1.0}, {2.5, 1.0}, {2.5, 3.0}, {1.5, 3.0}}, 2.0);
+    const Shape slim  = with_panel(tube, "s1", Vec2{0.375, 0.25}, Vec2{0.625, 0.75}, "panel"); // y 1.5 to 2.5, the hole 1 to 3
+    const Shape wide  = with_panel(tube, "s1", Vec2{0.125, 0.25}, Vec2{0.875, 0.75}, "panel"); // y 0.5 to 3.5
+    const Shape flush = with_panel(tube, "s1", Vec2{0.25,  0.25}, Vec2{0.875, 0.75}, "panel"); // y 1 to 3.5
+    const Shape same  = with_panel(tube, "s1", Vec2{0.25,  0.25}, Vec2{0.75,  0.75}, "panel"); // y 1 to 3
     for (const Extrude_faces_options& options : {region(0.0), individual(0.0)}) {
         expect_room(step, facets_of(step, "panel"), options, -1.0, Room_of::reach);
-        expect_room(slim, facets_of(slim, "panel"), options, -1.5, Room_of::reach);
+        for (const Shape* const source : {&slim, &wide, &flush}) {
+            expect_room(*source, facets_of(*source, "panel"), options, -1.5, Room_of::reach);
+        }
+        // As wide as the hole: beyond the reach the walls lie in the sides of the hole, which the checks do not see.
+        EXPECT_NEAR(get_limit(same, facets_of(same, "panel"), with_distance(options, -0.1)), 1.5, 1e-5);
     }
     EXPECT_TRUE(facets_of(slim, "h").contains(get_report(slim, facets_of(slim, "panel"), region(-0.1)).limit_facet));
-    EXPECT_NEAR(get_limit(wide, facets_of(wide, "panel"), region(-0.1)), 4.0, 1e-5);
-    EXPECT_FALSE(get_problems(extrude(wide, facets_of(wide, "panel"), region(-2.0))).empty());
+    EXPECT_TRUE(facets_of(wide, "panel").contains(get_report(wide, facets_of(wide, "panel"), region(-0.1)).limit_facet)); // its wall
+    expect_room(wide, facets_of(wide, "panel"), along(Vec3{-1.0, 0.3, 0.0}, 0.0), 1.5 * std::sqrt(1.09), Room_of::reach);
+}
+
+// R7. What stays meets a floor between its corners. A pit 0.4 wide from below, 1 deep, and then a panel 1 wide over it:
+// the corners of the pit's floor come through the panel's at 1, also along a direction that leans. The floor of a pit
+// sunk again slides down walls in the planes of the old ones to the bottom. The whole top of a frustum that is wider
+// above than below leaves the solid at once (4 turned walls) and is over the corners of the bottom at its height.
+TEST(ExtrudeCases, R7_the_rest_against_floors)
+{
+    const Shape    both_sides = with_panel(make_panel_box(Panels::top), "bottom", Vec2{0.4, 0.4}, Vec2{0.6, 0.6}, "under");
+    const Case_run older      = extrude(both_sides, facets_of(both_sides, "under"), region(-1.0));
+    ASSERT_TRUE(get_problems(older).empty());
+    const Shape&   pitted     = older.result;
+    for (const Extrude_faces_options& options : {region(0.0), individual(0.0)}) {
+        expect_room(pitted, facets_of(pitted, "panel"), options, -1.0, Room_of::reach);
+        expect_room(pitted, facets_of(pitted, "under"), options, -1.0, Room_of::reach); // the old floor, to the top
+    }
+    expect_room(pitted, facets_of(pitted, "panel"), along(Vec3{0.2, 0.0, -1.0}, 0.0), std::sqrt(1.04), Room_of::reach);
+
+    const Shape    top_panel = make_panel_box(Panels::top);
+    const Case_run first     = extrude(top_panel, facets_of(top_panel, "panel"), region(-0.5));
+    expect_room(first.result, facets_of(first.result, "panel"), region(0.0), -1.5, Room_of::reach);
+
+    const Shape                overhang = tapered(make_prism(rectangle(2.0, 2.0), 1.0, Caps::ngon), 4, 1.5);
+    const Extrude_faces_result report   = get_report(overhang, facets_of(overhang, "top"), region(-0.1));
+    EXPECT_NEAR(report.distance_limit, 1.0, 1e-5);
+    EXPECT_EQ(report.limit_cause, Limit_cause::reach);
+    EXPECT_EQ(report.turned_wall_count, 4u);
 }
 
 // R5. What has no inside has no reach: a sheet, and a box whose facets face inwards. An open box has the reach its
@@ -1770,8 +1815,8 @@ TEST(ExtrudeCases, R6_clamp_at_the_reach)
     EXPECT_NEAR(all.distance_used, -1.0, 1e-6);
 }
 
-// G2. The gate of the reach: a random panel sunk into a random solid is sound just below the reach and through the far
-// side just above it; in a star the rest of the solid may meet the floor first, which is counted.
+// G2. The gate of the reach: a random panel sunk into a random solid, which may be a star or have an older pit, is sound
+// just below the reach and through something just above it; two panels may meet edge against edge first, which is counted.
 TEST(ExtrudeCases, G2_random_reaches)
 {
     const Reach_gate_counts counts = run_reach_gate(1, 300);

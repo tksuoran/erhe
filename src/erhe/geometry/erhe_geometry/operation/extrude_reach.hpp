@@ -27,11 +27,12 @@ class Extrude_reach
 {
 public:
     double       amount{std::numeric_limits<double>::infinity()};
-    GEO::index_t facet {GEO::NO_INDEX}; // of the source: the facet reached, or the one whose wall is reached
+    GEO::index_t facet {GEO::NO_INDEX}; // of the source: the facet reached, or the one taken that, or whose wall, meets the rest
 };
 
-// The least amount at which a moved vertex of a facet that moves against its normal leaves the solid. mesh is the copy of
-// the source with the facets detached and not yet moved; directions are by vertex of it, sign is that of the distance.
+// The least amount at which a facet that moves against its normal leaves the solid with a vertex, or gets to a vertex or
+// an edge that stays. mesh is the copy of the source with the facets detached and not yet moved; directions are by vertex
+// of it, sign is that of the distance.
 [[nodiscard]] auto get_extrude_reach(
     const Geometry&               source,
     const GEO::Mesh&              mesh,

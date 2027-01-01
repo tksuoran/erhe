@@ -89,12 +89,13 @@ a sheet of 160 x 160 quads: region 103 ms, individual 559 ms (128 thousand facet
   which a moved facet degenerates, by `get_polygon_limit()` on the facets whose corners move differently (a region over a fold:
   E1, E2). A wall shares its moved edge with such a facet and needs no test of its own. The clamp welds there with
   `weld_at_limit()`, as the inset does.
-- **Reach of sunk faces** (not local): only when the distance moves a face against its normal, a ray from every moved vertex along
-  its direction against the facets of the source that do not hold the vertex, up to the distance asked; a facet that is taken moves
-  too (E4), except in `vector`. A box tree over the facets, as `mesh_clearance.cpp` builds one, makes it `F log F` once plus
-  `log F` a ray. Exact where a moved vertex arrives first: every convex solid, panels and pits. Late where a corner of the rest of
-  the solid, or an edge across an edge, meets the floor first; that stays undetected. Outward nothing is looked for: two parts
-  that overlap outward look united, and uniting them is Boolean's work.
+- **Reach of sunk faces** (not local): only when the distance moves a face against its normal. A ray from every moved vertex along
+  its direction against the facets of the source that do not hold the vertex, the facets taken where the distance puts them (E4)
+  and the walls as they grow; every vertex that stays against the facets taken; every edge that stays against the walls. Box
+  trees over the facets that stay, the facets taken and the walls, as `mesh_clearance.cpp` builds one, make it `F log F` once plus
+  `log F` a query. Exact for everything that stays. Late where two pits of one extrude meet edge against edge at a skew angle;
+  that stays undetected. Outward nothing is looked for: two parts that overlap outward look united, and uniting them is Boolean's
+  work.
 - **Turned walls** (local, one pass over the walls, independent of the distance but for its sign): a wall must leave its edge on the
   side where the distance puts it. Seen around the edge, with the face beside it at angle 0 and the moved face at the inner angle
   `a`: out, the wall lies beyond `a`; in, between 0 and `a`. Else it lies flat on the face beside it or goes through it; in
@@ -108,8 +109,8 @@ Rejected:
   section 6 is met often. Decision 6.
 - **A test of the whole result for crossings** (`has_self_intersections()`): all pairs of triangles, and blind to a box (walls that
   pass the bottom along its edges touch it only). Gives no number to clamp to.
-- **A full contact search for the reach** (vertices of the rest against the moved facets, edges against edges): three times the
-  code for cases that are not ordinary use.
+- **Edges of one pit against edges of another, both moving**: a sweep of two segments for pits that meet at a skew angle, which
+  box-aligned solids do not have.
 - **Merging the facets of a face before the move**: holes, tags across flat edges (B3), as in the bevel and inset plans.
 
 `surface_tools` is shared with `shell()` and `mirror()`: `group_facets_at_vertex()` gains the case `face`, which they do not ask
@@ -158,7 +159,7 @@ each diff and runs section 7 before the commit. A Fable review at medium effort 
 | Individual: two faces of a fold sunk, or out of a fold that turns in; pieces divided by a sharp flat edge (B5) | the two prisms overlap or touch at any distance; uniting them is Boolean's work | walls cross or lie back to back; the same warning, which names the mode region |
 | The outline crosses a fold whose neighbour is not square to it (C3) | no single vertex keeps both walls planar | the two walls at each end are bent (0.055 at 0.25 on a hexagon); no warning (decision 7) |
 | Four or more planes at a vertex without a common point (a pyramid over a 2 x 1 rectangle: off by 0.05 to 0.07 at 0.25) | none exists | the best fit, as today |
-| The rest of the solid reaches a sunk floor with a corner or an edge first; faces that meet another part outward | section 4 | not detected; `mesh_report` or `mesh_boolean` after the node |
+| Two pits of one extrude that meet edge against edge at a skew angle; faces that meet another part outward | section 4 | not detected; `mesh_report` or `mesh_boolean` after the node |
 | Over the room of moved facets that are thin pieces of a face | the limit sees facets, as the inset's | clamped at the room of the pieces, with the warning |
 | Distance 0; normals that cancel; an edge of four faces; non-planar n-gons | by definition, or garbage in | as today: the node refuses 0 and counts vertices that stay |
 
@@ -191,5 +192,5 @@ Taken as recommended, for the user's review:
 6. A wall that lies on its neighbour or goes through it is counted and warned of, also for the whole top of a box sunk; the
    neighbours are not shortened.
 7. Bent walls where the outline crosses a fold get no warning and no second vertex.
-8. Sunk faces have a reach found with rays from the moved vertices alone; the node stops at 0.999 of it, so the
+8. Sunk faces have a reach, exact against everything that stays; the node stops at 0.999 of it, so the
    solid stays sound (a hole through it is Boolean's work). Outward contacts are not looked for.
