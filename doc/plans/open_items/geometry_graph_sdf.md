@@ -52,6 +52,13 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   it did not reach, so they stay stale until edited; re-marking them must not
   start the failing run again every frame (`adopt_evaluation_state()`).
 
+- A Graph Mesh made under an Xform (`create_graph_mesh` with `parent_id`) comes back from a save to .glb and a load as a `Typed`
+  prim and a second asset `<name>_1`. One in the scene's Scope loads right.
+- `set_node_graph_mesh` takes a node by name alone, the first of that name: give it `node_id`, as the other node tools have.
+  `delete_nodes` lists the id of a deleted Graph Mesh twice in `deleted`.
+- Flat shaded and twisted faces show faint dark stripes of shadow map self shadowing (demonstration `modifiers.json`, the twisted
+  bar); they go with `cast_shadow` off.
+
 ## Needs another platform or hardware
 
 - The headset pick path of the raymarched SDF (`Headset_view::update_id_render()`

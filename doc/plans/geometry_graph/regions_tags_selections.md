@@ -144,7 +144,7 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **D1 Modifiers**: Done, 69e5979a9 (shell, mirror) and 321197996. `erhe_geometry_tests` 506, `editor_geometry_graph_tests` 1025, smoke `every_node_type,linked_inputs,modifiers` 1624 of 1624, `kit_shape_files_verify.py` 18 and 326, all targets build.
 - **D2 Modifier demonstration and shapes**: Done, f2e62b9ee and 2e504326c. `graph_demos_verify.py` 809 of 809, `kit_shape_graph_verify.py --only-modifier` 15 of 15, `editor_level_tests` 1351.
 - **D3 Decimate**: smooth where the source shows smooth normals, edge by edge; a closed mesh stays closed at small ratios. (sonnet)
-- **F1 Demonstration scene and gallery.** `creation_28_region_workshop.py`, the gallery images of the five shapes, handed to the user to look at. (fable)
+- **F1 Demonstration scene and gallery**: Done, f7897ffcc. `scripts/creations/creation_28_region_workshop.py` (`doc/agents/creations.md`), `level_kit_gallery.py --images`. The user looks at the scene: run the script with `--windowed`.
 - **F2 Final pass.** Whole `geometry_nodes_smoke_test.py` (also `--jobs 3`), `kit_shape_graph_verify.py`, `kit_shape_files_verify.py`, `sdf_function_verify.py`, `ctest`, builds of editor, example, hello_swap, power_deluxe, bfxr; `check_doc_links.py`, `check_source_rules.py`. Then this plan is reduced to what is left, or deleted.
 
 Order: A1, A2, A3, B1, B2, B3, B4, C1, C2, C3, C4, D1, D2, F1, F2. B and C do not depend on each other; they run in sequence because one coder runs at a time.
