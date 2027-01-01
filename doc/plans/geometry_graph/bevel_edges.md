@@ -174,11 +174,10 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
    - C13 uses `planar` now: with the default options its strip crosses itself at any amount, as before.
 6. **Node, documents**: Done, 0d2040ad4. `loop_slide` is off for a new node. The library call takes 73 ms for the top rims of a plate with 100 round holes and
    187 ms for an n-gon of 1000 corners.
-   Inset Faces has faults of the same kind; it gets a plan of its own.
+   Inset Faces has faults of the same kind: [inset_faces.md](inset_faces.md).
 7. **Concave facets of a result** (defect 4), outside the bevel: the attempt's `Flat_faces` division and
    `planar_mesh.*` as a function of its own (`divide_concave_facets(geometry)`), called by the nodes' finish for what goes
-   to `geometry_part`, never inside `bevel_edges()`. `inset_faces` gets the ring-by-faces treatment in a plan of its own
-   (the attempt's `inset_faces.cpp` change is the draft).
+   to `geometry_part`, never inside `bevel_edges()`. `inset_faces` has its own plan, [inset_faces.md](inset_faces.md).
 
 Harness: steps 1 - 5 by one Fable coder each, fresh context, this plan and `test_bevel_cases.cpp` as the brief; the
 orchestrator reads each diff and runs section 7 before the commit; step 6 Opus; step 7 Fable. A Fable review at medium effort after step 5.
