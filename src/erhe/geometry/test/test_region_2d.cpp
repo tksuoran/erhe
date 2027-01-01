@@ -674,6 +674,23 @@ TEST(Region_2d, transform)
     EXPECT_EQ(region_transform(shape, {.x_axis = {1e-9, 0.0}, .y_axis = {0.0, 1e-9}}, result), Region_status::no_area);
 }
 
+// An L of two rectangles that share a part of an edge has six corners; where two names meet on a straight line there is one more point.
+TEST(Region_2d, union_keeps_a_straight_point_between_two_names_alone)
+{
+    const auto make_angle = [](const std::string& foot, const std::string& leg) -> Region_2d {
+        const auto make_part = [](const double width, const double height, const std::string& name) -> Region_2d {
+            return name.empty() ? make_rectangle(0.0, 0.0, width, height) : make_named_rectangle(0.0, 0.0, width, height, name);
+        };
+        return combine(Region_operation::union_, make_part(0.25, 0.02, foot), make_part(0.02, 0.25, leg));
+    };
+    EXPECT_EQ(make_angle({}, {}).get_points().size(), 6u);
+    EXPECT_EQ(make_angle("angle", "angle").get_points().size(), 6u);
+    const Region_2d named = make_angle("foot", "leg");
+    EXPECT_EQ(named.get_points().size(), 7u);
+    EXPECT_EQ(get_name_at(named, {0.0, 0.01}), "foot"); // of both: the first operand's
+    EXPECT_EQ(get_name_at(named, {0.0, 0.135}), "leg");
+}
+
 TEST(Region_2d, names_through_booleans)
 {
     const Region_2d a = make_rectangle(0.0, 0.0, 4.0, 2.0, {"a.bottom", "a.right", "a.top", "a.left"});

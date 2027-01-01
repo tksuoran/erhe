@@ -61,6 +61,30 @@ using erhe::geometry::operation::Mesh_axis;
     return result;
 }
 
+// An outline in (x, y), counter-clockwise, as the front and the back of a solid 1 thick along z: two facets that need not be convex.
+[[nodiscard]] auto make_profile_solid(const std::vector<glm::vec2>& outline) -> std::unique_ptr<Geometry>
+{
+    std::unique_ptr<Geometry> geometry = std::make_unique<Geometry>("profile");
+    GEO::Mesh&                mesh     = geometry->get_mesh();
+    const GEO::index_t        count    = static_cast<GEO::index_t>(outline.size());
+    mesh.vertices.set_single_precision();
+    mesh.vertices.create_vertices(2 * count);
+    const GEO::index_t front = mesh.facets.create_polygon(count);
+    const GEO::index_t back  = mesh.facets.create_polygon(count);
+    for (GEO::index_t i = 0; i < count; ++i) {
+        erhe::geometry::set_pointf(mesh.vertices, i,         GEO::vec3f{outline[i].x, outline[i].y, 1.0f});
+        erhe::geometry::set_pointf(mesh.vertices, i + count, GEO::vec3f{outline[i].x, outline[i].y, 0.0f});
+        mesh.facets.set_vertex(front, i, i);
+        mesh.facets.set_vertex(back,  i, (count - 1 - i) + count);
+    }
+    for (GEO::index_t i = 0; i < count; ++i) {
+        const GEO::index_t next = (i + 1) % count;
+        mesh.facets.create_quad(i, i + count, next + count, next);
+    }
+    geometry->process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});
+    return geometry;
+}
+
 } // anonymous namespace
 
 TEST(Slice, planes_cut_every_facet_that_crosses_them)
@@ -77,6 +101,61 @@ TEST(Slice, planes_cut_every_facet_that_crosses_them)
     EXPECT_TRUE(get_report(result).closed);
     EXPECT_NEAR(get_report(result).volume.value_or(0.0), 4.0, 1.0e-5);
     EXPECT_FALSE(result.get_mesh().facets.attributes().is_defined("slice_source_facet"));
+}
+
+TEST(Slice, facets_that_are_not_convex)
+{
+    class Case
+    {
+    public:
+        const char*            name;
+        std::vector<glm::vec2> outline;
+        Mesh_axis              axis;
+        std::vector<double>    positions;
+        std::size_t            front_pieces; // of the outline
+    };
+    const std::vector<glm::vec2> angle{{0.0f, 0.0f}, {3.0f, 0.0f}, {3.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 3.0f}, {0.0f, 3.0f}};
+    // A back 1 high with three teeth; the last one is a point.
+    const std::vector<glm::vec2> comb{
+        {0.0f, 0.0f}, {5.0f, 0.0f}, {5.0f, 1.0f}, {4.5f, 3.0f}, {4.0f, 1.0f}, {3.0f, 1.0f}, {3.0f, 3.0f}, {2.0f, 3.0f}, {2.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 2.0f}, {0.0f, 2.0f}
+    };
+    for (const Case& c : {
+        Case{"angle, through the leg",          angle, Mesh_axis::y, {2.0},                2},
+        Case{"angle, along an edge",            angle, Mesh_axis::y, {1.0},                2}, // from a corner, where the outline turns inward
+        Case{"angle, along the other edge",     angle, Mesh_axis::x, {1.0},                2},
+        Case{"angle, several planes",           angle, Mesh_axis::x, {0.5, 1.0, 2.0},      4},
+        Case{"comb, through three teeth",       comb,  Mesh_axis::y, {1.5},                4},
+        Case{"comb, through two teeth",         comb,  Mesh_axis::y, {2.5},                3},
+        Case{"comb, at the roots",              comb,  Mesh_axis::y, {1.0},                4},
+        Case{"comb, at the end of a tooth",     comb,  Mesh_axis::y, {2.0},                3},
+        Case{"comb, all of them",               comb,  Mesh_axis::y, {0.5, 1.0, 1.5, 2.0, 2.5}, 12},
+        Case{"comb, upright through the point", comb,  Mesh_axis::x, {4.5},                2},
+        Case{"comb, upright along the teeth",   comb,  Mesh_axis::x, {1.0, 2.0, 3.0, 4.0}, 5}
+    }) {
+        SCOPED_TRACE(c.name);
+        const std::unique_ptr<Geometry>         solid = make_profile_solid(c.outline);
+        Geometry                                result{"sliced"};
+        erhe::geometry::operation::Slice_result report;
+        erhe::geometry::operation::slice(*solid, result, c.axis, c.positions, &report);
+        EXPECT_TRUE(get_report(result).closed);
+        EXPECT_EQ(get_report(result).facet_without_area_count, 0u);
+        EXPECT_NEAR(get_report(result).volume.value_or(0.0), get_report(*solid).volume.value_or(1.0), 1.0e-5);
+        EXPECT_NEAR(get_report(result).area, get_report(*solid).area, 1.0e-5);
+        EXPECT_EQ(std::ranges::count(report.source_facets, GEO::index_t{0}), static_cast<std::ptrdiff_t>(c.front_pieces));
+        EXPECT_EQ(std::ranges::count(report.source_facets, GEO::index_t{1}), static_cast<std::ptrdiff_t>(c.front_pieces));
+        for (const GEO::index_t facet : result.get_mesh().facets) {
+            for (const double position : c.positions) {
+                bool has_below = false;
+                bool has_above = false;
+                for (const GEO::index_t corner : result.get_mesh().facets.corners(facet)) {
+                    const double height = get_pointf(result.get_mesh().vertices, result.get_mesh().facet_corners.vertex(corner))[static_cast<int>(c.axis)];
+                    has_below = has_below || (height < (position - 1.0e-5));
+                    has_above = has_above || (height > (position + 1.0e-5));
+                }
+                EXPECT_FALSE(has_below && has_above) << "facet " << facet << " at " << position;
+            }
+        }
+    }
 }
 
 TEST(Deform_simple, twist_keeps_the_mesh_closed_and_its_volume)

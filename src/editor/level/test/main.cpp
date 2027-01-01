@@ -4,6 +4,7 @@
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_graph/graph_log.hpp"
 #include "erhe_item/item_log.hpp"
+#include "erhe_log/log.hpp"
 #include "erhe_property/property_log.hpp"
 #include "erhe_scene/scene_log.hpp"
 
@@ -16,9 +17,8 @@
 void initialize_test_logging()
 {
     GEO::initialize(GEO::GEOGRAM_INSTALL_NONE);
-    erhe::geometry::log_geometry = spdlog::default_logger();
-    erhe::geometry::log_geogram  = spdlog::default_logger();
-    erhe::geometry::log_operation = spdlog::default_logger();
+    erhe::log::initialize_log_sinks();
+    erhe::geometry::initialize_logging(); // all of them: a kit shape can hold any node of the geometry graph
     erhe::file::log_file           = spdlog::default_logger();
     erhe::graph::log_graph         = spdlog::default_logger();
     erhe::item::log                = spdlog::default_logger();

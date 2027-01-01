@@ -157,6 +157,8 @@ name:
 
 - An input edge that was cut gives its name to all of its parts, in whichever direction the result walks them.
 - A result edge that lies on several input edges one after the other is cut between two names, and is one edge where the names are equal.
+  So an L made of two rectangles has six points when both have the same name or none, and seven when they are `foot` and `leg`: the point
+  on the straight line is where the name changes, and a solid of the region has a face for each name there.
 - Where input edges lie on each other, one with a name wins over one without, and then the first operand over the second.
 - An edge that snapped counts as the edge it became, so edges of both operands along one line still lie on each other.
 - An edge whose end is a rounded crossing takes the closest input edge, within 2 units.
