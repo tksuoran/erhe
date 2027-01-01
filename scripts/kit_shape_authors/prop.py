@@ -1335,8 +1335,7 @@ def bevelled_region_solid(shape, position, solid, rims, width, **edges):
     both."""
     x, y = position
     mesh = shape.part_node("part_to_geometry", (x, y), {"part": solid})
-    # No slide: it would follow the edges inside a flat end, which no one sees, and leave the bevel uneven.
-    bevelled = shape.part_node("bevel_edges", (x + 340, y), {"geometry": mesh, "selection": rims, "width": width}, loop_slide=False)
+    bevelled = shape.part_node("bevel_edges", (x + 340, y), {"geometry": mesh, "selection": rims, "width": width})
     others = shape.part_node("select_combine", (x + 340, y + 560), {"a": rims}, operation="not")
     parts = []
     for row, (dropped, triangles) in enumerate(((rims, False), (others, True))):
@@ -1517,7 +1516,7 @@ def author_bracket(editor):
     meet = shape.part_node("select_between", (3100, 620), {"a": sides, "b": sides})
     corners = shape.part_node("select_sharp", (3100, 860), {}, angle=60.0)
     edges = shape.part_node("select_combine", (3440, 620), {"a": meet, "b": corners}, operation="and")
-    bevelled = shape.part_node("bevel_edges", (3440, 0), {"geometry": mesh, "selection": edges, "width": sizes["chamfer"]}, loop_slide=False)
+    bevelled = shape.part_node("bevel_edges", (3440, 0), {"geometry": mesh, "selection": edges, "width": sizes["chamfer"]})
 
     # The cutters: for each hole a slot through the foot and a round hole through the leg, made of regions as the bracket is.
     with shape.for_each((2760, 1300), "Holes", "extrude_region", holes, **sizes.take("hole", "hole_radius", "hole_chord", "slot", "slot_z", "hole_y", "cut_low",

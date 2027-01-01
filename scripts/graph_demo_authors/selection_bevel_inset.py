@@ -62,7 +62,7 @@ def author_selection_bevel_inset(editor):
     demo.link(sharp, corners, "b")
 
     def bevel(position, source, selection):
-        node = demo.add("bevel_edges", position, loop_slide=False)  # the rims stay even: a slide would follow the edges inside the flat top
+        node = demo.add("bevel_edges", position)
         for link, pin in ((source, "geometry"), (selection, "selection"), (width, "width")):
             demo.link(link, node, pin)
         return node

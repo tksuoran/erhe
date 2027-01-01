@@ -491,14 +491,91 @@ TEST(Selection_consumers, edges_that_a_bevel_does_not_take)
     const std::size_t    edges  = test.get_edges(rim, *test.get_mesh(open)).size();
     Geometry_graph_node& none   = test.add("bevel_edges", json::object(), {{"geometry", &open}, {"selection", &rim}});
     EXPECT_EQ(test.get_mesh(none), test.get_mesh(open));
-    const std::string reason = "selected edges are not bevelled: a bevel takes no edge at the boundary of the mesh or of more than two faces, and none at a vertex whose faces make no fan";
-    EXPECT_EQ(test.get_warnings(none), (Texts{std::to_string(edges) + " of " + std::to_string(edges) + " " + reason}));
+    const std::string count  = std::to_string(edges);
+    const std::string reason = " selected edges are not bevelled: " + count + " at the boundary of the mesh";
+    EXPECT_EQ(test.get_warnings(none), (Texts{count + " of " + count + reason}));
     // The edges of the bottom and of the rim: those of the bottom are bevelled.
     Geometry_graph_node& part = test.add("bevel_edges", {{"width", 0.05f}}, {{"geometry", &open}, {"selection", &rim}, {"selection", &test.add("select_tag", {{"tag", "bottom"}})}});
     EXPECT_NE(test.get_mesh(part), test.get_mesh(open));
     ASSERT_EQ(test.get_warnings(part).size(), 1u);
     EXPECT_TRUE(test.get_warnings(part)[0].ends_with(reason));
     EXPECT_EQ(get_report(*test.get_mesh(part)).boundary_edge_count, get_report(*test.get_mesh(open)).boundary_edge_count);
+
+    // A box and its mirror image share an upright edge, whose ends are in two fans of faces.
+    Geometry_graph_node& joined = test.add("mirror", {{"point", {0.5f, 0.0f, 0.5f}}, {"normal", {1.0f, 0.0f, 1.0f}}}, {{"geometry", &box}});
+    Geometry_graph_node& up     = test.add("select_slope");
+    Geometry_graph_node& walls  = test.add("select_between", json::object(), {{"a", &up}, {"b", &up}});
+    Geometry_graph_node& edge   = test.add("bevel_edges", {{"width", 0.05f}}, {{"geometry", &joined}, {"selection", &walls}});
+    EXPECT_EQ(test.get_warnings(edge), (Texts{"2 of 14 selected edges are not bevelled: 2 of more than two faces"}));
+    Geometry_graph_node& all    = test.add("bevel_edges", {{"width", 0.05f}}, {{"geometry", &joined}});
+    EXPECT_EQ(test.get_warnings(all), (Texts{"10 of 46 selected edges are not bevelled: 2 of more than two faces, 8 at a vertex whose faces make no single fan"}));
+}
+
+TEST(Selection_consumers, width_of_a_bevel_is_limited)
+{
+    Selection_graph      test;
+    Geometry_graph_node& outline = test.add("region_rectangle", {{"size_x", 2.0f}, {"size_y", 1.0f}});
+    Geometry_graph_node& solid   = test.add("extrude_region", {{"axis", "y"}, {"front", 0.5f}, {"back", 0.0f}}, {{"region", &outline}});
+    Geometry_graph_node& plate   = test.add("part_to_geometry", json::object(), {{"part", &solid}});
+    Geometry_graph_node& top     = test.add("select_tag");
+    // The height of 0.5 is the least there is: the sides are used up, and the solid stays closed.
+    Geometry_graph_node& below   = test.add("bevel_edges", {{"width", 0.49f}}, {{"geometry", &plate}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(below), Texts{});
+    Geometry_graph_node& above   = test.add("bevel_edges", {{"width", 0.75f}}, {{"geometry", &plate}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(above), (Texts{"The width 0.75 is limited to 0.5, where an edge 0.5 long is used up"}));
+    EXPECT_TRUE(get_report(*test.get_mesh(above)).closed);
+    EXPECT_EQ(above.get_evaluation_problem(), "");
+    // The number in the warning is a width with room.
+    Geometry_graph_node& uprights = test.add("select_between", json::object(), {{"a", &test.add("select_tag", {{"tag", "side"}})}, {"b", &test.add("select_tag", {{"tag", "side"}})}});
+    Geometry_graph_node& corners  = test.add("bevel_edges", {{"width", 0.1f}}, {{"geometry", &plate}, {"selection", &uprights}});
+    Geometry_graph_node& between  = test.add("select_between", json::object(), {{"a", &top}, {"b", &test.add("select_tag", {{"tag", "side"}})}});
+    Geometry_graph_node& rim      = test.add("bevel_edges", {{"width", 0.1f}}, {{"geometry", &corners}, {"selection", &between}});
+    EXPECT_EQ(test.get_warnings(rim), (Texts{"The width 0.1 is limited to 0.05, where an edge 0.1414 long is used up"}));
+    Geometry_graph_node& named    = test.add("bevel_edges", {{"width", 0.0499f}}, {{"geometry", &corners}, {"selection", &between}});
+    EXPECT_EQ(test.get_warnings(named), Texts{});
+    // With the short edges of the bevelled corners the top has room for the width.
+    Geometry_graph_node& whole    = test.add("bevel_edges", {{"width", 0.1f}}, {{"geometry", &corners}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(whole), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(whole)).closed);
+}
+
+// A file holds the value, so an older graph keeps its slide.
+TEST(Selection_consumers, bevel_slides_only_when_told)
+{
+    Selection_graph test;
+    json            fresh;
+    test.add("bevel_edges").write_parameters(fresh);
+    EXPECT_EQ(fresh.at("loop_slide"), false);
+    json stored;
+    test.add("bevel_edges", {{"loop_slide", true}}).write_parameters(stored);
+    EXPECT_EQ(stored.at("loop_slide"), true);
+}
+
+// Three edges in a row use up a tetrahedron: one face is left at the limit.
+TEST(Selection_consumers, bevel_that_uses_up_a_solid_is_refused)
+{
+    Selection_graph      test;
+    Geometry_graph_node& cone = test.add("mesh_cone", {{"slices", 3}, {"stacks", 1}});
+    ASSERT_EQ(get_report(*test.get_mesh(cone)).facet_count, 4u);
+    std::vector<Geometry_graph_node*> sides;
+    for (const float degrees : {60.0f, 180.0f, 300.0f}) {
+        const float turn = glm::radians(degrees);
+        sides.push_back(&test.add("select_normal", {{"direction", {0.0f, std::cos(turn), std::sin(turn)}}, {"tolerance", 50.0f}}));
+        ASSERT_EQ(test.get_facets(*sides.back(), *test.get_mesh(cone)).size(), 1u);
+    }
+    Geometry_graph_node& base   = test.add("select_normal", {{"direction", {1.0f, 0.0f, 0.0f}}, {"tolerance", 1.0f}}); // the cone lies along x
+    Geometry_graph_node& first  = test.add("select_between", json::object(), {{"a", &base}, {"b", sides[0]}});
+    Geometry_graph_node& second = test.add("select_between", json::object(), {{"a", &base}, {"b", sides[1]}});
+    Geometry_graph_node& third  = test.add("select_between", json::object(), {{"a", sides[1]}, {"b", sides[2]}});
+    const Links          links  = {{"geometry", &cone}, {"selection", &first}, {"selection", &second}, {"selection", &third}};
+    Geometry_graph_node& narrow = test.add("bevel_edges", {{"width", 0.01f}}, links);
+    EXPECT_EQ(test.get_warnings(narrow), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(narrow)).closed);
+    Geometry_graph_node& wide   = test.add("bevel_edges", {{"width", 5.0f}}, links);
+    const std::string    reason = "The width 5 is too much: at 0.7984, the most there is room for, no closed mesh is left. Take less";
+    EXPECT_EQ(test.get_warnings(wide), Texts{reason});
+    EXPECT_FALSE(wide.get_output(0).has_value());
+    EXPECT_EQ(wide.get_evaluation_problem(), reason);
 }
 
 TEST(Selection_consumers, inset_faces)

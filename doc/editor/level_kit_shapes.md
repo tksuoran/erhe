@@ -3268,7 +3268,7 @@ count has a root) and a face of `thickness` (+y, over the spoke on +x).
 - The region is the toothed outline less the windows and the bore, extruded
   along y. `select_tag` `top` takes, as edges, the rims of the upper end: of
   the teeth, of each window and of the bore. `bevel_edges` bevels them, one
-  segment, without slide.
+  segment.
 - The bevel moves corners of the convex faces of the upper end, so these go
   through `triangulate` apart from the other faces, and a `weld` makes one skin
   of both (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").

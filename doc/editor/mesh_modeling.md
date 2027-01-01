@@ -196,7 +196,12 @@ at a vertex with three or more beveled edges the corner is filled by the
 cutoff patch (a centre facet at the profiles' middle samples, triangles and
 quads toward each corner). Blender's adjacent-pattern grid patch (ADJ),
 offset adjustment, vertex bevel and miters remain for M13b; the tool does
-not clamp the amount (`doc/erhe/geometry.md` "Bevel limit").
+not clamp the amount (`doc/erhe/geometry.md` "Bevel limit") and gives the
+edges between two beveled ones one common vertex (`Bevel_between::one_vertex`).
+An edge inside a flat face that is not selected is no edge for the bevel, so a
+triangulated mesh gets the bevel of the same mesh with whole faces ("Flat
+faces" there). A bevel runs through a vertex in the middle of a crease between
+two faces, also where only two edges meet.
 The rules are in `erhe_geometry/operation/bevel_edges.hpp` and
 `doc/erhe/geometry.md`.
 

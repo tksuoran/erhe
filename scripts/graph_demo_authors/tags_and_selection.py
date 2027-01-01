@@ -84,7 +84,7 @@ def author_tags_and_selection(editor):
     rim = demo.add("select_between", (c[5], 590))
     demo.link(top, rim, "a")
     demo.link(side, rim, "b")
-    bevelled = demo.add("bevel_edges", (c[6], 0), loop_slide=False)
+    bevelled = demo.add("bevel_edges", (c[6], 0))
     for source, pin in ((mesh, "geometry"), (rim, "selection"), (bevel, "width")):
         demo.link(source, bevelled, pin)
 

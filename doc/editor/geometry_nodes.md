@@ -882,17 +882,33 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
 
 | Node | Selection | Parameters |
 |---|---|---|
-| `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (true) |
+| `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (false) |
 | `inset_faces` | faces; no link: all | `thickness` (0.1, 0 or more), `depth` (0, negative sinks the faces), `mode` (`region`: one rim around the faces together; `individual`: a rim in each face), `even_offset` (true), `relative_offset` (false), `boundary` (true), `edge_rail` (false), `outset` (false); the last three are of `region` alone. `thickness` and `depth` are not both 0 |
 | `delete_faces` | faces; a link is needed, as all faces would be the whole mesh | none |
 | `extrude_faces` | faces; no link: all | `distance` (0.1, not 0; negative sinks the faces), `mode` (`region`: along the normals, the faces together; `individual`: each along its own normal; `vector`: along `direction`, the faces together), `direction` (0, 1, 0, of any length) |
 | `set_material` | faces; no link: all | `slot` (0, 0 to 15) |
 | `set_crease` | edges; no link: all but the flat ones | `sharpness` (1, 0 to 100; 0 takes the crease away) |
 
-- **Bevel**: an edge at the boundary of the mesh, of more than two faces, or at a vertex whose faces make no fan is left as it is; the node
-  warns with the counts, and gives the input mesh on when it bevels nothing. The new faces have the tag `bevel`.
+- **Bevel**: the new faces have the tag `bevel`. Every face of the input stays in its plane (`Bevel_between::planar`).
+  - An edge inside a flat face, as triangulation leaves it, changes nothing: the bevel is that of the solid with whole faces
+    (`doc/erhe/geometry.md` "Flat faces").
+  - The width stops where an edge or a face is used up (`Bevel_overlap::clamp`, `doc/erhe/geometry.md` "Bevel limit"), with a warning:
+    `The width 0.1 is limited to 0.05, where an edge 0.1414 long is used up`, or `where face 12 of the input has no room left`, its index
+    in the spreadsheet of the input mesh. A width up to the number named has room. A bevel that leaves no closed mesh of a closed one, as a
+    solid used up as a whole, is refused.
+  - To bevel the upright edges and the top rim of a solid: both in one node, or the uprights first and then `select_tag` `top`. The bevelled
+    uprights leave a short edge at each corner of the top, 1.41 widths at a right angle, which the tag takes too. `select_between` `top` and
+    `side` leaves these short edges out, so the bevels from both sides run into them, and the width is limited to what they have room for: half
+    of the first width at a right angle, 0.43 of it at the corners of a hexagon.
+  - An edge at the boundary of the mesh, of more than two faces, between two faces that are turned opposite ways, or at a vertex whose faces make no single fan
+    stays as it is. The node warns with the count of each kind, and gives the input mesh on when it bevels nothing.
+  - `loop_slide` matters where one edge that is not bevelled lies between two bevelled ones and the sides slope differently
+    (`doc/erhe/geometry.md` "Bevel corners"). Off, each bevel has the width asked and is flat, and a triangle closes the corner. On, the corner is
+    one vertex, with fewer faces along a curved rim that is cut at an angle, but the bevel faces twist and their width is off.
 - **Inset**: the new faces have the tag `rim` beside those of the face they lie in. A region without an outline, such as every face of a
   closed mesh, gives the input mesh on with a warning. The corner normals of the input are kept where `depth` is 0.
+  The mode `region` has an even rim across the edges inside a flat face. `individual` takes each piece of a divided face as a face of its own: a
+  triangulated side gets a rim in every triangle, and thin triangles fold.
 - **Delete** takes the faces and the vertices no face is left to use, and leaves the mesh open. Every face gives an empty mesh and a warning.
 - **Extrude**: the faces move, and side faces with the tag `side` join them to what stays. In the mode `region` each face keeps the distance from
   where it was, also around corners, up to 10 times the distance at a sharp one. A closed mesh stays closed and an open one
@@ -906,7 +922,7 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
   mesh, such as bevel, inset, subdivide and boolean, drop them. The tags stay through these: set the materials last, by tag.
 - **Crease**: how many steps of a Catmull-Clark `subdivide` keep the edge sharp, a fraction blends (`doc/erhe/subdivision_crease_edges.md`). Edges not
   taken keep their sharpness. Sqrt3 does not read it, and at the boundary of a mesh it changes nothing.
-- A width, thickness or distance too large for the faces makes them cross each other. The nodes do not clamp it.
+- A thickness or distance too large for the faces makes them cross each other. The nodes do not clamp it.
 
 ### Modifiers
 

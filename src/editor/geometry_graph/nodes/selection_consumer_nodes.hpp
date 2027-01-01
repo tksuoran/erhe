@@ -28,7 +28,7 @@ private:
         int                                          segments   {1};
         float                                        profile    {0.5f};
         erhe::geometry::operation::Bevel_offset_type offset_type{erhe::geometry::operation::Bevel_offset_type::offset};
-        bool                                         loop_slide {true};
+        bool                                         loop_slide {false}; // doc/editor/geometry_nodes.md "Nodes that change a selection"
     };
 
     [[nodiscard]] auto check_values() const -> std::string override;

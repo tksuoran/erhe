@@ -1044,7 +1044,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"region_transform", {{"x", 1.0f}, {"y", 2.0f}, {"rotation", 30.0f}, {"scale_x", 2.0f}, {"scale_y", 0.5f}, {"mirror", "y"}}},
         {"region_simplify",  {{"tolerance", 0.5f}}},
         {"tag_faces",        {{"tag", "left wall"}}},
-        {"bevel_edges",      {{"width", 0.25f}, {"segments", 3}, {"profile", 0.75f}, {"width_type", "width"}, {"loop_slide", false}}},
+        {"bevel_edges",      {{"width", 0.25f}, {"segments", 3}, {"profile", 0.75f}, {"width_type", "width"}, {"loop_slide", true}}},
         {"inset_faces",      {{"thickness", 0.25f}, {"depth", -0.5f}, {"mode", "individual"}, {"even_offset", false}, {"relative_offset", true}, {"boundary", false}, {"edge_rail", true}, {"outset", true}}},
         {"delete_faces",     nlohmann::json::object()},
         {"extrude_faces",    {{"distance", -0.25f}, {"mode", "vector"}, {"direction", {1.0f, 2.0f, 3.0f}}}},

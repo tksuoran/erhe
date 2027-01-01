@@ -7,6 +7,7 @@
 
 #include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/mesh_report.hpp"
 #include "erhe_geometry/operation/dissolve.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/inset_faces.hpp"
@@ -18,17 +19,24 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <set>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace editor {
 
 using erhe::geometry::Geometry;
 using erhe::geometry::Selection_form;
+using erhe::geometry::operation::Bevel_between;
+using erhe::geometry::operation::Bevel_limit_cause;
 using erhe::geometry::operation::Bevel_offset_type;
+using erhe::geometry::operation::Bevel_overlap;
 using erhe::geometry::operation::Extrude_mode;
 
 namespace {
@@ -96,6 +104,82 @@ auto Bevel_edges_node::check_values() const -> std::string
     return check_fields(get_used());
 }
 
+namespace {
+
+// Down to four digits, so that the width a warning names is one with room.
+[[nodiscard]] auto describe_room(const float limit) -> std::string
+{
+    const double step = std::pow(10.0, std::floor(std::log10(static_cast<double>(limit))) - 3.0);
+    return fmt::format("{:.4g}", std::floor(static_cast<double>(limit) / step) * step);
+}
+
+[[nodiscard]] auto describe_limit(const erhe::geometry::operation::Bevel_edges_result& report, const float width) -> std::string
+{
+    const std::string place = (report.limit_cause == Bevel_limit_cause::edge)
+        ? fmt::format("an edge {:.4g} long is used up", report.limit_edge_length)
+        : fmt::format("face {} of the input has no room left", report.limit_facet);
+    return fmt::format("The width {:.4g} is limited to {}, where {}", width, describe_room(report.amount_limit), place);
+}
+
+// Why bevel_edges() left edges out: what is wrong at the edge itself, else at one of its ends.
+[[nodiscard]] auto describe_skipped_edges(const GEO::Mesh& mesh, const std::set<std::pair<GEO::index_t, GEO::index_t>>& edges, const std::size_t beveled_count) -> std::string
+{
+    class Uses
+    {
+    public:
+        std::size_t forward {0};
+        std::size_t backward{0};
+    };
+    std::map<std::pair<GEO::index_t, GEO::index_t>, Uses> uses;
+    for (const std::pair<GEO::index_t, GEO::index_t>& edge : edges) {
+        uses.emplace(std::minmax(edge.first, edge.second), Uses{});
+    }
+    for (const GEO::index_t facet : mesh.facets) {
+        const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+        for (GEO::index_t i = 0; i < corner_count; ++i) {
+            const GEO::index_t from = mesh.facets.vertex(facet, i);
+            const GEO::index_t to   = mesh.facets.vertex(facet, (i + 1) % corner_count);
+            const auto         use  = uses.find(std::minmax(from, to));
+            if (use != uses.end()) {
+                ++((from < to) ? use->second.forward : use->second.backward);
+            }
+        }
+    }
+    std::size_t boundary_count = 0;
+    std::size_t crowded_count  = 0;
+    std::size_t opposed_count  = 0;
+    for (const auto& [edge, use] : uses) {
+        const std::size_t face_count = use.forward + use.backward;
+        boundary_count += (face_count == 1) ? 1 : 0;
+        crowded_count  += (face_count > 2) ? 1 : 0;
+        opposed_count  += ((face_count == 2) && (use.forward != use.backward)) ? 1 : 0;
+    }
+    const std::size_t        skipped_count = edges.size() - beveled_count;
+    const std::size_t        fan_count     = skipped_count - (boundary_count + crowded_count + opposed_count);
+    std::vector<std::string> reasons;
+    for (const auto& [count, reason] : {
+        std::pair{boundary_count, "at the boundary of the mesh"},
+        std::pair{crowded_count,  "of more than two faces"},
+        std::pair{opposed_count,  "between two faces that are turned opposite ways"},
+        std::pair{fan_count,      "at a vertex whose faces make no single fan"}
+    }) {
+        if (count > 0) {
+            reasons.push_back(fmt::format("{} {}", count, reason));
+        }
+    }
+    return fmt::format("{} of {} selected edges are not bevelled: {}", skipped_count, edges.size(), fmt::join(reasons, ", "));
+}
+
+[[nodiscard]] auto is_closed(const Geometry& geometry) -> bool
+{
+    erhe::geometry::Mesh_report_scratch scratch;
+    erhe::geometry::Mesh_report         report;
+    erhe::geometry::compute_mesh_report(geometry, scratch, report);
+    return report.closed;
+}
+
+} // anonymous namespace
+
 auto Bevel_edges_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
 {
     const Fields                                              used = get_used();
@@ -104,20 +188,36 @@ auto Bevel_edges_node::make(const Geometry& source, const Taken_elements& taken)
     erhe::geometry::operation::Bevel_edges_result             report;
     erhe::geometry::operation::bevel_edges(
         source, *result, edges,
-        {.offset_type = used.offset_type, .amount = used.width, .loop_slide = used.loop_slide, .segments = used.segments, .profile = used.profile},
+        {
+            .offset_type = used.offset_type,
+            .amount      = used.width,
+            .loop_slide  = used.loop_slide,
+            .segments    = used.segments,
+            .profile     = used.profile,
+            .overlap     = Bevel_overlap::clamp,
+            .between     = Bevel_between::planar
+        },
         &report
     );
     Made made;
     if (report.beveled_edges < edges.size()) {
-        made.warnings.push_back(fmt::format(
-            "{} of {} selected edges are not bevelled: a bevel takes no edge at the boundary of the mesh or of more than two faces, and none at a vertex whose faces make no fan",
-            edges.size() - report.beveled_edges, edges.size()
-        ));
+        made.warnings.push_back(describe_skipped_edges(source.get_mesh(), edges, report.beveled_edges));
     }
-    if (report.beveled_edges > 0) {
-        finish_operation_geometry(*result);
-        made.geometry = result;
+    if (report.beveled_edges == 0) {
+        return made;
     }
+    const bool is_limited = report.amount_used < used.width;
+    if (!is_closed(*result) && is_closed(source)) {
+        made.refusal = is_limited
+            ? fmt::format("The width {:.4g} is too much: at {}, the most there is room for, no closed mesh is left. Take less", used.width, describe_room(report.amount_limit))
+            : fmt::format("The width {:.4g} leaves a mesh that is not closed, and the input is closed", used.width);
+        return made;
+    }
+    if (is_limited) {
+        made.warnings.push_back(describe_limit(report, used.width));
+    }
+    finish_operation_geometry(*result);
+    made.geometry = result;
     return made;
 }
 
@@ -137,6 +237,7 @@ void Bevel_edges_node::parameters_imgui()
     }
     graph_parameter_row("Loop slide");
     is_changed = ImGui::Checkbox("##loop_slide", &m_fields.loop_slide) || is_changed;
+    ImGui::SetItemTooltip("%s", "Where sides of different slope meet between two bevelled edges: one vertex on their edge,\nin place of a corner face that keeps the widths");
     if (is_changed) {
         mark_dirty();
     }

@@ -25,7 +25,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   **Outline** and **All**, put together with **Select Combine**. **Tag Faces** takes one, and tags those faces alone.
 - Geometry graph nodes **Bevel Edges**, **Inset Faces**, **Delete Faces** and **Extrude Faces** work on the edges or faces of a selection. **Set
   Material** gives faces a material slot of a level kit shape, and **Set Crease** keeps edges sharp in a Catmull-Clark subdivision. The preview
-  of each shows what its selection takes.
+  of each shows what its selection takes. **Bevel Edges** gives a triangulated solid the bevel of one with whole faces, keeps every face flat, and
+  limits a width that has no room, with a warning that names the largest that has. The **Bevel** tool takes triangulated meshes in the same way.
 - Geometry graph nodes **Shell** (a thickness for a surface, with the faces of a selection left open) and **Mirror** (a mesh reflected over a
   plane and welded there).
 - Geometry graph nodes **Bend**, **Twist**, **Taper** (along an axis, within limits, with cuts so that flat faces follow the curve) and
