@@ -85,6 +85,13 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   passes it on as `Limit_piece`s, and `follow_weld()` adds the pieces to a list of facets. `Inset_faces_result::rim_facets`
   and `inset_facets`, and `Bevel_edges_result::edge_facets` and `vertex_facets`, hold the pieces of their facets after a
   clamp. `get_polygon_limit()` takes a coefficient below its float rounding as zero (`c_limit_rounding`).
+- `erhe::geometry`: `operation::extrude_faces()` reports the least distance of the sign asked for at which a moved facet
+  degenerates, and the edge or facet of the source that sets it (`Extrude_faces_result::distance_limit`, `limit_cause`,
+  `limit_edge`, `limit_edge_length`, `limit_facet`, `distance_used`), and counts the walls that lie on the face beside them
+  or go through it at any distance (`turned_wall_count`). `Extrude_faces_options::overlap` = `Extrude_overlap::clamp` gives
+  the result of the limit for a distance beyond it, welded with `weld_at_limit()`: the facets of the source then keep their
+  order and not their indices, and a destination without facets says that nothing is left. `doc/erhe/geometry.md`
+  "Extrude limit".
 - `erhe::geometry`: `operation::inset_faces()` reports the least thickness at which a moved facet or a rim facet degenerates,
   and the edge or facet of the source that sets it (`Inset_faces_result::thickness_limit`, `limit_cause`, `limit_edge`,
   `limit_edge_length`, `limit_facet`, `thickness_used`). `Inset_faces_options::overlap` = `Inset_overlap::clamp` gives the result

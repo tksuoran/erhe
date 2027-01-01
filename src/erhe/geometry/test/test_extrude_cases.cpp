@@ -14,8 +14,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <numbers>
+#include <random>
 #include <set>
 #include <string>
 #include <utility>
@@ -25,6 +28,7 @@ using erhe::geometry::Geometry;
 using erhe::geometry::operation::Extrude_faces_options;
 using erhe::geometry::operation::Extrude_faces_result;
 using erhe::geometry::operation::Extrude_mode;
+using erhe::geometry::operation::Limit_cause;
 using namespace solid_case;
 
 namespace {
@@ -74,10 +78,14 @@ public:
     std::unique_ptr<Geometry> geometry;
 };
 
-[[nodiscard]] auto extrude(const Shape& source, const Facet_set& facets, const Extrude_faces_options& options) -> Case_run
+// `prepare` gives the source what a Shape does not hold.
+[[nodiscard]] auto extrude(const Shape& source, const Facet_set& facets, const Extrude_faces_options& options, const std::function<void(Geometry&)>& prepare = {}) -> Case_run
 {
     Case_run                        run;
     const std::unique_ptr<Geometry> geometry = to_geometry(source);
+    if (prepare) {
+        prepare(*geometry);
+    }
     run.source   = to_shape(*geometry); // float positions, as the operation sees them
     run.geometry = std::make_unique<Geometry>("extrude");
     erhe::geometry::operation::extrude_faces(*geometry, *run.geometry, facets, options, &run.report);
@@ -107,9 +115,10 @@ public:
     return options;
 }
 
-// Over the room the distance is the room. The step of the limit sets its option here.
-[[nodiscard]] auto clamped(const Extrude_faces_options& options) -> Extrude_faces_options
+// Over the room the distance is the room.
+[[nodiscard]] auto clamped(Extrude_faces_options options) -> Extrude_faces_options
 {
+    options.overlap = erhe::geometry::operation::Extrude_overlap::clamp;
     return options;
 }
 
@@ -296,14 +305,25 @@ void expect_extrusion(const Case_run& run, const std::size_t wall_count, const d
     EXPECT_NONE(check_moved_planes(run, unmoved, 0.0));
 }
 
-// The room of a distance of the sign of `room`: just below it the result is sound, just above it is not. The step of the
-// limit adds: the report names the room for any distance of that sign.
-void expect_room(const Shape& source, const Facet_set& facets, const Extrude_faces_options& options, const double room)
+enum class Room_of : unsigned int
+{
+    moved_facets, // the report names it
+    reach         // of sunk faces: the step of the reach reports it
+};
+
+// The room of a distance of the sign of `room`: just below it the result is sound, just above it is not, and the report
+// names it for any distance of that sign.
+void expect_room(const Shape& source, const Facet_set& facets, const Extrude_faces_options& options, const double room, const Room_of room_of)
 {
     const Case_run below = extrude(source, facets, with_distance(options, 0.98 * room));
     const Case_run above = extrude(source, facets, with_distance(options, 1.02 * room));
     EXPECT_NONE(get_problems(below));
     EXPECT_FALSE(get_problems(above).empty()) << "sound above the room " << room;
+    if (room_of == Room_of::moved_facets) {
+        for (const Case_run* const run : {&below, &above}) {
+            EXPECT_NEAR(run->report.distance_limit, std::abs(room), 1e-5);
+        }
+    }
 }
 
 const Shape   box         = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon); // s0 is y = 0, s1 x = 2, s2 y = 2, s3 x = 0
@@ -514,7 +534,7 @@ TEST(ExtrudeCases, E1_room_of_a_fold_that_turns_in)
     const Case_run  run    = extrude(source, facets, region(0.5));
     EXPECT_NEAR(volume(run.result), 2.0 * (3.0 + (2.0 * 0.5) - (0.5 * 0.5)), 1e-4);
     EXPECT_NONE(check_moved_planes(run, {"s2", "s3"}, 0.5));
-    expect_room(source, facets, region(0.0), 1.0);
+    expect_room(source, facets, region(0.0), 1.0, Room_of::moved_facets);
 }
 
 // E2. All faces of a box, in: at half its size nothing is left.
@@ -525,7 +545,7 @@ TEST(ExtrudeCases, E2_room_of_a_whole_box)
         all.insert(f);
     }
     EXPECT_NEAR(volume(extrude(box, all, region(-0.5)).result), 1.0, 1e-4);
-    expect_room(box, all, region(0.0), -1.0);
+    expect_room(box, all, region(0.0), -1.0, Room_of::moved_facets);
 }
 
 // E3. A panel sunk: its floor reaches the bottom at 2, and along a leaning direction a side at 5 / 6.
@@ -535,9 +555,9 @@ TEST(ExtrudeCases, E3_room_of_a_sunk_panel)
     const Facet_set panel  = facets_of(source, "panel");
     expect_extrusion(extrude(source, panel, region(-0.5)), 4, 8.0 - 0.5, {"panel"}, -0.5, {"top", "s", "bottom"});
     for (const Extrude_faces_options& options : {region(0.0), individual(0.0)}) {
-        expect_room(source, panel, options, -2.0);
+        expect_room(source, panel, options, -2.0, Room_of::reach);
     }
-    expect_room(source, panel, along(Vec3{0.6, 0.0, -0.8}, 0.0), 5.0 / 6.0);
+    expect_room(source, panel, along(Vec3{0.6, 0.0, -0.8}, 0.0), 5.0 / 6.0, Room_of::reach);
 }
 
 // E4. A panel sunk from each side: the two floors meet at half the height.
@@ -546,12 +566,12 @@ TEST(ExtrudeCases, E4_room_of_two_sunk_panels)
     const Shape     source = make_panel_box(Panels::top_and_bottom);
     const Facet_set panels = both(facets_of(source, "panel"), facets_of(source, "under"));
     for (const Extrude_faces_options& options : {region(0.0), individual(0.0)}) {
-        expect_room(source, panels, options, -1.0);
+        expect_room(source, panels, options, -1.0, Room_of::reach);
     }
 }
 
 // E5. Over the room with the clamp: the result of the room. The inner sides of the L are used up and leave a box.
-TEST(ExtrudeCases, DISABLED_E5_over_the_room)
+TEST(ExtrudeCases, E5_over_the_room)
 {
     const Shape    source = make_prism(l_outline(), 2.0, Caps::ngon);
     const Case_run run    = extrude(source, both(facets_of(source, "s2"), facets_of(source, "s3")), clamped(region(1.5)));
@@ -843,4 +863,568 @@ TEST(ExtrudeCases, T6_counts)
     const Case_run run   = extrude(blade, both(facets_of(blade, "s0"), facets_of(blade, "s2")), region(0.001));
     EXPECT_EQ(run.report.limited_vertex_count, 2u);
     EXPECT_EQ(extrude(box, both(facets_of(box, "top"), facets_of(box, "s0")), region(0.5)).report.limited_vertex_count, 0u);
+}
+
+// ============================================================ L: the limit of the moved facets, the clamp, turned walls
+
+namespace {
+
+const float no_limit = std::numeric_limits<float>::infinity();
+
+// The shape scaled, turned about an axis that is none of the frame, and shifted.
+[[nodiscard]] auto placed(Shape shape, const double scale, const double angle, const Vec3& offset) -> Shape
+{
+    const Vec3 axis = unit(Vec3{1.0, 2.0, 3.0});
+    for (Vec3& p : shape.points) {
+        const Vec3 q = scale * p;
+        p = offset + (std::cos(angle) * q) + (std::sin(angle) * GEO::cross(axis, q)) + (((1.0 - std::cos(angle)) * GEO::dot(axis, q)) * axis);
+    }
+    return shape;
+}
+
+[[nodiscard]] auto get_limit(const Shape& source, const Facet_set& facets, const Extrude_faces_options& options) -> float
+{
+    return extrude(source, facets, options).report.distance_limit;
+}
+
+[[nodiscard]] auto get_turned(const Shape& source, const Facet_set& facets, const Extrude_faces_options& options) -> std::size_t
+{
+    return extrude(source, facets, options).report.turned_wall_count;
+}
+
+// An L whose inner sides have the widths 1 (s2) and 2 (s3).
+[[nodiscard]] auto make_uneven_l() -> Shape
+{
+    return make_prism(Outline{{0.0, 0.0}, {2.0, 0.0}, {2.0, 1.0}, {1.0, 1.0}, {1.0, 3.0}, {0.0, 3.0}}, 2.0, Caps::ngon);
+}
+
+[[nodiscard]] auto all_facets(const Shape& shape) -> Facet_set
+{
+    Facet_set all;
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        all.insert(static_cast<GEO::index_t>(f));
+    }
+    return all;
+}
+
+[[nodiscard]] auto find_vertex(const Geometry& geometry, const Vec3& at) -> GEO::index_t
+{
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    for (GEO::index_t vertex = 0; vertex < mesh.vertices.nb(); ++vertex) {
+        const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, vertex);
+        if (GEO::length(Vec3{p.x, p.y, p.z} - at) < eps) {
+            return vertex;
+        }
+    }
+    return GEO::NO_INDEX;
+}
+
+// The facets taken, as they are in an unwelded result: none is turned over or crosses itself, seen along its source normal.
+// An edge may turn in the plane of its facet by any angle while the facet is sound, so edges are not looked at here.
+[[nodiscard]] auto check_moved_facets(const Case_run& run, const Facet_set& facets) -> Problems
+{
+    Problems problems;
+    for (const GEO::index_t f : facets) {
+        const std::vector<int>& facet  = run.result.facets[f];
+        const std::size_t       n      = facet.size();
+        const Vec3              before = newell(run.source, run.source.facets[f]);
+        if (GEO::length(before) < 1e-9) {
+            continue;
+        }
+        const Vec3 normal = unit(before);
+        if (GEO::dot(newell(run.result, facet), normal) <= (1e-6 * GEO::length(before))) {
+            problems.push_back(describe(run.result, f) + ": turned over or without area");
+            continue;
+        }
+        const Vec3 u = unit(GEO::cross(normal, (std::abs(normal.x) < 0.9) ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0}));
+        const Vec3 v = GEO::cross(normal, u);
+        std::vector<Vec2> flat;
+        for (const int vertex : facet) {
+            flat.push_back(Vec2{GEO::dot(run.result.points[vertex], u), GEO::dot(run.result.points[vertex], v)});
+        }
+        bool crosses = false;
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = i + 2; j < n; ++j) {
+                crosses = crosses || (!((i == 0) && (j == (n - 1))) && segments_cross(flat[i], flat[(i + 1) % n], flat[j], flat[(j + 1) % n]));
+            }
+        }
+        if (crosses) {
+            problems.push_back(describe(run.result, f) + ": crosses itself");
+        }
+    }
+    return problems;
+}
+
+// An edge of a facet taken runs the other way in `above` than in `below`: between the two its ends have passed each
+// other, head on (the edge is used up) or closely (it turns around while a corner goes over an edge of the facet).
+[[nodiscard]] auto has_edge_turned_between(const Case_run& below, const Case_run& above, const Facet_set& facets) -> bool
+{
+    for (const GEO::index_t f : facets) {
+        const std::vector<int>& low  = below.result.facets[f];
+        const std::vector<int>& high = above.result.facets[f];
+        for (std::size_t i = 0; i < low.size(); ++i) {
+            const std::size_t j = (i + 1) % low.size();
+            if (GEO::dot(below.result.points[low[j]] - below.result.points[low[i]], above.result.points[high[j]] - above.result.points[high[i]]) < 0.0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+class Gate_counts
+{
+public:
+    int regions     {0};
+    int with_limit  {0};
+    int far_limit   {0}; // over 100, for solids of size 2
+    int bad_below   {0}; // a moved facet is not sound at 0.98 of the limit
+    int sound_above {0}; // at 1.02 of it every moved facet is sound and every edge runs as at 0.98
+    int bad_clamp   {0}; // the clamped result is not closed, or has a degenerate facet
+};
+
+class Gate_case
+{
+public:
+    Shape     source;
+    Facet_set facets;
+    double    sign{1.0};
+};
+
+// A random region of two faces or more over the folds of a random frustum, whose outline is convex or a star.
+[[nodiscard]] auto make_gate_case(const unsigned seed, const int s) -> Gate_case
+{
+    {
+        std::mt19937 rng{(seed * 7919u) + static_cast<unsigned>(s)};
+        const auto real = [&rng](const double a, const double b) { return std::uniform_real_distribution<double>(a, b)(rng); };
+        const int    n       = 3 + static_cast<int>(rng() % 6);
+        const bool   is_star = (rng() % 2) == 0;
+        const double flatness = real(0.6, 1.0);
+        Outline      outline;
+        for (int i = 0; i < n; ++i) {
+            const double angle  = (2.0 * std::numbers::pi * (i + real(-0.3, 0.3))) / n;
+            const double radius = is_star ? real(0.45, 1.0) : 1.0;
+            outline.push_back(Vec2{radius * std::cos(angle), radius * flatness * std::sin(angle)});
+        }
+        const Caps  caps   = ((rng() % 3) == 0) ? Caps::ngon : (((rng() % 2) == 0) ? Caps::fan : Caps::centre);
+        const Shape source = tapered(make_prism(outline, real(0.5, 1.5), caps), n, real(0.5, 1.3));
+        const int   first  = static_cast<int>(rng() % n);
+        const int   run_length = 1 + static_cast<int>(rng() % (n - 1));
+        Facet_set   facets = ((rng() % 3) != 0) ? facets_of(source, "top") : Facet_set{};
+        for (int i = 0; (i < run_length) || (facets.size() < 2); ++i) {
+            for (std::size_t f = 0; f < source.facets.size(); ++f) {
+                if (source.tags[f].contains("s" + std::to_string((first + i) % n))) {
+                    facets.insert(static_cast<GEO::index_t>(f));
+                }
+            }
+        }
+        const double sign = ((rng() % 2) == 0) ? 1.0 : -1.0;
+        return Gate_case{.source = source, .facets = facets, .sign = sign};
+    }
+}
+
+[[nodiscard]] auto run_room_gate(const unsigned seed, const int count) -> Gate_counts
+{
+    Gate_counts counts;
+    for (int s = 0; s < count; ++s) {
+        const Gate_case  gate_case = make_gate_case(seed, s);
+        const Shape&     source    = gate_case.source;
+        const Facet_set& facets    = gate_case.facets;
+        const double     sign      = gate_case.sign;
+        const float      limit     = get_limit(source, facets, region(sign * 0.01));
+        ++counts.regions;
+        if (limit == no_limit) {
+            continue;
+        }
+        if (limit > 100.0f) {
+            ++counts.far_limit; // 2 % of it is below what float directions tell at that distance
+            continue;
+        }
+        ++counts.with_limit;
+        const std::string what = "seed " + std::to_string(seed) + " case " + std::to_string(s) + " facets " + std::to_string(facets.size()) + " sign " + std::to_string(sign) + " limit " + std::to_string(limit);
+        const Case_run below_run = extrude(source, facets, region(sign * 0.98 * limit));
+        const Case_run above_run = extrude(source, facets, region(sign * 1.02 * limit));
+        const Problems below     = check_moved_facets(below_run, facets);
+        Problems       above     = check_moved_facets(above_run, facets);
+        if (has_edge_turned_between(below_run, above_run, facets)) {
+            above.push_back("an edge has turned around");
+        }
+        const Case_run clamp = extrude(source, facets, clamped(region(sign * 1.5 * limit)));
+        Problems       welded = check_closed(clamp.result);
+        for (const std::string& problem : check_facets(clamp.result, Planarity::not_required)) {
+            if ((problem.find("a vertex twice") != std::string::npos) || (problem.find("no area") != std::string::npos)) {
+                welded.push_back(problem);
+            }
+        }
+        if (!clamp.geometry->validate().empty()) {
+            welded.push_back(clamp.geometry->validate());
+        }
+        if (!below.empty() && (counts.bad_below++ < 3)) {
+            ADD_FAILURE() << "below the limit: " << what << join(below);
+        }
+        if (above.empty() && (counts.sound_above++ < 3)) {
+            ADD_FAILURE() << "sound above the limit: " << what;
+        }
+        if (!welded.empty() && (counts.bad_clamp++ < 3)) {
+            ADD_FAILURE() << "clamped: " << what << join(welded);
+        }
+    }
+    return counts;
+}
+
+} // anonymous namespace
+
+// L1. The limit is that of the sign asked for, whatever the distance, and 0 asks for the side above 0.
+TEST(ExtrudeCases, L1_limit_of_the_sign_asked)
+{
+    const Shape     source = make_prism(l_outline(), 2.0, Caps::ngon);
+    const Facet_set facets = both(facets_of(source, "s2"), facets_of(source, "s3"));
+    for (const double distance : {0.0, 0.25, 3.0}) {
+        const Case_run run = extrude(source, facets, region(distance));
+        EXPECT_NEAR(run.report.distance_limit, 1.0, 1e-5);
+        EXPECT_EQ(run.report.distance_used, static_cast<float>(distance));
+        EXPECT_EQ(run.report.limit_cause, Limit_cause::edge);
+        EXPECT_NEAR(run.report.limit_edge_length, 1.0, 1e-6);
+        EXPECT_TRUE(facets.contains(run.report.limit_facet));
+        ASSERT_LT(run.report.limit_edge.second, source.points.size());
+        EXPECT_NEAR(GEO::length(source.points[run.report.limit_edge.first] - source.points[run.report.limit_edge.second]), 1.0, 1e-6);
+    }
+    for (const double distance : {-0.25, -3.0}) {
+        const Case_run run = extrude(source, facets, region(distance));
+        EXPECT_EQ(run.report.distance_limit, no_limit);
+        EXPECT_EQ(run.report.limit_cause, Limit_cause::none);
+        EXPECT_EQ(run.report.limit_facet, GEO::NO_INDEX);
+        EXPECT_EQ(run.report.limit_edge.first, GEO::NO_INDEX);
+    }
+    // In individual and vector every corner of a facet moves alike.
+    for (const Extrude_faces_options& options : {individual(0.5), individual(-0.5), along(Vec3{0.3, 0.4, 0.5}, 0.5), along(Vec3{0.3, 0.4, 0.5}, -0.5)}) {
+        EXPECT_EQ(get_limit(source, facets, options), no_limit);
+    }
+    EXPECT_EQ(get_limit(box, all_facets(box), region(0.5)), no_limit);
+    EXPECT_NEAR(get_limit(box, all_facets(box), region(-0.5)), 1.0, 1e-5);
+    // A concave cap and a side, in: the arm of width 1 is used up.
+    EXPECT_NEAR(get_limit(source, both(facets_of(source, "top"), facets_of(source, "s0")), region(-0.1)), 1.0, 1e-5);
+}
+
+// L2. What is no matter of the distance sets no limit, and none of 0: vertices that stay or are held short, a facet
+// that is bent, without area or turned over in the source.
+TEST(ExtrudeCases, L2_no_limit_by_accident)
+{
+    Shape sheet;
+    sheet.points = {Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 1.0, 0.0}};
+    sheet.add({0, 1, 2}, "front");
+    sheet.add({0, 2, 1}, "back");
+    for (const double distance : {0.0, 0.5, -0.5}) {
+        const Case_run run = extrude(sheet, all_facets(sheet), region(distance));
+        EXPECT_EQ(run.report.unmoved_vertex_count, 3u);
+        EXPECT_EQ(run.report.distance_limit, no_limit);
+    }
+
+    // An edge of 0.1 degrees: its vertices are held at 1000 distances, which uses up the width of 4 at 0.004.
+    const double    slope  = std::tan(0.1 * std::numbers::pi / 180.0);
+    const Shape     blade  = make_prism(Outline{{0.0, 0.0}, {4.0, 0.0}, {4.0, 4.0 * slope}}, 1.0, Caps::ngon);
+    const Facet_set wedge  = both(facets_of(blade, "s0"), facets_of(blade, "s2"));
+    EXPECT_EQ(get_limit(blade, wedge, region(0.001)), no_limit);
+    EXPECT_NEAR(get_limit(blade, wedge, region(-0.001)), 0.004, 0.0002);
+
+    // A top that is no plane, a corner raised by 0.3.
+    Shape bent = box;
+    bent.points[4].z += 0.3;
+    const Facet_set fold = both(facets_of(bent, "top"), facets_of(bent, "s0"));
+    EXPECT_EQ(get_limit(bent, fold, region(0.1)), no_limit);
+    EXPECT_GT(get_limit(bent, fold, region(-0.1)), 1.0);
+    EXPECT_LT(get_limit(bent, fold, region(-0.1)), 2.5);
+
+    // A triangle without area in the far upright of s3, taken with the inner sides of the L.
+    Shape thin = make_prism(l_outline(), 2.0, Caps::ngon);
+    thin.points.push_back(Vec3{1.0, 2.0, 1.0});
+    thin.facets[3] = {3, 4, 12, 10, 9};
+    thin.add({10, 12, 4}, "none");
+    ASSERT_TRUE(check_closed(thin).empty());
+    const Facet_set with_thin = both(both(facets_of(thin, "s2"), facets_of(thin, "s3")), facets_of(thin, "none"));
+    for (const double distance : {0.0, 0.5}) {
+        EXPECT_NEAR(get_limit(thin, with_thin, region(distance)), 1.0, 1e-5);
+    }
+    EXPECT_EQ(get_limit(thin, with_thin, region(-0.5)), no_limit);
+
+    // The top of a box the wrong way around: the normals at its corners cancel in part.
+    Shape wrong = box;
+    std::reverse(wrong.facets[4].begin(), wrong.facets[4].end());
+    for (const double distance : {0.5, -0.5}) {
+        EXPECT_GT(get_limit(wrong, both(facets_of(wrong, "top"), facets_of(wrong, "s0")), region(distance)), 0.5);
+    }
+}
+
+// L3. Facets whose corners move alike set no limit wherever the mesh is, and a limit goes with the size of the mesh.
+TEST(ExtrudeCases, L3_limit_away_from_the_origin)
+{
+    class Place
+    {
+    public:
+        double scale;
+        double angle;
+        Vec3   offset;
+    };
+    const Shape grid = make_box_of_grids();
+    const Shape ell  = make_prism(l_outline(), 2.0, Caps::ngon);
+    for (const Place& place : {
+        Place{1.0,   0.0, Vec3{0.0, 0.0, 0.0}},     Place{0.01,  0.0, Vec3{0.0, 0.0, 0.0}},   Place{100.0, 0.0, Vec3{0.0, 0.0, 0.0}},
+        Place{1.0,   0.7, Vec3{100.0, 200.0, 300.0}}, Place{0.01, 0.7, Vec3{1.0, 2.0, 3.0}},  Place{100.0, 0.7, Vec3{1000.0, -2000.0, 3000.0}},
+        Place{1.0,   2.1, Vec3{-1000.0, 500.0, 250.0}}
+    }) {
+        const Shape      flat   = placed(grid, place.scale, place.angle, place.offset);
+        const Shape      folded = placed(ell,  place.scale, place.angle, place.offset);
+        const Facet_set  inner  = both(facets_of(folded, "s2"), facets_of(folded, "s3"));
+        const double     step   = 0.1 * place.scale;
+        for (const double distance : {step, -step}) {
+            for (const Facet_set& facets : {facets_of(flat, "top"), both(facets_of(flat, "top"), facets_of(flat, "bottom"))}) {
+                EXPECT_EQ(get_limit(flat, facets, region(distance)), no_limit) << place.scale << " " << place.angle;
+                EXPECT_EQ(get_limit(flat, facets, individual(distance)), no_limit) << place.scale << " " << place.angle;
+            }
+        }
+        EXPECT_NEAR(get_limit(folded, inner, region(step)) / place.scale, 1.0, 1e-3) << place.scale << " " << place.angle;
+        EXPECT_EQ(get_limit(folded, inner, region(-step)), no_limit) << place.scale << " " << place.angle;
+        // The grid's top and a side: the row of squares at the fold is used up at their width of 0.5.
+        EXPECT_NEAR(get_limit(flat, both(facets_of(flat, "top"), facets_of(flat, "s0")), region(-step)) / place.scale, 0.5, 1e-3) << place.scale << " " << place.angle;
+        EXPECT_EQ(get_limit(flat, both(facets_of(flat, "top"), facets_of(flat, "s0")), region(step)), no_limit) << place.scale << " " << place.angle;
+    }
+}
+
+// L4. The clamp: below the limit the result of the distance, from the limit up that of the limit, welded. What the weld
+// leaves keeps its order, tags, attributes (also ones the library does not know) and sharpness.
+TEST(ExtrudeCases, L4_clamp_keeps_what_is_left)
+{
+    const Shape     source = make_uneven_l();
+    const Facet_set facets = both(facets_of(source, "s2"), facets_of(source, "s3"));
+    const auto prepare = [](Geometry& geometry) {
+        GEO::Mesh& mesh = geometry.get_mesh();
+        GEO::Attribute<GEO::index_t> own_facet {mesh.facets.attributes(),        "own_facet"};
+        GEO::Attribute<GEO::index_t> own_corner{mesh.facet_corners.attributes(), "own_corner"};
+        GEO::Attribute<GEO::index_t> own_vertex{mesh.vertices.attributes(),      "own_vertex"};
+        for (GEO::index_t f = 0; f < mesh.facets.nb(); ++f) {
+            own_facet[f] = 100 + f;
+        }
+        for (GEO::index_t c = 0; c < mesh.facet_corners.nb(); ++c) {
+            own_corner[c] = 1000 + c;
+        }
+        for (GEO::index_t v = 0; v < mesh.vertices.nb(); ++v) {
+            own_vertex[v] = 5000 + v;
+        }
+        geometry.set_edge_sharpness(4, 10, 2.5f); // the far upright of s3
+        geometry.set_edge_sharpness(0, 1, 1.5f);
+    };
+
+    const Case_run below_allow = extrude(source, facets, region(0.5), prepare);
+    const Case_run below_clamp = extrude(source, facets, clamped(region(0.5)), prepare);
+    EXPECT_EQ(below_clamp.report.distance_used, 0.5f);
+    EXPECT_EQ(below_clamp.result.facets, below_allow.result.facets);
+    ASSERT_EQ(below_clamp.result.points.size(), below_allow.result.points.size());
+    for (std::size_t i = 0; i < below_allow.result.points.size(); ++i) {
+        EXPECT_EQ(GEO::length(below_clamp.result.points[i] - below_allow.result.points[i]), 0.0);
+    }
+
+    const Case_run open = extrude(source, facets, region(1.0), prepare); // at the limit, not welded
+    const Case_run run  = extrude(source, facets, clamped(region(1.5)), prepare);
+    const Case_run more = extrude(source, facets, clamped(region(40.0)), prepare);
+    EXPECT_NEAR(run.report.distance_limit, 1.0, 1e-5);
+    EXPECT_EQ(run.report.distance_used, run.report.distance_limit);
+    EXPECT_EQ(run.report.limit_cause, Limit_cause::edge);
+    EXPECT_EQ(more.result.facets, run.result.facets);
+    EXPECT_NONE(check_closed(run.result));
+    EXPECT_NONE(check_facets(run.result));
+    EXPECT_NONE(check_no_crossing(run.result));
+    EXPECT_TRUE(run.geometry->validate().empty());
+    EXPECT_NEAR(volume(run.result), 12.0, 1e-4);
+
+    // s2 is used up; the other facets of the source come first, in their order, then the walls.
+    const GEO::Mesh&                   mesh = run.geometry->get_mesh();
+    const GEO::Attribute<GEO::index_t> own_facet {mesh.facets.attributes(),        "own_facet"};
+    const GEO::Attribute<GEO::index_t> own_corner{mesh.facet_corners.attributes(), "own_corner"};
+    const GEO::Attribute<GEO::index_t> own_vertex{mesh.vertices.attributes(),      "own_vertex"};
+    const std::size_t                  kept = source.facets.size() - 1;
+    ASSERT_GT(run.result.facets.size(), kept);
+    ASSERT_FALSE(run.report.wall_facets.empty());
+    EXPECT_EQ(run.report.wall_facets.front(), kept);
+    EXPECT_EQ(run.report.wall_facets.size(), run.result.facets.size() - kept);
+    EXPECT_TRUE(std::is_sorted(run.report.wall_facets.begin(), run.report.wall_facets.end()));
+    for (std::size_t f = 0; f < run.result.facets.size(); ++f) {
+        const GEO::index_t from = own_facet[static_cast<GEO::index_t>(f)] - 100;
+        if (f >= kept) {
+            EXPECT_TRUE((from == 2) || (from == 3)) << f; // a wall has the attributes of its facet
+            EXPECT_EQ(run.result.tags[f], std::set<std::string>{side_tag}) << f;
+            continue;
+        }
+        EXPECT_EQ(from, (f < 2) ? f : (f + 1)) << f;
+        EXPECT_EQ(run.result.tags[f], source.tags[from]) << f;
+        // Each corner has what the corner at its place has without the weld.
+        for (std::size_t i = 0; i < run.result.facets[f].size(); ++i) {
+            const GEO::index_t corner = mesh.facets.corners_begin(static_cast<GEO::index_t>(f)) + static_cast<GEO::index_t>(i);
+            bool               found  = false;
+            for (std::size_t j = 0; j < open.result.facets[from].size(); ++j) {
+                if (GEO::length(open.result.points[open.result.facets[from][j]] - run.result.points[run.result.facets[f][i]]) < eps) {
+                    found = true;
+                    EXPECT_NEAR(GEO::length(run.result.texcoords[f][i] - open.result.texcoords[from][j]), 0.0, 1e-6) << f << " " << i;
+                    EXPECT_EQ(own_corner[corner], 1000 + open.geometry->get_mesh().facets.corners_begin(from) + static_cast<GEO::index_t>(j)) << f << " " << i;
+                }
+            }
+            EXPECT_TRUE(found) << f << " " << i;
+        }
+    }
+    for (const GEO::index_t v : {GEO::index_t{0}, GEO::index_t{5}, GEO::index_t{11}}) { // vertices that no facet taken has
+        const GEO::index_t vertex = find_vertex(*run.geometry, source.points[v]);
+        ASSERT_NE(vertex, GEO::NO_INDEX);
+        EXPECT_EQ(own_vertex[vertex], 5000 + v);
+    }
+    // The sharpness of an edge stays where it was and goes along with the facet.
+    const auto sharpness = [&run](const Vec3& a, const Vec3& b) -> float {
+        const GEO::index_t va = find_vertex(*run.geometry, a);
+        const GEO::index_t vb = find_vertex(*run.geometry, b);
+        return ((va == GEO::NO_INDEX) || (vb == GEO::NO_INDEX)) ? -1.0f : run.geometry->get_edge_sharpness(va, vb);
+    };
+    EXPECT_EQ(sharpness(Vec3{1.0, 3.0, 0.0}, Vec3{1.0, 3.0, 2.0}), 2.5f);
+    EXPECT_EQ(sharpness(Vec3{2.0, 3.0, 0.0}, Vec3{2.0, 3.0, 2.0}), 2.5f);
+    EXPECT_EQ(sharpness(Vec3{0.0, 0.0, 0.0}, Vec3{2.0, 0.0, 0.0}), 1.5f);
+    EXPECT_EQ(sharpness(Vec3{2.0, 0.0, 0.0}, Vec3{2.0, 0.0, 2.0}), 0.0f);
+}
+
+// L5. A closed mesh stays closed when the weld uses up a facet, both facets at an edge, or everything: then the
+// destination has no facet.
+TEST(ExtrudeCases, L5_closed_after_the_weld)
+{
+    // Both inner sides of the L at once (E5), with caps of one facet and of triangles.
+    for (const Caps caps : {Caps::ngon, Caps::fan}) {
+        const Shape    source = make_prism((caps == Caps::fan) ? l_outline_from_reflex() : l_outline(), 2.0, caps);
+        const Case_run run    = extrude(source, both(facets_of(source, (caps == Caps::fan) ? "s5" : "s2"), facets_of(source, (caps == Caps::fan) ? "s0" : "s3")), clamped(region(1.5)));
+        EXPECT_NONE(check_closed(run.result));
+        EXPECT_NONE(check_facets(run.result));
+        EXPECT_TRUE(run.geometry->validate().empty());
+        EXPECT_NEAR(volume(run.result), 8.0, 1e-4);
+    }
+
+    // All faces of a frustum of height 3, in: the top is used up first, and a pyramid is left.
+    const Shape    tall = tapered(make_prism(rectangle(2.0, 2.0), 3.0, Caps::ngon), 4, 0.5);
+    const Case_run peak = extrude(tall, all_facets(tall), clamped(region(-5.0)));
+    EXPECT_NEAR(peak.report.distance_limit, 0.5 / ((std::sqrt(37.0) / 6.0) - (1.0 / 6.0)), 1e-4);
+    EXPECT_EQ(peak.report.distance_used, -peak.report.distance_limit);
+    EXPECT_NONE(check_closed(peak.result));
+    EXPECT_NONE(check_facets(peak.result));
+    EXPECT_EQ(peak.result.facets.size(), 5u);
+    EXPECT_EQ(peak.result.points.size(), 5u);
+    EXPECT_TRUE(peak.report.wall_facets.empty());
+    EXPECT_GT(volume(peak.result), 0.1);
+
+    // All faces of a box, in: at half its size nothing is left.
+    for (const double distance : {-1.0, -1.5, -40.0}) {
+        const Case_run run = extrude(box, all_facets(box), clamped(region(distance)));
+        EXPECT_EQ(run.report.distance_used, -1.0f);
+        EXPECT_TRUE(run.result.facets.empty());
+        EXPECT_TRUE(run.result.points.empty());
+        EXPECT_TRUE(run.report.wall_facets.empty());
+        EXPECT_TRUE(run.geometry->validate().empty());
+    }
+    const Case_run half = extrude(box, all_facets(box), clamped(region(-0.5)));
+    EXPECT_EQ(half.result.facets.size(), 6u);
+    EXPECT_NEAR(volume(half.result), 1.0, 1e-4);
+}
+
+// L6. Turned walls: none in ordinary use, and a count for what no distance makes right (section 6 of the plan).
+TEST(ExtrudeCases, L6_turned_walls)
+{
+    const Shape hexagon = make_prism(regular(6, 1.0), 1.0, Caps::ngon);
+    const Shape slanted = tapered(make_prism(turned(regular(5, 1.0), 0.3), 1.5, Caps::ngon), 5, 0.6);
+    const Shape ell     = make_prism(l_outline(), 2.0, Caps::ngon);
+    const Shape panels  = make_panel_box(Panels::top);
+    const Shape ring    = make_ring_prism(regular(4, 2.0), regular(4, 1.0), 1.0);
+    const Shape grid    = make_box_of_grids();
+
+    // One face out of a convex solid, any face and mode.
+    for (const Shape* const solid : {&box, &frustum, &hexagon, &slanted}) {
+        for (std::size_t f = 0; f < solid->facets.size(); ++f) {
+            const Facet_set one{static_cast<GEO::index_t>(f)};
+            for (const Extrude_faces_options& options : {region(0.3), individual(0.3), along(unit(newell(*solid, solid->facets[f])) + Vec3{0.1, 0.2, 0.05}, 0.3)}) {
+                EXPECT_EQ(get_turned(*solid, one, options), 0u) << f;
+            }
+        }
+    }
+    // A panel in and out, also along a direction that leans; a frustum top, whose sides lean back, sunk.
+    for (const Extrude_faces_options& options : {region(-0.5), individual(-0.5), region(0.5), individual(0.5), along(up, -0.5), along(Vec3{0.6, 0.0, -0.8}, 0.5)}) {
+        EXPECT_EQ(get_turned(panels, facets_of(panels, "panel"), options), 0u);
+    }
+    EXPECT_EQ(get_turned(frustum, facets_of(frustum, "top"), region(-0.3)), 0u);
+    // Regions over folds, out: two faces of a box, of a hexagon (C3), the top of a grid and a side, of an L with its caps.
+    for (const Extrude_faces_options& options : {region(0.5), individual(0.5), region(0.0)}) {
+        EXPECT_EQ(get_turned(box,     both(facets_of(box,     "top"), facets_of(box,     "s0")), options), 0u);
+        EXPECT_EQ(get_turned(hexagon, both(facets_of(hexagon, "top"), facets_of(hexagon, "s0")), options), 0u);
+        EXPECT_EQ(get_turned(grid,    both(facets_of(grid,    "top"), facets_of(grid,    "s0")), options), 0u);
+        EXPECT_EQ(get_turned(ell,     both(facets_of(ell,     "top"), facets_of(ell,     "bottom")), options), 0u);
+        EXPECT_EQ(get_turned(ring,    facets_of(ring, "top"), options), 0u); // a face with a hole
+    }
+    EXPECT_EQ(get_turned(ell, both(facets_of(ell, "s2"), facets_of(ell, "s3")), region(0.5)), 0u);
+    EXPECT_EQ(get_turned(box, both(facets_of(box, "top"), facets_of(box, "s0")), along(up, 0.5)), 0u); // D1: the side stays
+    // A sheet with a boundary: all of it, and a part.
+    Shape sheet;
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 4; ++x) {
+            sheet.points.push_back(Vec3{1.0 * x, 1.0 * y, 0.1 * x * y});
+        }
+    }
+    for (int y = 0; y < 3; ++y) {
+        for (int x = 0; x < 3; ++x) {
+            sheet.add({(4 * y) + x, (4 * y) + x + 1, (4 * y) + x + 5, (4 * y) + x + 4}, "q" + std::to_string((3 * y) + x));
+        }
+    }
+    for (const Extrude_faces_options& options : {region(0.3), region(-0.3), along(up, 0.3), along(up, -0.3)}) {
+        EXPECT_EQ(get_turned(sheet, all_facets(sheet), options), 0u);
+        EXPECT_EQ(get_turned(sheet, both(facets_of(sheet, "q0"), facets_of(sheet, "q1")), options), 0u);
+    }
+    Shape flat_sheet = sheet;
+    for (Vec3& p : flat_sheet.points) {
+        p.z = 0.0;
+    }
+    for (const Extrude_faces_options& options : {individual(0.3), individual(-0.3)}) {
+        EXPECT_EQ(get_turned(flat_sheet, all_facets(flat_sheet), options), 0u);
+        EXPECT_EQ(get_turned(flat_sheet, both(facets_of(flat_sheet, "q0"), facets_of(flat_sheet, "q4")), options), 0u); // touch in a point
+    }
+
+    // Sunk straight down neighbours that are square to it: each wall lies on one.
+    for (const Extrude_faces_options& options : {region(-0.5), individual(-0.5), along(up, -0.5)}) {
+        EXPECT_EQ(get_turned(box, facets_of(box, "top"), options), 4u);
+    }
+    EXPECT_EQ(get_turned(ring, facets_of(ring, "top"), region(-0.25)), 8u);
+    EXPECT_EQ(get_turned(ell, both(facets_of(ell, "s2"), facets_of(ell, "s3")), region(-0.5)), 6u); // on the caps and the outer sides
+    // Out of a fold that turns in, beside the face taken: the wall at the fold lies on the other inner side.
+    EXPECT_EQ(get_turned(ell, facets_of(ell, "s2"), region(0.3)), 1u);
+    // A direction that leans into a neighbour: through a side of the box, flat on two; into the other inner side of the L.
+    EXPECT_EQ(get_turned(box, facets_of(box, "top"), along(Vec3{0.6, 0.0, -0.8}, 0.5)), 3u);
+    EXPECT_EQ(get_turned(ell, facets_of(ell, "s2"), along(Vec3{-0.6, 0.8, 0.0}, 0.3)), 1u);
+    // Sunk under neighbours at less than 90 degrees: the bottom of a frustum, and one of its sides at the bottom.
+    EXPECT_EQ(get_turned(frustum, facets_of(frustum, "bottom"), region(-0.2)), 4u);
+    EXPECT_EQ(get_turned(frustum, facets_of(frustum, "s0"), region(-0.2)), 1u);
+    // Individual: two faces of a fold sunk, two out of a fold that turns in, pieces divided by a sharp flat edge (B5).
+    EXPECT_EQ(get_turned(box, both(facets_of(box, "top"), facets_of(box, "s0")), individual(-0.5)), 8u);
+    EXPECT_EQ(get_turned(ell, both(facets_of(ell, "s2"), facets_of(ell, "s3")), individual(0.3)), 2u);
+    // Individual, out: the walls of two faces at a ridge part, those at a valley cross.
+    Shape ridge = sheet;
+    for (Vec3& p : ridge.points) {
+        p.z = -0.2 * std::abs(p.x - 1.0);
+    }
+    EXPECT_EQ(get_turned(ridge, both(facets_of(ridge, "q0"), facets_of(ridge, "q1")), individual(0.3)), 0u);
+    EXPECT_EQ(get_turned(ridge, both(facets_of(ridge, "q0"), facets_of(ridge, "q1")), individual(-0.3)), 2u);
+    const Shape two = make_two_tag_box();
+    const auto sharpen = [](Geometry& geometry) { geometry.set_edge_sharpness(8, 9, 1.0f); };
+    for (const double distance : {0.5, -0.5}) {
+        const Case_run divided = extrude(two, both(facets_of(two, "foot"), facets_of(two, "leg")), individual(distance), sharpen);
+        EXPECT_EQ(divided.report.wall_facets.size(), 8u);
+        EXPECT_EQ(divided.report.turned_wall_count, (distance > 0.0) ? 2u : 8u);
+    }
+}
+
+// G1. The gate of the limit: random regions over folds of random solids, sound just below it and not above it.
+TEST(ExtrudeCases, G1_random_rooms)
+{
+    const Gate_counts counts = run_room_gate(1, 400);
+    EXPECT_GT(counts.with_limit, 100);
+    EXPECT_EQ(counts.bad_below, 0);
+    EXPECT_EQ(counts.sound_above, 0);
+    EXPECT_EQ(counts.bad_clamp, 0);
 }

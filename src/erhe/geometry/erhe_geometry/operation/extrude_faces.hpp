@@ -1,10 +1,14 @@
 #pragma once
 
+#include "erhe_geometry/operation/limit_cause.hpp"
+
 #include <geogram/basic/geometry.h>
 #include <geogram/basic/numeric.h>
 
 #include <cstddef>
+#include <limits>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace erhe::geometry { class Geometry; }
@@ -54,24 +58,42 @@ enum class Extrude_mode : unsigned int {
     vector      // along one direction, joined as in region; facets along the direction stay
 };
 
+// What a distance beyond Extrude_faces_result::distance_limit gives (doc/erhe/geometry.md "Extrude limit").
+enum class Extrude_overlap : unsigned int {
+    allow = 0, // the distance as it is: moved facets fold beyond the limit
+    clamp = 1  // the limit, with the vertices that meet there welded
+};
+
 class Extrude_faces_options
 {
 public:
-    Extrude_mode mode     {Extrude_mode::region};
-    float        distance {0.0f};                   // below 0 against the direction
-    GEO::vec3f   direction{0.0f, 1.0f, 0.0f};       // of Extrude_mode::vector, of length 1
+    Extrude_mode    mode     {Extrude_mode::region};
+    float           distance {0.0f};                   // below 0 against the direction
+    GEO::vec3f      direction{0.0f, 1.0f, 0.0f};       // of Extrude_mode::vector, of length 1
+    Extrude_overlap overlap  {Extrude_overlap::allow};
 };
 
+// distance_limit is the least distance of the sign asked for (0 counts as above 0), as a size, at which a moved facet
+// degenerates, and distance_used the distance of the result, with its sign. limit_edge names vertices of the source.
+// turned_wall_count: walls that lie on the face beside them or go through it, at any distance of that sign.
 class Extrude_faces_result
 {
 public:
-    std::vector<GEO::index_t> wall_facets;
-    std::size_t               unmoved_vertex_count{0}; // the normals at these give no direction
-    std::size_t               limited_vertex_count{0}; // held at 1000 distances, short of the planes of their facets
-    std::size_t               along_facet_count   {0}; // Extrude_mode::vector: facets taken that lie along the direction and stay
+    std::vector<GEO::index_t>             wall_facets;             // ascending; without what a weld removed, with its pieces
+    std::size_t                           unmoved_vertex_count{0}; // the normals at these give no direction
+    std::size_t                           limited_vertex_count{0}; // held at 1000 distances, short of the planes of their facets
+    std::size_t                           along_facet_count   {0}; // Extrude_mode::vector: facets taken that lie along the direction and stay
+    std::size_t                           turned_wall_count   {0};
+    float                                 distance_limit      {std::numeric_limits<float>::infinity()};
+    float                                 distance_used       {0.0f};
+    Limit_cause                           limit_cause         {Limit_cause::none};
+    std::pair<GEO::index_t, GEO::index_t> limit_edge          {GEO::NO_INDEX, GEO::NO_INDEX};
+    float                                 limit_edge_length   {0.0f};
+    GEO::index_t                          limit_facet         {GEO::NO_INDEX};
 };
 
-// source has edges and is not changed. Its facets keep their indices in the destination.
+// source has edges and is not changed. Its facets keep their indices in the destination, but for a clamp that welds:
+// then they keep their order, and a destination without facets says that nothing is left.
 void extrude_faces(
     const Geometry&               source,
     Geometry&                     destination,

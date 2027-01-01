@@ -38,6 +38,7 @@ Geogram), and primitive shape generators.
 - Subdivide edges (`erhe_geometry/operation/subdivide_edges.hpp`, `doc/plans/mesh_modeling.md` section 4.5), an `Edit_mesh_operation`: `subdivide_edges(source, destination, selected_edges, Subdivide_edges_options{cuts, smoothness, only_quads}, result, remap)` splits every selected edge (source vertex pairs) `cuts` times at `(k + 1) / (cuts + 1)` and fills each facet by the pattern of its split edges, recorded before the splits: a quad with two opposite split edges connects the cuts pairwise, two adjacent ones nest around the shared corner plus one corner-to-corner edge, three connect the opposite pair and join the middle edge's cuts to the nearer end of the last connecting edge (quads and triangles, no new vertex), four build a `(cuts + 2)` vertex grid (interior vertices on the Coons patch of the four runs, bilinear provenance over the corners, split with `split_facet_edgenet()`); a triangle with one split edge fans the cuts to the opposite corner, with three builds a triangular lattice; any other facet with two split edges connects the two runs pairwise; a facet whose split edges meet collinearly, or a non-quad under `only_quads`, keeps the new vertices on its boundary. `smoothness` moves each cut toward a cubic Hermite curve whose end tangents are the edge projected onto the endpoints' tangent planes (source vertex normals, else facet-averaged). The optional `Subdivide_edges_result` lists the inner elements in destination indices (cut and interior vertices, the edges the fills created, the facets a fill split); the remap maps a selected edge to its split halves (the cut vertices are registered as the edge's split midpoints). `get_selection_edges()` derives the edge set from a `Geometry_component_selection` of any mode.
 - Inset faces (`erhe_geometry/operation/inset_faces.hpp`), an `Edit_mesh_operation`: `inset_faces(source, destination, selected_facets, Inset_faces_options, result, remap)` puts a rim of new facets inside the outline of the selected facets together (region) or of each flat face (individual), and moves what is inside by a depth.
   The rules are in "Inset" below, the limit of the thickness and the clamp in "Inset limit".
+- Extrude faces (`erhe_geometry/operation/extrude_faces.hpp`): `extrude_faces(source, destination, selected_facets, Extrude_faces_options{mode, distance, direction, overlap}, Extrude_faces_result*)` and `detach_facets_with_walls()`. The rules are in "Extruding facets" below, the limit of the distance, the clamp and the turned walls in "Extrude limit".
 - Bevel edges (`erhe_geometry/operation/bevel_edges.hpp`, `doc/plans/mesh_modeling.md` section 4.9, M13a and the segments and profile of M13b), an `Edit_mesh_operation`: `bevel_edges(source, destination, selected_edges, Bevel_edges_options{offset_type, amount, loop_slide, segments, profile, overlap, between}, result, remap)` bevels the selected edges (source vertex pairs); a boundary or non-manifold edge, or an edge at a vertex whose facets are not one fan, is skipped with a warning. Around each bevel vertex the fan is ordered counter-clockwise; each beveled edge has an offset line in each of its two facets (offset type `offset`: at the amount; `width`: at `amount / (2 sin(phi / 2))`, phi the angle between the edge's two in-facet perpendiculars). The wedges between two consecutive beveled edges share one new vertex: the meet of the two offset lines in their shared facet, on the one unbeveled edge between them with loop slide (the mean of where the offset lines come closest to it), else the midpoint of the offset lines' closest approach; an open fan's end span slides onto the unbeveled edge next to the beveled one, and a closed fan with one beveled edge gets a new vertex on every other edge (the two neighbours where the offset lines reach them, the rest at the amount along the edge). Every facet around a bevel vertex is rebuilt with that corner replaced by its wedge's chain of new vertices, each beveled edge becomes a quad (edge facet), three or more new vertices of one bevel vertex form a vertex facet, and the bevel vertices go. Corners interpolate the facet's original corners (linearly along the edge a new vertex lies on, else mean value coordinates); edge facets copy the original corners at their ends, vertex facets average the corners at the vertex. With `segments` n > 1 each end of a beveled edge gets a profile of n + 1 samples between its two boundary vertices B_r and B_l: with V the bevel vertex and (x, y) on the unit superellipse |x|^r + |y|^r = 1 (r = 1 / (1 - profile): 0 the straight chamfer, 0.5 the quarter circle about C = B_r + B_l - V, 1 the square corner along the original facets), spaced evenly by arc length and symmetric, sample k sits at V + (1 - y)(B_r - V) + (1 - x)(B_l - V). Each beveled edge becomes a strip of n quads; a rebuilt facet holding both ends of a profile gains its samples; two beveled edges at a closed fan share one profile; a vertex facet with fewer than three beveled edges (or on an open fan) gains the samples along its sides; three or more on a closed fan get the cutoff patch (a centre facet at the middle sample of every side, both middle samples for odd n, and per boundary vertex one triangle plus n / 2 - 1 quads up to it). Blender's adjacent-pattern grid fill (ADJ), offset adjustment, vertex bevel and miters are not built; the limit of the amount and `overlap` are in "Bevel limit", `between` (more than one new vertex where unbeveled edges lie between two beveled ones, so that the faces stay planar) in "Bevel corners". Edge sharpness: the beveled edge's is dropped, the new edges carry none, and an unbeveled ring edge a boundary vertex lies on keeps its sharpness on the shortened edge. `Bevel_edges_result` lists, in destination indices, the new vertices (profile samples included) with their directions per unit amount (every rule is linear in the amount, so a caller places them for any amount at fixed topology), the edge facets (n per beveled edge), the vertex facets (the patch facets included) and the beveled edge count; the remap selects the edge facets with their edges and vertices.
 - Divide concave facets (`erhe_geometry/operation/divide_concave_facets.hpp`): `divide_concave_facets(source, destination, Divide_concave_facets_options{least_turn_sine, flat_distance}, Divide_concave_facets_result*)` puts convex facets in the place of each flat facet with a corner that is straight or points inward ("Dividing concave facets").
 - Split, rip and separate (`erhe_geometry/operation/split_components.hpp`, `doc/plans/mesh_modeling.md` catalog M9), each an `Edit_mesh_operation` that never moves a position; a duplicated vertex copies its vertex's provenance and a duplicated edge keeps its sharpness. `get_selection_facets()` derives the facets of a selection of any mode (the selected facets, the facets whose vertices or edges are all selected). `split_facets(source, destination, selection, remap)` disconnects those facets: each vertex shared by a region facet and an outside facet is duplicated and the region moves onto the copy; the remap selects the region in the source selection's sets. `rip_vertices(source, destination, selection, Rip_options{direction}, remap)` tears the selection's vertices (or its edges' endpoints) along the cut (its edges and the edges between two selected vertices) into one vertex per fan (the `separate_vertex()` rule); a vertex whose cut does not split its facets is cut further, one uncut manifold edge at a time, along the edge's continuation at a run end or along the edges nearest to `direction` at a vertex without cut edges. The ripped side is the facet traversing each cut edge in the walk direction of its run (walked from the lowest end vertex), or the side toward a non-zero `direction`; ripped fans get new vertices, and the remap selects the ripped vertices and the ripped copies of the cut edges. `split_edges(source, destination, selected_edges, remap)` is that tear on an edge set without a direction. `extract_facets(source, kept, extracted, selected_facets, kept_remap, extracted_remap)` writes two results: the source without the facets (`Delete_context::faces`) and the facets alone with their vertices.
@@ -526,6 +527,67 @@ tool (`src/editor/transform/mesh_component_extrude.hpp`) use it for faces and mo
 a point share its copy there (`Extrude_sharing::vertex`). `Extrude_sharing::face` is the sharing of `individual`: the
 facets of one face share a copy, and walls stand at the outline of each face (`surface::Flat_faces` of
 `erhe_geometry/operation/surface_tools.hpp` finds the faces of a facet set).
+
+The room of a distance, the clamp and the walls that no distance makes right are in "Extrude limit".
+
+## Extrude limit
+
+Every moved vertex of `extrude_faces()` sits at its place plus distance times its direction, so a moved facet whose
+corners have different directions (a facet of a region at a fold) is a polygon whose corners move on straight lines.
+`Extrude_faces_result::distance_limit` is the least distance of the sign asked for at which such a facet degenerates,
+by the measure of "Bevel limit" (`erhe_geometry/operation/polygon_limit.hpp` holds the code of the three limits): two
+corners meet, or a corner reaches an edge that it is no end of. It is a size, 0 or more, found from places and
+directions alone: the same for every distance of one sign, and a distance of 0 gets that of the sign above 0. Without
+a limit it is infinity. Below it every moved facet is sound and the topology is that of distance 0. A wall shares its
+moved edge with a moved facet and is not looked at.
+
+- **Which facets.** A facet taken is looked at along its own normal: the places of its corners and the parts of their
+  directions in its plane. A facet without area has no plane and sets no limit. A facet whose corners move alike keeps
+  its shape and sets none: every facet in `individual` and `vector`, and the facets of a region away from its folds.
+  So the limit is a matter of `region` alone: inward for a fold that turns out (all faces of a box of 2: 1), outward
+  for one that turns in (the inner sides of an L).
+- **Rounding.** The directions come from float places, and are off by the share of a millionth
+  (`c_limit_rounding`) that the place of the facet is of its least edge. Corners whose directions differ by less move
+  alike, so a flat region far from the origin has no limit; and an amount at which that share has moved a corner by a
+  tenth of the least edge is no limit, since the directions tell nothing there (a hundred thousand times the least
+  edge of a facet that is as far from the origin as that edge is long).
+- **The cause**, named as for bevel and inset (`Limit_cause`): `edge`, an edge of the source that is not inside a face
+  ("Flat faces") is used up by the vertices at its ends (`limit_edge`, source vertices, and `limit_edge_length`);
+  `facet`, anything else. `limit_facet` is the source facet, set for an edge too. Of two causes at one distance the
+  edge is named.
+- **What it does not see.** One facet at a time, as the inset: a face of thin facets has the room of its facets. Nothing
+  outside the moved facets: a sunk face that reaches the far side of the solid, parts that meet outward. A facet that
+  is no plane is looked at along its mean normal. Where a corner goes closely past another one, the edge between them
+  turns around while the corner goes over an edge of the facet: that is the limit, though each facet can be a sound
+  polygon again a little above it. Of 164 thousand random regions over the folds of frusta with a limit, none had a
+  moved facet that was turned over or crossed itself at 0.98 of it, and one was sound at 1.02 of it (a corner that
+  touches an edge and leaves on the side it came from).
+- `Extrude_overlap::allow` (the default) takes the distance as it is. `Extrude_overlap::clamp` gives the result of the
+  limit for every distance from 0.99999 of it up, in `distance_used` (with the sign asked for), and welds there as bevel
+  and inset do (`weld_at_limit()`): moved vertices of one facet at one place become one vertex, an edge with a moved
+  vertex inside it gets a vertex there, and the facets left with fewer than three corners go. Below that the result is
+  that of `allow`, bit for bit. The weld runs on an `Edit_mesh` of the unwelded result of the limit (`Extrude_weld` in
+  `extrude_faces.cpp`), so what is left keeps its order, tags, attributes and the sharpness of its edges; attributes
+  that the library does not know are carried over from the facet, corner and vertex each element comes from. The
+  facets of the source then keep their order but not their indices, `wall_facets` leaves out the walls that are gone
+  and holds the pieces that the weld cut off a wall. A closed mesh stays closed. Where everything is used up (all
+  faces of a box sunk to half its size) the destination has no facet and no vertex, which is how a caller tells it.
+  A corner that reaches an edge close to its end leaves a short edge there (under 1e-4 of the size in 0.5 % of random
+  regions), since the two ends have not met.
+- **Turned walls.** `turned_wall_count` counts the walls that no distance of the sign makes right, from the
+  directions alone. Seen around the edge of a wall, with the face beside it at angle 0 and the moved face at its inner
+  angle `a` through the solid: a wall of a face that moves out must lie beyond `a` and short of 360, one of a face
+  that moves in between 0 and `a`. Whether a face moves out or in is the side of its plane that the direction points
+  to, so `vector` is judged by its direction and not by the sign. A wall within 0.1 degrees of the face beside it (the
+  slack of a flat edge, `selection_angle_slack_degrees`) lies on it and is counted: the whole top of a box sunk (4),
+  a face out of a fold that turns in, beside the other face of the fold (1). A wall on the other side goes through the
+  face beside it: a face sunk under a neighbour at less than 90 degrees, a direction that leans into a neighbour. No
+  slack is taken at `a`, since a wall leaves the plane of its own face by the distance. Where the face beside moves
+  too (`individual`), its own wall takes its place as the bound: two faces of a ridge moved out part, two of a valley
+  cross, and two pieces of a plane divided by a sharpness lie back to back (2). Each end of a wall is judged with the
+  direction of its vertex, and a wall is counted once. An edge at the boundary of the mesh or with more than two
+  facets has no face beside it. One face out of a convex solid, a sunk panel, a sunk top of a frustum whose sides lean
+  back, a region out over a fold and a sheet count nothing.
 
 ## Shell
 
