@@ -157,18 +157,13 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
    For step 4: the tip runs the full amount along the crease, so the length of that edge limits it, and two tips that face each other on one
    edge have half of it each. Open: a selected flat edge together with a sharp edge where the flat one starts bends faces by up to 0.09 (the mesh
    tool only); profile 1 with segments on rim and uprights of a box gives bevel facets without area in the corner (section 6: as today).
-4. **The limit** (R2). `Bevel_edges_result::amount_limit`: the least amount at which a corner of a rebuilt facet
-   degenerates or a vertex reaches a non-adjacent edge of its facet. All vertices move linearly, so each test is the least
-   positive root of a quadratic; corners that are straight for every amount are skipped. Computed from the directions,
-   no second build. `Bevel_edges_options::overlap` (`Bevel_overlap::allow` = today, default; `clamp`): with `clamp` the
-   operation uses min(amount, limit), and at the limit welds the vertices that met and drops the facets left without
-   area (`weld_vertices()`, `delete_elements()`; only then the topology differs from the unclamped one). The node passes
-   `clamp` and warns: "the bevel is limited to <x>: <an edge of length y | a face> has no room for <amount>; select the
-   edges between too, or lower the width". The tool keeps `allow` and may show the limit. Green: E1, E2, F1
-   (`between`); their tests then run with `clamp` and check the reported limit (an end needs d / sin(alpha) of the edge it ends on,
-   alpha the turn to that edge; two ends on an edge of length L give d_max = L sin(alpha) / 2: in F1 L = 0.0693,
-   alpha = 30 degrees, limit 0.0173 for the 0.04 asked). B13 gets its
-   limit of 0.5 asserted and stays the statement of what events would add.
+4. **The limit**: Done, 072a5dee1. How it works: `doc/erhe/geometry.md` "Bevel limit". 11128 limits on random plates and 1644 on the probe meshes are right
+   from both sides. For the later steps:
+   - Step 5: new vertices and facets go through `get_rebuilt_corners()`, or the limit does not see them. C13 (`DISABLED_`, fails at c876dc35f too): a
+     7 degree blade, its sharp upright and one rim edge, segments 3, slide: a strip facet crosses itself at any amount.
+   - Step 6: a solid that is used up as a whole at its limit (a tetrahedron with a path of three bevelled edges) leaves one facet: the node
+     refuses when a closed mesh does not stay closed. Measure the cost on large n-gons and caps: it is quadratic in the corners of a facet.
+   - Step 7: a weld into an edge leaves a straight corner in the facet across it.
 5. **Sharp edges between two bevelled ones** (R3), option `Bevel_edges_options::between` (`Bevel_between::one_vertex` =
    today, default; `planar`), the node passes `planar`:
    - two or more sharp edges between: a vertex on each (the first and last where the offset lines cross them, as an end
