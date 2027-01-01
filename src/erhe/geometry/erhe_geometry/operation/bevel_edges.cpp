@@ -1064,8 +1064,12 @@ private:
             }
         }
         if (far_corner < n) {
-            const float length = GEO::length(record.positions[far_corner] - record.positions[corner]);
-            const float t      = (length > 0.0f) ? std::clamp(GEO::length(position - record.positions[corner]) / length, 0.0f, 1.0f) : 0.0f;
+            // Signed: a vertex behind the corner or past the far one extrapolates along the edge.
+            const GEO::vec3f along    = record.positions[far_corner] - record.positions[corner];
+            const GEO::vec3f offset   = position - record.positions[corner];
+            const float      length   = GEO::length(along);
+            const float      fraction = (length > 0.0f) ? (GEO::length(offset) / length) : 0.0f;
+            const float      t        = (GEO::dot(offset, along) < 0.0f) ? -fraction : fraction;
             accumulate_sources(out_sources, record.corners[corner    ].sources, 1.0f - t);
             accumulate_sources(out_sources, record.corners[far_corner].sources, t);
             if (out_sources.empty()) {

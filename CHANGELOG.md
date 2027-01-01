@@ -274,6 +274,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `bevel` (`doc/erhe/geometry.md` "Flat faces"). A mesh without flat edges keeps its result. New with it:
   `is_flat_edge_angle()`, `get_angle_degrees()` and `get_facet_normal_or_zero()` (`selection_rule.hpp`) and
   `compute_precise_mean_value_weights()` (`edit_mesh.hpp`).
+- `erhe::geometry`: `operation::bevel_edges()` gives a new vertex that lies on the line of an edge behind its vertex (a bevel that
+  ends at a face corner above 180 degrees) the attributes of that point; it had those of the mirrored point on the edge.
 - `erhe::gltf`: a `.glb` export of an invalid document fails with the reason in `Gltf_export_document::error`, as a `.gltf` export does; the invalid file was written.
 - `erhe::asset_store`: `Asset_store::roll_back_hot_journal()` (`Journal_rollback`) brings a container back to its last commit after a
   writer that died inside its transaction, and the reasons of a failed open carry SQLite's extended result code

@@ -1215,7 +1215,7 @@ TEST(BevelCases, C3_sharp_and_nearly_flat_angles)
 }
 
 // C6. Rim edges of the L prism that end at the reflex vertex: the bevel ends in the plane of the next side.
-TEST(BevelCases, DISABLED_C6_l_prism_rim_ends_at_reflex_vertex)
+TEST(BevelCases, C6_l_prism_rim_ends_at_reflex_vertex)
 {
     for (const Edge_set& edges : {Edge_set{key(8, 9)}, Edge_set{key(8, 9), key(9, 10)}, Edge_set{key(9, 10), key(10, 11)}}) {
         SCOPED_TRACE(edges.size());

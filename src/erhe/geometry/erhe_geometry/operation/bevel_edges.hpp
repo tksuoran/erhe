@@ -64,7 +64,8 @@ class Component_remap;
 // Provenance. A boundary vertex copies its bevel vertex. Its corner in a
 // rebuilt facet interpolates that facet's original corners: linearly between
 // the corner at the bevel vertex and the corner at the far end of the edge it
-// lies on (by the fraction of that edge's length), or by mean value
+// lies on (by the signed fraction of that edge's length: a vertex behind the
+// corner, at a face corner above 180 degrees, extrapolates), or by mean value
 // coordinates in the facet's original plane when it lies on no edge of the
 // facet. An edge facet's corners copy the original corners of its two facets
 // at the matching ends, and its source facet is the facet on its right. A
