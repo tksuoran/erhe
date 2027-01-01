@@ -2854,9 +2854,365 @@ def run_extrude(e):
         expect(f"{label}: undo -> the counts of both are back", [geometry_counts(e, name) for name in pair], [base, base])
         expect(f"{label}: undo -> both faces are selected", [entry_of(e.call("get_mesh_component_selection"), name)["facets"] for name in pair], [[tops[0]], [tops[1]]])
 
+    run_extrude_along_normals(e, pair, tops, top)
+
     e.call("set_transform_mode", {"mode": "move"})
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
+
+
+PANEL_BOX = "mm_panel_box"
+L_PRISM = "mm_l_prism"
+LIMIT_IMAGE = os.path.join("logs", "mesh_modeling_extrude_limit.png")
+GROUP_NORMAL = "Extrude (Group Normal)"
+
+
+class Gizmo_editor:
+    """What the gizmo helpers of level_tools_verify.py ask of an editor."""
+    def __init__(self, e):
+        self.e = e
+
+    def call(self, tool, args=None):
+        return self.e.call(tool, args)
+
+    def wait_idle(self):
+        wait_idle(self.e)
+
+
+def graph_node(e, type_name, parameters=None):
+    node_id = e.call("geometry_graph_add_node", {"type": type_name})["id"]
+    if parameters is not None:
+        e.call("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
+    return node_id
+
+
+def graph_link(e, source, sink, sink_slot):
+    e.call("geometry_graph_connect", {"source_node_id": source, "source_slot": 0, "sink_node_id": sink, "sink_slot": sink_slot})
+
+
+def bind_graph_mesh(e, node_name, graph_name, translation):
+    e.call("create_node", {"name": node_name, "scene_name": e.scene})
+    e.advance(4)
+    e.call("set_node_graph_mesh", {"scene_name": e.scene, "node_name": node_name, "graph_mesh": graph_name})
+    e.call("get_geometry_graph")
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": node_name, "translation": translation})
+    wait_idle(e)
+
+
+def ensure_panel_box(e):
+    """A box of 2 whose top has a panel of 1 in its middle (an inset of 0.5). Returns the facet of the panel."""
+    if not any(node["name"] == PANEL_BOX for node in e.call("get_scene_nodes", {"scene_name": e.scene})["nodes"]):
+        e.call("create_graph_mesh", {"name": PANEL_BOX + "_graph", "scene_name": e.scene})
+        box = graph_node(e, "mesh_box", {"size": [2.0, 2.0, 2.0], "subdivisions": [0, 0, 0]})
+        top = graph_node(e, "select_tag", {"tag": "top"})
+        inset = graph_node(e, "inset_faces", {"thickness": 0.5})
+        output = graph_node(e, "output")
+        graph_link(e, box, inset, 0)
+        graph_link(e, top, inset, 1)
+        graph_link(e, inset, output, 0)
+        bind_graph_mesh(e, PANEL_BOX, PANEL_BOX + "_graph", [0.0, -340.0, 0.0])
+    facets = elements_of(e, PANEL_BOX, "facet", range(geometry_counts(e, PANEL_BOX)[2]), ["facet_normal"])
+    p = vertex_positions(e, PANEL_BOX, range(geometry_counts(e, PANEL_BOX)[0]))
+    return next(facet["index"] for facet in facets if all(near(p[v], [p[v][0], 1.0, p[v][2]]) and (abs(p[v][0]) < 0.6) and (abs(p[v][2]) < 0.6) for v in facet["vertices"]))
+
+
+def ensure_l_prism(e):
+    """An L of arms 1 whose two ends are slanted, so that normals alone name its inner sides (facets 2 and 3) and its
+    long side (facet 0), and the Extrude Faces node of those three at 1.5 beside it. Returns the report of that node."""
+    e.call("create_graph_mesh", {"name": L_PRISM + "_graph", "scene_name": e.scene})
+    outline = graph_node(e, "formula_profile", {"rows": ["0; 0", "2.5; 0", "2; 1", "1; 1", "1; 2", "0; 2.5"]})
+    extrusion = graph_node(e, "extrusion", {"back": -1.0, "front": 1.0, "pieces": [["0", "1", "2", "3"], ["0", "3", "4", "5"]], "piece_count": 1})
+    mesh = graph_node(e, "part_to_geometry")
+    extrude = graph_node(e, "extrude_faces", {"distance": 1.5})
+    output = graph_node(e, "output")
+    graph_link(e, outline, extrusion, 1)
+    graph_link(e, extrusion, mesh, 0)
+    graph_link(e, mesh, output, 0)
+    graph_link(e, mesh, extrude, 0)
+    for direction in ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]):
+        graph_link(e, graph_node(e, "select_normal", {"direction": direction}), extrude, 1)
+    bind_graph_mesh(e, L_PRISM, L_PRISM + "_graph", [0.0, -360.0, 0.0])
+    node = next(n for n in e.call("get_geometry_graph", {"mesh_report": True})["nodes"] if n["id"] == extrude)
+    return node["output_payloads"][0], node.get("warnings", [])
+
+
+def component_edit(e):
+    return e.call("get_transform_state")["component_edit"]
+
+
+def is_closed(e, node_name):
+    """Every edge of the mesh is run once each way."""
+    runs = {}
+    for facet in elements_of(e, node_name, "facet", range(geometry_counts(e, node_name)[2]), ["facet_normal"]):
+        vertices = facet["vertices"]
+        for i in range(len(vertices)):
+            run = (vertices[i], vertices[(i + 1) % len(vertices)])
+            runs[run] = runs.get(run, 0) + 1
+    return all((count == 1) and (runs.get((b, a)) == 1) for (a, b), count in runs.items())
+
+
+def shown_normals(e, node_name):
+    """The normal every corner shows: its own, else that of its facet, else that of its vertex."""
+    vertex_count, _, facet_count = geometry_counts(e, node_name)
+    vertices = elements_of(e, node_name, "vertex", range(vertex_count), ["vertex_normal", "vertex_normal_smooth"])
+    shown = []
+    for facet in elements_of(e, node_name, "facet", range(facet_count), ["facet_normal"]):
+        for corner in elements_of(e, node_name, "corner", facet["corners"], ["corner_normal"]):
+            of_vertex = vertices[corner["vertex"]]["attributes"]
+            for value in (corner["attributes"]["corner_normal"], facet["attributes"]["facet_normal"], of_vertex["vertex_normal"], of_vertex["vertex_normal_smooth"]):
+                if value.get("present", False):
+                    shown.append(value["value"])
+                    break
+            else:
+                shown.append(None)
+    return shown
+
+
+def differing_normals(a, b):
+    """The corners whose shown normals differ, as text; empty when none does."""
+    if len(a) != len(b):
+        return f"{len(a)} corners against {len(b)}"
+    return ", ".join(f"corner {i}: {a[i]} / {b[i]}" for i in range(len(a)) if ((a[i] is None) != (b[i] is None)) or ((a[i] is not None) and not near(a[i], b[i], 1e-6)))
+
+
+def bounds_of(e, node_name):
+    p = list(vertex_positions(e, node_name, range(geometry_counts(e, node_name)[0])).values())
+    return [[min(q[i] for q in p) for i in range(3)], [max(q[i] for q in p) for i in range(3)]]
+
+
+def run_extrude_along_normals(e, pair, tops, tagged_top):
+    """Face mode, extrude_group_normal: the mesh and the limit of erhe::geometry::operation::extrude_faces()
+    (doc/editor/transform.md "Extrude along normals", "Limit of a drag")."""
+    base = (8, 12, 6)
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    e.call("set_transform_mode", {"mode": "extrude_group_normal"})
+
+    def start(node_name, facets, more=None):
+        select_on(e, node_name, mode="face", facets=facets)
+        for other, other_facets in (more or []):
+            select_on(e, other, mode="face", facets=other_facets, extend=True)
+        begin_component_drag(e)
+        return undo_count(e)
+
+    def committed_entry(label, before):
+        stack = e.call("get_undo_redo_stack")["undo"]
+        expect(f"{label}: one undo entry with the label of the mode", (len(stack), stack[-1]["description"]), (before + 1, GROUP_NORMAL))
+
+    # The modes without a limit tell none.
+    for mode in ("extrude", "extrude_vertex_normal"):
+        e.call("set_transform_mode", {"mode": mode})
+        start(TAGGED_BOX, [tagged_top])
+        drag_component_selection(e, [0.0, 0.5, 0.0], False)
+        expect(f"{mode}: no component_edit mid-drag", component_edit(e), None)
+        e.call("cancel_component_edit")
+        e.advance(2)
+    e.call("set_transform_mode", {"mode": "extrude_group_normal"})
+    expect("extrude_group_normal: no component_edit before a drag", component_edit(e), None)
+
+    # E2. Top and one side of a box: each plane moves by the distance; the drag shows the commit, places and normals.
+    box = pair[0]
+    label = "extrude along normals, top and side"
+    facets = elements_of(e, box, "facet", range(6), ["facet_normal"])
+    side = next(facet["index"] for facet in facets if facet["attributes"]["facet_normal"]["value"][0] > 0.9)
+    before = start(box, [tops[0], side])
+    along = 0.5 / math.sqrt(2.0)
+    drag_component_selection(e, [along, along, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: component_edit tells the value and no limit", (edit is not None) and (edit["kind"] == "extrude_group_normal") and near([edit["value"]], [0.5], 1e-5)
+               and (edit["limit"] is None) and (edit["cause"] == "none") and not edit["stopped"] and (edit["turned_walls"] == 0), str(edit))
+    held = vertex_positions(e, box, range(geometry_counts(e, box)[0]))
+    held_facets = elements_of(e, box, "facet", [tops[0], side], ["facet_normal"])
+    check_true(f"{label}: mid-drag both planes are 0.5 out",
+               all(near([held[v][1]], [1.0], 1e-5) for v in held_facets[0]["vertices"]) and all(near([held[v][0]], [1.0], 1e-5) for v in held_facets[1]["vertices"]), str(held))
+    held_normals = shown_normals(e, box)
+    drag_component_selection(e, [along, along, 0.0], True)
+    committed = vertex_positions(e, box, range(geometry_counts(e, box)[0]))
+    check_true(f"{label}: the commit has the vertices of the drag to the bit", committed == held, f"{held} / {committed}")
+    differing = differing_normals(held_normals, shown_normals(e, box))
+    check_true(f"{label}: the commit shows the normals of the drag", differing == "", differing)
+    check_true(f"{label}: the commit is closed", is_closed(e, box), "")
+    committed_entry(label, before)
+    grown = geometry_counts(e, box)
+    expect(f"{label}: both faces stay selected", live_entry(e, box)["facets"], sorted([tops[0], side]))
+    walls = [facet for facet in elements_of(e, box, "facet", range(6, grown[2]), ["facet_normal"])]
+    texcoords = elements_of(e, box, "corner", [corner for facet in walls for corner in facet["corners"]], ["corner_texcoord_0"])
+    check_true(f"{label}: every wall has texture coordinates", all(corner["attributes"]["corner_texcoord_0"].get("present", False) for corner in texcoords), str(len(texcoords)))
+    e.call("undo")
+    wait_idle(e)
+    expect(f"{label}: undo -> the box and its selection", (geometry_counts(e, box), live_entry(e, box)["facets"]), (base, sorted([tops[0], side])))
+    e.call("redo")
+    wait_idle(e)
+    expect(f"{label}: redo -> the extrusion and its selection", (geometry_counts(e, box), live_entry(e, box)["facets"]), (grown, sorted([tops[0], side])))
+    check_true(f"{label}: redo -> the vertices of the commit", vertex_positions(e, box, range(grown[0])) == committed, "")
+    e.call("undo")
+    wait_idle(e)
+
+    # E5. The whole top sunk: its walls lie on the sides, which is told and stops nothing.
+    label = "extrude along normals, whole top sunk"
+    before = start(TAGGED_BOX, [tagged_top])
+    drag_component_selection(e, [0.0, -0.5, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: 4 turned walls are told and the value is not stopped", (edit is not None) and (edit["turned_walls"] == 4) and not edit["stopped"] and near([edit["value"]], [-0.5], 1e-5)
+               and (edit["cause"] == "reach") and near([edit["limit"], edit["stop"]], [1.0, 0.999], 1e-5) and ("4 side faces lie on the faces beside them" in edit["text"]), str(edit))
+    drag_component_selection(e, [0.0, -0.5, 0.0], True)
+    committed_entry(label, before)
+    expect(f"{label}: committed counts", geometry_counts(e, TAGGED_BOX), (12, 20, 10))
+    undo_and_check(e, label, TAGGED_BOX, base)
+
+    # E4. A panel of the top: out there is no limit, in it stops just short of the bottom, in one step from far away.
+    label = "extrude along normals, panel sunk"
+    panel = ensure_panel_box(e)
+    panel_base = geometry_counts(e, PANEL_BOX)
+    before = start(PANEL_BOX, [panel])
+    drag_component_selection(e, [0.0, 0.5, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: out it has no limit", (edit is not None) and (edit["limit"] is None) and near([edit["value"]], [0.5], 1e-5), str(edit))
+    drag_component_selection(e, [0.0, -3.0, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: at -3 the value is -1.998 and the cause a reach", (edit is not None) and near([edit["value"], edit["limit"], edit["stop"]], [-1.998, 2.0, 1.998], 1e-5)
+               and (edit["cause"] == "reach") and edit["stopped"] and edit["text"].startswith(f"{GROUP_NORMAL} -1.998, limit -1.998: face ") and edit["text"].endswith(" is reached"), str(edit))
+    anchor = e.call("get_transform_state")["anchor_frame"]["translation"]
+    check_true(f"{label}: the gizmo stops with the face", near(anchor, [a + b for a, b in zip(drag_component_selection.anchor, [0.0, -1.998, 0.0])], 1e-4), str(anchor))
+    held = vertex_positions(e, PANEL_BOX, range(geometry_counts(e, PANEL_BOX)[0]))
+    held_normals = shown_normals(e, PANEL_BOX)
+    panel_vertices = elements_of(e, PANEL_BOX, "facet", [panel], ["facet_normal"])[0]["vertices"]
+    check_true(f"{label}: mid-drag the panel is 1.998 down", all(near([held[v][1]], [1.0 - 1.998], 1e-5) for v in panel_vertices), str([held[v] for v in panel_vertices]))
+    reply = e.call("transform_selection", {"space": "global", "translation": [a + b for a, b in zip(drag_component_selection.anchor, [0.0, -3.0, 0.0])], "end_edit": True})
+    wait_idle(e)
+    check_true(f"{label}: the reply of the committing call tells the edit", (reply.get("component_edit") or {}).get("stopped") is True, str(reply.get("component_edit")))
+    committed = vertex_positions(e, PANEL_BOX, range(geometry_counts(e, PANEL_BOX)[0]))
+    check_true(f"{label}: the commit has the vertices of the drag to the bit", committed == held, f"{held} / {committed}")
+    differing = differing_normals(held_normals, shown_normals(e, PANEL_BOX))
+    check_true(f"{label}: the commit shows the normals of the drag", differing == "", differing)
+    check_true(f"{label}: the commit is closed", is_closed(e, PANEL_BOX), "")
+    committed_entry(label, before)
+    expect(f"{label}: the panel stays selected", live_entry(e, PANEL_BOX + " Mesh")["facets"], [panel])
+    undo_and_check(e, label, PANEL_BOX, panel_base)
+    expect(f"{label}: undo -> the selection is back", live_entry(e, PANEL_BOX + " Mesh")["facets"], [panel])
+
+    # E6. Through 0 and back to it, then released: nothing is committed.
+    label = "extrude along normals, back to 0"
+    before = start(PANEL_BOX, [panel])
+    for offset in (0.4, -0.4, 0.0):
+        drag_component_selection(e, [0.0, offset, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: the value is 0", (edit is not None) and (edit["value"] == 0.0), str(edit))
+    drag_component_selection(e, [0.0, 0.0, 0.0], True)
+    expect(f"{label}: no undo entry, the mesh and the selection of before", (undo_count(e), geometry_counts(e, PANEL_BOX), live_entry(e, PANEL_BOX + " Mesh")["facets"]), (before, panel_base, [panel]))
+
+    # E3. The inner sides of an L with its long side: the inner sides are used up at 1, where the commit welds.
+    label = "extrude along normals, inner sides of an L"
+    node_report, node_warnings = ensure_l_prism(e)
+    expect(f"{label}: the node at 1.5 is limited in the same words", node_warnings, ["The distance 1.5 is limited to 1, where an edge 1 long is used up"])
+    l_base = geometry_counts(e, L_PRISM)
+    before = start(L_PRISM, [0, 2, 3])
+    drag_component_selection(e, [3.0, 0.0, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: the value stops at 1 with the cause edge", (edit is not None) and (edit["value"] == 1.0) and (edit["limit"] == 1.0) and (edit["stop"] == 1.0) and (edit["cause"] == "edge")
+               and edit["stopped"] and (edit["text"] == f"{GROUP_NORMAL} 1, limit 1: an edge 1 long is used up"), str(edit))
+    held_bounds = bounds_of(e, L_PRISM)
+    drag_component_selection(e, [3.0, 0.0, 0.0], True)
+    committed_entry(label, before)
+    welded = geometry_counts(e, L_PRISM)
+    expect(f"{label}: the commit has the counts of the node", (welded[0], welded[2]), (node_report["vertex_count"], node_report["facet_count"]))
+    local_bounds = bounds_of(e, L_PRISM)
+    check_true(f"{label}: the commit has the bounds of the node and of the drag",
+               near(local_bounds[0], node_report["mesh_report"]["bounds_min"]) and near(local_bounds[1], node_report["mesh_report"]["bounds_max"]) and (local_bounds == held_bounds),
+               f"{local_bounds} / {node_report['mesh_report']} / {held_bounds}")
+    check_true(f"{label}: the commit is closed, as the node's mesh", is_closed(e, L_PRISM) and node_report["mesh_report"]["closed"], "")
+    selected = live_entry(e, L_PRISM + " Mesh")["facets"]
+    p = vertex_positions(e, L_PRISM, range(welded[0]))
+    selected_facets = elements_of(e, L_PRISM, "facet", selected, ["facet_normal"]) if selected else []
+    check_true(f"{label}: the long side, 1 out, is what is left of the selection",
+               (len(selected_facets) == 1) and all(near([p[v][1]], [-1.0], 1e-5) for v in selected_facets[0]["vertices"]), f"{selected} {selected_facets}")
+    e.call("undo")
+    wait_idle(e)
+    expect(f"{label}: undo -> the L and its selection", (geometry_counts(e, L_PRISM), live_entry(e, L_PRISM + " Mesh")["facets"]), (l_base, [0, 2, 3]))
+    e.call("redo")
+    wait_idle(e)
+    expect(f"{label}: redo -> the welded mesh and its selection", (geometry_counts(e, L_PRISM), live_entry(e, L_PRISM + " Mesh")["facets"]), (welded, selected))
+    e.call("undo")
+    wait_idle(e)
+
+    # E7. Node scales: the distance is the gizmo travel over the mean scale, in mesh space; a mirrored node moves outward.
+    scaled = pair[1]
+    for scale, facet_of, offset, axis, expected in (
+        ([2.0, 1.0, 1.0], tops[1], [0.0, 0.5, 0.0], 1, 0.5 / (2.0 ** (1.0 / 3.0))),
+        ([-1.0, 1.0, 1.0], None, [-0.5, 0.0, 0.0], 0, 0.5)
+    ):
+        label = f"extrude along normals, node scale {scale}"
+        e.call("set_node_transform", {"scene_name": e.scene, "node_name": scaled, "scale": scale})
+        e.advance(2)
+        facets = elements_of(e, scaled, "facet", range(6), ["facet_normal"])
+        facet = facet_of if (facet_of is not None) else next(f["index"] for f in facets if f["attributes"]["facet_normal"]["value"][0] > 0.9)
+        before = start(scaled, [facet])
+        drag_component_selection(e, offset, False)
+        edit = component_edit(e)
+        check_true(f"{label}: the value is the travel over the mean scale", (edit is not None) and near([edit["value"]], [expected], 1e-5), str(edit))
+        held = vertex_positions(e, scaled, range(12))
+        moved = elements_of(e, scaled, "facet", [facet], ["facet_normal"])[0]["vertices"]
+        check_true(f"{label}: the face is that far out in mesh space", all(near([held[v][axis]], [0.5 + expected], 1e-5) for v in moved), str([held[v] for v in moved]))
+        drag_component_selection(e, offset, True)
+        check_true(f"{label}: the commit has the vertices of the drag to the bit", vertex_positions(e, scaled, range(12)) == held, "")
+        check_true(f"{label}: the commit is closed", is_closed(e, scaled), "")
+        committed_entry(label, before)
+        undo_and_check(e, label, scaled, base)
+
+    # Two meshes in one drag: the least limit in world units stops both, and the text names its mesh.
+    label = "extrude along normals, two meshes"
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": scaled, "scale": [2.0, 2.0, 2.0]})
+    e.advance(2)
+    before = start(pair[0], [tops[0]], [(scaled, [tops[1]])])
+    drag_component_selection(e, [0.0, -5.0, 0.0], False)
+    edit = component_edit(e)
+    check_true(f"{label}: the smaller box stops both at its reach", (edit is not None) and (edit["mesh"] == pair[0]) and near([edit["value"], edit["stop"]], [-0.999, 0.999], 1e-5) and edit["stopped"]
+               and (f" of {pair[0]} is reached" in edit["text"]), str(edit))
+    held = [vertex_positions(e, name, range(12)) for name in pair]
+    top_of = [elements_of(e, name, "facet", [tops[i]], ["facet_normal"])[0]["vertices"] for i, name in enumerate(pair)]
+    check_true(f"{label}: both tops are 0.999 down in the world", all(near([held[0][v][1]], [0.5 - 0.999], 1e-5) for v in top_of[0]) and all(near([held[1][v][1]], [0.5 - 0.4995], 1e-5) for v in top_of[1]),
+               f"{[held[0][v] for v in top_of[0]]} {[held[1][v] for v in top_of[1]]}")
+    drag_component_selection(e, [0.0, -5.0, 0.0], True)
+    check_true(f"{label}: the commit has the vertices of the drag to the bit", [vertex_positions(e, name, range(12)) for name in pair] == held, "")
+    expect(f"{label}: one undo entry for both", undo_count(e), before + 1)
+    e.call("undo")
+    wait_idle(e)
+    expect(f"{label}: undo -> the counts and selections of both", [(geometry_counts(e, name), live_entry(e, name)["facets"]) for name in pair], [(base, [tops[0]]), (base, [tops[1]])])
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": scaled, "scale": [1.0, 1.0, 1.0]})
+    e.advance(2)
+
+    # A pointer drag of the gizmo: the readout names the limit, and with Ctrl the travel is snapped.
+    import level_tools_verify as ltv  # the gizmo helpers
+    label = "extrude along normals, gizmo drag"
+    gizmo_editor = Gizmo_editor(e)
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": PANEL_BOX, "translation": [0.0, -1.5, -6.0]})
+    e.advance(2)
+    hover_viewport(e)
+    viewport = e.call("get_viewports")["viewports"][0]
+    before = start(PANEL_BOX, [panel])
+    ltv.gizmo_drag(gizmo_editor, viewport, ltv.TRANSLATE_Y, [0.0, -3.0, 0.0], hold=True)
+    edit = component_edit(e)
+    check_true(f"{label}: held far below, the value is -1.998", (edit is not None) and near([edit["value"]], [-1.998], 1e-5) and edit["stopped"], str(edit))
+    image = os.path.join(run_extrude_along_normals.cwd, LIMIT_IMAGE)
+    e.call("capture_screenshot", {"path": image})
+    print(f"extrude limit image: {image}", flush=True)
+    held = vertex_positions(e, PANEL_BOX, range(geometry_counts(e, PANEL_BOX)[0]))
+    e.call("mouse_release", {})
+    wait_idle(e)
+    check_true(f"{label}: the release commits the drag", vertex_positions(e, PANEL_BOX, range(geometry_counts(e, PANEL_BOX)[0])) == held, "")
+    committed_entry(label, before)
+    undo_and_check(e, label, PANEL_BOX, panel_base)
+
+    label = "extrude along normals, snapped gizmo drag"
+    before = start(PANEL_BOX, [panel])
+    ltv.gizmo_drag(gizmo_editor, viewport, ltv.TRANSLATE_Y, [0.0, -0.37, 0.0], modifiers=["ctrl"])
+    wait_idle(e)
+    committed = vertex_positions(e, PANEL_BOX, range(geometry_counts(e, PANEL_BOX)[0]))
+    steps = (1.0 - committed[panel_vertices[0]][1]) / 0.1
+    check_true(f"{label}: with Ctrl the panel is sunk by whole steps of 0.1", (abs(steps - round(steps)) < 1e-3) and (round(steps) in (3, 4)), f"{steps} steps: {[committed[v] for v in panel_vertices]}")
+    committed_entry(label, before)
+    undo_and_check(e, label, PANEL_BOX, panel_base)
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": PANEL_BOX, "translation": [0.0, -340.0, 0.0]})
+    e.advance(2)
 
 
 # In the order of the whole run: region_select first, while nothing is object-selected (it moves the box).
@@ -2899,6 +3255,7 @@ def main():
         client = McpClient(port)
         scene = client.call("list_scenes")["scenes"][0]["name"]
         e = Editor(client, scene, process)
+        run_extrude_along_normals.cwd = os.path.abspath(args.cwd)
         e.call("create_shape", {"scene_name": scene, "shape": "box", "name": BOX, "steps": [0, 0, 0], "motion_mode": "none"})
         e.advance(4)
         hover_viewport(e)

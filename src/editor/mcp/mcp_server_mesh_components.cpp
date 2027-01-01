@@ -3002,6 +3002,7 @@ auto Mcp_server::query_transform_state(const json& args) -> std::string
         {"translation",   {t.x, t.y, t.z}},
         {"rotation_xyzw", {r.x, r.y, r.z, r.w}}
     };
+    result["component_edit"] = component_edit_state_to_json(m_context.transform_tool->get_component_edit_state());
 
     return make_json_content(result).dump();
 }

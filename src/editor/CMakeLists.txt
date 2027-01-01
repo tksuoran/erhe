@@ -801,6 +801,8 @@ erhe_target_sources_grouped(
     mcp/mcp_server_ui.cpp
     navigation/navigation_seeds.cpp
     navigation/navigation_seeds.hpp
+    operations/amount_limit.cpp
+    operations/amount_limit.hpp
     operations/animation_edit_operation.cpp
     operations/animation_edit_operation.hpp
     operations/async_raytrace_kickoff_operation.cpp
@@ -1434,6 +1436,7 @@ erhe_target_sources_grouped(
     transform/channel_locks.hpp
     transform/handle_visualizations.cpp
     transform/handle_visualizations.hpp
+    transform/component_edit_limit.hpp
     transform/mesh_component_extrude.cpp
     transform/mesh_component_extrude.hpp
     transform/ik_constraint.cpp

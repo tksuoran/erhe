@@ -6,6 +6,7 @@
 #include "operations/operation_stack.hpp"
 #include "scene/scene_save_service.hpp"
 #include "time.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_file/damaged_file.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
@@ -55,6 +56,15 @@ void Status_line::imgui(App_context& context)
         const std::string& notice = context.operation_stack->get_refusal_notice();
         if (!notice.empty()) {
             erhe::imgui::recorded_text(notice);
+            ImGui::SameLine();
+        }
+    }
+
+    // The value and limit of a component edit in progress (doc/editor/transform.md "Limit of a drag").
+    if (context.transform_tool != nullptr) {
+        const Component_edit_state* const edit_state = context.transform_tool->get_component_edit_state();
+        if ((edit_state != nullptr) && !edit_state->status_text.empty()) {
+            erhe::imgui::recorded_text(edit_state->status_text);
             ImGui::SameLine();
         }
     }

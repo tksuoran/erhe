@@ -4,6 +4,7 @@
 #include "level/kit_field_reader.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_blocks.hpp"
+#include "operations/amount_limit.hpp"
 
 #include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -109,39 +110,9 @@ auto Bevel_edges_node::check_values() const -> std::string
 
 namespace {
 
-// Down to four digits, so that the width a warning names is one with room.
-[[nodiscard]] auto describe_room(const float limit) -> std::string
-{
-    const double step = std::pow(10.0, std::floor(std::log10(static_cast<double>(limit))) - 3.0);
-    return fmt::format("{:.4g}", std::floor(static_cast<double>(limit) / step) * step);
-}
-
-// The limit of an amount ("width", "thickness", "distance") and the edge or face that sets it.
-class Amount_limit
-{
-public:
-    const char*  name       {""};
-    float        asked      {0.0f}; // with its sign
-    float        limit      {0.0f}; // a size
-    Limit_cause  cause      {Limit_cause::none};
-    float        edge_length{0.0f};
-    GEO::index_t facet      {GEO::NO_INDEX};
-};
-
-// The amount with room, with the sign of the amount asked.
-[[nodiscard]] auto describe_room(const Amount_limit& limit) -> std::string
-{
-    return ((limit.asked < 0.0f) ? "-" : "") + describe_room(limit.limit);
-}
-
 [[nodiscard]] auto describe_limit(const Amount_limit& limit) -> std::string
 {
-    const std::string place = (limit.cause == Limit_cause::edge)
-        ? fmt::format("an edge {:.4g} long is used up", limit.edge_length)
-        : (limit.cause == Limit_cause::reach)
-            ? fmt::format("face {} of the input is reached", limit.facet)
-            : fmt::format("face {} of the input has no room left", limit.facet);
-    return fmt::format("The {} {:.4g} is limited to {}, where {}", limit.name, limit.asked, describe_room(limit), place);
+    return fmt::format("The {} {:.4g} is limited to {}, where {}", limit.name, limit.asked, describe_room(limit), describe_limit_place(limit, " of the input"));
 }
 
 // Why a closed input gives no mesh.
@@ -583,9 +554,7 @@ namespace {
 // The walls that no distance makes right; region_count is what the mode region would leave of them, where the mode is individual.
 [[nodiscard]] auto describe_turned_walls(const std::size_t count, const std::optional<std::size_t> region_count) -> std::string
 {
-    const std::string what = (count == 1)
-        ? std::string{"1 side face lies on the face beside it or goes through it"}
-        : fmt::format("{} side faces lie on the faces beside them or go through them", count);
+    const std::string what = editor::describe_turned_walls(count);
     if (!region_count.has_value() || (region_count.value() >= count)) {
         return what + ". Inset the faces first";
     }

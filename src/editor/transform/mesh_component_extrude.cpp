@@ -2,10 +2,14 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/extrude_faces.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <geogram/mesh/mesh.h>
 
+#include <algorithm>
 #include <cmath>
+#include <mutex>
+#include <shared_mutex>
 #include <unordered_map>
 #include <utility>
 
@@ -111,16 +115,15 @@ auto vertex_unit_normal_or_zero(
     return normalized_or(sum, GEO::vec3f{0.0f, 0.0f, 0.0f});
 }
 
-// Partition the selection into disjoint connected subsets, compute each subset's unit
-// average normal, and map every ORIGINAL vertex that the extrude will move to the unit
-// normal of the subset(s) it belongs to (geometry-local space). The fallback for a
+// Partition the edge or vertex selection into disjoint connected subsets, compute each
+// subset's unit average normal, and map every ORIGINAL vertex that the extrude will move to
+// the unit normal of the subset it belongs to (geometry-local space). The fallback for a
 // vertex with no usable normal (or that maps to no subset) is +Y.
 auto compute_subset_directions(
     const Geometry&                source,
     const Mesh_component_mode      mode,
     const std::set<GEO::index_t>&  selected_vertices,
-    const std::set<Mesh_edge_key>& selected_edges,
-    const std::set<GEO::index_t>&  selected_facets
+    const std::set<Mesh_edge_key>& selected_edges
 ) -> std::unordered_map<GEO::index_t, GEO::vec3f>
 {
     std::unordered_map<GEO::index_t, GEO::vec3f> directions;
@@ -129,67 +132,9 @@ auto compute_subset_directions(
     const erhe::geometry::Mesh_attributes&       attributes = source.get_attributes();
 
     switch (mode) {
-        case Mesh_component_mode::face: {
-            // Connected components of selected facets, joined across edges shared by two
-            // selected facets. comp_normal[c] accumulates that component's facet normals.
-            std::unordered_map<GEO::index_t, int> comp_of_facet;
-            std::vector<GEO::vec3f>               comp_normal;
-            std::vector<GEO::index_t>             stack;
-            for (const GEO::index_t seed : selected_facets) {
-                if (comp_of_facet.count(seed) != 0) {
-                    continue;
-                }
-                const int comp = static_cast<int>(comp_normal.size());
-                comp_normal.push_back(GEO::vec3f{0.0f, 0.0f, 0.0f});
-                comp_of_facet.emplace(seed, comp);
-                stack.clear();
-                stack.push_back(seed);
-                while (!stack.empty()) {
-                    const GEO::index_t facet = stack.back();
-                    stack.pop_back();
-                    comp_normal[comp] = comp_normal[comp] + facet_unit_normal_or_zero(mesh, facet);
-                    const GEO::index_t corner_begin = mesh.facets.corners_begin(facet);
-                    const GEO::index_t corner_end   = mesh.facets.corners_end(facet);
-                    const GEO::index_t corner_count = corner_end - corner_begin;
-                    for (GEO::index_t i = 0; i < corner_count; ++i) {
-                        const GEO::index_t va   = mesh.facet_corners.vertex(corner_begin + i);
-                        const GEO::index_t vb   = mesh.facet_corners.vertex(corner_begin + ((i + 1) % corner_count));
-                        const GEO::index_t edge = source.get_edge(va, vb);
-                        if (edge == GEO::NO_EDGE) {
-                            continue;
-                        }
-                        for (const GEO::index_t neighbor : source.get_edge_facets(edge)) {
-                            if ((selected_facets.count(neighbor) == 0) || (comp_of_facet.count(neighbor) != 0)) {
-                                continue;
-                            }
-                            comp_of_facet.emplace(neighbor, comp);
-                            stack.push_back(neighbor);
-                        }
-                    }
-                }
-            }
-            for (GEO::vec3f& normal : comp_normal) {
-                normal = normalized_or(normal, up);
-            }
-            // Each moved vertex (boundary duplicate or interior) is a corner vertex of a
-            // selected facet; collect the distinct subsets touching it and average their
-            // normals (a vertex shared by two edge-disjoint subsets blends both).
-            std::unordered_map<GEO::index_t, std::set<int>> vertex_comps;
-            for (const GEO::index_t facet : selected_facets) {
-                const int          comp         = comp_of_facet.at(facet);
-                const GEO::index_t corner_begin = mesh.facets.corners_begin(facet);
-                const GEO::index_t corner_end   = mesh.facets.corners_end(facet);
-                for (GEO::index_t corner = corner_begin; corner < corner_end; ++corner) {
-                    vertex_comps[mesh.facet_corners.vertex(corner)].insert(comp);
-                }
-            }
-            for (const auto& [vertex, comps] : vertex_comps) {
-                GEO::vec3f sum{0.0f, 0.0f, 0.0f};
-                for (const int comp : comps) {
-                    sum = sum + comp_normal[comp];
-                }
-                directions.emplace(vertex, normalized_or(sum, up));
-            }
+        case Mesh_component_mode::face: // extrude_facets_along_normals()
+        case Mesh_component_mode::object:
+        default: {
             break;
         }
         case Mesh_component_mode::edge: {
@@ -278,16 +223,90 @@ auto compute_subset_directions(
             }
             break;
         }
-        case Mesh_component_mode::object:
-        default: {
-            break;
-        }
     }
 
     return directions;
 }
 
 } // anonymous namespace
+
+namespace {
+
+using erhe::geometry::operation::Extrude_faces_result;
+using erhe::geometry::operation::Extrude_mode;
+using erhe::geometry::operation::Extrude_overlap;
+
+[[nodiscard]] auto make_limit(const Geometry& source, const std::set<GEO::index_t>& facets, const Extrude_faces_result& report, const float sign) -> Component_edit_limit
+{
+    Component_edit_limit limit{
+        .limit        = report.distance_limit,
+        .stop         = report.distance_limit,
+        .cause        = report.limit_cause,
+        .edge_length  = report.limit_edge_length,
+        .facet        = report.limit_facet,
+        .turned_walls = report.turned_wall_count
+    };
+    if (std::isfinite(report.distance_limit)) {
+        // Where the clamp of the commit ends a distance beyond the limit: at it, or just short of it.
+        Geometry             scratch{"extrude limit"};
+        Extrude_faces_result clamped;
+        erhe::geometry::operation::extrude_faces(
+            source, scratch, facets,
+            {.mode = Extrude_mode::region, .distance = std::copysign((2.0f * report.distance_limit) + 1.0f, sign), .overlap = Extrude_overlap::clamp},
+            &clamped
+        );
+        limit.stop = std::abs(clamped.distance_used);
+    }
+    return limit;
+}
+
+} // anonymous namespace
+
+auto extrude_facets_along_normals(const Geometry& source, const std::set<GEO::index_t>& facets) -> Normal_extrude
+{
+    Normal_extrude       result;
+    Extrude_faces_result report;
+    result.geometry = std::make_shared<Geometry>(source.get_name() + " (extrude)");
+    erhe::geometry::operation::extrude_faces(source, *result.geometry, facets, {.mode = Extrude_mode::region, .distance = 0.0f, .overlap = Extrude_overlap::allow}, &report);
+    if (report.moved_vertices.empty()) {
+        result.geometry.reset();
+        return result;
+    }
+    result.limit           = make_limit(source, facets, report, 1.0f);
+    result.moved_vertices  = std::move(report.moved_vertices);
+    result.move_directions = std::move(report.move_directions);
+    result.wall_facets     = std::move(report.wall_facets);
+    // A stored facet normal is what the live move recomputes (Frame_carry).
+    const std::unique_lock<std::shared_mutex> content_lock = result.geometry->lock_content_for_edit();
+    for (const GEO::index_t facet : result.wall_facets) {
+        result.geometry->get_attributes().facet_normal.set(facet, GEO::vec3f{0.0f, 0.0f, 0.0f});
+    }
+    return result;
+}
+
+auto get_normal_extrude_limit(const Geometry& source, const std::set<GEO::index_t>& facets, const float sign) -> Component_edit_limit
+{
+    Geometry             scratch{"extrude limit"};
+    Extrude_faces_result report;
+    erhe::geometry::operation::extrude_faces(source, scratch, facets, {.mode = Extrude_mode::region, .distance = std::copysign(1.0f, sign), .overlap = Extrude_overlap::allow}, &report);
+    return make_limit(source, facets, report, sign);
+}
+
+auto commit_normal_extrude(const Geometry& source, const std::set<GEO::index_t>& facets, const float distance) -> Normal_extrude_commit
+{
+    Normal_extrude_commit result;
+    Extrude_faces_result  report;
+    result.geometry = std::make_shared<Geometry>(source.get_name() + " (extrude)");
+    erhe::geometry::operation::extrude_faces(source, *result.geometry, facets, {.mode = Extrude_mode::region, .distance = distance, .overlap = Extrude_overlap::clamp}, &report);
+    result.is_welded = report.moved_vertices.empty();
+    for (GEO::index_t facet = 0, end = static_cast<GEO::index_t>(report.facet_sources.size()); facet < end; ++facet) {
+        if (!std::binary_search(report.wall_facets.begin(), report.wall_facets.end(), facet) && facets.contains(report.facet_sources[facet])) {
+            result.selected_facets.insert(facet);
+        }
+    }
+    result.wall_facets = std::move(report.wall_facets);
+    return result;
+}
 
 auto extrude_mesh_components(
     const Geometry&                source,
@@ -298,6 +317,7 @@ auto extrude_mesh_components(
     const Extrude_normal_mode      normal_mode
 ) -> Extrude_result
 {
+    ERHE_VERIFY((mode != Mesh_component_mode::face) || (normal_mode != Extrude_normal_mode::group)); // extrude_facets_along_normals()
     Extrude_result result;
     result.geometry = std::make_shared<Geometry>(source.get_name() + " (extrude)");
     result.geometry->copy_with_transform(source, GEO::create_scaling_matrix(1.0f));
@@ -382,7 +402,7 @@ auto extrude_mesh_components(
     switch (normal_mode) {
         case Extrude_normal_mode::group: {
             const std::unordered_map<GEO::index_t, GEO::vec3f> vertex_direction =
-                compute_subset_directions(source, mode, selected_vertices, selected_edges, selected_facets);
+                compute_subset_directions(source, mode, selected_vertices, selected_edges);
             result.move_directions.reserve(moved_origin.size());
             for (const GEO::index_t origin : moved_origin) {
                 const auto i = vertex_direction.find(origin);

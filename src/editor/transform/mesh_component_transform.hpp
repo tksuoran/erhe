@@ -1,5 +1,6 @@
 #pragma once
 
+#include "transform/component_edit_limit.hpp"
 #include "transform/live_vertex_writer.hpp"
 #include "transform/mesh_component_extrude.hpp"
 #include "transform/mesh_edit_target.hpp"
@@ -16,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -149,7 +151,8 @@ class Mesh_component_transform
 public:
     auto update_anchor(App_context& context, Transform_tool_shared& shared) -> bool;
     void begin        (App_context& context);
-    void apply        (App_context& context, Transform_tool_shared& shared, const glm::mat4& updated_world_from_anchor);
+    // Returns the anchor the edit is at: updated_world_from_anchor, or short of it where the edit has a limit.
+    auto apply        (App_context& context, Transform_tool_shared& shared, const glm::mat4& updated_world_from_anchor) -> glm::mat4;
     void commit       (App_context& context);
 
     // Restores the drag-start state of the active edit (positions, the before
@@ -182,6 +185,8 @@ public:
     [[nodiscard]] auto is_active       () const -> bool { return m_active; }
     [[nodiscard]] auto is_scalar_active() const -> bool { return m_active && m_scalar; }
     [[nodiscard]] auto get_scalar_kind () const -> Scalar_edit_kind { return m_scalar_kind; }
+    // Null unless the active edit has a value with a limit (doc/editor/transform.md "Limit of a drag").
+    [[nodiscard]] auto get_edit_state  () const -> const Component_edit_state* { return (m_active && m_has_edit_state) ? &m_edit_state : nullptr; }
     [[nodiscard]] auto get_slide_vertex_count() const -> std::size_t { return m_slide_vertices.size(); }
     [[nodiscard]] auto get_slide_loop_count  () const -> std::size_t { return m_slide_loop_swapped.size(); }
     // Slide / moved vertices whose position differs from the drag start.
@@ -226,8 +231,22 @@ private:
         // in WORLD space (parallel to `vertices`) - its disjoint subset's average normal
         // (group-normal mode) or its own original vertex normal (vertex-normal mode). The
         // drag slides each vertex along its own direction by a shared scalar amount instead
-        // of applying the gizmo delta. Empty for plain move / plain extrude.
+        // of applying the gizmo delta. Empty for plain move / plain extrude. With
+        // normal_extrude: the world direction each vertex moves in, zero for one that stays.
         std::vector<glm::vec3>                    move_directions;
+
+        // Faces along their normals by the library (doc/editor/transform.md "Extrude along normals").
+        class Normal_extrude_state
+        {
+        public:
+            std::shared_ptr<const erhe::geometry::Geometry> source;       // before the edit
+            std::set<GEO::index_t>                          facets;       // of the source: the ones taken
+            std::vector<GEO::vec3>                          directions;   // mesh space, per unit of distance, parallel to `vertices`
+            std::optional<Component_edit_limit>             limits[2];    // above 0, below 0: made when the value first has the sign
+            float                                           mean_scale{1.0f}; // world units per mesh unit
+            float                                           distance  {0.0f}; // of the last step, mesh units
+        };
+        std::optional<Normal_extrude_state>       normal_extrude;
 
         // Extrude-on-first-move (set the first time this group is extruded during the
         // drag). The extrude builds a new Geometry (topology change), so `geometry` and
@@ -322,6 +341,14 @@ private:
     // True when a vertex of the group is off its captured start position.
     [[nodiscard]] auto has_moved_vertex(const Group& group) const -> bool;
 
+    // Extrude along normals by the library: gives every group its distance for the gizmo amount (world
+    // units along the mean direction), stopped at the least limit, and returns the amount taken.
+    [[nodiscard]] auto limit_normal_extrude(float amount) -> float;
+    // The commit of a group with normal_extrude: the geometry of extrude_faces() with its clamp and the frames the drag showed.
+    [[nodiscard]] auto commit_normal_extrude_group(const Group& group, std::set<GEO::index_t>& out_selected_facets) const -> std::shared_ptr<erhe::geometry::Geometry>;
+    // The frames of `state` as the drag shows them, into attributes of the same topology.
+    void write_frames_to(const Geometry_edit& edit, erhe::geometry::Mesh_attributes& attributes, erhe::geometry::Frame_carry_state state) const;
+
     // Build an extruded copy of this group's geometry (duplicate the selection
     // boundary, bridge with new faces), swap it onto a new primitive for this mesh,
     // and redirect the group + its component-selection entry + its moved-vertex set to
@@ -344,6 +371,10 @@ private:
     Mesh_component_mode m_topology_mode_before{};
     std::function<std::shared_ptr<erhe::geometry::Geometry>(const Scalar_input&)> m_topology_rebuild{};
     Scalar_input        m_last_scalar_input{};  // the last apply_scalar() input (the rebuild's argument)
+    Component_edit_state m_edit_state;          // strings keep their capacity
+    bool                 m_has_edit_state{false};
+    std::size_t          m_edit_state_group{0}; // whose limit the texts tell
+    bool                 m_edit_state_below{false}; // of values below 0
     std::size_t         m_slide_active{0};      // index into m_slide_vertices
     unsigned int        m_slide_last_side{0};   // edge slide: the side of the last clamped step
     bool                m_slide_neighbours_picked{false}; // vertex slide: a pick has run

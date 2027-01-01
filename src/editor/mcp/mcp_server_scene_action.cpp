@@ -1876,6 +1876,8 @@ auto Mcp_server::action_transform_selection(const json& args) -> std::string
         static_cast<void>(transform_tool->snap_to_connectors(connector_snap_distance, connector_snap_orientation, surface.orient));
     }
 
+    // Read before the commit ends the edit.
+    const json component_edit = component_edit_state_to_json(transform_tool->get_component_edit_state());
     const bool end_edit = args.value("end_edit", true);
     if (end_edit) {
         // Mirror the gizmo drag-release: the node record path is a no-op in component
@@ -1929,6 +1931,7 @@ auto Mcp_server::action_transform_selection(const json& args) -> std::string
         {"connector_snap_distance", connector_snap_distance},
         {"connector_snap_orientation", std::string{to_string(connector_snap_orientation)}},
         {"connector_snap",      connector_snap_json(transform_tool->get_connector_snap())},
+        {"component_edit",      component_edit},
         {"nodes",               nodes}
     }).dump();
 }

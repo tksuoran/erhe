@@ -1,4 +1,6 @@
 #include "transform/mesh_component_transform.hpp"
+
+#include "operations/amount_limit.hpp"
 #include "transform/mesh_component_extrude.hpp"
 #include "transform/transform_tool.hpp"
 
@@ -31,11 +33,13 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -416,6 +420,7 @@ void Mesh_component_transform::begin(App_context& context)
     m_extrude = (m_transform_mode == Mesh_transform_mode::extrude) ||
                 (m_transform_mode == Mesh_transform_mode::extrude_group_normal) ||
                 (m_transform_mode == Mesh_transform_mode::extrude_vertex_normal);
+    m_has_edit_state = false;
     // The slide modes take the scalar path: apply() maps the gizmo translation
     // to the slide factor.
     m_scalar = (m_transform_mode == Mesh_transform_mode::edge_slide) ||
@@ -455,6 +460,7 @@ auto Mesh_component_transform::begin_scalar(
         (kind == Scalar_edit_kind::vertex_slide) ? Mesh_transform_mode::vertex_slide :
                                                    Mesh_transform_mode::move;
     m_extrude           = false;
+    m_has_edit_state    = false;
     m_scalar            = true;
     m_scalar_kind       = kind;
     m_last_scalar_input = Scalar_input{};
@@ -525,10 +531,10 @@ void Mesh_component_transform::capture_start()
     }
 }
 
-void Mesh_component_transform::apply(App_context& context, Transform_tool_shared& shared, const glm::mat4& updated_world_from_anchor)
+auto Mesh_component_transform::apply(App_context& context, Transform_tool_shared& shared, const glm::mat4& updated_world_from_anchor) -> glm::mat4
 {
     if (!m_active || is_geometry_replaced()) { // replaced: the cancel is on its way
-        return;
+        return updated_world_from_anchor;
     }
     const glm::mat4 world_delta = updated_world_from_anchor * shared.world_from_anchor_initial_state.get_inverse_matrix();
     const bool      moved       = is_nontrivial_delta(world_delta);
@@ -540,7 +546,7 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
         Scalar_input    input{};
         input.factor = moved ? factor_from_translation(translation) : 0.0f;
         apply_scalar(context, input);
-        return;
+        return updated_world_from_anchor;
     }
 
     // Pre-pass on the first real move: trigger the deferred topology change (extrude) or
@@ -577,12 +583,12 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
             fork_shared_groups(context);
         }
         if (is_geometry_replaced()) {
-            return; // a group refused
+            return updated_world_from_anchor; // a group refused
         }
         begin_live_writes(context);
     }
     if (m_geometry_edits.empty()) {
-        return; // nothing has moved yet
+        return updated_world_from_anchor; // nothing has moved yet
     }
 
     // Extrude (Group/Vertex Normal): the gizmo no longer transforms the vertices directly.
@@ -591,9 +597,9 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
     // average move direction (falling back to the anchor frame's up axis when the per-vertex
     // normals cancel, e.g. a closed surface in Vertex Normal mode). A dedicated gizmo mode
     // will refine this mapping later.
-    float amount = 0.0f;
+    float     amount = 0.0f;
+    glm::vec3 reference{0.0f};
     if (along_normal && moved) {
-        glm::vec3 reference{0.0f};
         for (const Group& group : m_groups) {
             for (const glm::vec3& direction : group.move_directions) {
                 reference += direction;
@@ -608,6 +614,12 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
             amount = glm::dot(translation, reference);
         }
     }
+    // Faces along their normals by the library: a distance per group, stopped at the limit, and the gizmo stops with it.
+    glm::mat4 world_from_anchor = updated_world_from_anchor;
+    if (std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.normal_extrude.has_value(); })) {
+        const float taken = limit_normal_extrude(amount);
+        world_from_anchor[3] -= glm::vec4{(amount - taken) * reference, 0.0f};
+    }
 
     for (Group& group : m_groups) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
@@ -621,6 +633,7 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
         // applies the raw gizmo delta. (move_directions is only populated/parallel after
         // a successful extrude_group; a failed extrude falls back to the delta path.)
         const bool use_normal = along_normal && (group.move_directions.size() == group.vertices.size());
+        const bool by_library = group.normal_extrude.has_value() && (group.normal_extrude->directions.size() == group.vertices.size());
 
         const std::unique_lock<std::shared_mutex> content_lock = group.geometry->lock_content_for_edit();
         for (std::size_t i = 0, end = group.vertices.size(); i < end; ++i) {
@@ -631,7 +644,14 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
             // un-revertable change on the shared geometry, and would not exactly
             // restore a drag dragged back to the start.
             glm::vec3 local_after = group.before_local[i];
-            if (moved) {
+            if (by_library) {
+                // The place extrude_faces() gives the vertex at this distance, to the bit.
+                const float distance = group.normal_extrude->distance;
+                if (distance != 0.0f) {
+                    const GEO::vec3& direction = group.normal_extrude->directions[i];
+                    local_after = glm::vec3{glm::dvec3{group.before_local[i]} + (static_cast<double>(distance) * glm::dvec3{direction.x, direction.y, direction.z})};
+                }
+            } else if (moved) {
                 const glm::vec3 world_before = glm::vec3{group.world_from_node * glm::vec4{group.before_local[i], 1.0f}};
                 glm::vec3       world_after;
                 if (use_normal) {
@@ -646,6 +666,7 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
     }
     // At the start position the stored frames come back exactly.
     write_live_state(context, moved ? erhe::geometry::Frame_carry_state::after : erhe::geometry::Frame_carry_state::before);
+    return world_from_anchor;
 }
 
 void Mesh_component_transform::commit(App_context& context)
@@ -731,6 +752,7 @@ void Mesh_component_transform::commit(App_context& context)
         // in the geometry: rebuild a clean primitive, and queue a primitive swap (before = original
         // geometry, after = extruded geometry) - undo removes the extrusion entirely.
         if (group.extruded) {
+            std::set<GEO::index_t> committed_facets; // of a commit that is another Geometry than the drag's
             if (rebuilt) {
                 // The rebuild interpolated every attribute and computed the
                 // normals itself.
@@ -747,6 +769,8 @@ void Mesh_component_transform::commit(App_context& context)
                 if (has_moved_vertex(group)) {
                     finalize_extrude_normals(*group.geometry);
                 }
+            } else if (group.normal_extrude.has_value()) {
+                group.geometry = commit_normal_extrude_group(group, committed_facets);
             } else if (group.extrude_walls.has_value()) {
                 finish_extrude_walls(*group.geometry, group.extrude_walls.value());
                 group.extrude_walls.reset();
@@ -765,6 +789,9 @@ void Mesh_component_transform::commit(App_context& context)
                 continue;
             }
             group.extrude_after.primitive = after_primitive;
+            if (group.normal_extrude.has_value() && (context.mesh_component_selection != nullptr)) {
+                context.mesh_component_selection->set_after_operation(mesh, group.primitive_index, group.geometry, std::set<GEO::index_t>{}, committed_facets, std::set<Mesh_edge_key>{});
+            }
 
             const std::string description =
                 topology_step                                                    ? topology_description                    :
@@ -898,10 +925,14 @@ void Mesh_component_transform::begin_live_writes(App_context& context)
 void Mesh_component_transform::write_frames(Geometry_edit& edit, const erhe::geometry::Frame_carry_state state)
 {
     const std::unique_lock<std::shared_mutex> content_lock = edit.geometry->lock_content_for_edit();
-    erhe::geometry::Mesh_attributes& attributes = edit.geometry->get_attributes();
     if (state == erhe::geometry::Frame_carry_state::after) {
         edit.frames.update(edit.geometry->get_mesh());
     }
+    write_frames_to(edit, edit.geometry->get_attributes(), state);
+}
+
+void Mesh_component_transform::write_frames_to(const Geometry_edit& edit, erhe::geometry::Mesh_attributes& attributes, const erhe::geometry::Frame_carry_state state) const
+{
     edit.frames.write(attributes, state);
     // Extrude cut the selected faces off the vertices around them: a turned vertex normal
     // would keep the cut-off faces' share, so the vertices take the smooth normal.
@@ -970,20 +1001,47 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     // Build the extruded copy (topology change). Original vertex/facet indices are
     // preserved; new duplicates/faces are appended. In a normal extrude mode the builder
     // also returns a per-moved-vertex normal (geometry-local) in move_directions.
-    const Extrude_normal_mode normal_mode = to_extrude_normal_mode(m_transform_mode);
-    Extrude_result extrude = extrude_mesh_components(*group.geometry, mode, entry->vertices, entry->edges, entry->facets, normal_mode);
-    if (!extrude.is_valid()) {
-        return;
-    }
+    const Extrude_normal_mode                    normal_mode = to_extrude_normal_mode(m_transform_mode);
+    const bool                                   by_library  = (mode == Mesh_component_mode::face) && (normal_mode == Extrude_normal_mode::group);
+    std::shared_ptr<erhe::geometry::Geometry>    extruded_geometry;
+    std::vector<GEO::index_t>                    moved_vertices;
+    std::set<GEO::index_t>                       selection_vertices;
+    std::set<GEO::index_t>                       selection_facets;
+    std::set<Mesh_edge_key>                      selection_edges;
+    std::vector<GEO::vec3f>                      local_directions; // of the normal modes but the library's
+    std::optional<Extrude_walls>                 walls;
+    std::optional<Group::Normal_extrude_state>   normal_extrude;
     // Taken now: the selection entry and group.geometry are about to change.
-    std::optional<Extrude_walls> walls;
-    if (mode == Mesh_component_mode::face) {
-        walls = Extrude_walls{.source = group.geometry, .facets = entry->facets, .detached = std::move(extrude.detached)};
+    if (by_library) {
+        Normal_extrude made = extrude_facets_along_normals(*group.geometry, entry->facets);
+        if (!made.is_valid()) {
+            return;
+        }
+        extruded_geometry = std::move(made.geometry);
+        moved_vertices    = std::move(made.moved_vertices);
+        selection_facets  = entry->facets; // facets keep their indices at distance 0
+        normal_extrude    = Group::Normal_extrude_state{.source = group.geometry, .facets = entry->facets, .directions = std::move(made.move_directions)};
+        normal_extrude->limits[0]  = made.limit;
+        normal_extrude->mean_scale = std::cbrt(std::abs(glm::determinant(glm::mat3{group.world_from_node})));
+    } else {
+        Extrude_result extrude = extrude_mesh_components(*group.geometry, mode, entry->vertices, entry->edges, entry->facets, normal_mode);
+        if (!extrude.is_valid()) {
+            return;
+        }
+        if (mode == Mesh_component_mode::face) {
+            walls = Extrude_walls{.source = group.geometry, .facets = entry->facets, .detached = std::move(extrude.detached)};
+        }
+        extruded_geometry  = std::move(extrude.geometry);
+        moved_vertices     = std::move(extrude.moved_vertices);
+        selection_vertices = std::move(extrude.selection_vertices);
+        selection_facets   = std::move(extrude.selection_facets);
+        selection_edges    = std::move(extrude.selection_edges);
+        local_directions   = std::move(extrude.move_directions);
     }
 
     const erhe::primitive::Normal_style normal_style = original_mesh_primitive.primitive->render_shape->get_normal_style();
     const erhe::primitive::Build_info   build_info   = make_geometry_edit_build_info(context, *mesh);
-    std::shared_ptr<erhe::primitive::Primitive> extrude_primitive = std::make_shared<erhe::primitive::Primitive>(extrude.geometry);
+    std::shared_ptr<erhe::primitive::Primitive> extrude_primitive = std::make_shared<erhe::primitive::Primitive>(extruded_geometry);
     extrude_primitive->lod_settings = original_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
     if (!build_edit_primitive(*extrude_primitive, build_info, normal_style)) {
         group.refuse(context, c_primitive_build_refusal);
@@ -1001,12 +1059,12 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     // post-extrude selection sets (the moved duplicates / re-pointed facets). The
     // original-geometry entry goes dormant; is_live() follows the mesh's current
     // geometry, so the selection survives the extrude and its undo.
-    selection->set_after_operation(mesh, group.primitive_index, extrude.geometry, extrude.selection_vertices, extrude.selection_facets, extrude.selection_edges);
+    selection->set_after_operation(mesh, group.primitive_index, extruded_geometry, selection_vertices, selection_facets, selection_edges);
 
     // Redirect the group to move the extruded (duplicate + interior) vertices. They
     // start coincident with their originals; capture that as the move's start state.
-    group.geometry = extrude.geometry;
-    group.vertices = std::move(extrude.moved_vertices);
+    group.geometry = extruded_geometry;
+    group.vertices = std::move(moved_vertices);
     const GEO::Mesh& geo_mesh = group.geometry->get_mesh();
     group.before_local.clear();
     group.before_local.reserve(group.vertices.size());
@@ -1020,11 +1078,19 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     // vertex along its own normal regardless of node rotation/scale. Parallel to
     // group.vertices. Left empty for plain extrude, which uses the gizmo delta.
     group.move_directions.clear();
-    if ((normal_mode != Extrude_normal_mode::none) && (extrude.move_directions.size() == group.vertices.size())) {
-        const glm::mat3 node_basis    = glm::mat3{group.world_from_node};
+    const glm::mat3 node_basis = glm::mat3{group.world_from_node};
+    if (normal_extrude.has_value()) {
+        // The library moves in mesh space: the world direction of each move, for the mean direction of the drag.
+        group.move_directions.reserve(group.vertices.size());
+        for (const GEO::vec3& local_direction : normal_extrude->directions) {
+            const glm::vec3 world_direction = node_basis * glm::vec3{glm::dvec3{local_direction.x, local_direction.y, local_direction.z}};
+            const float     length          = glm::length(world_direction);
+            group.move_directions.push_back((length > 1e-6f) ? (world_direction / length) : glm::vec3{0.0f});
+        }
+    } else if ((normal_mode != Extrude_normal_mode::none) && (local_directions.size() == group.vertices.size())) {
         const glm::mat3 normal_matrix = glm::transpose(glm::inverse(node_basis));
         group.move_directions.reserve(group.vertices.size());
-        for (const GEO::vec3f& local_direction : extrude.move_directions) {
+        for (const GEO::vec3f& local_direction : local_directions) {
             glm::vec3   world_direction = normal_matrix * glm::vec3{local_direction.x, local_direction.y, local_direction.z};
             const float length          = glm::length(world_direction);
             world_direction = (length > 1e-6f) ? (world_direction / length) : glm::vec3{0.0f, 1.0f, 0.0f};
@@ -1032,8 +1098,115 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
         }
     }
 
-    group.extrude_walls = std::move(walls);
-    group.extruded      = true;
+    group.extrude_walls  = std::move(walls);
+    group.normal_extrude = std::move(normal_extrude);
+    group.extruded       = true;
+}
+
+auto Mesh_component_transform::limit_normal_extrude(const float amount) -> float
+{
+    const bool        is_below = (amount < 0.0f);
+    std::size_t       told     = m_groups.size();
+    float             least    = std::numeric_limits<float>::infinity(); // world units
+    for (std::size_t i = 0, end = m_groups.size(); i < end; ++i) {
+        if (!m_groups[i].normal_extrude.has_value()) {
+            continue;
+        }
+        Group::Normal_extrude_state&         state = m_groups[i].normal_extrude.value();
+        std::optional<Component_edit_limit>& limit = state.limits[is_below ? 1 : 0];
+        if (!limit.has_value()) {
+            limit = get_normal_extrude_limit(*state.source, state.facets, is_below ? -1.0f : 1.0f);
+        }
+        const float stop = limit->stop * state.mean_scale;
+        if ((told == m_groups.size()) || (stop < least)) {
+            told  = i;
+            least = stop;
+        }
+    }
+    if (told == m_groups.size()) {
+        return amount;
+    }
+    const bool  is_stopped = !(std::abs(amount) < least);
+    const float taken      = is_stopped ? std::copysign(least, amount) : amount;
+    for (std::size_t i = 0, end = m_groups.size(); i < end; ++i) {
+        if (!m_groups[i].normal_extrude.has_value()) {
+            continue;
+        }
+        Group::Normal_extrude_state& state = m_groups[i].normal_extrude.value();
+        // At the stop the mesh that sets it has the very distance at which the commit welds.
+        state.distance = (is_stopped && (i == told)) ? std::copysign(state.limits[is_below ? 1 : 0]->stop, amount) : (taken / state.mean_scale);
+    }
+
+    const bool is_told = m_has_edit_state && (m_edit_state_group == told) && (m_edit_state_below == is_below);
+    m_has_edit_state        = true;
+    m_edit_state_group      = told;
+    m_edit_state_below      = is_below;
+    m_edit_state.kind       = "extrude_group_normal";
+    m_edit_state.label      = "Extrude (Group Normal)";
+    m_edit_state.value      = m_groups[told].normal_extrude->distance;
+    m_edit_state.is_stopped = is_stopped;
+    if (!is_told) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = m_groups[told].mesh.lock();
+        m_edit_state.limit     = m_groups[told].normal_extrude->limits[is_below ? 1 : 0].value();
+        m_edit_state.mesh_name = mesh ? mesh->get_name() : std::string{};
+        describe(m_edit_state, (m_groups.size() > 1) ? (" of " + m_edit_state.mesh_name) : std::string{});
+    }
+    m_edit_state.status_text.clear();
+    fmt::format_to(std::back_inserter(m_edit_state.status_text), "{} {:.4g}", m_edit_state.label, m_edit_state.value);
+    if (!m_edit_state.limit_text.empty()) {
+        fmt::format_to(std::back_inserter(m_edit_state.status_text), ", {}", m_edit_state.limit_text);
+    }
+    if (!m_edit_state.turned_walls_text.empty()) {
+        fmt::format_to(std::back_inserter(m_edit_state.status_text), ". {}", m_edit_state.turned_walls_text);
+    }
+    return taken;
+}
+
+void describe(Component_edit_state& state, const std::string& of_what)
+{
+    state.limit_text.clear();
+    state.turned_walls_text.clear();
+    if (std::isfinite(state.limit.stop)) {
+        const Amount_limit limit{
+            .name        = "",
+            .asked       = state.value,
+            .limit       = state.limit.stop,
+            .cause       = state.limit.cause,
+            .edge_length = state.limit.edge_length,
+            .facet       = state.limit.facet
+        };
+        state.limit_text = fmt::format("limit {}: {}", describe_room(limit), describe_limit_place(limit, of_what));
+    }
+    if (state.limit.turned_walls > 0) {
+        state.turned_walls_text = describe_turned_walls(state.limit.turned_walls);
+    }
+}
+
+auto Mesh_component_transform::commit_normal_extrude_group(const Group& group, std::set<GEO::index_t>& out_selected_facets) const -> std::shared_ptr<erhe::geometry::Geometry>
+{
+    const Group::Normal_extrude_state& state = group.normal_extrude.value();
+    Normal_extrude_commit              made  = commit_normal_extrude(*state.source, state.facets, state.distance);
+    out_selected_facets = std::move(made.selected_facets);
+    if (made.is_welded || !group.geometry_edit.has_value()) {
+        // Vertices and corners have other indices than in the drag: the normals are those of the operation.
+        made.geometry->process({.flags = erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals});
+        return made.geometry;
+    }
+    const std::unique_lock<std::shared_mutex> content_lock = made.geometry->lock_content_for_edit();
+    erhe::geometry::Mesh_attributes&          attributes   = made.geometry->get_attributes();
+    const GEO::Mesh&                          mesh         = made.geometry->get_mesh();
+    // The topology of the drag: its frames, and on each wall the normal it showed, which is the operation's but for the last bit.
+    write_frames_to(m_geometry_edits[group.geometry_edit.value()], attributes, erhe::geometry::Frame_carry_state::after);
+    for (const GEO::index_t facet : made.wall_facets) {
+        const GEO::vec3f shown = attributes.facet_normal.try_get(facet).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
+        if ((GEO::length2(shown) < 1e-20f) || !attributes.corner_normal.has(mesh.facets.corners_begin(facet))) {
+            continue;
+        }
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            attributes.corner_normal.set(corner, shown);
+        }
+    }
+    return made.geometry;
 }
 
 auto c_str(const Scalar_edit_kind kind) -> const char*

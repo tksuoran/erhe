@@ -118,7 +118,8 @@ Rejected:
 - **What changes for the user in `extrude_group_normal`** (names and MCP ids stay). A flat group moves as before (X5a). A group
   over a fold no longer moves as one piece along its mean normal: every face keeps the distance (top and side of a box: planes at
   1 distance for 0.71, X5b). Two faces that touch in a point get a copy of it each (X5c). Under a node scale that is not uniform the
-  faces move along mesh normals. The rigid move of a bent group is the mode `extrude` with a gizmo axis. Edge and vertex mode stay.
+  faces move along mesh normals. The rigid move of a bent group is the mode `extrude` with a typed move or a reference node turned
+  that way: no gizmo axis lies along its mean normal. Edge and vertex mode stay.
 - **The drag.** The first real move runs `extrude_faces()` at distance 0 with `allow` (the selection keeps its facets). Each step:
   the gizmo translation on the mean direction, over the node's mean scale, is the distance. It stops at `distance_limit` of its
   sign, at 0.999 of it where the cause is a reach (a second report gives the other sign when the value first crosses 0; several
@@ -190,7 +191,8 @@ for the free and the vertex normal extrude. New transform modes, nodes and butto
 
 1. `extrude_group_normal` takes the directions of `region`; its name, label and MCP id stay. Bent groups change (section 7).
 2. `extrude` and `extrude_vertex_normal` keep their moves and get no limit; their walls come from the library.
-3. The rigid move of a bent group along its mean normal is the free mode; with a limit it needs the first rejected approach.
+3. The rigid move of a bent group along its mean normal is the free mode, without a gizmo axis of that direction (the orientation
+   Selection takes the first face); with a limit it needs the first rejected approach.
 4. Extrude along normals moves in mesh space, by the gizmo translation over the node's mean scale, as inset and bevel do.
 5. A drag stops at the limit and tells why, with no way past it. A commit at 0 queues nothing. The inset reads its limit at every depth step.
 6. Each side keeps its defaults for bevel and inset (loop slide, `one_vertex` / `planar`, edge rail); only the clamp is shared.

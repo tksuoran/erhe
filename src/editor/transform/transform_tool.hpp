@@ -466,6 +466,8 @@ public:
     void commit_component_edit ();
     [[nodiscard]] auto is_component_mode      () const -> bool { return shared.component_mode; }
     [[nodiscard]] auto is_component_edit_active() const -> bool;
+    // Null unless the active component edit has a value with a limit (doc/editor/transform.md "Limit of a drag").
+    [[nodiscard]] auto get_component_edit_state() const -> const Component_edit_state*;
     // The gizmo turns the corner frames of the mesh component selection: it has a rotation only
     // (doc/editor/transform.md "Frame rotation").
     [[nodiscard]] auto is_frame_rotation_gizmo() const -> bool;

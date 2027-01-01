@@ -539,8 +539,10 @@ The room of a distance, the clamp and the walls that no distance makes right are
 
 `operation::detach_facets_with_walls()` is the step of an extrusion that changes the topology alone, and
 `operation::finish_detached_walls()` the step after the move. A caller that moves the vertices itself calls the first,
-writes the places of `Detached_facets::moved_vertices`, and calls the second; `extrude_faces()` does so, and the extrude
-modes of the transform tool (`src/editor/transform/mesh_component_extrude.hpp`) do for faces, with the moves of the gizmo.
+writes the places of `Detached_facets::moved_vertices`, and calls the second; `extrude_faces()` does so, and the free and
+the vertex normal extrude modes of the transform tool (`src/editor/transform/mesh_component_extrude.hpp`) do for faces,
+with the moves of the gizmo. Its mode along the group normals drags the result of `extrude_faces()` itself
+(`doc/editor/transform.md` "Extrude along normals").
 
 - **Detach**: the facets and vertices of the source keep their indices, walls and copies of vertices follow them. A copy
   lies on its vertex and has its attributes, also ones the library does not know (colour, joints and weights, a stored

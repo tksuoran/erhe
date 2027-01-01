@@ -3351,6 +3351,20 @@ void Transform_tool::render_drag_readout(const Render_context& context)
             if (placed_current.valid) {
                 text_renderer->print(vec3{placed_current.print_position, -0.5f}, 0xffffffffu, placed_current.text);
             }
+            // The limit of the edit and its turned walls, under the value.
+            const Component_edit_state* const edit_state = get_component_edit_state();
+            if ((edit_state != nullptr) && placed_delta.valid) {
+                const std::optional<vec3> middle_in_window = context.viewport_scene_view->project_to_viewport(0.5f * (p0 + p1));
+                float                     y                = placed_delta.print_position.y;
+                for (const std::string* const line : {&edit_state->limit_text, &edit_state->turned_walls_text}) {
+                    if (line->empty() || !middle_in_window.has_value()) {
+                        continue;
+                    }
+                    y += (top_left ? 1.0f : -1.0f) * 1.5f * text_renderer->font_size();
+                    const float width = static_cast<float>(text_renderer->measure(*line).size().x);
+                    text_renderer->print(vec3{middle_in_window.value().x - (0.5f * width), y, -0.5f}, 0xff00ffffu, *line);
+                }
+            }
             return;
         }
         case Handle_type::e_handle_type_scale_axis:
@@ -3639,7 +3653,10 @@ void Transform_tool::apply_component_transform(const glm::mat4& updated_world_fr
     } else if (is_frame_rotation_gizmo()) {
         m_frame_transform.apply(m_context, shared, updated_world_from_anchor);
     } else {
-        m_component_transform.apply(m_context, shared, updated_world_from_anchor);
+        // At the limit of an edit the gizmo stops with the vertices.
+        shared.world_from_anchor.set(m_component_transform.apply(m_context, shared, updated_world_from_anchor));
+        update_transforms();
+        return;
     }
     shared.world_from_anchor.set(updated_world_from_anchor);
     update_transforms();
@@ -3668,6 +3685,11 @@ void Transform_tool::commit_component_edit()
         m_component_transform.commit(m_context);
     }
     m_frame_transform.commit(m_context); // does nothing when it is not active
+}
+
+auto Transform_tool::get_component_edit_state() const -> const Component_edit_state*
+{
+    return m_component_transform.get_edit_state();
 }
 
 auto Transform_tool::is_component_edit_active() const -> bool

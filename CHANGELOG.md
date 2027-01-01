@@ -72,6 +72,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   colours of that edge, and the tag `side` in a mesh with tags; a crease on an extruded edge goes along with it and stays on the edge left
   behind, and the new vertices keep the colours and bone weights of the ones they come from. An extrude dragged back to its start and released
   leaves the mesh as it was, with no undo entry.
+- **Extrude (Group Normal)** on faces is the **Extrude Faces** node in its mode region: every face keeps the distance, also over an edge
+  (top and one side of a box both move by the distance; before, each by 0.71 of it). The drag stops where the faces have no room left or
+  a face sunk into the solid gets to its far side, and the gizmo stops with it; the readout under the travel and the status line say why
+  (`limit 1: an edge 1 long is used up`) and tell of side faces that lie on the faces beside them. The release gives what the drag showed,
+  with the faces that met joined. Under a node scale that is not uniform the faces move along their own normals.
 
 #### power_deluxe
 

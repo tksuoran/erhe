@@ -25,6 +25,7 @@
 #include "tools/paint_tool.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/weight_paint_tool.hpp"
+#include "transform/component_edit_limit.hpp"
 #include "transform/move_tool.hpp"
 #include "transform/rotate_tool.hpp"
 #include "transform/scale_tool.hpp"
@@ -440,6 +441,34 @@ auto mesh_component_mode_lc(const Mesh_component_mode mode) -> const char*
 auto is_valid_mesh_component_mode(const std::string& mode) -> bool
 {
     return (mode == "object") || (mode == "vertex") || (mode == "point") || (mode == "corner") || (mode == "edge") || (mode == "face") || (mode == "bone");
+}
+
+auto component_edit_state_to_json(const Component_edit_state* const state) -> nlohmann::json
+{
+    using erhe::geometry::operation::Limit_cause;
+    if (state == nullptr) {
+        return nullptr;
+    }
+    const Component_edit_limit& limit = state->limit;
+    nlohmann::json result{
+        {"kind",         state->kind},
+        {"value",        state->value},
+        {"stopped",      state->is_stopped},
+        {"mesh",         state->mesh_name},
+        {"cause",        (limit.cause == Limit_cause::edge) ? "edge" : (limit.cause == Limit_cause::facet) ? "facet" : (limit.cause == Limit_cause::reach) ? "reach" : "none"},
+        {"turned_walls", limit.turned_walls},
+        {"text",         state->status_text}
+    };
+    // Infinity is no JSON number: no limit is null.
+    result["limit"] = std::isfinite(limit.limit) ? nlohmann::json(limit.limit) : nlohmann::json(nullptr);
+    result["stop"]  = std::isfinite(limit.stop)  ? nlohmann::json(limit.stop)  : nlohmann::json(nullptr);
+    if (limit.cause == Limit_cause::edge) {
+        result["edge_length"] = limit.edge_length;
+    }
+    if (limit.facet != GEO::NO_INDEX) {
+        result["limit_facet"] = limit.facet;
+    }
+    return result;
 }
 
 auto transform_reference_mode_lc(const Transform_reference_mode mode) -> const char*

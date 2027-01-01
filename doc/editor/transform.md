@@ -65,7 +65,8 @@ meshes stay smooth and hand-set normals keep their angle.
 - The held bytes are those of the commit's rebuild, except where the commit
   computes more than the step: a slide re-samples its corner texcoords only at
   the commit, the side faces of extruded faces get their texture coordinates
-  there, and inset and bevel run their operation again with the final values.
+  there, and inset, bevel and the extrude along normals run their operation
+  again with the final values.
 - Extrude: the faces an extrude adds store a zero facet normal until they have
   an area, and show their facet normal. The moved faces keep their corner
   frames, turned with the drag. A vertex normal at the cut takes the smooth
@@ -85,7 +86,82 @@ meshes stay smooth and hand-set normals keep their angle.
 `scripts/normal_edit_verify.py --only move` checks the held bytes against the
 committed ones, undo, redo and cancel; `scripts/mesh_modeling_verify.py --only
 extrude` the side faces of the three extrude modes, their cancel and their
-release at the start.
+release at the start, and the limit of the mode along the normals.
+
+### Extrude along normals
+
+In face mode the transform mode `extrude_group_normal` ("Extrude (Group
+Normal)") drags the mesh of `erhe::geometry::operation::extrude_faces()` in
+its mode `region` (`doc/erhe/geometry.md` "Extruding facets"): every face keeps
+the distance, faces joined by an edge stay joined, and a vertex at a fold moves
+along the miter of its faces. The modes `extrude` and `extrude_vertex_normal`,
+and all three modes on edges and vertices, move the vertices of
+`extrude_mesh_components()` as "Live vertex writes" says, without a limit.
+
+- **The first step that moves** runs `extrude_facets_along_normals()`
+  (`transform/mesh_component_extrude.hpp`): `extrude_faces()` at distance 0
+  with `Extrude_overlap::allow`, whose result names the moved vertices and
+  their move per unit of distance in mesh space. The selection keeps its
+  facets, which keep their indices.
+- **A step** takes the gizmo translation along the mean of the world
+  directions of the moved vertices (the up axis of the anchor where they
+  cancel) as the amount. The distance of a mesh is the amount over the mean
+  scale of its node (the cube root of the determinant), so a node scale that
+  is not uniform moves the faces along their mesh normals, and a mirrored node
+  moves them outward. Each vertex goes to its place of distance 0 plus the
+  distance times its direction, computed as `extrude_faces()` does, so the
+  places of a step are those of the commit to the bit.
+- **The commit** runs `extrude_faces()` from the geometry of before the drag
+  with the distance of the last step and `Extrude_overlap::clamp`
+  (`commit_normal_extrude()`). Below the limit the result has the topology of
+  the drag: it takes the frames the drag showed, and each side face the normal
+  it showed, so the drawn normals do not change. At the room of the faces the
+  clamp welds what met, and the normals are those of the operation. The
+  selection is the facets that the facets taken are now: none where a face is
+  used up. Texture coordinates of side faces and of faces that changed shape
+  come with the commit. One `Fork_geometry_operation` per mesh, "Extrude (Group
+  Normal)"; a distance of 0 cancels and queues nothing.
+
+### Limit of a drag
+
+An edit whose value has a limit stops there, tells why, and commits what it
+shows. `Component_edit_limit` (`transform/component_edit_limit.hpp`) is the
+limit of one sign of the value as the operation reports it: the limit, the
+stop (the limit, or just short of it), the cause
+(`erhe::geometry::operation::Limit_cause`), the length of the edge or the
+facet of the geometry before the edit, and the count of turned walls, which
+stop nothing. `Component_edit_state` is what the edit tells:
+`Mesh_component_transform::get_edit_state()` and
+`Transform_tool::get_component_edit_state()` give it while the edit runs, null
+for an edit without a limit.
+
+- **The stop of an extrude along normals** is where the clamp of the commit
+  ends a distance beyond the limit (`make_limit()` in
+  `mesh_component_extrude.cpp` asks `extrude_faces()` with the clamp): the
+  limit where the faces use each other up and the weld leaves a sound mesh,
+  0.999 of it at a reach and where it does not (`doc/erhe/geometry.md`
+  "Extrude limit"). The limit above 0 comes with the first step, the one
+  below 0 with the first step whose value is below 0.
+- **Several meshes** in one drag stop at the least stop in world units (the
+  stop times the mean scale of the node). The state names that mesh, its value
+  is in the units of that mesh, and with more than one mesh the texts name the
+  mesh after a face number (`face 3 of Box is reached`).
+- **The gizmo stops with the vertices**: `Mesh_component_transform::apply()`
+  returns the anchor the edit is at, which lacks the part of the translation
+  along the mean direction that the limit did not take.
+- **The texts** are made when the mesh or the sign they tell of changes, by
+  the functions of `operations/amount_limit.hpp`, which the nodes of the
+  geometry graph use for their warnings: `limit 1: an edge 1 long is used up`,
+  `limit -1.998: face 3 is reached`, `face 12 has no room left`, and `4 side
+  faces lie on the faces beside them or go through them`.
+- **Where it shows.** The drag readout of a translate handle has the limit and
+  the turned walls under the yellow travel. The status line
+  (`windows/status_line.cpp`; in the headset at the top of Scene Control) has
+  label, value and both texts: `Extrude (Group Normal) -1.998, limit -1.998:
+  face 3 is reached`. MCP `get_transform_state` gives `component_edit` (kind,
+  value, stopped, mesh, limit, stop, cause, edge_length, limit_facet,
+  turned_walls, text), and `transform_selection` gives the same for the edit
+  of its call, read before `end_edit` commits it.
 
 `Mesh_edit_target` (`transform/mesh_edit_target.hpp`) is what the vertex edits and
 the frame rotation share per mesh primitive: the hold that keeps an optimized build

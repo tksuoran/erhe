@@ -58,6 +58,7 @@ namespace erhe::scene_renderer {
 namespace editor {
 
 class App_context;
+class Component_edit_state;
 class Scene_root;
 class Tool;
 class Viewport_scene_view;
@@ -243,6 +244,9 @@ auto mesh_component_mode_lc(const Mesh_component_mode mode) -> const char*;
 auto is_valid_mesh_component_mode(const std::string& mode) -> bool;
 
 auto transform_reference_mode_lc(const Transform_reference_mode mode) -> const char*;
+
+// The value and limit of a component edit in progress; null without one (doc/editor/transform.md "Limit of a drag").
+[[nodiscard]] auto component_edit_state_to_json(const Component_edit_state* state) -> nlohmann::json;
 
 // Resolve a node's renderable Geometry for a given primitive, mirroring the path
 // the node-details query and the component-selection tool use:

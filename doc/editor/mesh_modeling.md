@@ -203,14 +203,26 @@ give the side faces their attributes, tag, normal and texture with
 (`doc/erhe/geometry.md` "Walls of detached facets"). A vertex that faces outside the
 selection use too stays with them, also where two parts touch in that vertex
 alone and every face of one of them there is selected. The drag keeps the topology, so
-the distance has no limit here: past the room of the faces
+the distance of the modes `extrude` and `extrude_vertex_normal` has no limit: past the room of the faces
 (`doc/erhe/geometry.md` "Extrude limit") they fold, and a face moved into
-the mesh goes through its far side. The Extrude Faces node of the geometry
-graph limits the distance and warns of side faces that lie on their
-neighbours (`doc/editor/geometry_nodes.md` "Nodes that change a selection").
+the mesh goes through its far side.
+
+Faces in the mode `extrude_group_normal` are the Extrude Faces node in its
+mode region (`doc/editor/transform.md` "Extrude along normals"): the drag
+moves the mesh of `extrude_faces()` along its directions, stops at its limit
+and tells the cause and the side faces that lie on their neighbours in the
+words of the node (`doc/editor/geometry_nodes.md` "Nodes that change a
+selection"), and the commit is `extrude_faces()` with its clamp
+(`doc/editor/transform.md` "Limit of a drag"). Every face of a group over a
+fold keeps the distance; the rigid move of such a group is the mode `extrude`.
+
 `py -3 scripts/mesh_modeling_verify.py --only extrude` checks the three modes
 on a face (cancel, release at the start, commit, undo, redo, the side faces),
-on an edge and a vertex, and the free drag of faces of two meshes at once.
+on an edge and a vertex, the free drag of faces of two meshes at once, and
+along the normals: top and side of a box, a sunk top with its turned side
+faces, a panel sunk to its reach, the inner sides of an L against the node at
+the same distance, node scales and a mirrored node, two meshes with the least
+limit, and a pointer drag of the gizmo with and without snapping.
 
 ## Bevel
 

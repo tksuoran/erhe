@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tools/mesh_component_selection.hpp" // Mesh_component_mode, Mesh_edge_key
+#include "transform/component_edit_limit.hpp"
 
 #include "erhe_geometry/operation/extrude_faces.hpp"
 
@@ -74,14 +75,14 @@ public:
 // The new faces of an edge or vertex extrude have the tag `side` in a tagged mesh; the
 // walls of a face extrude get theirs from finish_extrude_walls().
 //
-// When `normal_mode` is `group`, the selection is additionally partitioned into disjoint
-// connected subsets (face: facets joined across shared selected edges; edge: edges
-// joined at shared vertices; vertex: vertices joined by a mesh edge) and each subset's
-// unit average normal is computed; `result.move_directions` is then filled parallel to
-// `moved_vertices` so the caller can slide each subset along its own normal instead of
-// applying the raw gizmo delta. When `vertex`, each moved vertex instead gets the unit
-// normal of its own original vertex (the stored vertex normal, else the facet-averaged
-// normal). When `none`, `move_directions` is left empty.
+// When `normal_mode` is `group`, the selection of an edge or vertex extrude is additionally
+// partitioned into disjoint connected subsets (edges joined at shared vertices; vertices
+// joined by a mesh edge) and each subset's unit average normal is computed;
+// `result.move_directions` is then filled parallel to `moved_vertices` so the caller can
+// slide each subset along its own normal instead of applying the raw gizmo delta. Faces
+// along their normals are extrude_facets_along_normals(). When `vertex`, each moved vertex
+// instead gets the unit normal of its own original vertex (the stored vertex normal, else
+// the facet-averaged normal). When `none`, `move_directions` is left empty.
 [[nodiscard]] auto extrude_mesh_components(
     const erhe::geometry::Geometry& source,
     Mesh_component_mode             mode,
@@ -90,6 +91,40 @@ public:
     const std::set<GEO::index_t>&   selected_facets,
     Extrude_normal_mode             normal_mode
 ) -> Extrude_result;
+
+// Faces along their normals, by erhe::geometry::operation::extrude_faces() in the mode region
+// (doc/editor/transform.md "Extrude along normals"): the mesh of distance 0, which a drag moves.
+class Normal_extrude
+{
+public:
+    std::shared_ptr<erhe::geometry::Geometry> geometry;
+    std::vector<GEO::index_t>                 moved_vertices;
+    std::vector<GEO::vec3>                    move_directions; // mesh space, per unit of distance, parallel to moved_vertices
+    std::vector<GEO::index_t>                 wall_facets;     // ascending
+    Component_edit_limit                      limit;           // of the distances above 0
+
+    [[nodiscard]] auto is_valid() const -> bool
+    {
+        return static_cast<bool>(geometry) && !moved_vertices.empty();
+    }
+};
+
+// What extrude_faces() leaves of a distance with its clamp.
+class Normal_extrude_commit
+{
+public:
+    std::shared_ptr<erhe::geometry::Geometry> geometry;
+    std::set<GEO::index_t>                    selected_facets; // what the facets taken are now
+    std::vector<GEO::index_t>                 wall_facets;     // ascending
+    bool                                      is_welded{false}; // at the limit: vertices, facets and corners have other indices than in the drag
+};
+
+[[nodiscard]] auto extrude_facets_along_normals(const erhe::geometry::Geometry& source, const std::set<GEO::index_t>& facets) -> Normal_extrude;
+
+// The limit of the distances of one sign (below 0: sign < 0), and where a drag stops.
+[[nodiscard]] auto get_normal_extrude_limit(const erhe::geometry::Geometry& source, const std::set<GEO::index_t>& facets, float sign) -> Component_edit_limit;
+
+[[nodiscard]] auto commit_normal_extrude(const erhe::geometry::Geometry& source, const std::set<GEO::index_t>& facets, float distance) -> Normal_extrude_commit;
 
 // After the move of an edge or vertex extrude: stores the facet normal on the corners that
 // carry no normal (the new faces), which is what they show. Degenerate facets are skipped.

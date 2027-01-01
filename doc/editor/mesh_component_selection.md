@@ -871,7 +871,9 @@ in place of the object selection:
   real move and the fork is part of the undo entry, so the others keep their shape.
 - `transform_mode` (`Mesh_transform_mode`, scene-view toolbar) picks move,
   extrude (duplicate the selection boundary, bridge it with new faces, then
-  move along the gizmo delta, or along the group or vertex normals), or the
+  move along the gizmo delta, or along the group or vertex normals; faces
+  along the group normals stop at the limit of the extrusion,
+  `doc/editor/transform.md` "Extrude along normals"), or the
   edge / vertex slides (`doc/editor/transform.md` "Scalar edits").
 - Rotate Normals and Rotate Frames turn the corner frames and are the modes of
   Corner mode (`Mesh_frame_transform`, `doc/editor/transform.md` "Frame rotation").
