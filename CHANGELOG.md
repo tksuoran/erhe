@@ -19,6 +19,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - Geometry graph **Regions**: outlines with holes in a plane, from rectangles, circles, ellipses, slots, polygons, profiles and closed scene curves,
   with Boolean, Offset, Fillet, Transform and Simplify nodes and names for edges. **Extrude Region** makes a closed solid of one, with its holes and
   a taper; **Extrusion**, **Lathe** and **Sweep** take a region too, and **Region to SDF Function (2D)** gives its outline to the SDF nodes.
+- Faces in a geometry graph have **tags**: a box its sides, a solid of a region its ends, its sides, its holes and the names of the edges, a cut its
+  seam. **Tag Faces** adds your own, and the Geometry Spreadsheet lists them.
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.
@@ -44,6 +46,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `region_boolean()`, `region_offset()`, `region_fillet()`, `region_chamfer()`, `region_simplify()`, `region_transform()`, area and bounds,
   `region_shared_points()`, `region_triangulate()` and `region_convex_pieces()` (`region_triangulate.hpp`), with equal results on every platform but for offsets, which use
   Clipper2's `ClipperOffset` (`doc/erhe/region_2d.md`).
+- `erhe::geometry`: facet tags, up to 64 names per mesh that operations, merges and files keep: `Geometry::get_facet_tags()`, `get_facet_tag_names()`,
+  `add_facet_tag()`, `clear_facet_tags()`, `Facet_tag_names` (`facet_tags.hpp`), `shapes::tag_box_sides()` and `Geometry_flat_data::facet_tag_names`
+  (`doc/erhe/geometry.md` "Facet tags"). `erhe::gltf` writes them as `facet_tags` of `ERHE_geometry`; without tags the file is as before.
 - `erhe::geometry`: `compute_mesh_clearance()` and `compute_triangle_clearance()` (`mesh_clearance.hpp`) give the least distance between two
   meshes, whether they overlap, and the closest points (`doc/erhe/geometry.md` "Mesh clearance").
 - `erhe::property`: `Sealed_write_scope`, for a reader that finishes items which the file locks (`doc/erhe/item.md` "Locks of a loaded tree").

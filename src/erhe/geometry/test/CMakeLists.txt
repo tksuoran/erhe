@@ -18,6 +18,7 @@ add_executable(${_target}
     test_dissolve.cpp
     test_edge_sharpness.cpp
     test_edit_mesh.cpp
+    test_facet_tags.cpp
     test_fill.cpp
     test_flip_facets.cpp
     test_geogram_input.cpp

@@ -45,6 +45,7 @@ enum class Spreadsheet_column_kind : unsigned int {
     facet_first_corner,
     edge_vertex,
     edge_facet_count,
+    facet_tags, // the names of the tags; the value is their bits
     attribute
 };
 
@@ -77,6 +78,9 @@ public:
 
     [[nodiscard]] auto get_label() const -> const char* { return label.data(); }
 };
+
+// Enough for a number; a longer list of tags is cut with "...".
+inline constexpr std::size_t c_spreadsheet_cell_size = 256;
 
 class Formatted_cell
 {

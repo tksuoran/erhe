@@ -450,6 +450,9 @@ auto extrude_mesh_components(
         result.geometry.reset();
         return result;
     }
+    if (source.has_facet_tags()) {
+        static_cast<void>(result.geometry->add_facet_tag({.first = source.get_mesh().facets.nb(), .end = mesh.facets.nb()}, erhe::geometry::c_tag_side));
+    }
 
     // Extrude-along-normal: resolve each moved vertex's slide direction from its original
     // vertex. Computed on the source connectivity (the result geometry's new faces are

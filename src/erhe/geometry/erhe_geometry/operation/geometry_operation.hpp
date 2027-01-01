@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_geometry/operation/csg/boolean_mode.hpp"
+#include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include <geogram/mesh/mesh.h>
 
@@ -73,6 +74,7 @@ public:
         , source_mesh     {source.get_mesh()}
         , destination_mesh{destination.get_mesh()}
     {
+        destination.get_facet_tag_names() = source.get_facet_tag_names();
     }
 
     Geometry_operation(const erhe::geometry::Geometry& lhs, const erhe::geometry::Geometry& rhs, erhe::geometry::Geometry& destination)
@@ -173,6 +175,16 @@ protected:
     Source_table                      m_dst_vertex_corner_sources;
     Source_table                      m_dst_corner_sources;
     Source_table                      m_dst_facet_sources;
+
+    class New_facet_tag
+    {
+    public:
+        GEO::index_t    dst_facet{0};
+        uint64_t        mask     {0};
+        Facet_tag_carry carry    {Facet_tag_carry::none};
+    };
+    std::vector<std::pair<GEO::index_t, GEO::index_t>> m_facet_tag_sources; // destination facet, source facet
+    std::vector<New_facet_tag>                         m_new_facet_tags;
 
     // Per-destination-element weight sums, computed once per Source_table by
     // interpolate_mesh_attributes() instead of once per channel; channels
@@ -296,6 +308,11 @@ protected:
     void interpolate_mesh_attributes(uint64_t regeneration_flags = 0);
 
     void copy_mesh_attributes();
+
+    // Facet tags (doc/erhe/geometry.md "Facet tags"); each does nothing when the source carries none.
+    void add_facet_tag_source(GEO::index_t dst_facet, GEO::index_t src_facet); // for a facet without add_facet_source()
+    void tag_new_facet       (GEO::index_t dst_facet, std::string_view tag, Facet_tag_carry carry);
+    void carry_facet_tags    (); // part of interpolate_mesh_attributes(); before sanitize(), which renumbers the facets
 
     // Identity rule for edge_sharpness, run by post_processing() after the
     // destination edges are built: a source edge carrying edge_sharpness sets

@@ -752,6 +752,34 @@ Each solid is closed, also where loops of the region touch in a point, and has a
   away, is nothing in `float`: an extrusion, also at its narrow end, and a sweep refuse it and name the place.
 - **Repeatability**: without a taper, a lathe and a region made by an offset the mesh has the same bits on every platform.
 
+### Facet tags
+
+Meshes in a graph carry facet tags (`doc/erhe/geometry.md` "Facet tags", which
+has the table of what each operation does with them). They come from:
+
+| Source | Tags |
+|---|---|
+| `mesh_box` | `top` (+Y), `bottom`, `right` (+X), `left`, `front` (+Z), `back` |
+| `extrude_region`, `extrusion` with a region | sides `side`, or `hole` for the loop of a hole; ends `cap` with `front` or `back`, and with axis `y` also `top` (the upper end) or `bottom` |
+| `sweep` with a region | `side` or `hole`; ends `cap` with `start` or `end` |
+| `lathe` with a region | `side` or `hole`; it has no ends |
+| each of these solids | the edge name of the region on the facets that the edge makes |
+| `tag_faces` | the name `tag` on every facet of its mesh, beside those it has |
+| operations | `bevel`, `rim`, `seam`, `cap`, `side`, on a mesh that has tags |
+
+Other parts and mesh sources have none. `tag_faces` gives a mesh a name before it
+goes into a boolean, a join or an instance, and makes an untagged mesh one whose
+cuts are tagged. It refuses a name that cannot be used.
+
+The bits go through `join`, `instance`, `realize`, `part_to_geometry`,
+`geometry_part` and `kit_map`; the builder of a part moves them without a change
+to its mesh. A node whose mesh left out a name for want of room has a warning
+with the name, and so have the nodes after it.
+
+See them in the Facet tab of the Geometry Spreadsheet, or with
+`get_geometry_graph` and `facet_tags: true`: each geometry output then has
+`facet_tags`, a list of `name` and `facet_count`.
+
 ### Mesh report
 
 `get_geometry_graph` with `mesh_report: true` gives every geometry output of
@@ -1739,7 +1767,7 @@ per-output vertex / facet / point / instance counts (for an SDF function its
 dimension, exactness, bounds, trusted band `clamp_distance` when finite and the distances at five fixed probe points),
 each pin's `multi_link` flag and, for a node that shows warnings, a
 `warnings` array; with `mesh_report: true` each geometry output also has its
-report ("Mesh report");
+report ("Mesh report"), and with `facet_tags: true` its tags ("Facet tags");
 `geometry_graph_set_parameter` accepts the same shape with partial updates
 (an omitted key keeps its current value). A group node also reports `group`:
 `entry` or `path`, `label`, `interface` with the input defaults, `for_each`, `failed`,
@@ -1777,7 +1805,9 @@ section `mesh_report` the MCP argument and the Output node.
 `mesh_measure` cover `mesh_measure` and `mesh_clearance`. `Region_nodes.*` and
 the section `region_nodes` cover the region nodes; with `--shots` the section
 saves pictures of them and their previews. `Region_solids.*` and the section
-`region_solids` cover what is made of regions.
+`region_solids` cover what is made of regions. `Facet_tags.*`
+(`erhe_geometry_tests`), `Facet_tag_nodes.*` and the section `tags` cover the
+facet tags: each operation, each source, the spreadsheet and the extrude tool.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
@@ -2055,6 +2085,7 @@ src/editor/geometry_graph/
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         mesh_measure_nodes                -- mesh_measure and mesh_clearance
+        tag_faces_node                    -- tag_faces ("Facet tags")
         nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, stem, tube, rock piece, wind branch, leaf coordinate
         passthrough_node
         region_from_curve_node            -- region_from_curve: the inside of a scene curve

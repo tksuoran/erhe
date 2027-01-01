@@ -158,6 +158,7 @@ auto make_part_geometry(const Kit_part_list& part, const float hard_edge_degrees
     run_kit_part_list(part, builder);
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("part");
     builder.write(geometry->get_mesh());
+    builder.write_facet_tags(*geometry, 0);
     process_for_graph(*geometry);
     set_crease_corner_normals(*geometry, hard_edge_degrees); // as a piece of a shape with that crease angle has them
     return geometry;
@@ -455,6 +456,13 @@ auto Geometry_graph_node::get_warnings() const -> std::vector<std::string>
     std::vector<std::string> warnings;
     if (m_preview_sdf.input && (m_preview_sdf_status != Sdf_raymarch_status::ready) && (m_preview_sdf_status != Sdf_raymarch_status::pending)) {
         warnings.emplace_back(get_sdf_raymarch_status_text(m_preview_sdf_status, *m_preview_sdf.input));
+    }
+    for (std::size_t slot = 0; slot < get_output_pins().size(); ++slot) {
+        if (const std::shared_ptr<erhe::geometry::Geometry> geometry = get_output(slot).get_geometry(); geometry) {
+            if (std::string left_out = erhe::geometry::describe_left_out_facet_tags(geometry->get_facet_tag_names()); !left_out.empty()) {
+                warnings.push_back(std::move(left_out));
+            }
+        }
     }
     return warnings;
 }

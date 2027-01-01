@@ -172,15 +172,41 @@ namespace {
 // Summary of a pin payload: type tag plus the stats that matter for
 // scripted verification (vertex / facet counts, point / instance counts,
 // scalar values).
-// Geometry payloads carry their mesh report when mesh_reports is given.
-[[nodiscard]] auto geometry_payload_json(const Geometry_payload& payload, Mesh_reports* const mesh_reports) -> json
+enum class Facet_tag_report : unsigned int { none = 0, facet_counts };
+
+class Geometry_payload_options
+{
+public:
+    Mesh_reports*    mesh_reports{nullptr}; // when given, geometry payloads carry their mesh report
+    Facet_tag_report facet_tags  {Facet_tag_report::none};
+};
+
+// Each tag of the mesh, in the order of its bits, with the number of facets that have it.
+[[nodiscard]] auto facet_tags_json(const erhe::geometry::Geometry& geometry) -> json
+{
+    const erhe::geometry::Facet_tag_names& names = geometry.get_facet_tag_names();
+    json result = json::array();
+    for (const std::string& name : names.get_names()) {
+        const uint64_t mask = names.get_mask(name);
+        result.push_back({
+            {"name",        name},
+            {"facet_count", std::ranges::count_if(geometry.get_facet_tags(), [mask](const uint64_t tags) { return (tags & mask) != 0; })}
+        });
+    }
+    return result;
+}
+
+[[nodiscard]] auto geometry_payload_json(const Geometry_payload& payload, const Geometry_payload_options& options) -> json
 {
     const std::shared_ptr<erhe::geometry::Geometry> geometry = payload.get_geometry();
     if (geometry) {
         const GEO::Mesh& mesh = geometry->get_mesh();
         json result{{"type", "geometry"}, {"vertex_count", mesh.vertices.nb()}, {"facet_count", mesh.facets.nb()}};
-        if (mesh_reports != nullptr) {
-            result["mesh_report"] = mesh_report_json(*mesh_reports->get(geometry));
+        if (options.mesh_reports != nullptr) {
+            result["mesh_report"] = mesh_report_json(*options.mesh_reports->get(geometry));
+        }
+        if (options.facet_tags == Facet_tag_report::facet_counts) {
+            result["facet_tags"] = facet_tags_json(*geometry);
         }
         return result;
     }
@@ -323,7 +349,7 @@ namespace {
     };
 }
 
-[[nodiscard]] auto geometry_graph_node_json(const Geometry_graph_node& node, Mesh_reports* const mesh_reports = nullptr) -> json
+[[nodiscard]] auto geometry_graph_node_json(const Geometry_graph_node& node, const Geometry_payload_options& options = {}) -> json
 {
     json inputs  = json::array();
     json outputs = json::array();
@@ -334,7 +360,7 @@ namespace {
     std::size_t output_slot = 0;
     for (const erhe::graph::Pin& pin : node.get_output_pins()) {
         outputs.push_back(geometry_graph_pin_json(pin));
-        output_payloads.push_back(geometry_payload_json(node.get_output(output_slot), mesh_reports));
+        output_payloads.push_back(geometry_payload_json(node.get_output(output_slot), options));
         ++output_slot;
     }
     json parameters = json::object();
@@ -835,10 +861,13 @@ auto Mcp_server::query_geometry_graph(const json& args) -> std::string
         return make_json_content(result).dump();
     }
 
-    Mesh_reports* const mesh_reports = args.value("mesh_report", false) ? &window->get_mesh_reports() : nullptr;
+    const Geometry_payload_options options{
+        .mesh_reports = args.value("mesh_report", false) ? &window->get_mesh_reports() : nullptr,
+        .facet_tags   = args.value("facet_tags",  false) ? Facet_tag_report::facet_counts : Facet_tag_report::none
+    };
     json nodes = json::array();
     for (const std::shared_ptr<Geometry_graph_node>& node : window->get_nodes()) {
-        nodes.push_back(geometry_graph_node_json(*node.get(), mesh_reports));
+        nodes.push_back(geometry_graph_node_json(*node.get(), options));
     }
 
     json result;
@@ -2675,7 +2704,7 @@ auto Mcp_server::query_graph_meshes(const json& args) -> std::string
                 sdf_function_outputs.push_back({
                     {"name",     output.name},
                     {"node_id",  output.node_id},
-                    {"function", geometry_payload_json(Geometry_payload{.value = output.function}, nullptr)}
+                    {"function", geometry_payload_json(Geometry_payload{.value = output.function}, {})}
                 });
             }
             graph_meshes.push_back({

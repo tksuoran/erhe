@@ -51,6 +51,7 @@ void Dual::build()
             const GEO::index_t src_corner = src_corners[local_facet_corner];
             const GEO::index_t src_facet = source.get_corner_facet(src_corner);
             make_new_dst_corner_from_src_facet_centroid(new_dst_facet, local_facet_corner, src_facet);
+            add_facet_tag_source(new_dst_facet, src_facet);
         }
     }
 

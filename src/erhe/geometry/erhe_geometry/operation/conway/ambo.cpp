@@ -49,6 +49,7 @@ public:
             }
 
             const GEO::index_t new_dst_facet = destination_mesh.facets.create_polygon(src_corner_count);
+            tag_new_facet(new_dst_facet, c_tag_cap, Facet_tag_carry::none);
             for (GEO::index_t i = 0; i < src_corner_count; ++i) {
                 make_new_dst_corner_from_dst_vertex(new_dst_facet, i, midpoints[i]);
             }
@@ -87,6 +88,7 @@ public:
             // vertex-faces above have no single source facet and keep the
             // cross-facet average.
             const GEO::index_t new_dst_facet = destination_mesh.facets.create_polygon(src_facet_corner_count);
+            add_facet_tag_source(new_dst_facet, src_facet);
             for (GEO::index_t i = 0; i < src_facet_corner_count; ++i) {
                 make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, i, midpoints[i], src_facet);
             }

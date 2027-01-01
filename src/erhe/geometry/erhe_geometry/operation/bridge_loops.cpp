@@ -789,6 +789,7 @@ private:
             log_operation->warn("bridge loops: a bridge face repeats an existing face; skipped");
             return false;
         }
+        m_edit_mesh.set_facet_tag(facet, c_tag_side, Facet_tag_carry::none);
         m_new_facets.push_back(facet);
         return true;
     }

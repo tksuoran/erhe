@@ -59,6 +59,23 @@ TEST(Graph_mesh_bake_item_test, preserves_polygon_rings_edges_and_attribute_bits
     }
 }
 
+TEST(Graph_mesh_bake_item_test, keeps_facet_tags)
+{
+    const std::shared_ptr<Geometry> quad = make_quad();
+    EXPECT_EQ(editor::encode_graph_mesh_bake({.geometry = quad, .ghost_geometry = nullptr})->meta.find("facet_tags"), std::string::npos);
+    EXPECT_EQ(quad->add_facet_tag({.end = 1}, "top"), 1u);
+    const std::optional<Graph_mesh_bake_item> encoded = editor::encode_graph_mesh_bake({.geometry = quad, .ghost_geometry = nullptr});
+    ASSERT_TRUE(encoded.has_value());
+    const std::optional<Graph_mesh_bake_geometry> decoded = editor::decode_graph_mesh_bake(encoded->meta, encoded->payload);
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded->geometry->get_facet_tag_names().get_mask("top"), 1u);
+    ASSERT_EQ(decoded->geometry->get_facet_tags().size(), 1u);
+    EXPECT_EQ(decoded->geometry->get_facet_tags()[0], 1u);
+    nlohmann::json description = nlohmann::json::parse(encoded->meta);
+    description["geometry"]["facet_tags"] = nlohmann::json::array();
+    EXPECT_FALSE(editor::decode_graph_mesh_bake(description.dump(), encoded->payload).has_value());
+}
+
 TEST(Graph_mesh_bake_item_test, supports_empty_and_ghost_only_outputs)
 {
     for (const std::shared_ptr<Geometry>& ghost : {std::shared_ptr<Geometry>{}, make_quad()}) {

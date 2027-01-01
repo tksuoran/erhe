@@ -7,6 +7,10 @@ erhe_target_sources_grouped(
     erhe_geometry/corner_frame.hpp
     erhe_geometry/edit_mesh.cpp
     erhe_geometry/edit_mesh.hpp
+    erhe_geometry/facet_tag_locator.cpp
+    erhe_geometry/facet_tag_locator.hpp
+    erhe_geometry/facet_tags.cpp
+    erhe_geometry/facet_tags.hpp
     erhe_geometry/geometry.cpp
     erhe_geometry/geometry.hpp
     erhe_geometry/geometry_log.cpp

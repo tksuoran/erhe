@@ -691,6 +691,23 @@ TEST(Gltf_mesh_item, geometry_normative_primitive_round_trips_through_its_item)
     ASSERT_TRUE(prepared_data->colocation.has_value());
     EXPECT_EQ(prepared_data->colocation->vertex_points, prepared.vertex_points);
     erhe::gltf::close_source_files(data);
+
+    // Facet tags are in ERHE_geometry; a mesh without them writes none.
+    EXPECT_EQ(glb_json_chunk(file_glb).find("facet_tags"), std::string::npos);
+    EXPECT_EQ(geometry->add_facet_tag({.first = 2, .end = 4}, "a \"quoted\" side"), 1u);
+    EXPECT_EQ(geometry->add_facet_tag({.first = 3, .end = 6}, "top"), 2u);
+    const std::filesystem::path tagged_path = write_temporary_file("tagged_geometry.glb", export_document(Form::file, nullptr));
+    erhe::scene::Scene    tagged_scene{"tagged", nullptr};
+    erhe::gltf::Gltf_data tagged_data = parse(tagged_path, tagged_scene, {}, erhe::gltf::Mesh_payload_load::in_parse, erhe::gltf::Triangle_soup_reload::none);
+    ASSERT_TRUE(tagged_data.errors.empty());
+    const std::shared_ptr<erhe::primitive::Primitive> tagged = find_node_primitive(tagged_data, "Box");
+    ASSERT_TRUE(tagged && tagged->render_shape);
+    const std::shared_ptr<erhe::geometry::Geometry> tagged_geometry = tagged->render_shape->get_geometry();
+    ASSERT_TRUE(tagged_geometry);
+    EXPECT_TRUE(std::ranges::equal(tagged_geometry->get_facet_tags(), std::vector<uint64_t>{0, 0, 1, 3, 2, 2}));
+    EXPECT_EQ(tagged_geometry->get_facet_tag_names().get_mask("a \"quoted\" side"), 1u);
+    EXPECT_EQ(tagged_geometry->get_facet_tag_names().get_mask("top"), 2u);
+    erhe::gltf::close_source_files(tagged_data);
 }
 
 } // anonymous namespace

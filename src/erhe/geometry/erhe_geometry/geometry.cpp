@@ -1050,6 +1050,32 @@ void merge_attributes(GEO::AttributesManager& dst, GEO::AttributesManager& src, 
     }
 }
 
+auto get_facet_tags(const GEO::Mesh& mesh) -> std::span<const uint64_t>
+{
+    const GEO::AttributesManager&    attributes = mesh.facets.attributes();
+    const GEO::AttributeStore* const store      = attributes.find_attribute_store(c_facet_tags_attribute);
+    if ((store == nullptr) || !store->elements_type_matches(typeid(uint64_t).name()) || (store->dimension() != 1) || (store->data() == nullptr)) {
+        return {};
+    }
+    return std::span<const uint64_t>{static_cast<const uint64_t*>(store->data()), mesh.facets.nb()};
+}
+
+auto edit_facet_tags(GEO::Mesh& mesh) -> std::span<uint64_t>
+{
+    const GEO::Attribute<uint64_t> attribute{mesh.facets.attributes(), c_facet_tags_attribute}; // the store stays
+    GEO::AttributeStore* const     store = mesh.facets.attributes().find_attribute_store(c_facet_tags_attribute);
+    return std::span<uint64_t>{static_cast<uint64_t*>(store->data()), mesh.facets.nb()};
+}
+
+auto get_used_facet_tags(const std::span<const uint64_t> facet_tags) -> uint64_t
+{
+    uint64_t used = 0;
+    for (const uint64_t tags : facet_tags) {
+        used |= tags;
+    }
+    return used;
+}
+
 namespace {
 
 [[nodiscard]] auto is_reflection(const GEO::mat4f& transform) -> bool
@@ -1283,6 +1309,12 @@ void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& trans
     merge_attributes(dst_mesh.facet_corners.attributes(), src_mesh.facet_corners.attributes(), dst_base_corner);
     //dst_mesh.vertices.bind();
     get_attributes().bind();
+    const Facet_tag_remap tag_remap = m_facet_tag_names.merge(src.m_facet_tag_names, get_used_facet_tags(src.get_facet_tags()));
+    if (src.has_facet_tags()) {
+        for (uint64_t& tags : edit_facet_tags(dst_mesh).subspan(dst_base_facet)) { // copied with the bits of src
+            tags = tag_remap.apply(tags);
+        }
+    }
 
     // The merged elements only; before connect() below, which reads the flipped facets of a reflection.
     transform_elements(
@@ -1338,6 +1370,7 @@ void Geometry::copy_with_transform(const Geometry& source, const GEO::mat4f& tra
 
     if (&source != this) {
         m_name                = source.get_name();
+        m_facet_tag_names     = source.m_facet_tag_names;
         m_vertex_to_corners   = source.m_vertex_to_corners;
         m_corner_to_facet     = source.m_corner_to_facet;
         m_edge_to_facets      = source.m_edge_to_facets;
@@ -1512,6 +1545,46 @@ auto Geometry::get_attributes() -> Mesh_attributes&
 auto Geometry::get_attributes() const -> const Mesh_attributes&
 {
     return m_attributes;
+}
+
+auto Geometry::has_facet_tags() const -> bool
+{
+    return !get_facet_tags().empty();
+}
+
+auto Geometry::get_facet_tags() const -> std::span<const uint64_t>
+{
+    return erhe::geometry::get_facet_tags(m_mesh);
+}
+
+auto Geometry::get_facet_tag_names() const -> const Facet_tag_names&
+{
+    return m_facet_tag_names;
+}
+
+auto Geometry::get_facet_tag_names() -> Facet_tag_names&
+{
+    return m_facet_tag_names;
+}
+
+auto Geometry::add_facet_tag(const Element_range& facets, const std::string_view name) -> uint64_t
+{
+    ERHE_VERIFY((facets.first <= facets.end) && (facets.end <= m_mesh.facets.nb()));
+    const uint64_t mask = m_facet_tag_names.add(name);
+    if ((mask != 0) && (facets.first < facets.end)) {
+        for (uint64_t& tags : edit_facet_tags(m_mesh).subspan(facets.first, facets.end - facets.first)) {
+            tags |= mask;
+        }
+    }
+    return mask;
+}
+
+void Geometry::clear_facet_tags()
+{
+    if (has_facet_tags()) {
+        m_mesh.facets.attributes().delete_attribute_store(c_facet_tags_attribute);
+    }
+    m_facet_tag_names.clear();
 }
 
 void Geometry::set_name(std::string_view name)

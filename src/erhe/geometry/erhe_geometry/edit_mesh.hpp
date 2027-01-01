@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_geometry/facet_tags.hpp"
+
 #include <geogram/basic/geometry.h>
 #include <geogram/basic/numeric.h>
 
@@ -52,8 +54,11 @@ class Edit_facet
 {
 public:
     std::vector<Edit_corner> corners;
-    GEO::index_t             source_facet{GEO::NO_INDEX};
-    bool                     deleted{false};
+    GEO::index_t              source_facet{GEO::NO_INDEX};
+    std::vector<GEO::index_t> joined_source_facets;         // those of the facets joined into this one, beside source_facet
+    const char*               new_tag  {nullptr};           // of a facet that the operation made (c_tag_*)
+    Facet_tag_carry           tag_carry{Facet_tag_carry::from_sources};
+    bool                      deleted{false};
 };
 
 class Edit_edge
@@ -250,6 +255,9 @@ public:
     // Replaces the provenance (weighted source corners) of one corner.
     void set_corner_sources(GEO::index_t facet, GEO::index_t local_corner, std::span<const Edit_source> sources);
 
+    // Marks a facet that the operation made; pieces that are split off later have it too.
+    void set_facet_tag(GEO::index_t facet, const char* tag, Facet_tag_carry carry);
+
     // Reverses the winding of the facet: the corners run in the opposite
     // order, the first corner stays first, and each corner keeps its vertex
     // and provenance. The facet's edges (and their facet lists) are
@@ -264,6 +272,7 @@ private:
     void link_facet  (GEO::index_t facet);
     void unlink_facet(GEO::index_t facet);
     auto make_facet  (std::vector<Edit_corner>&& corners, GEO::index_t source_facet) -> GEO::index_t;
+    void copy_facet_tags(GEO::index_t from, GEO::index_t to);
     void kill_facet  (GEO::index_t facet); // unlink + tombstone
     void kill_unlinked_facet(GEO::index_t facet); // tombstone a facet already unlinked
     void kill_vertex (GEO::index_t vertex); // requires no edges and no facets

@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/operation_timing.hpp"
+#include "erhe_geometry/facet_tag_locator.hpp"
 #include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
@@ -9,6 +10,7 @@
 #include <geogram/basic/process.h>
 #include <geogram/mesh/mesh.h>
 #include <geogram/mesh/mesh_intersection.h>
+#include <geogram/mesh/mesh_surface_intersection.h>
 
 #include <algorithm>
 #include <array>
@@ -44,6 +46,8 @@ private:
     const GEO::index_t m_max_threads;
 };
 
+constexpr const char* c_operand_bit_attribute = "operand_bit"; // geogram's
+
 // Vertices by position, each facet from its least vertex, facets by their vertices.
 void order_mesh_elements(GEO::Mesh& mesh)
 {
@@ -73,6 +77,73 @@ void order_mesh_elements(GEO::Mesh& mesh)
     mesh.facets.permute_elements(facet_order);
 }
 
+void append_boolean_operand(const GEO::Mesh& operand, const GEO::index_t operand_bit, const Facet_tag_remap& remap, GEO::Mesh& io_mesh)
+{
+    const GEO::index_t first_vertex = io_mesh.vertices.create_vertices(operand.vertices.nb());
+    for (const GEO::index_t vertex : operand.vertices) {
+        io_mesh.vertices.point(first_vertex + vertex) = operand.vertices.point(vertex);
+    }
+    const GEO::index_t first_facet = io_mesh.facets.nb();
+    for (const GEO::index_t facet : operand.facets) {
+        const GEO::index_t corner_count = operand.facets.nb_vertices(facet);
+        const GEO::index_t new_facet    = io_mesh.facets.create_polygon(corner_count);
+        for (GEO::index_t corner = 0; corner < corner_count; ++corner) {
+            io_mesh.facets.set_vertex(new_facet, corner, first_vertex + operand.facets.vertex(facet, corner));
+        }
+    }
+    GEO::Attribute<GEO::index_t>    operand_bits{io_mesh.facets.attributes(), c_operand_bit_attribute};
+    const std::span<uint64_t>       tags         = edit_facet_tags(io_mesh);
+    const std::span<const uint64_t> operand_tags = get_facet_tags(operand);
+    for (const GEO::index_t facet : operand.facets) {
+        operand_bits[first_facet + facet] = operand_bit;
+        tags        [first_facet + facet] = operand_tags.empty() ? 0 : remap.apply(operand_tags[facet]);
+    }
+}
+
+// GEO::mesh_boolean_operation() for operands with tags: the same calls, as its last one drops the attributes of flat groups.
+void run_tagged_boolean(const GEO::Mesh& lhs, const GEO::Mesh& rhs, const std::string& operation, Facet_tag_names& out_names, GEO::Mesh& out_mesh, const Facet_tag_names& lhs_names, const Facet_tag_names& rhs_names)
+{
+    constexpr GEO::index_t lhs_bit  = 1;
+    constexpr GEO::index_t rhs_bit  = 2;
+    const Facet_tag_remap  lhs_tags = out_names.merge(lhs_names, ~uint64_t{0});
+    const Facet_tag_remap  rhs_tags = out_names.merge(rhs_names, get_used_facet_tags(get_facet_tags(rhs)));
+    const uint64_t         seam     = (operation == "A+B") ? uint64_t{0} : out_names.add(c_tag_seam);
+
+    out_mesh.clear();
+    out_mesh.vertices.set_dimension(3);
+    append_boolean_operand(lhs, lhs_bit, lhs_tags, out_mesh);
+    append_boolean_operand(rhs, rhs_bit, rhs_tags, out_mesh);
+    GEO::MeshSurfaceIntersection intersection{out_mesh};
+    intersection.set_radial_sort(true);
+    intersection.set_verbose(false);
+    intersection.intersect();
+    intersection.classify(operation);
+
+    // Of a facet that is in both operands geogram keeps either one.
+    std::optional<Facet_tag_locator> lhs_locator;
+    std::optional<Facet_tag_locator> rhs_locator;
+    {
+        const GEO::Attribute<GEO::index_t> operand_bits{out_mesh.facets.attributes(), c_operand_bit_attribute};
+        const std::span<uint64_t>          tags = edit_facet_tags(out_mesh);
+        for (const GEO::index_t facet : out_mesh.facets) {
+            if (operand_bits[facet] == rhs_bit) {
+                tags[facet] |= seam;
+            } else if (operand_bits[facet] == (lhs_bit | rhs_bit)) {
+                if (!lhs_locator.has_value()) {
+                    lhs_locator.emplace(lhs);
+                    rhs_locator.emplace(rhs);
+                }
+                const GEO::vec3 middle = get_facet_middle(out_mesh, facet);
+                tags[facet] = lhs_tags.apply(lhs_locator->find(middle)) | rhs_tags.apply(rhs_locator->find(middle));
+            }
+        }
+    }
+    Coplanar_tag_carry carry;
+    carry.capture(out_mesh);
+    intersection.simplify_coplanar_facets();
+    carry.restore(out_mesh);
+}
+
 } // anonymous namespace
 
 void Geometry_operation::run_mesh_boolean_operation(const char* operation, const Boolean_mode mode)
@@ -100,7 +171,11 @@ void Geometry_operation::run_mesh_boolean_operation(const char* operation, const
     if (mode == Boolean_mode::repeatable) {
         single_thread_scope.emplace(); // geogram's workers number and triangulate the mesh differently each run
     }
-    GEO::mesh_boolean_operation(destination_mesh, lhs_double, rhs_double, operation, false);
+    if (source.has_facet_tags() || rhs->has_facet_tags()) {
+        run_tagged_boolean(lhs_double, rhs_double, operation, destination.get_facet_tag_names(), destination_mesh, source.get_facet_tag_names(), rhs->get_facet_tag_names());
+    } else {
+        GEO::mesh_boolean_operation(destination_mesh, lhs_double, rhs_double, operation, false);
+    }
     destination_mesh.vertices.set_single_precision();
     if (mode == Boolean_mode::repeatable) {
         order_mesh_elements(destination_mesh);
@@ -586,7 +661,45 @@ void Geometry_operation::interpolate_mesh_attributes(const uint64_t regeneration
     interpolate_attribute<GEO::vec4f>(s.corner_color_1,         d.corner_color_1,         m_dst_corner_sources.data(), &m_dst_corner_sum_weights);
     interpolate_attribute<GEO::vec2f>(s.corner_aniso_control,   d.corner_aniso_control,   m_dst_corner_sources.data(), &m_dst_corner_sum_weights);
 
+    carry_facet_tags();
+
     // TODO edge attributes
+}
+
+void Geometry_operation::add_facet_tag_source(const GEO::index_t dst_facet, const GEO::index_t src_facet)
+{
+    if (source.has_facet_tags()) {
+        m_facet_tag_sources.emplace_back(dst_facet, src_facet);
+    }
+}
+
+void Geometry_operation::tag_new_facet(const GEO::index_t dst_facet, const std::string_view tag, const Facet_tag_carry carry)
+{
+    if (source.has_facet_tags()) {
+        m_new_facet_tags.push_back(New_facet_tag{.dst_facet = dst_facet, .mask = destination.get_facet_tag_names().add(tag), .carry = carry});
+    }
+}
+
+void Geometry_operation::carry_facet_tags()
+{
+    const std::span<const uint64_t> src_tags = source.get_facet_tags();
+    if (src_tags.empty() || (rhs != nullptr)) { // run_mesh_boolean_operation() carries those of two sources
+        return;
+    }
+    const std::span<uint64_t> dst_tags = edit_facet_tags(destination_mesh); // a copy of the source mesh has them already
+    for (std::size_t dst_facet = 0, end = std::min(dst_tags.size(), m_dst_facet_sources.size()); dst_facet < end; ++dst_facet) {
+        const std::vector<std::pair<float, GEO::index_t>>& facet_sources = m_dst_facet_sources.get(static_cast<GEO::index_t>(dst_facet));
+        for (const std::pair<float, GEO::index_t>& facet_source : facet_sources) {
+            dst_tags[dst_facet] |= src_tags[facet_source.second];
+        }
+    }
+    for (const auto& [dst_facet, src_facet] : m_facet_tag_sources) {
+        dst_tags[dst_facet] |= src_tags[src_facet];
+    }
+    for (const New_facet_tag& new_facet : m_new_facet_tags) {
+        uint64_t& tags = dst_tags[new_facet.dst_facet];
+        tags = ((new_facet.carry == Facet_tag_carry::from_sources) ? tags : uint64_t{0}) | new_facet.mask;
+    }
 }
 
 void Geometry_operation::copy_mesh_attributes()

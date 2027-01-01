@@ -978,6 +978,7 @@ private:
                     log_operation->warn("bevel_edges: edge facet of edge ({}, {}) was not created", sides.v, sides.w);
                     continue;
                 }
+                m_edit_mesh.set_facet_tag(facet, c_tag_bevel, Facet_tag_carry::none);
                 m_edge_facets.push_back(facet);
             }
         }
@@ -1011,6 +1012,7 @@ private:
                     log_operation->warn("bevel_edges: vertex facet of vertex {} was not created", vertex);
                     return;
                 }
+                m_edit_mesh.set_facet_tag(facet, c_tag_bevel, Facet_tag_carry::none);
                 m_vertex_facets.push_back(facet);
             };
             const std::vector<std::size_t>& ring_polygon = entry.second;

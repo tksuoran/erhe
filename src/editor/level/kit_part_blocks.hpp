@@ -86,7 +86,9 @@ public:
     );
     void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
 
-    [[nodiscard]] auto get_slot_count() const -> std::size_t override;
+    [[nodiscard]] auto get_slot_count  () const -> std::size_t override;
+    [[nodiscard]] auto get_lathe       () const -> const Kit_lathe& { return m_lathe; } // without spans
+    [[nodiscard]] auto get_around_count() const -> uint32_t; // the cells around
 
 private:
     std::vector<Kit_lathe_ring>        m_rings;

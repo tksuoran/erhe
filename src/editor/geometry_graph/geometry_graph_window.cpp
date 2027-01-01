@@ -1498,7 +1498,8 @@ void Geometry_graph_window::build_palette()
             .name    = "Mesh Combine",
             .entries = {
                 Palette_entry{.type_name = "join",    .label = "Join"},
-                Palette_entry{.type_name = "mesh_boolean", .label = "Mesh Boolean"}
+                Palette_entry{.type_name = "mesh_boolean", .label = "Mesh Boolean"},
+                Palette_entry{.type_name = "tag_faces",    .label = "Tag Faces"}
             }
         },
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)

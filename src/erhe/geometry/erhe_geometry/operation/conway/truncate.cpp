@@ -102,6 +102,7 @@ void Truncate::build()
         }
 
         const GEO::index_t new_dst_facet = destination_mesh.facets.create_polygon(src_corner_count);
+        tag_new_facet(new_dst_facet, c_tag_cap, Facet_tag_carry::none);
         for (GEO::index_t i = 0; i < src_corner_count; ++i) {
             make_new_dst_corner_from_dst_vertex(new_dst_facet, i, midpoints[i]);
         }
@@ -141,6 +142,7 @@ void Truncate::build()
         // vertex's corner sources so corner attributes (texcoord seams, hard
         // corner normals) are not blended across the edge.
         const GEO::index_t new_dst_facet = destination_mesh.facets.create_polygon(src_corner_count * 2);
+        add_facet_tag_source(new_dst_facet, src_facet);
         GEO::index_t dst_corner = 0;
         for (const auto& [a, b] : edge_pairs) {
             make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, dst_corner++, a, src_facet);
@@ -178,6 +180,7 @@ void Truncate::build()
                 continue;
             }
             const GEO::index_t new_dst_facet = destination_mesh.facets.create_triangles(1);
+            add_facet_tag_source(new_dst_facet, src_facet);
             make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 0, a_next, src_facet);
             make_new_dst_corner_from_dst_vertex_facet_local(new_dst_facet, 1, b_prev, src_facet);
             make_new_dst_corner_from_src_corner            (new_dst_facet, 2, src_corner);

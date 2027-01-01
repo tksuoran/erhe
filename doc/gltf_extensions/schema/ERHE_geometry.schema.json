@@ -26,7 +26,8 @@
                 },
                 "required": ["name", "element", "element_type", "element_size", "dimension", "item_count", "buffer_view"]
             }
-        }
+        },
+        "facet_tags": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "Name of each bit of the facet attribute tags, from bit 0"}
     },
     "required": ["vertex_count", "facet_count", "corner_count", "edge_count", "facet_vertex_counts", "facet_vertex_indices", "attributes"]
 }

@@ -163,6 +163,26 @@ auto check_kit_section_pieces(const std::span<const std::vector<uint32_t>> piece
     return check_kit_section_pieces(pieces, points, positions, glm::vec3{0.0f, 0.0f, (turn == Kit_region_turn::as_region) ? 1.0f : -1.0f}, reach);
 }
 
+void tag_kit_region_facets(Kit_mesh_builder& builder, const Kit_region_section& section, const std::size_t i, const uint32_t first_facet, const uint32_t end_facet)
+{
+    builder.add_facet_tag(first_facet, end_facet, (section.get_edge_kind(i) == Region_loop_kind::hole) ? erhe::geometry::c_tag_hole : erhe::geometry::c_tag_side);
+    if (const std::string_view name = section.region->get_edge_name(section.edges[i]); !name.empty()) {
+        builder.add_facet_tag(first_facet, end_facet, name);
+    }
+}
+
+void tag_kit_region_sides(Kit_mesh_builder& builder, const Kit_region_section& section, const Kit_region_section::Loop& loop, const uint32_t band_count, const uint32_t first_facet)
+{
+    const uint32_t cell_count  = band_count * loop.count;
+    const uint32_t facet_count = builder.get_facet_count() - first_facet;
+    ERHE_VERIFY((cell_count > 0) && ((facet_count % cell_count) == 0));
+    const uint32_t facets_per_cell = facet_count / cell_count; // a quad, or its two triangles
+    for (uint32_t cell = 0; cell < cell_count; ++cell) {
+        const uint32_t facet = first_facet + (cell * facets_per_cell);
+        tag_kit_region_facets(builder, section, loop.first + (cell % loop.count), facet, facet + facets_per_cell);
+    }
+}
+
 void add_kit_region_ends(Kit_mesh_builder& builder, const Kit_region_section& section, const Kit_region_ends& ends)
 {
     ERHE_VERIFY((ends.loop_vertices.size() == section.loops.size()) && (ends.ring_count >= 2));
@@ -192,6 +212,12 @@ void add_kit_region_ends(Kit_mesh_builder& builder, const Kit_region_section& se
             }
             if (!end->pieces.empty()) {
                 builder.map_planar(first_facet, ends.flat_frame);
+                builder.add_facet_tag(first_facet, builder.get_facet_count(), erhe::geometry::c_tag_cap);
+                for (const char* const tag : end->tags) {
+                    if (tag != nullptr) {
+                        builder.add_facet_tag(first_facet, builder.get_facet_count(), tag);
+                    }
+                }
             }
         }
         builder.set_slot(saved_slot);

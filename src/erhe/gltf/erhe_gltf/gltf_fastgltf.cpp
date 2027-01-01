@@ -6428,6 +6428,18 @@ private:
             }
         }
 
+        simdjson::dom::array facet_tags_array;
+        if (extension_object.at_key("facet_tags").get_array().get(facet_tags_array) == simdjson::SUCCESS) {
+            for (simdjson::dom::element facet_tag_element : facet_tags_array) {
+                std::string_view facet_tag_name;
+                if (facet_tag_element.get_string().get(facet_tag_name) != simdjson::SUCCESS) {
+                    log_gltf->warn("ERHE_geometry: primitive '{}' has a facet tag that is no text", name);
+                    return {};
+                }
+                flat.facet_tag_names.emplace_back(facet_tag_name);
+            }
+        }
+
         auto geometry = std::make_shared<erhe::geometry::Geometry>(name);
         if (!erhe::geometry::geometry_from_flat_data(flat, *geometry)) {
             log_gltf->warn("ERHE_geometry: primitive '{}' flat data is inconsistent - falling back to triangles", name);
@@ -12811,7 +12823,15 @@ private:
                 }
             }
         }
-        json += "]}";
+        json += "]";
+        if (!flat.facet_tag_names.empty()) {
+            json += ",\"facet_tags\":[";
+            for (std::size_t i = 0; i < flat.facet_tag_names.size(); ++i) {
+                json += fmt::format("{}\"{}\"", (i == 0) ? "" : ",", json_escape(flat.facet_tag_names[i]));
+            }
+            json += "]";
+        }
+        json += "}";
         entry.erhe_geometry_extension = std::move(json);
         add_geometry_influences(entry, flat, attribute_views);
 

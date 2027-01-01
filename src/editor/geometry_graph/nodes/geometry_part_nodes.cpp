@@ -169,7 +169,9 @@ void Geometry_part_node::evaluate(Geometry_graph&)
     m_has_texcoords = true;
     std::optional<Kit_mesh_copy> copy;
     if (m_problem.empty()) {
-        copy.emplace(get_input(c_geometry_slot).get_geometry()->get_mesh(), m_slots, m_edges);
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = get_input(c_geometry_slot).get_geometry();
+        copy.emplace(geometry->get_mesh(), m_slots, m_edges);
+        copy->take_facet_tags(*geometry);
         m_problem = check_mesh(copy.value());
     }
     if (!m_problem.empty()) {

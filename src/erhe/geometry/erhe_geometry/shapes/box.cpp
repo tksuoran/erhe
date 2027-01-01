@@ -296,4 +296,20 @@ void make_box(GEO::Mesh& mesh, const GEO::vec3f size, const GEO::vec3i subdivisi
     builder.build();
 }
 
+void tag_box_sides(Geometry& geometry)
+{
+    static constexpr const char* c_sides[] = {"right", "left", "top", "bottom", "front", "back"};
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    for (std::size_t side = 0; side < 6; ++side) {
+        const GEO::index_t axis = static_cast<GEO::index_t>(side / 2);
+        const float        sign = ((side % 2) == 0) ? 1.0f : -1.0f;
+        for (const GEO::index_t facet : mesh.facets) {
+            const GEO::vec3f normal = mesh_facet_normalf(mesh, facet);
+            if ((axis == max_axis_index(GEO::vec3{normal.x, normal.y, normal.z})) && ((sign * normal[axis]) > 0.0f)) {
+                static_cast<void>(geometry.add_facet_tag({.first = facet, .end = facet + 1}, c_sides[side]));
+            }
+        }
+    }
+}
+
 } // namespace erhe::geometry::shapes

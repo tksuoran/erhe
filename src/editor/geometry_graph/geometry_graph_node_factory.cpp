@@ -45,6 +45,7 @@
 #include "geometry_graph/nodes/shape_run_nodes.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
 #include "geometry_graph/nodes/switch_node.hpp"
+#include "geometry_graph/nodes/tag_faces_node.hpp"
 #include "geometry_graph/nodes/terrain_nodes.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
 #include "geometry_graph/nodes/value_nodes.hpp"
@@ -193,6 +194,7 @@ constexpr Node_type c_node_types[] = {
     { c_formulas_node_type,     &make_node<Formulas_node> },
     { c_point_at_node_type,     &make_node<Point_at_node> },
     { "compare",                &make_node<Compare_node> },
+    { "tag_faces",              &make_node<Tag_faces_node> },
     { "mesh_measure",           &make_node<Mesh_measure_node> },
     { "mesh_clearance",         &make_node<Mesh_clearance_node> },
     { "random",                 &make_node<Random_node> },

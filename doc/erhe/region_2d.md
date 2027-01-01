@@ -149,6 +149,7 @@ thinner than `2 r`.
 ## Edge names
 
 An edge may have a name, an index into `get_names()`; `get_edge_name(i)` is that of the edge from point `i` to the next one of its loop.
+A solid made of the region has them as facet tags (`doc/editor/geometry_nodes.md` "Facet tags").
 
 Names are found by position after each operation, not carried by Clipper2's `Z` values: a `Z` belongs to a point, and the edge after a point is
 another one when a loop is walked backwards, as that of a subtracted operand is. Each result edge lies on edges of the input, and takes their

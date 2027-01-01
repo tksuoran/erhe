@@ -58,6 +58,7 @@ void Kis::build()
             const GEO::index_t src_corner      = source_mesh.facets.corner(src_facet, local_src_facet_corner);
             const GEO::index_t next_src_corner = source_mesh.facets.corner(src_facet, (local_src_facet_corner + 1) % src_facet_corner_count);
             const GEO::index_t new_dst_facet   = destination_mesh.facets.create_triangles(1);
+            add_facet_tag_source(new_dst_facet, src_facet);
             make_new_dst_corner_from_src_facet_centroid(new_dst_facet, 0, src_facet);
             make_new_dst_corner_from_src_corner        (new_dst_facet, 1, src_corner);
             make_new_dst_corner_from_src_corner        (new_dst_facet, 2, next_src_corner);

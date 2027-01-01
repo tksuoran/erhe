@@ -381,6 +381,78 @@ runs (so `geogram_lock()` is not needed).
 - The result is false when a mesh has no triangle. Equal inputs give equal
   results to the bit, and swapped arguments the same distance.
 
+## Facet tags
+
+A facet can carry named tags: `top`, `seam`, the name of an edge of a region.
+A tag says where a facet comes from, and stays with it through the operations.
+
+- **Storage**: one facet attribute `tags` of type `uint64_t`, and a table
+  `Facet_tag_names` in the `Geometry`: name i is bit i. A mesh without tags has
+  no attribute and an empty table, and its bytes, hashes and files are those of
+  a mesh that never heard of tags.
+- **Names**: 1 to 64 bytes, upper and lower case differ, without a space at
+  either end and without control characters (`check_facet_tag_name()`).
+- **Limit**: 64 names in one geometry. Names are taken in the order they come,
+  and in a merge the first mesh comes first. A name that finds no room, or is
+  none, is left out: no facet has it, a warning is logged, and
+  `get_left_out()` lists it in the result and in all that is made from that.
+  `describe_left_out_facet_tags()` is the text for a user.
+- **Merge**: `merge_with_transform()` and the booleans merge the tables and move
+  the bits. Of the second mesh only the names that a facet has are added.
+- **Access**: `get_facet_tags()` is the bits by facet, empty without tags;
+  `add_facet_tag(range, name)` adds one and `clear_facet_tags()` removes all.
+  `get_facet_tag_names().get_mask(name)` is the bit of a name, or 0. Reads are
+  const and safe from several threads.
+- **Files**: `Geometry_flat_data::facet_tag_names` beside the attribute record;
+  `facet_tags` of `ERHE_geometry` (`doc/gltf_extensions/ERHE_geometry.md`). Bits
+  without a name, more than 64 names, a repeated or a wrong name refuse the data.
+- **Box**: `shapes::tag_box_sides()` gives each facet of a box `right` (+X),
+  `left`, `top` (+Y), `bottom`, `front` (+Z) or `back`.
+
+`Geometry_operation::carry_facet_tags()` gives each facet of a result the tags of
+all facets it is made from. Two rules cover the new facets:
+
+- A facet that lies in source facets has their tags, and the tag of the
+  operation where there is one.
+- A facet that takes the place of an edge, a vertex or a hole has the tag of the
+  operation alone.
+
+An operation adds its own tag only to a mesh that carries tags; a mesh without
+any stays so. Give a mesh a tag first to have the seam of its cut tagged.
+
+| Operation | Facets of the source | New facets |
+|---|---|---|
+| `bake_transform`, `copy_with_transform`, `normalize`, `reverse`, `flip_facets`, `recalculate_facet_normals`, `smooth`, `lattice_deform`, `smooth_normals`, `generate_tangents`, `generate_frame_field_tangents`, `make_atlas`, `project_texcoords` | keep | none |
+| `merge_with_transform` | keep, bits moved | none |
+| `triangulate`, `subdivide`, `catmull_clark_subdivision`, `sqrt3_subdivision`, `gyro`, `meta`, `kis`, `clip_by_tile_tree` | each piece has the tags of its facet | none |
+| `dual` | replaced | the tags of all facets around the vertex |
+| `join` | replaced | the tags of both facets at the edge |
+| `ambo`, `truncate` | keep | `cap` in place of a vertex |
+| `chamfer3` | keep | `bevel` in place of an edge |
+| `bevel_edges` | keep | `bevel` for edge and vertex facets |
+| `inset_faces` | keep | `rim` and the tags of the inset facet, in which the rim lies |
+| `bridge_loops` | keep; the two ends are removed | `side` |
+| `fill_selection` | keep | `cap`; facets joined into one have the tags of all |
+| `merge_faces`, `dissolve_faces`, `dissolve_edges`, `dissolve_vertices`, `dissolve_limited` | keep | a joined facet has the tags of all it joins |
+| `subdivide_edges`, `connect_vertices`, `knife_cut` | each piece has the tags of its facet | none |
+| `merge_vertices`, `merge_by_distance`, `split_facets`, `rip_vertices`, `split_edges`, `extract_facets`, `delete_components` | those that remain keep | none |
+| `union_` | keep | none |
+| `difference`, `intersection` | keep, of both meshes | `seam` and their own tags for the facets of the second mesh, which close the first one |
+| `repair` | keep | `cap` in a filled hole |
+| `weld` | keep; of facets that fall together one stays with its tags | none |
+| `remesh`, `decimate` | replaced | the tags of the nearest facet |
+| `chamfer_old` (no caller but a test) | dropped | dropped; `chamfer3` is used in its place |
+| `make_convex_hull`, and a mesh made from a signed distance | dropped: the faces are of a new surface | none |
+
+**Booleans**: Geogram's `mesh_boolean_operation()` keeps no facet attribute of
+its operands. With a tag in either mesh `run_mesh_boolean_operation()` makes the
+same calls on a mesh that has one, so the vertices and facets are the same. The
+last call joins flat groups of triangles and triangulates them anew without
+attributes; `Coplanar_tag_carry` gives each new triangle the tags of every old
+one that it covers a part of. So at a flat joint of two meshes a triangle may
+have tags of both. A facet that is in both meshes has the tags of both and is no
+seam.
+
 ## 2D regions
 
 `Region_2d` (`erhe_geometry/region_2d.hpp`) holds outlines with holes in a

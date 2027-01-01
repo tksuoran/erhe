@@ -1043,6 +1043,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"region_fillet",    {{"radius", 0.5f}, {"least_turn", 30.0f}, {"chord_error", 0.5f}, {"mode", "chamfer"}, {"corners", "concave"}}},
         {"region_transform", {{"x", 1.0f}, {"y", 2.0f}, {"rotation", 30.0f}, {"scale_x", 2.0f}, {"scale_y", 0.5f}, {"mirror", "y"}}},
         {"region_simplify",  {{"tolerance", 0.5f}}},
+        {"tag_faces",        {{"tag", "left wall"}}},
         {"switch_region",    {{"index", 2}}},
         {"extrude_region",   {{"front", 1.0f}, {"back", -2.0f}, {"taper", 0.25f}, {"axis", "y"}, {"front_end", "open"}, {"back_end", "open"}, {"map", "along"}, {"map_space", "piece"},
                               {"slot", 1}, {"front_slot", 2}, {"back_slot", 3}, {"hole_slot", 4}}},

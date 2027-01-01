@@ -2888,7 +2888,7 @@ auto Mcp_server::query_geometry_spreadsheet(const nlohmann::json& args) -> std::
     }
     last = std::min(last, first + std::size_t{256});
 
-    std::array<char, 64> buffer{};
+    std::array<char, c_spreadsheet_cell_size> buffer{};
     json rows_json = json::array();
     for (std::size_t row = first; row < last; ++row) {
         const GEO::index_t element = model.get_row_element(domain, row);

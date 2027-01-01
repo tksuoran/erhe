@@ -77,7 +77,10 @@ Guarded choke points (each takes the lock internally):
 - `erhe::geometry::make_convex_hull()` (Delaunay branch)
 - `operation::Repair/Weld/Remesh/Decimate/Smooth::build()` (mesh_repair,
   MeshSurfaceIntersection, CVT remesh/decimate/smooth)
-- `Geometry_operation::run_mesh_boolean_operation()` (mesh_boolean_operation)
+- `Geometry_operation::run_mesh_boolean_operation()` (mesh_boolean_operation;
+  MeshSurfaceIntersection for meshes with facet tags, `doc/erhe/geometry.md`
+  "Facet tags")
+- `Facet_tag_locator` (the facet tree of `assign_nearest_facet_tags()`)
 - `operation::generate_mesh_atlas_texture_coordinates()` - only its
   Geogram-parameterizer branch (mesh_make_atlas / pack_atlas_only_
   normalize_charts); the per_facet branch reaches no Geogram algorithm

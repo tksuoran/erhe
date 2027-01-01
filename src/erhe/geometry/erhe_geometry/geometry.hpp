@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_geometry/facet_tags.hpp"
 #include "erhe_math/aabb.hpp"
 
 #include <geogram/mesh/mesh.h>
@@ -14,6 +15,7 @@
 #include <optional>
 #include <shared_mutex>
 #include <span>
+#include <string_view>
 #include <tuple>
 
 namespace spdlog {
@@ -775,6 +777,12 @@ static inline auto apply_transform(const GEO::mat4f& transform, const GEO::vec4f
     return transform * value;
 }
 
+// The tags of each facet, by the bits of Geometry::get_facet_tag_names(); empty: the mesh carries none.
+[[nodiscard]] auto get_facet_tags     (const GEO::Mesh& mesh) -> std::span<const uint64_t>;
+// Makes the attribute, all 0, when there is none. Valid until the facets change in number.
+[[nodiscard]] auto edit_facet_tags    (GEO::Mesh& mesh) -> std::span<uint64_t>;
+[[nodiscard]] auto get_used_facet_tags(std::span<const uint64_t> facet_tags) -> uint64_t; // the bits that any facet has
+
 // The elements first .. end - 1 of one element domain.
 class Element_range
 {
@@ -972,6 +980,16 @@ public:
     void               clear_edge_sharpness(GEO::index_t v0, GEO::index_t v1); // back to absent (smooth)
     [[nodiscard]] auto get_attributes    () -> Mesh_attributes&;
     [[nodiscard]] auto get_attributes    () const -> const Mesh_attributes&;
+
+    // Facet tags (doc/erhe/geometry.md "Facet tags"). Reading binds nothing, so threads may share the geometry.
+    [[nodiscard]] auto has_facet_tags     () const -> bool;
+    [[nodiscard]] auto get_facet_tags     () const -> std::span<const uint64_t>; // by facet; empty: the geometry carries none
+    [[nodiscard]] auto get_facet_tag_names() const -> const Facet_tag_names&;
+    [[nodiscard]] auto get_facet_tag_names() -> Facet_tag_names&;
+    // Returns the bit, 0 when the name is left out.
+    auto               add_facet_tag      (const Element_range& facets, std::string_view name) -> uint64_t;
+    void               clear_facet_tags   ();
+
     [[nodiscard]] auto get_aabb          (const glm::mat4& transform) const -> erhe::math::Aabb;
     [[nodiscard]] auto get_aabb          () const -> erhe::math::Aabb;
 
@@ -1062,6 +1080,7 @@ private:
 
     GEO::Mesh                              m_mesh;
     Mesh_attributes                        m_attributes;
+    Facet_tag_names                        m_facet_tag_names;
     std::string                            m_name;
     Index_lists                            m_vertex_to_corners;
     std::vector<GEO::index_t>              m_corner_to_facet;

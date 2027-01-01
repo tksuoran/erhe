@@ -2,6 +2,8 @@
 
 #include "level/kit_frame.hpp"
 
+#include "erhe_geometry/facet_tags.hpp"
+
 #include <glm/glm.hpp>
 
 #include <array>
@@ -9,9 +11,11 @@
 #include <initializer_list>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace GEO { class Mesh; }
+namespace erhe::geometry { class Geometry; }
 
 namespace editor {
 
@@ -243,6 +247,8 @@ public:
     [[nodiscard]] auto get_facet_count () const -> std::size_t { return first_corners.size() - 1; }
     [[nodiscard]] auto get_highest_slot() const -> uint32_t; // of facet_slots; 0 when they are empty
     [[nodiscard]] auto has_wind_branch () const -> bool;     // of any vertex; one with a leaf coordinate alone has none
+    // The tags of the geometry that the mesh is of.
+    void take_facet_tags(const erhe::geometry::Geometry& geometry);
 
     std::vector<glm::vec3>                positions;
     std::vector<uint32_t>                 first_corners;    // per facet, and the end
@@ -253,6 +259,8 @@ public:
     std::vector<Kit_texture_kind>         facet_texture_kinds;
     std::vector<glm::vec2>                facet_periods;    // tiles
     std::vector<Kit_wind_vertex>          wind_vertices;    // empty: the mesh has no wind attributes
+    std::vector<uint64_t>                 facet_tags;       // bits of facet_tag_names; empty: the mesh carries none
+    erhe::geometry::Facet_tag_names       facet_tag_names;
     Kit_mesh_edges                        edges{Kit_mesh_edges::by_angle};
 };
 
@@ -321,6 +329,11 @@ public:
     void set_texture_kind   (Kit_texture_kind kind);
     [[nodiscard]] auto get_texture_kind() const -> Kit_texture_kind;
     [[nodiscard]] auto get_facet_count() const -> uint32_t;
+
+    // Tags added facets, first to end - 1 (doc/erhe/geometry.md "Facet tags"). They do not change the mesh.
+    void add_facet_tag   (uint32_t first_facet, uint32_t end_facet, std::string_view name);
+    // Gives the facets that write() made, from first_facet on, their tags; nothing when none has one.
+    void write_facet_tags(erhe::geometry::Geometry& geometry, uint32_t first_facet) const;
 
     auto add_vertex  (const glm::vec3& position) -> uint32_t;
     auto add_vertex  (const glm::vec3& position, const glm::vec2& param) -> uint32_t;
@@ -397,6 +410,8 @@ private:
     std::vector<uint32_t>                 m_facet_slots;
     std::vector<Kit_texture_kind>         m_facet_texture_kinds;
     std::vector<glm::vec2>                m_facet_periods; // s and t, metres, 0 for none
+    std::vector<uint64_t>                 m_facet_tags;    // bits of m_facet_tag_names; may end before the last facet
+    erhe::geometry::Facet_tag_names       m_facet_tag_names;
     std::vector<std::optional<glm::vec2>> m_corner_params; // the corners of every facet in order
     std::vector<std::optional<glm::vec3>> m_corner_normals; // as given with a mesh, by corner; may end before the last one
     std::vector<std::size_t>              m_facet_corner_offsets; // per facet, its first corner in m_corner_params

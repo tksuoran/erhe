@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -87,6 +88,7 @@ public:
     public:
         std::span<const std::vector<uint32_t>> pieces{}; // as Kit_region_section::pieces; none: the end is open
         uint32_t                               slot{0};
+        std::array<const char*, 2>             tags{}; // of its facets beside `cap`; null: none
     };
 
     std::span<const uint32_t> loop_vertices{};           // the first vertex of the sides of each loop
@@ -97,6 +99,12 @@ public:
     Kit_loft_shading          shading{Kit_loft_shading::by_angle};
     Kit_texture_frame         flat_frame{};
 };
+
+// Tags a facet that the edge i of the section makes: `side` or `hole`, and the name of the edge.
+void tag_kit_region_facets(Kit_mesh_builder& builder, const Kit_region_section& section, std::size_t i, uint32_t first_facet, uint32_t end_facet);
+
+// The same for the sides of a loop: bands of a cell for each of its edges, which are all the facets from first_facet on.
+void tag_kit_region_sides(Kit_mesh_builder& builder, const Kit_region_section& section, const Kit_region_section::Loop& loop, uint32_t band_count, uint32_t first_facet);
 
 // Adds the ends on the vertices of the sides, with the hard edges that add_loft() makes around a polygon end.
 void add_kit_region_ends(Kit_mesh_builder& builder, const Kit_region_section& section, const Kit_region_ends& ends);

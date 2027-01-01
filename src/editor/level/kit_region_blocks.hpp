@@ -87,6 +87,8 @@ public:
     [[nodiscard]] auto get_surfaces() const -> const std::vector<Surface>& { return m_surfaces; }
 
 private:
+    void tag_surface(Kit_mesh_builder& builder, const Surface& surface, uint32_t first_facet) const;
+
     Kit_region_section   m_section;
     std::vector<Surface> m_surfaces;
 };

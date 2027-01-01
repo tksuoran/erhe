@@ -405,7 +405,7 @@ void Geometry_spreadsheet_window::imgui_table(const std::shared_ptr<erhe::scene:
         m_column_widths.clear();
         for (int c = 0; c < column_count; ++c) {
             const Spreadsheet_column& column = columns[static_cast<std::size_t>(c)];
-            const float value_width = (column.value_type == Spreadsheet_value_type::f32) ? float_width : int_width;
+            const float value_width = ((column.value_type == Spreadsheet_value_type::f32) || (column.kind == Spreadsheet_column_kind::facet_tags)) ? float_width : int_width;
             m_column_widths.push_back(std::max(value_width, ImGui::CalcTextSize(column.get_label()).x));
         }
     }
@@ -450,7 +450,7 @@ void Geometry_spreadsheet_window::imgui_table(const std::shared_ptr<erhe::scene:
     }
 
     const ImVec4 absent_color = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
-    std::array<char, 64> buffer{};
+    std::array<char, c_spreadsheet_cell_size> buffer{};
     // The selection entry is looked up once per frame; rows test membership.
     const Mesh_component_entry* const entry           = find_selection_entry(mesh);
     const GEO::Mesh&                  geo_mesh        = m_model.get_geometry()->get_mesh();
@@ -856,7 +856,7 @@ void Geometry_spreadsheet_window::imgui_cell_menu(const std::shared_ptr<erhe::sc
         return;
     }
     const Spreadsheet_column& column = columns[static_cast<std::size_t>(m_menu_column)];
-    std::array<char, 64> buffer{};
+    std::array<char, c_spreadsheet_cell_size> buffer{};
     const Formatted_cell cell = m_model.format_cell(column, m_menu_element, buffer);
     ImGui::TextDisabled("%s of %s %u: %.*s", column.get_label(), c_str(m_domain), m_menu_element, static_cast<int>(cell.text.size()), cell.text.data());
     ImGui::Separator();

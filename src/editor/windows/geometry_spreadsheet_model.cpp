@@ -163,6 +163,33 @@ auto make_structural_column(
     return column;
 }
 
+// The names with ", " between them.
+auto format_facet_tags(const erhe::geometry::Geometry& geometry, const GEO::index_t facet, const std::span<char> buffer) -> std::string_view
+{
+    constexpr std::string_view c_cut{"..."};
+    const std::span<const std::string> names = geometry.get_facet_tag_names().get_names();
+    const uint64_t                     tags  = geometry.get_facet_tags()[facet];
+    std::size_t                        size  = 0;
+    const auto append = [&buffer, &size](const std::string_view text) {
+        std::ranges::copy(text, buffer.begin() + static_cast<std::ptrdiff_t>(size));
+        size += text.size();
+    };
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if ((tags & (uint64_t{1} << i)) == 0) {
+            continue;
+        }
+        const std::string_view separator{(size == 0) ? "" : ", "};
+        if ((size + separator.size() + names[i].size() + separator.size() + c_cut.size()) > buffer.size()) {
+            append(separator);
+            append(c_cut);
+            break;
+        }
+        append(separator);
+        append(names[i]);
+    }
+    return std::string_view{buffer.data(), size};
+}
+
 auto format_value(const double value, const Spreadsheet_value_type value_type, const int precision, const std::span<char> buffer) -> std::string_view
 {
     char* const first = buffer.data();
@@ -372,6 +399,9 @@ void Geometry_spreadsheet_model::build_layout(const Spreadsheet_domain domain, D
         case Spreadsheet_domain::facet: {
             cache.columns.push_back(make_structural_column(Kind::facet_corner_count, Type::u32, "corners",      nullptr, 0, 1, Edit::read_only));
             cache.columns.push_back(make_structural_column(Kind::facet_first_corner, Type::u32, "first_corner", nullptr, 0, 1, Edit::read_only));
+            if (geometry.has_facet_tags()) {
+                cache.columns.push_back(make_structural_column(Kind::facet_tags, Type::u32, "tags", nullptr, 0, 1, Edit::read_only));
+            }
             break;
         }
         case Spreadsheet_domain::edge: {
@@ -577,6 +607,14 @@ auto Geometry_spreadsheet_model::read_cell(const Spreadsheet_column& column, con
             out_value = static_cast<double>(geometry.get_edge_facets(element).size());
             return true;
         }
+        case Spreadsheet_column_kind::facet_tags: {
+            const std::span<const uint64_t> tags = geometry.get_facet_tags();
+            if ((element >= tags.size()) || (tags[element] == 0)) {
+                return false;
+            }
+            out_value = static_cast<double>(tags[element]);
+            return true;
+        }
         case Spreadsheet_column_kind::attribute: {
             return column.read(column.attribute, element, column.component, out_value);
         }
@@ -591,6 +629,9 @@ auto Geometry_spreadsheet_model::format_cell(const Spreadsheet_column& column, c
     double value{0.0};
     if (!read_cell(column, element, value)) {
         return Formatted_cell{.text = std::string_view{"-"}, .present = false};
+    }
+    if (column.kind == Spreadsheet_column_kind::facet_tags) {
+        return Formatted_cell{.text = format_facet_tags(*m_geometry, element, buffer), .present = true};
     }
     return Formatted_cell{
         .text    = format_value(value, column.value_type, m_precision, buffer),

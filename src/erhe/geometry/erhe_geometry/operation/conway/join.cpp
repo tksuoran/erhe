@@ -98,6 +98,8 @@ void Join::build()
             const int dir_r = edge_direction_in_facet(src_facet_r, src_vertex_a, src_vertex_b);
             ERHE_VERIFY((dir_l != 0) && (dir_r != 0) && (dir_l == -dir_r));
             const GEO::index_t new_dst_facet = destination_mesh.facets.create_quads(1);
+            add_facet_tag_source(new_dst_facet, src_facet_l);
+            add_facet_tag_source(new_dst_facet, src_facet_r);
             if (dir_l == 1) {
                 make_new_dst_corner_from_dst_vertex        (new_dst_facet, 0, dst_vertex_a);
                 make_new_dst_corner_from_src_facet_centroid(new_dst_facet, 1, src_facet_r );
@@ -116,6 +118,7 @@ void Join::build()
             const int dir = edge_direction_in_facet(selected_facet, src_vertex_a, src_vertex_b);
             ERHE_VERIFY(dir != 0);
             const GEO::index_t new_dst_facet = destination_mesh.facets.create_triangles(1);
+            add_facet_tag_source(new_dst_facet, selected_facet);
             if (dir == 1) {
                 // Edge a->b in the selected facet: this is the centroid-side half on
                 // the a, b, centroid winding.

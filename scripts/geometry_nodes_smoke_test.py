@@ -2569,6 +2569,110 @@ def section_mesh_measure():
     scene_path.unlink(missing_ok=True)
 
 
+def section_tags():
+    """Facet tags: the counts per tag that get_geometry_graph gives, tag_faces with undo and redo, the sides of a solid of a region, the
+    column of the spreadsheet, an extruded face of a tagged scene mesh, save and load."""
+    S = "tags"
+    sn = scene_name_of_test()
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    check(S, "the palette has tag_faces", palette.get("tag_faces") == "Mesh Combine", str(palette.get("tag_faces")))
+    fresh_graph()
+    asset_name = _current_graph_name
+
+    def tags(node_id):
+        payloads = node_by_id(call("get_geometry_graph", {"facet_tags": True}), node_id)["output_payloads"]
+        return {entry["name"]: entry["facet_count"] for entry in payloads[0].get("facet_tags", [])}
+
+    box, sphere, tag, cut, output = [add_node(name)["id"] for name in ("mesh_box", "mesh_sphere", "tag_faces", "mesh_boolean", "output")]
+    set_param(box, {"size": [2.0, 2.0, 2.0]})
+    set_param(sphere, {"radius": 0.5})
+    set_param(tag, {"tag": "ball"})
+    move = add_node("transform")["id"]
+    set_param(move, {"translation": [0.0, 1.0, 0.0]})
+    set_param(cut, {"operation": 2})
+    connect(sphere, 0, move, 0)
+    connect(move, 0, tag, 0)
+    connect(box, 0, cut, 0)
+    connect(tag, 0, cut, 1)
+    sides = {"back", "bottom", "front", "left", "right", "top"}
+    check(S, "a box has its six sides", set(tags(box)) == sides and len(set(tags(box).values())) == 1, str(tags(box)))
+    check(S, "a sphere has no tags", tags(sphere) == {} and out_payload(sphere).get("facet_tags") is None, str(tags(sphere)))
+    check(S, "tag_faces tags every facet", tags(tag) == {"ball": out_payload(tag)["facet_count"]}, str(tags(tag)))
+    result = tags(cut)
+    check(S, "a cut keeps the sides and tags its seam", set(result) == sides | {"ball", "seam"} and result["ball"] == result["seam"] > 8 and result["bottom"] == 2, str(result))
+    set_param(tag, {"tag": "dent"})
+    check(S, "the name changes", "dent" in tags(cut) and "ball" not in tags(cut), str(tags(cut)))
+    undo()
+    check(S, "undo gives the name back", "ball" in tags(cut) and "dent" not in tags(cut), str(tags(cut)))
+    redo()
+    check(S, "redo takes it again", "dent" in tags(cut), str(tags(cut)))
+    error = call_expect_error("geometry_graph_set_parameter", {"node_id": tag, "parameters": {"tag": ""}})
+    check(S, "an empty name is refused", bool(error) and "dent" in tags(tag), str(error))
+
+    # A solid of a region: its ends, its sides, its hole and the names of the edges.
+    plate, hole, both, solid, mesh = [add_node(name)["id"] for name in ("region_rectangle", "region_circle", "region_boolean", "extrude_region", "part_to_geometry")]
+    set_param(plate, {"edge_name": "rim"})
+    set_param(hole, {"radius": 0.25, "edge_name": "bore"})
+    set_param(both, {"operation": "difference"})
+    set_param(solid, {"axis": "y"})
+    connect(plate, 0, both, 0)
+    connect(hole, 0, both, 1)
+    region_slot = [pin["name"] for pin in node_by_id(get_graph(), solid)["inputs"]].index("region")
+    connect(both, 0, solid, region_slot)
+    connect(solid, 0, mesh, 0)
+    result = tags(mesh)
+    check(S, "a solid of a region has its sides and edge names",
+          set(result) == {"back", "bore", "bottom", "cap", "front", "hole", "rim", "side", "top"} and result["rim"] == result["side"] == 4 and result["bore"] == result["hole"] > 8, str(result))
+
+    # The spreadsheet and the mesh component tools see them in a scene mesh.
+    connect(box, 0, output, 0)
+    node_name = "Smoke Tags Node"
+    mutate("create_node", {"name": node_name, "scene_name": sn})
+    check(S, "bound scene node created", wait_for_scene_node(sn, node_name))
+    mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": asset_name, "scene_name": sn})
+    get_graph()
+    mesh_name = next(name for name in [node_name] + node_details(sn, node_name).get("children", []) if isinstance(node_details(sn, name).get("mesh"), dict))
+
+    def select_facet(facet):
+        mutate("select_mesh_components", {"scene_name": sn, "node_name": mesh_name, "mode": "face", "facets": [facet]})
+
+    def shown_tags():
+        window = call("get_geometry_spreadsheet", {"first_row": 0, "row_count": 256})
+        labels = [column["label"] for column in window.get("columns", [])]
+        return [row["cells"][labels.index("tags")] for row in window["rows"]] if "tags" in labels else str(window)[:900]
+    select_facet(0)
+    mutate("set_window_visibility", {"title": "Geometry Spreadsheet", "visible": True})
+    wait_frames(3)
+    mutate("imgui_click", {"window": "Geometry Spreadsheet", "label": "Facet"})
+    wait_frames(3)
+    before = shown_tags()
+    check(S, "the spreadsheet shows the tags of the faces", set(before) == sides, str(before))
+    mutate("set_transform_mode", {"mode": "extrude"})
+    mutate("transform_selection", {"space": "global", "translation": [0.0, 8.0, 0.0], "end_edit": True})
+    after = shown_tags()
+    check(S, "extruding a face keeps the tags and gives the walls side", after == before + ["side"] * 4, str(after[len(before):]))
+    undo()
+    check(S, "undo removes the walls", shown_tags() == before, str(len(shown_tags())))
+    mutate("set_transform_mode", {"mode": "move"})
+    mutate("clear_mesh_component_selection")
+    mutate("set_window_visibility", {"title": "Geometry Spreadsheet", "visible": False})
+
+    expected = tags(cut)
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_tags.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_tags"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
+    check(S, "the loaded graph gives the same tags", tags(by_type["mesh_boolean"]) == expected, f"{tags(by_type['mesh_boolean'])} {expected}")
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
+    mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": "", "scene_name": sn})
+
+
 def section_region_nodes():
     """The region nodes: what each gives, undo and redo of every parameter, several links, edge names, warnings, the previews, a
     group, a scene curve that an edit changes, save and load."""
@@ -7223,6 +7327,7 @@ def main():
         section_output_edge_cases,
         section_mesh_report,
         section_mesh_measure,
+        section_tags,
         section_region_nodes,
         section_region_solids,
         section_multilink_partial_disconnect,

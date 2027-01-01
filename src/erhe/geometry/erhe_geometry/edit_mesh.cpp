@@ -380,6 +380,22 @@ auto Edit_mesh::make_facet(std::vector<Edit_corner>&& corners, const GEO::index_
     return facet;
 }
 
+void Edit_mesh::set_facet_tag(const GEO::index_t facet, const char* const tag, const Facet_tag_carry carry)
+{
+    Edit_facet& edit_facet = m_facets[facet];
+    edit_facet.new_tag   = tag;
+    edit_facet.tag_carry = carry;
+}
+
+void Edit_mesh::copy_facet_tags(const GEO::index_t from, const GEO::index_t to)
+{
+    const Edit_facet& source      = m_facets[from];
+    Edit_facet&       destination = m_facets[to];
+    destination.joined_source_facets = source.joined_source_facets;
+    destination.new_tag              = source.new_tag;
+    destination.tag_carry            = source.tag_carry;
+}
+
 void Edit_mesh::kill_facet(const GEO::index_t facet)
 {
     unlink_facet(facet);
@@ -523,7 +539,9 @@ auto Edit_mesh::split_facet(const GEO::index_t facet, const GEO::index_t corner_
     const GEO::index_t source_facet = m_facets[facet].source_facet;
     m_facets[facet].corners = std::move(first_part);
     link_facet(facet);
-    return make_facet(std::move(second_part), source_facet);
+    const GEO::index_t new_facet = make_facet(std::move(second_part), source_facet);
+    copy_facet_tags(facet, new_facet);
+    return new_facet;
 }
 
 auto Edit_mesh::split_facet_edgenet(
@@ -803,7 +821,9 @@ auto Edit_mesh::split_facet_edgenet(
             link_facet(facet);
             out_facets.push_back(facet);
         } else {
-            out_facets.push_back(make_facet(std::move(corners), source_facet));
+            const GEO::index_t new_facet = make_facet(std::move(corners), source_facet);
+            copy_facet_tags(facet, new_facet);
+            out_facets.push_back(new_facet);
         }
     }
     return Edgenet_result::split;
@@ -939,6 +959,15 @@ auto Edit_mesh::join_facets(const std::span<const GEO::index_t> region_in, GEO::
         remove_edge(edge);
     }
     out_facet = make_facet(std::move(corners), source_facet);
+    copy_facet_tags(region.front(), out_facet);
+    std::vector<GEO::index_t>& joined = m_facets[out_facet].joined_source_facets;
+    for (const GEO::index_t facet : std::span{region}.subspan(1)) {
+        const Edit_facet& edit_facet = m_facets[facet];
+        if (edit_facet.source_facet != GEO::NO_INDEX) {
+            joined.push_back(edit_facet.source_facet);
+        }
+        joined.insert(joined.end(), edit_facet.joined_source_facets.begin(), edit_facet.joined_source_facets.end());
+    }
     for (const GEO::index_t vertex : region_vertices) {
         if (m_vertices[vertex].edges.empty() && m_vertices[vertex].facets.empty()) {
             kill_vertex(vertex);

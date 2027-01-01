@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/remesh.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/facet_tag_locator.hpp"
 #include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
@@ -377,6 +378,7 @@ void Remesh::build()
         destination_mesh.vertices.set_dimension(3);
     }
     destination_mesh.vertices.set_single_precision();
+    assign_nearest_facet_tags(source_mesh, destination_mesh);
     destination.get_attributes().bind();
 
     post_processing(remesh_process_flags(m_regenerate_attributes));
@@ -431,6 +433,7 @@ void Decimate::build()
     destination_mesh.edges.clear();
     GEO::mesh_decimate_vertex_clustering(destination_mesh, m_nb_bins, GEO::MESH_DECIMATE_DEFAULT);
     destination_mesh.vertices.set_single_precision();
+    assign_nearest_facet_tags(source_mesh, destination_mesh);
     destination.get_attributes().bind();
 
     post_processing(remesh_process_flags(m_regenerate_attributes));

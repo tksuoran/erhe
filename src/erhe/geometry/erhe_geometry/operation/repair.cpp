@@ -1,6 +1,7 @@
 #include "erhe_geometry/operation/repair.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/octree.hpp"
+#include "erhe_geometry/facet_tag_locator.hpp"
 #include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_verify/verify.hpp"
@@ -22,11 +23,31 @@ public:
     Repair(const Geometry& source, Geometry& destination);
 
     void build();
+
+private:
+    void fill_holes(double max_area);
 };
 
 Repair::Repair(const Geometry& source, Geometry& destination)
     : Geometry_operation{source, destination}
 {
+}
+
+void Repair::fill_holes(const double max_area)
+{
+    if (!source.has_facet_tags()) {
+        GEO::fill_holes(destination_mesh, max_area);
+        return;
+    }
+    GEO::Attribute<GEO::index_t> is_old{destination_mesh.facets.attributes(), "facet_tags_is_old"}; // geogram repairs its result, which moves facets
+    is_old.fill(1);
+    GEO::fill_holes(destination_mesh, max_area);
+    const uint64_t            cap  = destination.get_facet_tag_names().add(c_tag_cap);
+    const std::span<uint64_t> tags = edit_facet_tags(destination_mesh);
+    for (const GEO::index_t facet : destination_mesh.facets) {
+        tags[facet] |= (is_old[facet] == 0) ? cap : uint64_t{0};
+    }
+    is_old.destroy();
 }
 
 void Repair::build()
@@ -46,11 +67,14 @@ void Repair::build()
         static_cast<GEO::MeshRepairMode>(GEO::MeshRepairMode::MESH_REPAIR_COLOCATE | GEO::MeshRepairMode::MESH_REPAIR_DUP_F),
         merge_vertices_epsilon
     );
-    GEO::fill_holes(destination_mesh, fill_hole_max_area);
+    fill_holes(fill_hole_max_area);
     GEO::MeshSurfaceIntersection intersection(destination_mesh);
     intersection.intersect();
     intersection.remove_internal_shells();
+    Coplanar_tag_carry carry;
+    carry.capture(destination_mesh);
     intersection.simplify_coplanar_facets();
+    carry.restore(destination_mesh);
     GEO::mesh_repair(destination_mesh, GEO::MESH_REPAIR_DEFAULT, merge_vertices_epsilon);
     destination_mesh.vertices.set_single_precision();
     destination.get_attributes().bind();

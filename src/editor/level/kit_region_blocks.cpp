@@ -4,6 +4,8 @@
 #include "erhe_geometry/region_2d.hpp"
 #include "erhe_geometry/region_triangulate.hpp"
 
+#include "erhe_verify/verify.hpp"
+
 #include <fmt/format.h>
 
 #include <algorithm>
@@ -174,6 +176,7 @@ void Kit_region_extrusion_part::add_to(Kit_mesh_builder& builder, const Kit_fram
         for (uint32_t i = 0; i < loop.count; ++i) {
             slots.push_back((m_section.get_edge_kind(loop.first + i) == Region_loop_kind::hole) ? hole_slot : slot);
         }
+        const uint32_t loop_first_facet = builder.get_facet_count();
         loop_vertices.push_back(
             add_loft(
                 builder,
@@ -189,14 +192,20 @@ void Kit_region_extrusion_part::add_to(Kit_mesh_builder& builder, const Kit_fram
                 }
             )
         );
+        tag_kit_region_sides(builder, m_section, loop, 1, loop_first_facet);
     }
+    // Front and back are the words of the node; an upright solid has a top and a bottom too.
+    const bool        is_upright  = (m_shape.axis == Kit_axis::y);
+    const bool        is_front_up = (m_shape.front > m_shape.back);
+    const char* const front_tag   = is_upright ? (is_front_up ? "top" : "bottom") : nullptr;
+    const char* const back_tag    = is_upright ? (is_front_up ? "bottom" : "top") : nullptr;
 
     Kit_region_ends ends{
         .loop_vertices = loop_vertices,
         .ring_count    = 2,
         .first_facet   = first_facet,
-        .first         = {.slot = resolve_slot(m_shape.back_slot,  slot)},
-        .last          = {.slot = resolve_slot(m_shape.front_slot, slot)},
+        .first         = {.slot = resolve_slot(m_shape.back_slot,  slot), .tags = {"back", back_tag}},
+        .last          = {.slot = resolve_slot(m_shape.front_slot, slot), .tags = {"front", front_tag}},
         .flat_frame    = (m_shape.map_space == Kit_map_space::part) ? placement.place(Kit_texture_frame{}) : Kit_texture_frame{}
     };
     if (m_shape.back_end == Kit_region_end::closed) {
@@ -264,8 +273,33 @@ Kit_region_lathe_part::Kit_region_lathe_part(Kit_region_section&& section, std::
 void Kit_region_lathe_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const
 {
     for (const Surface& surface : m_surfaces) {
+        const uint32_t first_facet = builder.get_facet_count();
         surface.part.add_to(builder, frame, placement);
+        tag_surface(builder, surface, first_facet);
     }
+}
+
+// The facets run around for each edge between two rings, and then for the edges that the axis closes, the first and the last one.
+void Kit_region_lathe_part::tag_surface(Kit_mesh_builder& builder, const Surface& surface, const uint32_t first_facet) const
+{
+    const Kit_region_section::Loop& loop  = m_section.loops[surface.loop];
+    uint32_t                        facet = first_facet;
+    const auto tag_edge = [&](const uint32_t edge, const uint32_t facet_count) {
+        tag_kit_region_facets(builder, m_section, loop.first + ((surface.first_edge + edge) % loop.count), facet, facet + facet_count);
+        facet += facet_count;
+    };
+    const Kit_lathe& lathe   = surface.part.get_lathe();
+    const uint32_t   around  = surface.part.get_around_count();
+    const bool       is_loop = (lathe.bottom == Kit_lathe_cap::loop);
+    const uint32_t   last    = surface.edge_count - 1;
+    for (uint32_t edge = is_loop ? 0 : 1; edge < (is_loop ? surface.edge_count : last); ++edge) {
+        tag_edge(edge, around);
+    }
+    if (!is_loop) {
+        tag_edge(0,    (lathe.bottom == Kit_lathe_cap::point) ? around : 1);
+        tag_edge(last, (lathe.top == Kit_lathe_cap::point) ? around : 1);
+    }
+    ERHE_VERIFY(facet == builder.get_facet_count());
 }
 
 auto make_kit_region_lathe(

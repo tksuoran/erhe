@@ -362,6 +362,11 @@ auto Kit_lathe_part::get_slot_count() const -> std::size_t
     return m_slots.empty() ? 0 : static_cast<std::size_t>(*std::ranges::max_element(m_slots) + 1);
 }
 
+auto Kit_lathe_part::get_around_count() const -> uint32_t
+{
+    return static_cast<uint32_t>(m_plan ? m_plan->points.size() : static_cast<std::size_t>(m_lathe.segments));
+}
+
 auto c_str(const Kit_extrusion_end end) -> const char*
 {
     switch (end) {
@@ -475,7 +480,16 @@ void Kit_extrusion_part::add_to(Kit_mesh_builder& builder, const Kit_frame& fram
     if (m_shape.end == Kit_extrusion_end::point) {
         extrusion.apex = frame.at(get_kit_extrusion_point(m_shape.axis, m_shape.point, m_shape.back));
     }
+    const uint32_t first_facet = builder.get_facet_count();
     static_cast<void>(add_extrusion(builder, extrusion));
+    if (m_shape.region && (m_shape.end == Kit_extrusion_end::point)) {
+        const uint32_t edge_count = static_cast<uint32_t>(m_shape.region->edges.size()); // a triangle each, and then the front
+        for (uint32_t i = 0; i < edge_count; ++i) {
+            tag_kit_region_facets(builder, *m_shape.region, i, first_facet + i, first_facet + i + 1);
+        }
+        builder.add_facet_tag(first_facet + edge_count, builder.get_facet_count(), erhe::geometry::c_tag_cap);
+        builder.add_facet_tag(first_facet + edge_count, builder.get_facet_count(), "front");
+    }
 }
 
 auto Kit_extrusion_part::get_slot_count() const -> std::size_t
@@ -944,19 +958,22 @@ void Kit_sweep_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, c
         const uint32_t        first_facet = builder.get_facet_count();
         std::vector<uint32_t> loop_vertices;
         for (const Kit_region_section::Loop& loop : m_shape.region->loops) {
+            const uint32_t loop_first_facet = builder.get_facet_count();
             loop_vertices.push_back(
                 add_sweep(
                     builder,
                     Kit_sweep{.stations = stations, .section = m_shape.region->get_loop_points(loop), .cell = m_shape.cell, .shading = m_shape.shading, .station_s = station_s, .end = Kit_loft_end::open}
                 )
             );
+            tag_kit_region_sides(builder, *m_shape.region, loop, static_cast<uint32_t>(stations.size()) - 1, loop_first_facet);
         }
-        const Kit_region_ends::End end{.pieces = m_shape.region->pieces, .slot = builder.get_slot()};
+        const Kit_region_ends::End first_end{.pieces = m_shape.region->pieces, .slot = builder.get_slot(), .tags = {"start", nullptr}};
+        const Kit_region_ends::End last_end {.pieces = m_shape.region->pieces, .slot = builder.get_slot(), .tags = {"end",   nullptr}};
         add_kit_region_ends(
             builder,
             *m_shape.region,
             Kit_region_ends{
-                .loop_vertices = loop_vertices, .ring_count = static_cast<uint32_t>(stations.size()), .first_facet = first_facet, .first = end, .last = end, .shading = m_shape.shading
+                .loop_vertices = loop_vertices, .ring_count = static_cast<uint32_t>(stations.size()), .first_facet = first_facet, .first = first_end, .last = last_end, .shading = m_shape.shading
             }
         );
         return;

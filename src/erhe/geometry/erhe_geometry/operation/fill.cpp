@@ -685,6 +685,7 @@ private:
         if (facet == GEO::NO_INDEX) {
             return false;
         }
+        m_edit_mesh.set_facet_tag(facet, c_tag_cap, Facet_tag_carry::none);
         m_new_facets.push_back(facet);
         return true;
     }

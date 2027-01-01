@@ -108,6 +108,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../render_geometries.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/block_part_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/boolean_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/tag_faces_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/compare_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/expression_node.cpp
@@ -220,6 +221,7 @@ add_executable(${_target}
     test_group_threads.cpp
     test_kit_shape_files.cpp
     test_kit_shape_instances.cpp
+    test_facet_tags.cpp
     test_mesh_measure_nodes.cpp
     test_mesh_report_nodes.cpp
     test_nature_nodes.cpp

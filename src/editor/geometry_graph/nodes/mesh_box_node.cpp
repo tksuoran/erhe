@@ -88,6 +88,7 @@ void Mesh_box_node::evaluate(Geometry_graph&)
         },
         m_power
     );
+    erhe::geometry::shapes::tag_box_sides(*geometry);
     process_for_graph(*geometry.get());
     set_output(0, Geometry_payload{.value = geometry});
 }

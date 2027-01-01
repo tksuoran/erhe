@@ -55,6 +55,8 @@ public:
     // edge_count * 2 vertex ids.
     std::vector<uint32_t>                  edge_vertex_indices;
     std::vector<Geometry_attribute_record> attributes;
+    // The names of the bits of the facet attribute "tags"; empty without it.
+    std::vector<std::string>               facet_tag_names;
 };
 
 // Registers erhe's geogram attribute element types (vec2f/vec3f/... used by

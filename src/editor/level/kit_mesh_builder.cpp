@@ -546,6 +546,32 @@ auto Kit_mesh_builder::get_facet_count() const -> uint32_t
     return static_cast<uint32_t>(m_facets.size());
 }
 
+void Kit_mesh_builder::add_facet_tag(const uint32_t first_facet, const uint32_t end_facet, const std::string_view name)
+{
+    ERHE_VERIFY((first_facet <= end_facet) && (end_facet <= m_facets.size()));
+    const uint64_t mask = m_facet_tag_names.add(name);
+    if ((mask == 0) || (first_facet == end_facet)) {
+        return;
+    }
+    m_facet_tags.resize(std::max<std::size_t>(m_facet_tags.size(), end_facet), 0);
+    for (uint32_t facet = first_facet; facet < end_facet; ++facet) {
+        m_facet_tags[facet] |= mask;
+    }
+}
+
+void Kit_mesh_builder::write_facet_tags(erhe::geometry::Geometry& geometry, const uint32_t first_facet) const
+{
+    const erhe::geometry::Facet_tag_remap remap = geometry.get_facet_tag_names().merge(m_facet_tag_names, erhe::geometry::get_used_facet_tags(m_facet_tags));
+    if (m_facet_tags.empty()) {
+        return;
+    }
+    const std::span<uint64_t> tags = erhe::geometry::edit_facet_tags(geometry.get_mesh()).subspan(first_facet);
+    ERHE_VERIFY(tags.size() == m_facets.size());
+    for (std::size_t facet = 0; facet < m_facet_tags.size(); ++facet) {
+        tags[facet] = remap.apply(m_facet_tags[facet]);
+    }
+}
+
 auto Kit_mesh_builder::begin_corner_params() -> std::size_t
 {
     m_facet_slots.push_back(m_slot);
@@ -911,6 +937,13 @@ void Kit_mesh_builder::add_mesh(const Kit_mesh_copy& mesh, const Kit_frame& fram
         }
     }
     m_slot = saved_slot;
+    const erhe::geometry::Facet_tag_remap tag_remap = m_facet_tag_names.merge(mesh.facet_tag_names, erhe::geometry::get_used_facet_tags(mesh.facet_tags));
+    if (!mesh.facet_tags.empty()) {
+        m_facet_tags.resize(first_facet, 0);
+        for (const uint64_t tags : mesh.facet_tags) {
+            m_facet_tags.push_back(tag_remap.apply(tags));
+        }
+    }
     if (mesh.edges == Kit_mesh_edges::hard) {
         add_hard_creases(first_facet);
     }
@@ -1133,6 +1166,11 @@ void Kit_mesh_builder::split_at_doubled_corner(const std::size_t facet)
             m_facet_slots        .push_back(m_facet_slots[facet]);
             m_facet_texture_kinds.push_back(m_facet_texture_kinds[facet]);
             m_facet_periods      .push_back(m_facet_periods[facet]);
+            if ((facet < m_facet_tags.size()) && (m_facet_tags[facet] != 0)) {
+                const uint64_t tags = m_facet_tags[facet];
+                m_facet_tags.resize(m_facet_slots.size(), 0);
+                m_facet_tags.back() = tags;
+            }
             m_facets             .push_back(std::move(loop)); // corners is no longer valid
             split_at_doubled_corner(facet);
             return;
@@ -1303,6 +1341,9 @@ void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t fir
         m_facet_slots         [new_facet] = m_facet_slots[f];
         m_facet_texture_kinds [new_facet] = m_facet_texture_kinds[f];
         m_facet_periods       [new_facet] = m_facet_periods[f];
+        if (new_facet < m_facet_tags.size()) {
+            m_facet_tags[new_facet] = (f < m_facet_tags.size()) ? m_facet_tags[f] : uint64_t{0};
+        }
         m_facet_corner_offsets[new_facet] = corner_begin;
         new_corner = corner_begin + count;
         ++new_facet;
@@ -1311,6 +1352,7 @@ void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t fir
     m_facet_slots         .resize(new_facet);
     m_facet_texture_kinds .resize(new_facet);
     m_facet_periods       .resize(new_facet);
+    m_facet_tags          .resize(std::min(m_facet_tags.size(), new_facet));
     m_facet_corner_offsets.resize(new_facet);
     m_corner_params       .resize(new_corner);
     m_corner_normals      .resize(std::min(normal_count, new_corner));
@@ -1612,6 +1654,13 @@ Kit_mesh_copy::Kit_mesh_copy(const GEO::Mesh& mesh, const Kit_mesh_slots slots, 
     }
     read_kit_facet_texture_kinds  (mesh, facet_texture_kinds);
     read_kit_facet_texture_periods(mesh, facet_periods);
+}
+
+void Kit_mesh_copy::take_facet_tags(const erhe::geometry::Geometry& geometry)
+{
+    const std::span<const uint64_t> tags = geometry.get_facet_tags();
+    facet_tags.assign(tags.begin(), tags.end());
+    facet_tag_names = geometry.get_facet_tag_names();
 }
 
 auto Kit_mesh_copy::has_wind_branch() const -> bool

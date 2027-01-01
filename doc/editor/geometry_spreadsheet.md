@@ -47,7 +47,7 @@ is present on at least one element.
 |---|---|
 | Vertex | `position.x/y/z`; `corners` (corner count) when the connectivity is built |
 | Corner | `vertex`; `facet` when the connectivity is built |
-| Facet | `corners` (corner count), `first_corner` |
+| Facet | `corners` (corner count), `first_corner`; `tags`, the names of the facet tags (`doc/erhe/geometry.md` "Facet tags"), when the mesh has tags |
 | Edge | `v0`, `v1`; `facets` (facet count) when the edge connectivity is built |
 
 - Attribute columns come from `Mesh_attributes::for_each_*_attribute()`.

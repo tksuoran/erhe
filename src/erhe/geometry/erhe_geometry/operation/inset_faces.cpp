@@ -615,6 +615,7 @@ private:
                 log_operation->warn("inset_faces: rim facet of edge ({}, {}) was not created", edge.a, edge.b);
                 continue;
             }
+            m_edit_mesh.set_facet_tag(rim, c_tag_rim, Facet_tag_carry::from_sources);
             m_rim_facets.push_back(rim);
         }
 

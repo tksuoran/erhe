@@ -52,6 +52,12 @@ void Edit_mesh_operation::emit()
         if (edit_facet.source_facet != GEO::NO_INDEX) {
             map_dst_facet_from_src_facet(dst_facet, edit_facet.source_facet);
         }
+        for (const GEO::index_t joined_source_facet : edit_facet.joined_source_facets) {
+            add_facet_tag_source(dst_facet, joined_source_facet);
+        }
+        if (edit_facet.new_tag != nullptr) {
+            tag_new_facet(dst_facet, edit_facet.new_tag, edit_facet.tag_carry);
+        }
         for (GEO::index_t local_corner = 0; local_corner < corner_count; ++local_corner) {
             const Edit_corner& edit_corner = edit_facet.corners[local_corner];
             destination_mesh.facets.set_vertex(dst_facet, local_corner, m_scratch_to_dst_vertex[edit_corner.vertex]);

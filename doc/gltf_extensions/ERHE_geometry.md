@@ -93,6 +93,10 @@ Core-payload contract when this extension is present:
   - `dimension`: scalars per item.
   - `item_count`: number of items (must match the element's count).
   - `buffer_view`: bufferView index holding the raw bytes.
+- `facet_tags` (optional): the names of the bits of the facet attribute
+  `tags` (`element_type` `uint64`), name `i` of bit `i`, up to 64
+  (`doc/erhe/geometry.md` "Facet tags"). Written when the geometry has that
+  attribute; a bit without a name makes the primitive fall back to triangles.
 
 ## Load semantics
 

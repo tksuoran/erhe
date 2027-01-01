@@ -115,6 +115,9 @@ public:
     } else {
         mesh_attributes.for_each_edge_attribute(compare);
     }
+    if ((record.element == "facet") && (record.name == c_facet_tags_attribute)) {
+        fits = (record.dimension == 1) && store.elements_type_matches(typeid(uint64_t).name());
+    }
     return fits;
 }
 
@@ -151,6 +154,37 @@ public:
     }
     if (!fits_mesh_attribute(mesh_attributes, record, *store)) {
         return fmt::format("has type {} and dimension {}, which is not the type of that attribute", record.element_type, record.dimension);
+    }
+    return {};
+}
+
+// Empty when the names are those of the bits. The attributes have no problem.
+[[nodiscard]] auto find_facet_tag_problem(const Geometry_flat_data& data) -> std::string
+{
+    Facet_tag_names names;
+    for (const std::string& name : data.facet_tag_names) {
+        if (const std::string problem = check_facet_tag_name(name); !problem.empty()) {
+            return problem;
+        }
+        if (names.get_mask(name) != 0) {
+            return fmt::format("facet tag '{}' is there twice", name);
+        }
+        if (names.add(name) == 0) {
+            return fmt::format("more than {} facet tags", max_facet_tag_count);
+        }
+    }
+    const uint64_t named_bits = (data.facet_tag_names.size() >= max_facet_tag_count) ? ~uint64_t{0} : ((uint64_t{1} << data.facet_tag_names.size()) - 1);
+    for (const Geometry_attribute_record& record : data.attributes) {
+        if ((record.element != "facet") || (record.name != c_facet_tags_attribute)) {
+            continue;
+        }
+        for (std::size_t offset = 0; offset < record.bytes.size(); offset += sizeof(uint64_t)) {
+            uint64_t tags = 0;
+            std::memcpy(&tags, record.bytes.data() + offset, sizeof(uint64_t));
+            if ((tags & ~named_bits) != 0) {
+                return "a facet has a tag without a name";
+            }
+        }
     }
     return {};
 }
@@ -216,7 +250,7 @@ public:
             return fmt::format("{} attribute '{}' {}", record.element, record.name, problem);
         }
     }
-    return {};
+    return find_facet_tag_problem(data);
 }
 
 // Which elements of a geometry have a length or an area: build_edges() needs two different vertices at the ends of an edge.
@@ -293,6 +327,7 @@ void keep_usable(std::vector<T>& values, const std::vector<uint8_t>& usable, con
     out.corner_count         = usable.corner_count;
     out.edge_count           = usable.edge_count;
     out.positions            = data.positions;
+    out.facet_tag_names      = data.facet_tag_names;
     out.facet_vertex_indices = data.facet_vertex_indices;
     out.edge_vertex_indices  = data.edge_vertex_indices;
     keep_usable(out.facet_vertex_indices, usable.corners, 1);
@@ -374,6 +409,7 @@ void register_geogram_attribute_types()
     GEO::geo_register_attribute_type<GEO::vec2u>("vec2u");
     GEO::geo_register_attribute_type<GEO::vec3u>("vec3u");
     GEO::geo_register_attribute_type<GEO::vec4u>("vec4u");
+    GEO::geo_register_attribute_type<uint64_t>("uint64");
 }
 
 auto geometry_to_flat_data(const Geometry& geometry) -> Geometry_flat_data
@@ -430,6 +466,10 @@ auto geometry_to_flat_data(const Geometry& geometry) -> Geometry_flat_data
     dump_attributes("facet",  mesh.facets       .attributes(), data);
     dump_attributes("corner", mesh.facet_corners.attributes(), data);
     dump_attributes("edge",   mesh.edges        .attributes(), data);
+    if (geometry.has_facet_tags()) {
+        const std::span<const std::string> names = geometry.get_facet_tag_names().get_names();
+        data.facet_tag_names.assign(names.begin(), names.end());
+    }
     return data;
 }
 
@@ -480,6 +520,10 @@ void make_geometry(const Geometry_flat_data& data, Geometry& geometry)
     // Facet adjacency is structural / derived; reconnect deterministically.
     connect_facets(mesh);
 
+    geometry.get_facet_tag_names().clear();
+    for (const std::string& name : data.facet_tag_names) {
+        static_cast<void>(geometry.get_facet_tag_names().add(name));
+    }
     geometry.get_attributes().bind();
 }
 

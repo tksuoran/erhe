@@ -9,6 +9,7 @@
 #include <geogram/mesh/mesh.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 #include <limits>
@@ -83,10 +84,14 @@ void append_buffer(std::vector<std::byte>& payload, const std::vector<T>& buffer
         });
         append_buffer(payload, record.bytes);
     }
-    return nlohmann::json{
+    nlohmann::json description{
         {"name", geometry->get_name()}, {"vertices", data.vertex_count}, {"facets", data.facet_count},
         {"corners", data.corner_count}, {"edges", data.edge_count}, {"attributes", std::move(attributes)}
     };
+    if (!data.facet_tag_names.empty()) {
+        description["facet_tags"] = data.facet_tag_names;
+    }
+    return description;
 }
 
 [[nodiscard]] auto read_count(const nlohmann::json& object, const char* field, std::size_t& count) -> bool
@@ -210,6 +215,12 @@ template <typename T>
         !decode_attributes(description["attributes"], remaining, data)
     ) {
         return false;
+    }
+    if (const nlohmann::json::const_iterator facet_tags = description.find("facet_tags"); facet_tags != description.end()) {
+        if (!facet_tags->is_array() || !std::ranges::all_of(*facet_tags, [](const nlohmann::json& name) -> bool { return name.is_string(); })) {
+            return false;
+        }
+        data.facet_tag_names = facet_tags->get<std::vector<std::string>>();
     }
     const std::shared_ptr<Geometry> geometry = std::make_shared<Geometry>(description["name"].get<std::string>());
     if (!erhe::geometry::geometry_from_flat_data(data, *geometry) || !geometry->restore_edge_connectivity()) {

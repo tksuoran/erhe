@@ -368,6 +368,8 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_payload.hpp
     geometry_graph/nodes/block_part_node.cpp
     geometry_graph/nodes/block_part_node.hpp
+    geometry_graph/nodes/tag_faces_node.cpp
+    geometry_graph/nodes/tag_faces_node.hpp
     geometry_graph/nodes/boolean_node.cpp
     geometry_graph/nodes/boolean_node.hpp
     geometry_graph/nodes/compare_node.cpp

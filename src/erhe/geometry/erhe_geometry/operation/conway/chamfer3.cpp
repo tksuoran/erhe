@@ -321,6 +321,7 @@ void Chamfer3::build()
             }
             add_facet_source(new_dst_facet, 1.0f, facet0);
             add_facet_source(new_dst_facet, 1.0f, facet1);
+            tag_new_facet(new_dst_facet, c_tag_bevel, Facet_tag_carry::none);
         } else {
             // Boundary edge -> bevel quad. Build it from the SELECTED facet's directed
             // edge v -> w (the corner find_edge returns is always the start of that
@@ -353,6 +354,7 @@ void Chamfer3::build()
             destination_mesh.facets.set_vertex(new_dst_facet, 2, inset_w);
             destination_mesh.facets.set_vertex(new_dst_facet, 3, inset_v);
             add_facet_source(new_dst_facet, 1.0f, S);
+            tag_new_facet(new_dst_facet, c_tag_bevel, Facet_tag_carry::none);
         }
     }
 
@@ -361,6 +363,7 @@ void Chamfer3::build()
     // referencing the pinned m_vertex_src_to_dst vertices -> the seam welds with no
     // cracks and no T-junctions. No-op when there is no active selection.
     emit_unselected_facets_with_boundary_splice();
+    carry_facet_tags(); // there is no interpolation
 
     const uint64_t flags =
         erhe::geometry::Geometry::process_flag_connect |
