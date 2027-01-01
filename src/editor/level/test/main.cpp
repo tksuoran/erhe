@@ -18,6 +18,7 @@ void initialize_test_logging()
     GEO::initialize(GEO::GEOGRAM_INSTALL_NONE);
     erhe::geometry::log_geometry = spdlog::default_logger();
     erhe::geometry::log_geogram  = spdlog::default_logger();
+    erhe::geometry::log_operation = spdlog::default_logger();
     erhe::file::log_file           = spdlog::default_logger();
     erhe::graph::log_graph         = spdlog::default_logger();
     erhe::item::log                = spdlog::default_logger();

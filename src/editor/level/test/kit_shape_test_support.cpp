@@ -356,6 +356,8 @@ auto get_texcoord_enforced_shapes() -> const std::vector<std::string>&
         "machine.pulley",
         "architecture.opening_wall",
         "architecture.window_row",
+        "prop.bracket",
+        "prop.cog_wheel",
         "architecture.window_wall",
         "architecture.pediment",
         "architecture.railing",
