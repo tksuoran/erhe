@@ -552,12 +552,28 @@ stays in place.
 ## Decimate
 
 `operation::decimate_by_simplification()` (`erhe_geometry/operation/decimate.hpp`) makes a mesh of fewer triangles with
-`meshopt_simplifyWithAttributes()` of meshoptimizer. The facets are triangulated by ear clipping (no point is added), and
-collapses keep the topology. The target is either a share of the triangles (`ratio`) or a distance (`error`, in the units
-of the mesh); the borders can be locked. A vertex is one point as seen by one tag set, one facet group (the material slots
-in the editor) and one texture coordinate, so the boundaries between them stay as seams; texture coordinates also weigh in
-the error. Normals are unset, and edge sharpness stays on the edges that survive. A closed source whose result is open is
-refused. A result is repeatable for one build of the editor; across compilers and processors the bits may differ.
+`meshopt_simplifyWithAttributes()` of meshoptimizer. The facets are triangulated by ear clipping (no point is added). The
+target is either a share of the triangles (`ratio`) or a distance (`error`, in the units of the mesh); the borders can be
+locked. A vertex of the simplifier is one point as seen by one tag set, one facet group (the material slots in the
+editor), one texture coordinate (-0 is 0) and one side of a crease, so the boundaries between them stay as seams; texture
+coordinates also weigh in the error. Edge sharpness stays on the edges that survive. A result is repeatable for one build
+of the editor; across compilers and processors the bits may differ.
+
+**Closed meshes.** The collapses of meshoptimizer do not check the link condition, so at small counts they can pinch a
+closed surface: an edge gets four triangles, or two triangles lie on each other. Locking vertices does not prevent it, as
+other vertices still collapse into them. The operation therefore compares the triangles of each result with those of the
+source: closed, no two triangles on the same vertices, as many components and the same Euler characteristic. When the
+first result fails, counts are asked from the requested one upwards, in steps of a sixteenth (at least 2), and the
+smallest passing result is kept; `Decimate_result::triangle_count` is then over `target_triangle_count`. Vertices where
+many texture coordinates meet, such as the poles of a sphere, are locked by the simplifier and limit how far the count
+goes. A closed source whose triangulation is not closed (two quads back to back) cannot be checked this way and is
+refused when its result is open.
+
+**Normals.** A source with corner normals gives a result with corner normals, decided edge by edge. A facet is flat when
+all its corners show its own normal. A crease is a hard edge ("Welded corners and hard edges") beside a facet that is not
+flat; it is a seam, and the corner groups of its vertices are the sides. A result corner shows the mean normal of the
+not flat source corners of its point and side, and the normal of its own triangle where there are none, so a flat shaded
+mesh needs no seams. A source without corner normals gives a result without normals.
 
 Geogram's `decimate()` (`remesh.hpp`) is the vertex clustering of the mesh tools: it takes a grid resolution instead of a
 count or a distance and does not keep a mesh closed.

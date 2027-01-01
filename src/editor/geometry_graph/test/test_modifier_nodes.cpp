@@ -255,3 +255,62 @@ TEST(Modifier_nodes, decimate_keeps_a_box_closed_and_its_tags)
     Geometry_graph_node& wrong = test.add("decimate", json::object(), {{"geometry", &box}, {"ratio", &test.add("float", {{"value", 2.0f}})}});
     EXPECT_EQ(test.get_warnings(wrong), Texts{"The ratio is 2; it takes more than 0 and at most 1"});
 }
+
+TEST(Modifier_nodes, decimate_smooths_where_the_input_is_smooth)
+{
+    Selection_graph      test;
+    Geometry_graph_node& ball = test.add("mesh_sphere", {{"radius", 0.45f}});
+    Geometry_graph_node& half = test.add("decimate", {{"ratio", 0.5f}}, {{"geometry", &ball}});
+    const std::shared_ptr<Geometry> round = test.get_mesh(half);
+    EXPECT_EQ(half.get_output(0).normal_style, erhe::primitive::Normal_style::corner_normals);
+    EXPECT_EQ(test.get_warnings(half), Texts{});
+    for (const GEO::index_t corner : round->get_mesh().facet_corners) {
+        const GEO::vec3f p = erhe::geometry::get_pointf(round->get_mesh().vertices, round->get_mesh().facet_corners.vertex(corner));
+        const GEO::vec3f n = round->get_attributes().corner_normal.try_get(corner).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
+        EXPECT_GT(GEO::dot(n, GEO::normalize(p)), 0.999f);
+    }
+    Geometry_graph_node& least = test.add("decimate", {{"ratio", 0.01f}}, {{"geometry", &ball}});
+    EXPECT_TRUE(get_report(*test.get_mesh(least)).closed);
+    const Texts warnings = test.get_warnings(least);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_EQ(warnings.front().rfind("The ratio asks for 10 triangles; the mesh keeps ", 0), 0u) << warnings.front();
+
+    // A box with rounded upright edges: flat caps, round corners.
+    Geometry_graph_node& outline = test.add("region_rectangle", {{"size_x", 0.9f}, {"size_y", 0.6f}, {"corner_radius", 0.15f}, {"chord_error", 0.001f}});
+    Geometry_graph_node& solid   = test.add("extrude_region", {{"axis", "y"}, {"front", 0.45f}, {"back", 0.0f}}, {{"region", &outline}});
+    Geometry_graph_node& block   = test.add("part_to_geometry", {{"hard_edge_angle", 50.0f}}, {{"part", &solid}});
+    Geometry_graph_node& few     = test.add("decimate", {{"ratio", 0.5f}}, {{"geometry", &block}});
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(few);
+    EXPECT_TRUE(get_report(*mesh).closed);
+    std::size_t cap_corners   = 0;
+    std::size_t round_corners = 0;
+    for (const GEO::index_t facet : mesh->get_mesh().facets) {
+        const GEO::vec3f face = GEO::normalize(erhe::geometry::mesh_facet_normalf(mesh->get_mesh(), facet));
+        for (const GEO::index_t corner : mesh->get_mesh().facets.corners(facet)) {
+            const GEO::vec3f n = mesh->get_attributes().corner_normal.try_get(corner).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
+            if (std::abs(face.y) > 0.99f) {
+                EXPECT_NEAR(std::abs(n.y), 1.0f, 1.0e-4f);
+                ++cap_corners;
+            } else {
+                EXPECT_NEAR(n.y, 0.0f, 1.0e-4f);
+                round_corners += ((std::abs(n.x) > 0.1f) && (std::abs(n.z) > 0.1f)) ? 1 : 0;
+                EXPECT_GT(GEO::dot(n, face), 0.7f);
+            }
+        }
+    }
+    EXPECT_GT(cap_corners, 0u);
+    EXPECT_GT(round_corners, 0u);
+}
+
+TEST(Modifier_nodes, decimate_keeps_a_plate_with_a_hole_closed)
+{
+    Selection_graph      test;
+    Geometry_graph_node& plate = test.add_plate();
+    for (const float ratio : {0.5f, 0.2f, 0.1f, 0.05f, 0.01f}) {
+        Geometry_graph_node& few = test.add("decimate", {{"ratio", ratio}}, {{"geometry", &plate}});
+        const std::shared_ptr<Geometry> mesh = test.get_mesh(few);
+        EXPECT_TRUE(get_report(*mesh).closed) << ratio;
+        EXPECT_EQ(get_report(*mesh).genus.value_or(-1), 1) << ratio;
+        EXPECT_GT(get_report(*mesh).volume.value_or(0.0), 0.0) << ratio;
+    }
+}

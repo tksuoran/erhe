@@ -36,11 +36,14 @@ public:
     std::string refusal;                   // why destination is empty
     std::size_t source_triangle_count{0};
     std::size_t triangle_count       {0};
+    std::size_t target_triangle_count{0}; // of Decimate_target::ratio
 };
 
 // source has edges and is not changed. The facets are triangulated and collapsed; each result triangle has the
 // attributes and tags of a source facet of its group. facet_groups is empty or has a number for each source facet:
-// boundaries between different numbers, tags and texture coordinates stay. The same binary gives the same bits.
+// boundaries between different numbers, tags and texture coordinates stay. With corner normals in the source the
+// result has them too, smooth and hard where the source's are. A closed source stays closed with the same topology,
+// at more triangles than asked when it must. The same binary gives the same bits.
 void decimate_by_simplification(
     const Geometry&            source,
     Geometry&                  destination,

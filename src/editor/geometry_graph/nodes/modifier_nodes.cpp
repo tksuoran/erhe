@@ -676,6 +676,7 @@ void Decimate_node::evaluate(Geometry_graph&)
     const std::shared_ptr<Geometry>            result = std::make_shared<Geometry>("decimate");
     erhe::geometry::operation::Decimate_result report;
     try {
+        keep_shown_normals(*source, get_input(c_decimate_geometry_input).normal_style, *shown);
         process_for_graph(*shown);
         erhe::geometry::operation::decimate_by_simplification(
             *shown, *result,
@@ -695,11 +696,10 @@ void Decimate_node::evaluate(Geometry_graph&)
         return;
     }
     finish_operation_geometry(*result);
-    // The normals are made anew: smooth where the input is, else flat.
-    const erhe::primitive::Normal_style style = (get_input(c_decimate_geometry_input).normal_style == erhe::primitive::Normal_style::point_normals)
-        ? erhe::primitive::Normal_style::point_normals
-        : erhe::primitive::Normal_style::polygon_normals;
-    set_output(0, Geometry_payload{.value = result, .normal_style = style});
+    if ((used.target == Decimate_target::ratio) && (report.triangle_count > (report.target_triangle_count + 2))) {
+        m_warnings.push_back(fmt::format("The ratio asks for {} triangles; the mesh keeps {}", report.target_triangle_count, report.triangle_count));
+    }
+    set_output(0, Geometry_payload{.value = result, .normal_style = erhe::primitive::Normal_style::corner_normals});
 }
 
 void Decimate_node::imgui()

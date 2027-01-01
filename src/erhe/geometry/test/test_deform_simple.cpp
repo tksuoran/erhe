@@ -5,6 +5,8 @@
 #include "erhe_geometry/operation/deform_simple.hpp"
 #include "erhe_geometry/operation/slice.hpp"
 #include "erhe_geometry/shapes/box.hpp"
+#include "erhe_geometry/shapes/sphere.hpp"
+#include "erhe_geometry/shapes/torus.hpp"
 
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
@@ -83,6 +85,38 @@ using erhe::geometry::operation::Mesh_axis;
     }
     geometry->process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});
     return geometry;
+}
+
+// A sphere (genus 0) or a torus (genus 1) with its texture coordinate seams.
+[[nodiscard]] auto make_round(const int genus) -> std::unique_ptr<Geometry>
+{
+    std::unique_ptr<Geometry> geometry = std::make_unique<Geometry>("round");
+    geometry->get_mesh().vertices.set_single_precision();
+    if (genus == 0) {
+        erhe::geometry::shapes::make_sphere(geometry->get_mesh(), 0.45f, 32, 16);
+    } else {
+        erhe::geometry::shapes::make_torus(geometry->get_mesh(), 1.0f, 0.25f, 32, 16);
+    }
+    geometry->process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});
+    return geometry;
+}
+
+// Decimates at small ratios and expects the surface to stay what it was.
+void expect_same_surface(const Geometry& source)
+{
+    const erhe::geometry::Mesh_report before = get_report(source);
+    for (const float ratio : {0.5f, 0.2f, 0.1f, 0.05f, 0.02f, 0.01f}) {
+        Geometry        result{"decimated"};
+        Decimate_result report;
+        erhe::geometry::operation::decimate_by_simplification(source, result, {.ratio = ratio}, {}, &report);
+        EXPECT_EQ(report.refusal, "") << ratio;
+        const erhe::geometry::Mesh_report after = get_report(result);
+        EXPECT_TRUE(after.closed) << ratio;
+        EXPECT_EQ(after.components.size(), before.components.size()) << ratio;
+        EXPECT_EQ(after.genus, before.genus) << ratio;
+        EXPECT_GT(after.volume.value_or(0.0), 0.0) << ratio;
+        EXPECT_LT(report.triangle_count, report.source_triangle_count) << ratio;
+    }
 }
 
 } // anonymous namespace
@@ -291,4 +325,75 @@ TEST(Decimate, ratio_refusals_and_repeatability)
     erhe::geometry::operation::decimate_by_simplification(*bar, refused, {.ratio = 0.0f}, {}, &report);
     EXPECT_EQ(report.refusal, "The ratio is 0; it takes more than 0 and at most 1");
     EXPECT_EQ(refused.get_mesh().facets.nb(), 0u);
+}
+
+TEST(Decimate, a_closed_mesh_stays_closed_at_small_ratios)
+{
+    const std::unique_ptr<Geometry> sphere = make_round(0);
+    const std::unique_ptr<Geometry> torus  = make_round(1);
+    expect_same_surface(*sphere);
+    expect_same_surface(*torus);
+    Geometry both{"both"};
+    both.copy_with_transform(*torus, GEO::create_scaling_matrix(1.0f));
+    GEO::mat4f beside = GEO::create_scaling_matrix(1.0f);
+    beside(0, 3) = 3.0f;
+    both.merge_with_transform(*sphere, beside);
+    both.process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});
+    expect_same_surface(both);
+}
+
+TEST(Decimate, a_closed_mesh_without_closed_triangles_is_refused)
+{
+    // Two quads back to back: both are cut along the same diagonal.
+    Geometry   pillow{"pillow"};
+    GEO::Mesh& mesh = pillow.get_mesh();
+    mesh.vertices.set_single_precision();
+    mesh.vertices.create_vertices(4);
+    erhe::geometry::set_pointf(mesh.vertices, 0, GEO::vec3f{0.0f, 0.0f, 0.0f});
+    erhe::geometry::set_pointf(mesh.vertices, 1, GEO::vec3f{1.0f, 0.0f, 0.0f});
+    erhe::geometry::set_pointf(mesh.vertices, 2, GEO::vec3f{1.0f, 1.0f, 0.0f});
+    erhe::geometry::set_pointf(mesh.vertices, 3, GEO::vec3f{0.0f, 1.0f, 0.0f});
+    mesh.facets.create_quad(0, 1, 2, 3);
+    mesh.facets.create_quad(0, 3, 2, 1);
+    pillow.process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});
+    ASSERT_TRUE(get_report(pillow).closed);
+    Geometry        result{"decimated"};
+    Decimate_result report;
+    erhe::geometry::operation::decimate_by_simplification(pillow, result, {.ratio = 0.9f}, {}, &report);
+    EXPECT_EQ(report.refusal, "The simplifier opened the closed mesh");
+    EXPECT_EQ(result.get_mesh().facets.nb(), 0u);
+}
+
+TEST(Decimate, normals_stay_smooth_and_flat_where_the_source_shows_them)
+{
+    const std::unique_ptr<Geometry> sphere = make_round(0);
+    for (const GEO::index_t corner : sphere->get_mesh().facet_corners) {
+        const GEO::vec3f p = get_pointf(sphere->get_mesh().vertices, sphere->get_mesh().facet_corners.vertex(corner));
+        sphere->get_attributes().corner_normal.set(corner, GEO::normalize(p));
+    }
+    Geometry smooth{"smooth"};
+    erhe::geometry::operation::decimate_by_simplification(*sphere, smooth, {.ratio = 0.5f});
+    for (const GEO::index_t corner : smooth.get_mesh().facet_corners) {
+        const GEO::vec3f p = get_pointf(smooth.get_mesh().vertices, smooth.get_mesh().facet_corners.vertex(corner));
+        const GEO::vec3f n = smooth.get_attributes().corner_normal.try_get(corner).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
+        EXPECT_NEAR(GEO::length(n - GEO::normalize(p)), 0.0f, 1.0e-5f);
+    }
+
+    const std::unique_ptr<Geometry> bar = make_bar(GEO::vec3i{4, 4, 4});
+    for (const GEO::index_t facet : bar->get_mesh().facets) {
+        const GEO::vec3f n = GEO::normalize(erhe::geometry::mesh_facet_normalf(bar->get_mesh(), facet));
+        for (const GEO::index_t corner : bar->get_mesh().facets.corners(facet)) {
+            bar->get_attributes().corner_normal.set(corner, n);
+        }
+    }
+    Geometry flat{"flat"};
+    erhe::geometry::operation::decimate_by_simplification(*bar, flat, {.target = Decimate_target::error, .error = 0.001f});
+    ASSERT_GT(flat.get_mesh().facets.nb(), 0u);
+    for (const GEO::index_t facet : flat.get_mesh().facets) {
+        const GEO::vec3f n = GEO::normalize(erhe::geometry::mesh_facet_normalf(flat.get_mesh(), facet));
+        for (const GEO::index_t corner : flat.get_mesh().facets.corners(facet)) {
+            const GEO::vec3f shown = flat.get_attributes().corner_normal.try_get(corner).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
+            EXPECT_NEAR(GEO::length(shown - n), 0.0f, 1.0e-5f);
+        }
+    }
 }

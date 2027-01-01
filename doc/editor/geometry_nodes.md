@@ -933,8 +933,10 @@ The range parameters of `bend`, `twist` and `taper` are `center` (0, 0, 0), `lim
   The preview highlights the outline of the opened faces.
 - **Bend, twist and taper** give the input object back at an angle of 0 or scales of 1. The result shows the normals the
   input shows, turned with the surface. A bend past the center of its arc warns.
-- **Decimate** gives the input object back at a ratio of 1. The normals are made anew: smooth where the input shows smooth
-  normals, else flat.
+- **Decimate** gives the input object back at a ratio of 1. The result has corner normals, smooth and hard edge by edge
+  where the input shows them so (`doc/erhe/geometry.md` "Decimate"): a box with rounded corners keeps flat faces and
+  round corners. A closed mesh stays closed with the same holes and parts; when that or a seam does not allow the ratio,
+  the node gives the smallest result it finds and warns with the triangle count asked for and the count kept.
 - **Shell and the box**: the sides of `mesh_box` are `top`, `bottom`, `left`, `right`, `front` and `back` (there is no `side`
   tag). After a shell the outer side walls of a box are `select_combine` `without` of `or` of `left`, `right`, `front`,
   `back` and the tag `inner`.
