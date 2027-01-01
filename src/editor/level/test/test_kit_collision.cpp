@@ -79,6 +79,8 @@ const std::vector<Kit_collision_row> c_collision_rows{
     {"architecture.window_row",         Kit_collision::triangle_mesh, Kit_collision_source::fixed, "the windows stay open"},
     {"prop.bracket",                    Kit_collision::triangle_mesh, Kit_collision_source::fixed, ""},
     {"prop.cog_wheel",                  Kit_collision::triangle_mesh, Kit_collision_source::fixed, ""},
+    {"architecture.gutter",             Kit_collision::triangle_mesh, Kit_collision_source::fixed, ""},
+    {"prop.crate_open",                 Kit_collision::triangle_mesh, Kit_collision_source::fixed, "the inside stays open"},
     {"architecture.window_wall",        Kit_collision::triangle_mesh, Kit_collision_source::fixed, "the window stays open"},
     {"architecture.pediment",           Kit_collision::triangle_mesh, Kit_collision_source::fixed, ""},
     {"architecture.stepped_platform",   Kit_collision::triangle_mesh, Kit_collision_source::by_values, "more than one tier: steps to climb"},
