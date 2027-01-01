@@ -134,7 +134,8 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **B1 Clipper2 and `Region_2d`**: Done, 654c99b3b, reviewed by Fable. 35 region cases, `erhe_geometry_tests` 440, all targets build; refusals in random tests: 0 at 10 cm and above (`doc/erhe/region_2d.md` "Refusals").
 - **B1b Offset by `ClipperOffset`**: Done, 7e5a95806. A taper is made by shrinking the larger outline, as growing can leave extra short edges (`doc/erhe/region_2d.md` "Offset").
 - **B2 Region nodes and preview**: Done, 1eb46707c. `editor_geometry_graph_tests` 968, smoke `region_nodes` 36 of 36, `kit_shape_files_verify.py` 18 and 326. A profile holds at most 256 points, which limits a gear outline made by one formula.
-- **B3 Region solids** (D3 rest; R2.4, R2.5). Check: extruded region with holes is closed with genus = hole count (A1); every existing kit shape file gives the same mesh hash as before (`kit_shape_files_verify.py`). kit: `architecture.window_wall`. Review point. (opus)
+- **B3 Region solids**: Done, f427de241, reviewed by Fable. `erhe_geometry_tests` 448, `editor_geometry_graph_tests` 992, `editor_level_tests` 1341, `kit_shape_files_verify.py` 18 and 326; `--compare-editor` against the editor of 671cce2e3: 0 of 1818 kit meshes differ.
+- **B4 Region demonstrations and `architecture.window_wall`** (fable). Built in a worktree beside C1.
 - **C1 Tags** (D4). Starts with the Geogram attribute test and reports its finding before building. Check: tags after box -> subdivide -> boolean -> transform; Spreadsheet column. (opus)
 - **C2 Selection values and nodes** (D5 first two bullets, without consumers). Check: unit tests per leaf on known meshes. Review point. (opus)
 - **C3 Selection consumers** (D5 consumers and highlight), one node per coder run. kit: `prop.gear`, `prop.bracket`. (sonnet)
@@ -175,4 +176,6 @@ Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 - A demonstration graph is a group file with mesh and value outputs, as a file the graph editor loads cannot hold an Output node.
 - Regions snap: an input edge within 1 unit (about 0.001 mm) of an input point goes through it. Without the rule a graph that uses a region twice was refused in 1837 of 2000 random cases at 10 m.
 - Fillets and chamfers work on each corner, not by offsetting; a corner whose edges are too short stays sharp and is counted.
-- Regions with loops that touch at a point are valid; a solid of one has a non-manifold edge there.
+- Regions with loops that touch at a point are valid, and a solid of one is closed and manifold, with two vertices at the same place. The kit's mesh check refuses that, so the loops of a kit shape keep apart.
+- The taper of `extrude_region` is a length in meters, made by shrinking the wider end.
+- `region_to_sdf2d` takes up to 64 points per outline, the limit of the function node.
