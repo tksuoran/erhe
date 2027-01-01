@@ -31,6 +31,8 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_handle_readout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_parameter_handle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_blocks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_region_blocks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_region_section.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_part_list.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_piece.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_replace.cpp
@@ -143,6 +145,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/point_at_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/region_nodes.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/region_solid_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_member_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_output_node.cpp
@@ -226,6 +229,7 @@ add_executable(${_target}
     test_part_nodes.cpp
     test_pin_filter.cpp
     test_region_nodes.cpp
+    test_region_solids.cpp
     test_schematic.cpp
     test_timing.cpp
     test_wrong_values.cpp

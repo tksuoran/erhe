@@ -122,7 +122,7 @@ private:
 [[nodiscard]] auto make_general_definition() -> std::shared_ptr<const Embedded_group>;
 // The part nodes: 31 nodes, two posts and repeated rungs that lean, and a plate, on one mesh; inputs width, height, depth, lean.
 [[nodiscard]] auto make_part_definition() -> std::shared_ptr<const Embedded_group>;
-// Every region node but region_from_curve, with outputs of regions; inputs size, offset.
+// Every region node but region_from_curve, with outputs of regions, and a mesh of solids made of them; inputs size, offset.
 [[nodiscard]] auto make_region_definition() -> std::shared_ptr<const Embedded_group>;
 // The boolean operations and repair, which run geogram algorithms; inputs size, offset and size.
 [[nodiscard]] auto make_boolean_definition() -> std::shared_ptr<const Embedded_group>;

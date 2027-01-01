@@ -397,6 +397,22 @@ may be sheared and scaled) says where a part stands; the makers
 Each of the rocks, the shaft, the grid solid, the foliage pieces and the leaves is a `Kit_part_block` too, with a check that says why values
 make no piece; the nodes of `doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind" and "Rock faces, ground and lattices" use them.
 
+- **Regions** (`kit_region_section.hpp`, `kit_region_blocks.hpp`): a `Kit_region_section` is a 2D region (`doc/erhe/region_2d.md`) as the section
+  of a solid: loops of points with the edge of the region each side is made from, and convex pieces. Its loops are the outlines of
+  `region_convex_pieces()`, so each corner of the inside has a vertex of its own at each end.
+  A hole that touches its outer is one loop with it, so whether a side is of a hole goes by its edge (`get_edge_kind()`).
+  - `check_kit_section_pieces()` refuses pieces that are thinner than 4 steps of `float` at the reach of the solid, or not strictly convex there. The
+    same height is the `least_corner_height` of the pieces, so that joining triangles leaves no corner that float flattens.
+  - `Kit_region_extrusion_part` makes the sides of each loop by `add_loft()` with open ends, and `add_kit_region_ends()` the two ends on the same
+    vertices, with the hard edges that `add_loft()` gives a polygon end. A region of one loop gives the mesh of `add_extrusion()` to the bit. The
+    sides map by the length of their own loop, from its first point, which is its least one in x.
+  - The narrow end of a taper is `region_offset()` inward, which keeps each edge, paired by its source edges.
+  - `Kit_region_lathe_part` is an `add_lathe()` loop for each loop of the section, or for a loop with edges on the axis an `add_lathe()` from the axis to
+    the axis for each way between them; each `Surface` states the edges it follows. A round section has a seam of the texture along the ring nearest the axis.
+  - `Kit_sweep_part` takes a section in place of its list of factors: an `add_sweep()` with open ends for each loop, and the ends as above.
+  - The facets of the sides come first, loop after loop, in the order of `Kit_region_section::edges`; an edge of the region has its name there. A
+    `Kit_extrusion_part` to a point of a region keeps the section in its shape for that.
+
 A block keeps the builder's slot where no slot list is given and restores it
 after. The builder adds no ring solid or prism of its own: rings are
 `add_loft()` and `add_lathe()` (`add_prism()`), boxes `add_box()` and

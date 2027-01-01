@@ -455,6 +455,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/region_nodes.cpp
     geometry_graph/nodes/region_nodes.hpp
     geometry_graph/nodes/region_outline.hpp
+    geometry_graph/nodes/region_solid_nodes.cpp
+    geometry_graph/nodes/region_solid_nodes.hpp
     geometry_graph/nodes/sdf_curve_profile_node.cpp
     geometry_graph/nodes/sdf_curve_profile_node.hpp
     geometry_graph/nodes/sdf_function_node.cpp
@@ -633,6 +635,10 @@ erhe_target_sources_grouped(
     level/kit_part_list.cpp
     level/kit_part_list.hpp
     level/kit_profile.hpp
+    level/kit_region_blocks.cpp
+    level/kit_region_blocks.hpp
+    level/kit_region_section.cpp
+    level/kit_region_section.hpp
     level/kit_piece_handle_drag.cpp
     level/kit_piece_handle_drag.hpp
     level/kit_piece_handle_tool.cpp

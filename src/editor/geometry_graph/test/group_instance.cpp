@@ -493,6 +493,22 @@ auto make_region_definition() -> std::shared_ptr<const Embedded_group>
     builder.add_link(boolean,   simple,    0);
     builder.add_link(rounded,   chosen,    1);
     builder.add_link(simple,    chosen,    2);
+    // Solids of them, in one mesh.
+    const std::size_t beside    = builder.add_node("region_transform", {{"x", 4.0f}});
+    const std::size_t path      = builder.add_node("formula_points",   {{"rows", {"i; 0.25 * i * i; 0"}}, {"count", 4}});
+    const std::size_t extruded  = builder.add_node("extrude_region",   {{"taper", 0.001f}});
+    const std::size_t turned_by = builder.add_node("lathe",            {{"segments", 12}});
+    const std::size_t swept     = builder.add_node("sweep");
+    const std::size_t mesh      = builder.add_node("part_to_geometry");
+    builder.add_link(boolean,   extruded,  1);
+    builder.add_link(grown,     beside,    0);
+    builder.add_link(beside,    turned_by, 7);
+    builder.add_link(path,      swept,     1);
+    builder.add_link(simple,    swept,     8);
+    builder.add_link(extruded,  mesh,      0);
+    builder.add_link(turned_by, mesh,      0);
+    builder.add_link(swept,     mesh,      0);
+    builder.add_output("solids",  "geometry", mesh);
     builder.add_output("grown",   "region", grown);
     builder.add_output("rounded", "region", rounded);
     builder.add_output("chosen",  "region", chosen);

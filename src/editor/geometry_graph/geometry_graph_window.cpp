@@ -1444,7 +1444,9 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "region_offset",       .label = "Region Offset"},
                 Palette_entry{.type_name = "region_fillet",       .label = "Region Fillet"},
                 Palette_entry{.type_name = "region_transform",    .label = "Region Transform"},
-                Palette_entry{.type_name = "region_simplify",     .label = "Region Simplify"}
+                Palette_entry{.type_name = "region_simplify",     .label = "Region Simplify"},
+                Palette_entry{.type_name = "extrude_region",      .label = "Extrude Region"},
+                Palette_entry{.type_name = "region_to_sdf2d",     .label = "Region to SDF Function (2D)"}
             }
         },
         // The pieces of trees, leaves and rocks, and the wind data of parts.

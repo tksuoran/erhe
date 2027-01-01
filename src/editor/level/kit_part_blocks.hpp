@@ -13,7 +13,11 @@
 #include <string>
 #include <vector>
 
+namespace erhe::geometry { class Region_2d; }
+
 namespace editor {
+
+class Kit_region_section;
 
 // What the part nodes take.
 constexpr int c_min_kit_part_segments = 3;
@@ -114,6 +118,7 @@ public:
     std::vector<std::vector<uint32_t>> pieces;                         // the convex ones of a concave outline
     int                                front_slot{c_kit_part_own_slot};
     int                                back_slot {c_kit_part_own_slot};
+    std::shared_ptr<const Kit_region_section> region; // that the outline and the pieces come from, for its edges; else null
 };
 
 [[nodiscard]] auto get_kit_extrusion_point(Kit_axis axis, const glm::vec2& point, float along) -> glm::vec3;
@@ -127,6 +132,7 @@ public:
     Kit_extrusion_part(const std::shared_ptr<const Kit_profile>& outline, const Kit_extrusion_shape& shape);
     void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
     [[nodiscard]] auto get_slot_count() const -> std::size_t override;
+    [[nodiscard]] auto get_shape() const -> const Kit_extrusion_shape& { return m_shape; }
 
 private:
     std::shared_ptr<const Kit_profile> m_outline;
@@ -224,17 +230,21 @@ class Kit_sweep_shape
 public:
     std::vector<Kit_sweep_station> stations;
     std::vector<glm::vec2>         section;
+    std::shared_ptr<const Kit_region_section> region; // in place of section, with holes and concave outlines; its points in meters are the factors
     Kit_loft_cell                  cell   {Kit_loft_cell::quad};
     Kit_loft_shading               shading{Kit_loft_shading::by_angle};
     Kit_along                      along  {Kit_along::middle};
 };
 [[nodiscard]] auto check_kit_sweep(const Kit_sweep_shape& shape, const Kit_profile* profile) -> std::string;
+// Of a region: the way around its loops that makes the stations a solid, whichever side of the path the side vectors are on.
+[[nodiscard]] auto make_kit_sweep_region(const std::shared_ptr<const erhe::geometry::Region_2d>& region, Kit_sweep_shape& io_shape) -> std::string;
 
 class Kit_sweep_part : public Kit_part_block
 {
 public:
     Kit_sweep_part(const std::shared_ptr<const Kit_profile>& profile, Kit_sweep_shape&& shape);
     void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
+    [[nodiscard]] auto get_shape() const -> const Kit_sweep_shape& { return m_shape; }
 
 private:
     std::shared_ptr<const Kit_profile> m_profile;

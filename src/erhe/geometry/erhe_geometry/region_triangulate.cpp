@@ -6,6 +6,7 @@
 #include <geogram/delaunay/CDT_2d.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <mutex>
 #include <utility>
@@ -136,6 +137,165 @@ auto region_triangulate(const Region_2d& region, std::vector<Region_triangle>& o
         return Region_status::triangulation_failed;
     }
     out_triangles = std::move(triangles);
+    return Region_status::ok;
+}
+
+namespace {
+
+constexpr uint32_t no_half_edge = UINT32_MAX;
+
+// The sine of the least turn of a corner that joining two pieces may leave: a flatter one is next to none in float.
+constexpr double least_piece_turn = 1.0e-4;
+
+// Left at b on the way from a to c, by more than least_piece_turn and this far from the line through a and c.
+[[nodiscard]] auto is_piece_corner(const Region_point& a, const Region_point& b, const Region_point& c, const double least_height) -> bool
+{
+    const int64_t x0      = b.x - a.x;
+    const int64_t y0      = b.y - a.y;
+    const int64_t x1      = c.x - b.x;
+    const int64_t y1      = c.y - b.y;
+    const double  cross   = (Int128::product(x0, y1) - Int128::product(y0, x1)).to_double();
+    const double  length0 = std::sqrt((Int128::product(x0, x0) + Int128::product(y0, y0)).to_double());
+    const double  length1 = std::sqrt((Int128::product(x1, x1) + Int128::product(y1, y1)).to_double());
+    const int64_t x2      = c.x - a.x;
+    const int64_t y2      = c.y - a.y;
+    const double  length2 = std::sqrt((Int128::product(x2, x2) + Int128::product(y2, y2)).to_double());
+    return (cross > (least_piece_turn * length0 * length1)) && (cross > (least_height * length2));
+}
+
+} // anonymous namespace
+
+auto region_convex_pieces(const Region_2d& region, Region_pieces& out_pieces, const double least_corner_height) -> Region_status
+{
+    std::vector<Region_triangle> triangles;
+    const Region_status          status = region_triangulate(region, triangles);
+    if (status != Region_status::ok) {
+        return status;
+    }
+    const std::span<const Region_point> points = region.get_points();
+    std::vector<uint32_t>               first_index;
+    region_shared_points(region, first_index);
+
+    // Half edge 3 t + i goes from corner i of triangle t to the next one.
+    const uint32_t        half_edge_count = static_cast<uint32_t>(3 * triangles.size());
+    std::vector<uint32_t> origin  (half_edge_count); // first indices
+    std::vector<uint32_t> next    (half_edge_count);
+    std::vector<uint32_t> previous(half_edge_count);
+    std::vector<uint32_t> twin    (half_edge_count, no_half_edge);
+    std::vector<std::pair<std::pair<uint32_t, uint32_t>, uint32_t>> by_ends;
+    by_ends.reserve(half_edge_count);
+    for (uint32_t h = 0; h < half_edge_count; ++h) {
+        const uint32_t i = h % 3;
+        origin  [h] = triangles[h / 3][i];
+        next    [h] = (h - i) + ((i + 1) % 3);
+        previous[h] = (h - i) + ((i + 2) % 3);
+        by_ends.push_back({{origin[h], triangles[h / 3][(i + 1) % 3]}, h});
+    }
+    std::sort(by_ends.begin(), by_ends.end());
+    const auto find_half_edge = [&by_ends](const uint32_t from, const uint32_t to) -> uint32_t {
+        const std::pair<uint32_t, uint32_t> ends{from, to};
+        const auto found = std::lower_bound(by_ends.begin(), by_ends.end(), ends, [](const auto& entry, const std::pair<uint32_t, uint32_t>& key) { return entry.first < key; });
+        return ((found != by_ends.end()) && (found->first == ends)) ? found->second : no_half_edge;
+    };
+    for (uint32_t h = 0; h < half_edge_count; ++h) {
+        twin[h] = find_half_edge(origin[next[h]], origin[h]);
+    }
+
+    // The triangles from the edge that leaves a point around to an edge that arrives are one corner of the inside.
+    std::vector<uint32_t> corner(half_edge_count, no_half_edge);
+    std::vector<uint32_t> next_edge(points.size(), no_half_edge); // the edge that leaves the corner where an edge arrives
+    std::vector<uint32_t> edge_of_half_edge(half_edge_count, no_half_edge);
+    for (const Region_loop& loop : region.get_loops()) {
+        for (uint32_t i = 0; i < loop.point_count; ++i) {
+            const uint32_t point = loop.first_point + i;
+            const uint32_t h     = find_half_edge(first_index[point], first_index[loop.first_point + ((i + 1) % loop.point_count)]);
+            if (h == no_half_edge) {
+                return Region_status::triangulation_failed;
+            }
+            edge_of_half_edge[h] = point;
+        }
+    }
+    uint32_t corner_count = 0;
+    for (uint32_t leaving = 0; leaving < half_edge_count; ++leaving) {
+        const uint32_t point = edge_of_half_edge[leaving];
+        if (point == no_half_edge) {
+            continue;
+        }
+        uint32_t arriving = no_half_edge;
+        for (uint32_t h = leaving; (h != no_half_edge) && (corner[h] == no_half_edge); h = twin[arriving]) {
+            corner[h] = point;
+            ++corner_count;
+            arriving = previous[h];
+        }
+        if ((arriving == no_half_edge) || (edge_of_half_edge[arriving] == no_half_edge)) {
+            return Region_status::triangulation_failed;
+        }
+        next_edge[edge_of_half_edge[arriving]] = point;
+    }
+    if (corner_count != half_edge_count) {
+        return Region_status::triangulation_failed;
+    }
+
+    // Inner edges go, the longest first, where both ends stay convex corners. Each is between two different pieces.
+    class Inner_edge
+    {
+    public:
+        Int128   length2;
+        uint32_t half_edge;
+    };
+    std::vector<Inner_edge> inner_edges;
+    for (const auto& [ends, h] : by_ends) {
+        if ((twin[h] != no_half_edge) && (ends.first < ends.second)) {
+            const int64_t x = points[ends.second].x - points[ends.first].x;
+            const int64_t y = points[ends.second].y - points[ends.first].y;
+            inner_edges.push_back(Inner_edge{.length2 = Int128::product(x, x) + Int128::product(y, y), .half_edge = h});
+        }
+    }
+    std::stable_sort(inner_edges.begin(), inner_edges.end(), [](const Inner_edge& lhs, const Inner_edge& rhs) { return rhs.length2 < lhs.length2; });
+    std::vector<bool> is_gone(half_edge_count, false);
+    const auto stays_convex_at_origin = [&](const uint32_t h, const uint32_t t) -> bool {
+        return is_piece_corner(points[origin[previous[h]]], points[origin[h]], points[origin[next[next[t]]]], least_corner_height);
+    };
+    for (const Inner_edge& edge : inner_edges) {
+        const uint32_t h = edge.half_edge;
+        const uint32_t t = twin[h];
+        if (!stays_convex_at_origin(h, t) || !stays_convex_at_origin(t, h)) {
+            continue;
+        }
+        next[previous[h]] = next[t];
+        previous[next[t]] = previous[h];
+        next[previous[t]] = next[h];
+        previous[next[h]] = previous[t];
+        is_gone[h] = true;
+        is_gone[t] = true;
+    }
+
+    Region_pieces result;
+    for (uint32_t h = 0; h < half_edge_count; ++h) {
+        if (is_gone[h]) {
+            continue;
+        }
+        std::vector<uint32_t>& piece = result.pieces.emplace_back();
+        for (uint32_t i = h; !is_gone[i]; i = next[i]) {
+            piece.push_back(corner[i]);
+            is_gone[i] = true;
+        }
+        std::rotate(piece.begin(), std::min_element(piece.begin(), piece.end()), piece.end());
+    }
+    std::sort(result.pieces.begin(), result.pieces.end());
+
+    std::vector<bool> is_done(points.size(), false);
+    for (uint32_t start = 0; start < points.size(); ++start) {
+        if (is_done[start]) {
+            continue;
+        }
+        std::vector<uint32_t>& outline = result.outlines.emplace_back();
+        for (uint32_t point = start; !is_done[point]; point = next_edge[point]) {
+            outline.push_back(point);
+            is_done[point] = true;
+        }
+    }
+    out_pieces = std::move(result);
     return Region_status::ok;
 }
 

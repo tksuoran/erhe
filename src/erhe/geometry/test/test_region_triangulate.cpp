@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <thread>
+#include <tuple>
 
 namespace {
 
@@ -169,4 +170,147 @@ TEST(Region_triangulate, thousands_of_edges)
     Region_2d grown;
     ASSERT_EQ(region_offset(plate, {.delta = 0.03, .join = Region_join::round}, grown), Region_status::ok);
     expect_triangulation(grown, triangulate(grown));
+}
+
+namespace {
+
+auto make_pieces(const Region_2d& region) -> Region_pieces
+{
+    Region_pieces pieces;
+    EXPECT_EQ(region_convex_pieces(region, pieces), Region_status::ok);
+    return pieces;
+}
+
+// Strictly convex, covering the region once, with each edge of an outline once and each inner edge by two pieces.
+void expect_pieces(const Region_2d& region, const Region_pieces& result)
+{
+    const std::span<const Region_point>         points = region.get_points();
+    std::map<std::pair<uint32_t, uint32_t>, int> uses;
+    Int128                                       twice_area;
+    for (const std::vector<uint32_t>& piece : result.pieces) {
+        ASSERT_GE(piece.size(), 3u);
+        for (std::size_t i = 0; i < piece.size(); ++i) {
+            const Region_point& a     = points[piece[i]];
+            const Region_point& b     = points[piece[(i + 1) % piece.size()]];
+            const Region_point& c     = points[piece[(i + 2) % piece.size()]];
+            const Int128        cross = Int128::product(b.x - a.x, c.y - b.y) - Int128::product(b.y - a.y, c.x - b.x);
+            EXPECT_EQ(cross.sign(), 1);
+            twice_area += Int128::product(a.x, b.y) - Int128::product(a.y, b.x);
+            ++uses[{piece[i], piece[(i + 1) % piece.size()]}];
+        }
+    }
+    EXPECT_EQ(twice_area, region_twice_area(region));
+    std::size_t        loop_edges = 0;
+    std::set<uint32_t> used;
+    for (const std::vector<uint32_t>& outline : result.outlines) {
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            const std::pair<uint32_t, uint32_t> edge{outline[i], outline[(i + 1) % outline.size()]};
+            const Region_loop& loop = *std::ranges::find_if(region.get_loops(), [&edge](const Region_loop& l) { return edge.first < (l.first_point + l.point_count); });
+            EXPECT_EQ(points[edge.second], points[loop.first_point + (((edge.first - loop.first_point) + 1) % loop.point_count)]);
+            EXPECT_EQ(uses.count(edge), 1u);
+            EXPECT_FALSE(uses.contains({edge.second, edge.first}));
+            EXPECT_TRUE(used.insert(edge.first).second);
+            ++loop_edges;
+        }
+    }
+    EXPECT_EQ(loop_edges, points.size());
+    std::size_t outer_edges = 0;
+    for (const auto& [edge, count] : uses) {
+        EXPECT_EQ(count, 1);
+        outer_edges += uses.contains({edge.second, edge.first}) ? 0 : 1;
+    }
+    EXPECT_EQ(outer_edges, loop_edges);
+}
+
+} // anonymous namespace
+
+TEST(Region_convex_pieces, convex_outlines_are_one_piece)
+{
+    const Region_2d square = make_rectangle(0.0, 0.0, 1.0, 1.0);
+    const Region_2d circle = make_circle({0.3, 0.1}, 0.5, 0.0001);
+    const Region_2d ring   = combine(Region_operation::difference, make_rectangle(0.0, 0.0, 3.0, 3.0), make_rectangle(1.0, 1.0, 2.0, 2.0));
+    const Region_2d corner = make_region({{0.0, 0.0}, {2.0, 0.0}, {2.0, 1.0}, {1.0, 1.0}, {1.0, 2.0}, {0.0, 2.0}});
+    for (const Region_2d* const region : {&square, &circle, &ring, &corner}) {
+        expect_pieces(*region, make_pieces(*region));
+    }
+    EXPECT_EQ(make_pieces(square).pieces.size(), 1u);
+    EXPECT_EQ(make_pieces(circle).pieces.size(), 1u);
+    EXPECT_LE(make_pieces(ring).pieces.size(), 5u);
+    EXPECT_EQ(make_pieces(ring).outlines, (std::vector<std::vector<uint32_t>>{{0, 1, 2, 3}, {4, 5, 6, 7}}));
+    EXPECT_EQ(make_pieces(corner).pieces.size(), 2u);
+    EXPECT_TRUE(make_pieces(Region_2d{}).pieces.empty());
+
+    // A point on a straight edge is no corner of a piece that turns there.
+    const Region_2d named = make_region({{0.0, 0.0}, {1.0, 0.0}, {2.0, 0.0}, {2.0, 1.0}, {0.0, 1.0}}, {"a", "b", "", "", ""});
+    expect_pieces(named, make_pieces(named));
+    EXPECT_EQ(make_pieces(named).pieces.size(), 2u);
+}
+
+// A corner that turns enough, but of edges so short that float would lose it, keeps an inner edge.
+TEST(Region_convex_pieces, a_flat_corner_keeps_an_inner_edge)
+{
+    const Region_2d region = make_region({{0.0, 0.0}, {0.02, -0.00001}, {2.0, 0.0}, {2.0, 1.0}, {0.0, 1.0}}); // 10 units
+    EXPECT_EQ(make_pieces(region).pieces.size(), 1u);
+    Region_pieces pieces;
+    ASSERT_EQ(region_convex_pieces(region, pieces, 5.0), Region_status::ok);
+    EXPECT_EQ(pieces.pieces.size(), 1u);
+    ASSERT_EQ(region_convex_pieces(region, pieces, 16.0), Region_status::ok);
+    expect_pieces(region, pieces);
+    EXPECT_EQ(pieces.pieces.size(), 2u);
+}
+
+// Two bodies that touch stay two outlines; a hole that touches the outer, or another hole, is one outline with it.
+TEST(Region_convex_pieces, outlines_keep_to_one_corner_where_loops_touch)
+{
+    const Region_2d square    = make_rectangle(0.0, 0.0, 1.0, 1.0);
+    const Region_2d corners   = combine(Region_operation::union_, square, make_rectangle(1.0, 1.0, 2.0, 2.0));
+    const Region_2d touching  = combine(Region_operation::difference, make_rectangle(0.0, 0.0, 4.0, 4.0), make_region({{2.0, 0.0}, {3.0, 1.0}, {2.0, 2.0}, {1.0, 1.0}}));
+    const Region_2d two_holes = combine(Region_operation::difference, make_rectangle(-1.0, -1.0, 3.0, 3.0), corners);
+    for (const auto& [region, loop_count, outline_count] : {std::tuple{&corners, 2u, 2u}, std::tuple{&touching, 2u, 1u}, std::tuple{&two_holes, 3u, 2u}}) {
+        std::vector<uint32_t> first_index;
+        EXPECT_EQ(region_shared_points(*region, first_index), 1u);
+        EXPECT_EQ(region->get_loops().size(), loop_count);
+        const Region_pieces pieces = make_pieces(*region);
+        expect_pieces(*region, pieces);
+        EXPECT_EQ(pieces.outlines.size(), outline_count);
+    }
+}
+
+TEST(Region_convex_pieces, random_regions)
+{
+    std::mt19937 random{5};
+    for (int round = 0; round < 200; ++round) {
+        const double size = ((round % 4) == 0) ? 0.0002 : (((round % 4) == 1) ? 4000000.0 : 10.0);
+        Region_2d    region;
+        if (make_random_region(random, 3 + (round % 50), size, region)) {
+            expect_pieces(region, make_pieces(region));
+        }
+    }
+}
+
+TEST(Region_convex_pieces, repeatable)
+{
+    const Region_2d     plate    = make_perforated_plate(6, 0.002);
+    const Region_pieces expected = make_pieces(plate);
+    expect_pieces(plate, expected);
+    EXPECT_LT(expected.pieces.size(), triangulate(plate).size() / 2);
+    std::vector<Region_pieces> results(8);
+    std::vector<std::thread>   threads;
+    for (Region_pieces& result : results) {
+        threads.emplace_back([&result, &plate]() { result = make_pieces(plate); });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    for (const Region_pieces& result : results) {
+        EXPECT_EQ(result, expected);
+    }
+    uint64_t hash = 14695981039346656037u;
+    for (const std::vector<uint32_t>& piece : expected.pieces) {
+        hash = (hash ^ piece.size()) * 1099511628211u;
+        for (const uint32_t index : piece) {
+            hash = (hash ^ index) * 1099511628211u;
+        }
+    }
+    EXPECT_EQ(hash, 2057081814520436585u); // as first computed; another platform has to give the same
 }

@@ -89,7 +89,7 @@ with `Int128` (`int128.hpp`), which is the same code on every compiler. `region_
 | `region_simplify()` | Drops points while the outline stays within `tolerance` of them (Douglas-Peucker). Ends of names and points where loops touch stay. A loop thinner than the tolerance can vanish. |
 | `region_transform()` | Any invertible affine transform: rigid, scaled, mirrored. A mirrored region keeps its orientation rule and its names. `no_area` when nothing is left. |
 | `region_area()`, `region_twice_area()`, `region_bounds()` | |
-| `region_shared_points()` | For each point the first index with its position, to weld by, and the number of positions that several loops have. A solid made by extrusion has a non-manifold edge at each of these. |
+| `region_shared_points()` | For each point the first index with its position, to weld by, and the number of positions that several loops have. A solid that has one vertex at such a position has a non-manifold edge there; `region_convex_pieces()` tells its corners apart. |
 | `region_direction()`, `region_ellipse_points()` | for sources: below |
 
 ### Chord error
@@ -195,6 +195,23 @@ edges.
 - **Repeatable**: Geogram shuffles the points and starts each search for a triangle at random, but its exact predicates break ties between
   points on one circle by their coordinates, so there is one triangulation, and the triangles are sorted. Coordinates are integers below 2^43,
   exact in `double`. The test compares 20 random states and 8 threads.
-- **Lock**: the random state is one variable of the process, so the call takes `geogram_lock()` (`doc/erhe/geogram.md`), and `GEO::initialize()`
+- **Lock**: the random state is one variable of the process, so this call and `region_convex_pieces()` take `geogram_lock()` (`doc/erhe/geogram.md`), and `GEO::initialize()`
   has to have run. Every other function here runs on any thread without a lock.
 - Delaunay triangles are as far from slivers as the outline allows, which an ear clipping would not give.
+
+### Convex pieces
+
+`region_convex_pieces()` gives the region in convex polygons, and its outlines as a solid needs them (`Region_pieces`).
+
+- The inner edges of the triangulation go, the longest first, where the corners at both of its ends stay convex: it turns by more
+  than 0.0001 radians and is farther than `least_corner_height` (in units) from the line through its neighbors. The caller sets that to a few steps of
+  `float` at the place of its solid, as an angle alone says nothing of a corner with a short edge. Where a corner is flatter the edge stays. A triangle
+  can be as thin as the region is, which a caller checks. A convex outline is one piece; a round hole keeps an edge at each of its points.
+- It adds no points and is exact and repeatable as the triangulation is; `Region_convex_pieces.repeatable` compares it with a stored hash.
+- **A corner of the inside** is the fan of pieces at a point from the edge that leaves it around to an edge that arrives. It has the number of the
+  point whose edge leaves it. Where no loops touch, that is the point, and the outlines are the loops.
+- **Where loops touch**, the position has a corner for each fan, and an outline goes from the edge that arrives at a fan to the one that leaves it,
+  which can be an edge of another loop: a hole that touches its outer is one outline with it, and two holes that touch each other are one, while
+  two outers that touch stay two. A loop itself can have two fans at one of its points, as a simple polygon does not turn off where another touches it.
+- A solid with one vertex for each corner at each of its ends is therefore closed and manifold for every region. Its genus is the number of holes
+  that are outlines of their own.

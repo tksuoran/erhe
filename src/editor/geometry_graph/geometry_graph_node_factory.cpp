@@ -34,6 +34,7 @@
 #include "geometry_graph/nodes/point_at_node.hpp"
 #include "geometry_graph/nodes/random_node.hpp"
 #include "geometry_graph/nodes/region_nodes.hpp"
+#include "geometry_graph/nodes/region_solid_nodes.hpp"
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "geometry_graph/nodes/sdf_nodes.hpp"
 #   include "geometry_graph/nodes/sdf_function_from_grid_node.hpp"
@@ -164,6 +165,8 @@ constexpr Node_type c_node_types[] = {
     { "region_fillet",          &make_node<Region_fillet_node> },
     { "region_transform",       &make_node<Region_transform_node> },
     { "region_simplify",        &make_node<Region_simplify_node> },
+    { "extrude_region",         &make_node<Extrude_region_node> },
+    { "region_to_sdf2d",        &make_node<Region_to_sdf2d_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },
     { "repeat_part",            [](App_context&) -> Node { return std::make_shared<Repeat_node>(Geometry_pin_key::part); } },
     { "part_to_geometry",       &make_node<Part_to_geometry_node> },

@@ -44,22 +44,6 @@ constexpr std::size_t c_part_output = 0;
     }
 }
 
-// Why the links of a region input give no region; empty for an input without links.
-[[nodiscard]] auto check_region_input(const erhe::graph::Pin& pin, const Geometry_payload& payload) -> std::string
-{
-    if (payload.region_status != erhe::geometry::Region_status::ok) {
-        return fmt::format("The regions of the input {} cannot be united: {}", pin.get_name(), erhe::geometry::c_str(payload.region_status));
-    }
-    for (const erhe::graph::Link* const link : pin.get_links()) {
-        const erhe::graph::Pin&    source_pin = *link->get_source();
-        const Geometry_graph_node& source     = static_cast<const Geometry_graph_node&>(*source_pin.get_owner_node());
-        if (!source.get_output(source_pin.get_slot()).get_region()) {
-            return fmt::format("The input {} is linked to {}, which gives no region", pin.get_name(), source.get_name());
-        }
-    }
-    return {};
-}
-
 } // anonymous namespace
 
 // The rows of the draws are the last two of the inputs.
@@ -80,6 +64,7 @@ Block_part_node::Block_part_node(const char* const label, const Block_table& tab
     }
     m_fields.streams.resize(m_table.streams.size());
     m_fields.texts  .resize(m_table.texts  .size());
+    m_fields.part_slots.assign(m_table.part_slots.size(), c_kit_part_own_slot);
     if (makes_draws()) {
         make_input_pin (Geometry_pin_key::int_value, "seed");
         make_input_pin (Geometry_pin_key::int_value, "first draw");
@@ -96,6 +81,21 @@ auto describe_region(const erhe::geometry::Region_2d& region) -> std::string
     const std::span<const erhe::geometry::Region_loop> loops      = region.get_loops();
     const std::ptrdiff_t                               hole_count = std::ranges::count(loops, erhe::geometry::Region_loop_kind::hole, &erhe::geometry::Region_loop::kind);
     return fmt::format("= outlines {}, holes {}, points {}", static_cast<std::ptrdiff_t>(loops.size()) - hole_count, hole_count, region.get_points().size());
+}
+
+auto check_region_input(const erhe::graph::Pin& pin, const Geometry_payload& payload) -> std::string
+{
+    if (payload.region_status != erhe::geometry::Region_status::ok) {
+        return fmt::format("The regions of the input {} cannot be united: {}", pin.get_name(), erhe::geometry::c_str(payload.region_status));
+    }
+    for (const erhe::graph::Link* const link : pin.get_links()) {
+        const erhe::graph::Pin&    source_pin = *link->get_source();
+        const Geometry_graph_node& source     = static_cast<const Geometry_graph_node&>(*source_pin.get_owner_node());
+        if (!source.get_output(source_pin.get_slot()).get_region()) {
+            return fmt::format("The input {} is linked to {}, which gives no region", pin.get_name(), source.get_name());
+        }
+    }
+    return {};
 }
 
 auto Block_part_node::makes_draws() const -> bool
@@ -138,6 +138,11 @@ auto Block_part_node::get_vector(const std::size_t row) const -> glm::vec3
 auto Block_part_node::get_text(const std::size_t row) const -> const std::string&
 {
     return m_fields.texts[row];
+}
+
+auto Block_part_node::get_part_slot(const std::size_t row) const -> int
+{
+    return m_fields.part_slots[row];
 }
 
 auto Block_part_node::get_random() const -> Kit_random
@@ -321,6 +326,15 @@ void Block_part_node::imgui()
         is_changed = ImGui::DragInt("##slot", &m_fields.slot, 0.05f, 0, c_last_kit_part_slot, "%d", ImGuiSliderFlags_AlwaysClamp) || is_changed;
         ImGui::SetItemTooltip("%s", "The index of the material slot");
     }
+    for (std::size_t i = 0; i < m_table.part_slots.size(); ++i) {
+        const Block_part_slot& part_slot = m_table.part_slots[i];
+        int&                   value     = m_fields.part_slots[i];
+        graph_parameter_row(part_slot.label);
+        ImGui::PushID(part_slot.key);
+        is_changed = ImGui::DragInt("##part_slot", &value, 0.05f, c_kit_part_own_slot, c_last_kit_part_slot, (value == c_kit_part_own_slot) ? "as Slot" : "%d", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+        ImGui::PopID();
+        ImGui::SetItemTooltip("%s", part_slot.tooltip);
+    }
     if (is_changed) {
         mark_dirty();
     }
@@ -359,6 +373,9 @@ void Block_part_node::write_parameters(nlohmann::json& out) const
     }
     if (m_table.slot == Block_slot::own) {
         out["slot"] = m_fields.slot;
+    }
+    for (std::size_t i = 0; i < m_table.part_slots.size(); ++i) {
+        out[m_table.part_slots[i].key] = m_fields.part_slots[i];
     }
 }
 
@@ -402,6 +419,9 @@ auto Block_part_node::read_fields(const nlohmann::json& in, Fields& out_fields) 
     }
     if (m_table.slot == Block_slot::own) {
         reader.read_int_in("slot", 0, c_last_kit_part_slot, fields.slot);
+    }
+    for (std::size_t i = 0; i < m_table.part_slots.size(); ++i) {
+        reader.read_int_in(m_table.part_slots[i].key, c_kit_part_own_slot, c_last_kit_part_slot, fields.part_slots[i]);
     }
     const std::string refusal = reader.finish();
     if (refusal.empty()) {

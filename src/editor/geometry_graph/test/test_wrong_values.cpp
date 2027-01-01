@@ -313,6 +313,15 @@ void visit_changes(const Source& source, const Changed which, const std::functio
     add("lathe",       nought, {frame, profile("profile", {{1.0f, 0.0f}, {0.75f, 1.0f}}), profile("plan", triangle)});
     add("loft",        {{"ring_points", 3}, {"seam_point", 1}}, {frame, points("points", ring, 3, 3)});
     add("sweep",       {{"side", {0.0f, 0.0f, 0.25f}}, {"up", {0.25f, 0.0f, 0.0f}}}, {frame, path, profile("section", {{-1.0f, -1.0f}, {1.0f, -1.0f}, {0.0f, 1.0f}})});
+    const Source cut    {.pin = "region", .type = "region_boolean", .parameters = {{"operation", "difference"}},
+                         .sources = {Source{.pin = "a", .type = "region_rectangle", .parameters = {{"corner_radius", 0.125f}}}, Source{.pin = "b", .type = "region_circle", .parameters = {{"radius", 0.25f}, {"chord_error", 0.01f}}}}};
+    const Source beside {.pin = "region", .type = "region_transform", .parameters = {{"x", 1.0f}}, .sources = {cut}};
+    for (const char* const axis : {"y", "z"}) {
+        add("extrude_region", {{"axis", axis}, {"taper", 0.01f}}, {frame, cut});
+    }
+    add("extrusion",   {{"axis", "x"}}, {frame, cut});
+    add("lathe",       {{"segments", 8}}, {frame, beside});
+    add("sweep",       {{"up", {0.25f, 0.0f, 0.0f}}, {"along", "longest_cell"}}, {frame, path, cut});
     add("bored_plate", {{"bore", 0.25f}}, {frame, profile("outline", triangle)});
     add("bored_plate", nought, {frame, square});
     add("ring_wall",   nought, {frame, outer, inner, points("openings", {"-0.5; 0; 2", "-0.5; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.7"})});

@@ -27,6 +27,7 @@ public:
     [[nodiscard]] auto read (Kit_field_reader& reader) -> std::string;
     [[nodiscard]] auto write() const -> nlohmann::json;
 
+    [[nodiscard]] auto is_empty   () const -> bool { return m_pieces.empty(); }
     [[nodiscard]] auto uses_repeat() const -> bool; // whether a point is a formula over i
     // The points of each piece of each repeat; returns why there are none, else empty.
     [[nodiscard]] auto make(std::size_t outline_point_count, int repeat_count, std::vector<std::vector<uint32_t>>& out_pieces) const -> std::string;

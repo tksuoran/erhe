@@ -190,6 +190,7 @@ public:
     Kit_loft_shading                   shading{Kit_loft_shading::by_angle};
     Kit_branch_w1                      w1     {Kit_branch_w1::from_scope};
     std::span<const float>             station_s{}; // when given: each station's metres along (a closed path: one more)
+    Kit_loft_end                       end    {Kit_loft_end::polygon}; // both ends of an open path: polygon or open
 };
 
 // The section along the stations, mapped along: s the arc length through the centres or station_s, t around the first

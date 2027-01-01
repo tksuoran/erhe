@@ -1,11 +1,13 @@
 #include "geometry_graph/nodes/loft_nodes.hpp"
 
+#include "geometry_graph/nodes/block_part_node.hpp"
 #include "geometry_graph/nodes/formula_inputs.hpp"
 #include "geometry_graph/nodes/shape_rows.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_field_reader.hpp"
 #include "level/kit_part_list.hpp"
 
+#include "erhe_geometry/region_2d.hpp"
 #include "erhe_graph/pin.hpp"
 
 #include <fmt/format.h>
@@ -48,6 +50,7 @@ constexpr std::size_t c_sweep_section_slot    = 4;
 constexpr std::size_t c_sweep_side_scale_slot = 5;
 constexpr std::size_t c_sweep_up_scale_slot   = 6;
 constexpr std::size_t c_sweep_profile_slot    = 7;
+constexpr std::size_t c_sweep_region_slot     = 8;
 
 constexpr std::size_t c_plate_frame_slot   = 0;
 constexpr std::size_t c_plate_outline_slot = 1;
@@ -478,7 +481,14 @@ Sweep_part_node::Sweep_part_node()
     make_input_pin(Geometry_pin_key::float_value, "side scale");
     make_input_pin(Geometry_pin_key::float_value, "up scale");
     make_input_pin(Geometry_pin_key::profile,     "profile");
+    make_input_pin(Geometry_pin_key::region,      "region");
     make_output_pin(Geometry_pin_key::part, "part");
+}
+
+auto Sweep_part_node::uses_pin(const erhe::graph::Pin& pin) const -> bool
+{
+    const bool is_scale = (pin.get_slot() == c_sweep_side_scale_slot) || (pin.get_slot() == c_sweep_up_scale_slot);
+    return pin.is_source() || !is_scale || !is_linked(get_input_pins()[c_sweep_region_slot]);
 }
 
 auto Sweep_part_node::make_shape(Kit_sweep_shape& out_shape) const -> std::string
@@ -490,8 +500,9 @@ auto Sweep_part_node::make_shape(Kit_sweep_shape& out_shape) const -> std::strin
     const std::size_t                        count      = centers->positions.size();
     const std::shared_ptr<const Point_cloud> sides      = get_input(c_sweep_sides_slot).get_points();
     const std::shared_ptr<const Point_cloud> ups        = get_input(c_sweep_ups_slot).get_points();
-    const float                              side_scale = get_input(c_sweep_side_scale_slot).get_float(m_side_scale);
-    const float                              up_scale   = get_input(c_sweep_up_scale_slot).get_float(m_up_scale);
+    const bool                               has_region = is_linked(get_input_pins()[c_sweep_region_slot]);
+    const float                              side_scale = has_region ? 1.0f : get_input(c_sweep_side_scale_slot).get_float(m_side_scale); // a region is in meters
+    const float                              up_scale   = has_region ? 1.0f : get_input(c_sweep_up_scale_slot).get_float(m_up_scale);
     for (const auto& [name, slot, list] : {std::tuple{"sides", c_sweep_sides_slot, &sides}, std::tuple{"ups", c_sweep_ups_slot, &ups}}) {
         if (!*list && is_linked(get_input_pins()[slot])) {
             return fmt::format("The {} have no output", name);
@@ -511,11 +522,20 @@ auto Sweep_part_node::make_shape(Kit_sweep_shape& out_shape) const -> std::strin
     if (!section && is_linked(get_input_pins()[c_sweep_section_slot])) {
         return "The section has no output";
     }
-    out_shape.section = section ? section->points : get_kit_wire_section();
     out_shape.cell    = m_cell;
     out_shape.shading = m_shading;
     out_shape.along   = m_along;
-    return {};
+    if (!has_region) {
+        out_shape.section = section ? section->points : get_kit_wire_section();
+        return {};
+    }
+    if (section) {
+        return "The sweep has a section and a region; it takes one of them";
+    }
+    if (std::string refusal = check_region_input(get_input_pins()[c_sweep_region_slot], get_input(c_sweep_region_slot)); !refusal.empty()) {
+        return refusal;
+    }
+    return make_kit_sweep_region(get_input(c_sweep_region_slot).get_region(), out_shape);
 }
 
 void Sweep_part_node::evaluate(Geometry_graph&)
@@ -543,12 +563,14 @@ void Sweep_part_node::evaluate(Geometry_graph&)
 
 void Sweep_part_node::make_shown(Shown& out) const
 {
-    out.inputs.resize(c_sweep_profile_slot + 1);
+    out.inputs.resize(c_sweep_region_slot + 1);
     out.inputs[c_sweep_frame_slot]   = is_linked(get_input_pins()[c_sweep_frame_slot]) ? "linked" : "identity";
     out.inputs[c_sweep_centers_slot] = get_point_text(std::shared_ptr<const Point_cloud>{get_input(c_sweep_centers_slot).get_points()}, "none");
     out.inputs[c_sweep_sides_slot]   = get_point_text(std::shared_ptr<const Point_cloud>{get_input(c_sweep_sides_slot).get_points()}, "by Side");
     out.inputs[c_sweep_ups_slot]     = get_point_text(std::shared_ptr<const Point_cloud>{get_input(c_sweep_ups_slot).get_points()}, "by Up");
-    out.inputs[c_sweep_section_slot] = get_point_text(get_input(c_sweep_section_slot).get_profile(), "a wire");
+    const std::shared_ptr<const erhe::geometry::Region_2d> region = get_input(c_sweep_region_slot).get_region();
+    out.inputs[c_sweep_section_slot] = get_point_text(get_input(c_sweep_section_slot).get_profile(), is_linked(get_input_pins()[c_sweep_region_slot]) ? "the region" : "a wire");
+    out.inputs[c_sweep_region_slot]  = region ? fmt::format("{} points", region->get_points().size()) : std::string{"none"};
     out.inputs[c_sweep_profile_slot] = get_point_text(get_input(c_sweep_profile_slot).get_profile(), "none");
     add_part_refusal(get_output(0).get_part(), out.warnings);
 }
@@ -562,8 +584,12 @@ void Sweep_part_node::imgui()
     }
     bool is_changed = false;
     for (const auto& [slot, label, constant] : {std::tuple{c_sweep_side_scale_slot, "side scale", &m_side_scale}, std::tuple{c_sweep_up_scale_slot, "up scale", &m_up_scale}}) {
-        is_changed = graph_input_row(get_input_pins()[slot], label, *constant, get_input(slot).get_float(*constant)) || is_changed;
+        if (is_pin_shown(get_input_pins()[slot])) {
+            is_changed = graph_input_row(get_input_pins()[slot], label, *constant, get_input(slot).get_float(*constant)) || is_changed;
+        }
     }
+    show_input_text(c_sweep_region_slot);
+    ImGui::SetItemTooltip("%s", "A region in place of the section, with holes: its x along the sides, its y along the ups, both in meters");
     for (const auto& [slot, label, constant] : {std::tuple{c_sweep_sides_slot, "Side", &m_side}, std::tuple{c_sweep_ups_slot, "Up", &m_up}}) {
         if (!is_linked(get_input_pins()[slot])) {
             graph_parameter_row(label);

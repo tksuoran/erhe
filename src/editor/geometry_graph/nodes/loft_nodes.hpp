@@ -89,6 +89,7 @@ private:
     [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
     // The stations and the section of the inputs; returns why there are none, else empty.
     [[nodiscard]] auto make_shape(Kit_sweep_shape& out_shape) const -> std::string;
+    [[nodiscard]] auto uses_pin(const erhe::graph::Pin& pin) const -> bool override;
     void make_shown(Shown& out) const override;
 
     glm::vec3        m_side      {0.0f, 0.0f, 1.0f}; // of every station, where no list gives them

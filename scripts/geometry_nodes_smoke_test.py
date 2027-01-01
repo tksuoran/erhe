@@ -27,6 +27,7 @@ directly (write_graph_file).
 
 import argparse
 import json
+import math
 import os
 import pathlib
 import re
@@ -2737,6 +2738,132 @@ def section_region_nodes():
     scene_path.unlink(missing_ok=True)
     # Behind another tab, as in the default layout: the sections after this one build no previews.
     call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
+
+
+def section_region_solids():
+    """Solids and functions of regions: extrude_region with each parameter and its undo and redo, the region pins of extrusion, lathe and
+    sweep, region_to_sdf2d, an Output node that requires a closed mesh, save and load."""
+    S = "region_solids"
+    sn = scene_name_of_test()
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    check(S, "the palette has both types", palette.get("extrude_region") == "Regions" and palette.get("region_to_sdf2d") == "Regions", str(palette.get("extrude_region")))
+    fresh_graph()
+    asset_name = _current_graph_name
+
+    def region(type_name, parameters, *sources):
+        node_id = add_node(type_name)["id"]
+        set_param(node_id, parameters)
+        for slot, source in enumerate(sources):
+            connect(source, 0, node_id, slot)
+        return node_id
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    def report(node_id):
+        return node_by_id(call("get_geometry_graph", {"mesh_report": True}), node_id)["output_payloads"][0].get("mesh_report", {})
+
+    def near(x, expected, tolerance=1.0e-5):
+        return x is not None and abs(x - expected) <= tolerance * max(1.0, abs(expected))
+
+    plate = region("region_boolean", {"operation": "difference"}, region("region_rectangle", {"size_x": 2.0, "size_y": 1.5, "corner_radius": 0.25, "edge_name": "rim"}),
+                   region("region_circle", {"radius": 0.25, "edge_name": "bore"}))
+    moved = region("region_transform", {"x": 2.0}, plate)
+    path = add_node("formula_points")["id"]
+    set_param(path, {"rows": ["4 * sin(pi * i / 16); 0; 4 * cos(pi * i / 16)"], "count": 9})
+    sides = add_node("formula_points")["id"]
+    set_param(sides, {"rows": ["sin(pi * i / 16); 0; cos(pi * i / 16)"], "count": 9})
+    nodes = {name: add_node(name)["id"] for name in ("extrude_region", "extrusion", "lathe", "sweep", "region_to_sdf2d")}
+    check(S, "a node without its region tells so", warnings(nodes["region_to_sdf2d"]) == ["No output: The input region has no link"], str(warnings(nodes["region_to_sdf2d"])))
+    pin = {name: next(i for i, entry in enumerate(node_by_id(get_graph(), node_id)["inputs"]) if entry["name"] == "region") for name, node_id in nodes.items()}
+    check(S, "the region pins come after those saved graphs link by number", (pin["extrusion"], pin["lathe"], pin["sweep"]) == (7, 7, 8), str(pin))
+    for name, node_id in nodes.items():
+        connect(moved if name == "lathe" else plate, 0, node_id, pin[name])
+    connect(path, 0, nodes["sweep"], 1)
+    connect(sides, 0, nodes["sweep"], 2)
+    set_param(nodes["lathe"], {"segments": 32})
+    meshes = {}
+    for name in ("extrude_region", "extrusion", "lathe", "sweep"):
+        meshes[name] = add_node("part_to_geometry")["id"]
+        connect(nodes[name], 0, meshes[name], 0)
+    area = out_payload(plate)["area"]
+    around = math.sin(math.pi / 16.0)  # of each of the 32 steps of a turn, by the radius of the middle
+    expected = {"extrude_region": (1, 1, area), "extrusion": (1, 1, area), "lathe": (2, 2, area * 2.0 * 32.0 * around), "sweep": (1, 1, area * 4.0 * 8.0 * around)}
+    for name, (genus, components, volume) in expected.items():
+        r = report(meshes[name])
+        check(S, f"{name}: closed, with its genus and volume", r.get("closed") is True and r.get("genus") == genus and r.get("component_count") == components and near(r.get("volume"), volume, 1.0e-4)
+              and warnings(nodes[name]) == [], f"{r}, expected {volume}, {warnings(nodes[name])}")
+    check(S, "extrusion and extrude_region make one mesh of it", out_payload(meshes["extrusion"]) == out_payload(meshes["extrude_region"]), str(out_payload(meshes["extrusion"])))
+    told = warnings(nodes["region_to_sdf2d"])
+    check(S, "a function of too many points tells what gives fewer", len(told) == 1 and "up to 64" in told[0] and "Region Simplify" in told[0], str(told))
+    disconnect(plate, 0, nodes["region_to_sdf2d"], 0)
+    connect(region("region_simplify", {"tolerance": 0.002}, plate), 0, nodes["region_to_sdf2d"], 0)
+    if "sdf_grid_from_function" in palette:  # the function as a mesh: the plate again, 0.5 thick
+        bar, grid, cells = [add_node(name)["id"] for name in ("sdf3d_extrusion", "sdf_grid_from_function", "sdf_grid_to_mesh")]
+        set_param(bar, {"d": 0.25})
+        set_param(grid, {"voxel_size": 0.03125})
+        for source, sink in ((nodes["region_to_sdf2d"], bar), (bar, grid), (grid, cells)):
+            connect(source, 0, sink, 0)
+        r = report(cells)
+        check(S, "the function of a region has its outline and hole", warnings(nodes["region_to_sdf2d"]) == [] and r.get("closed") is True and r.get("genus") == 1 and near(r.get("volume"), 0.5 * area, 0.03), f"{r}, {warnings(nodes['region_to_sdf2d'])}")
+
+    # Each parameter of extrude_region: a value, undo, redo.
+    extruded = nodes["extrude_region"]
+    parameters = lambda: node_by_id(get_graph(), extruded)["parameters"]
+    values = {"front": 0.25, "back": -0.125, "taper": 0.02, "axis": "y", "front_end": "open", "back_end": "open", "map": "along", "map_space": "piece", "slot": 1, "front_slot": 2, "back_slot": 3, "hole_slot": 4}
+    before = parameters()
+    wrong = [] if set(values) == set(before) else [f"keys {sorted(before)}"]
+    for key, value in values.items():
+        set_param(extruded, {key: value})
+        set_one = parameters()
+        undo()
+        undone = parameters()
+        redo()
+        if not ((near(set_one[key], value, 1.0e-6) if isinstance(value, float) else set_one[key] == value) and undone == before and parameters() == set_one):
+            wrong.append(key)
+        before = set_one
+    opened = report(meshes["extrude_region"])
+    points = out_payload(plate)["point_count"]
+    check(S, "each parameter with undo and redo, and a mesh with both ends open", not wrong and opened.get("closed") is False and opened.get("boundary_edge_count") == 2 * points, f"{wrong}, {opened}")
+
+    output = add_node("output")["id"]
+    connect(meshes["extrude_region"], 0, output, 0)
+    node_name = "Smoke Region Solid"
+    mutate("create_node", {"scene_name": sn, "name": node_name})
+    set_param(output, {"require_closed": True})
+    mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": asset_name, "scene_name": sn})
+    check(S, "an open solid is not published", any("not closed" in text for text in warnings(output)), str(warnings(output)))
+    set_param(extruded, {"front_end": "closed", "back_end": "closed"})
+    solid = report(meshes["extrude_region"])
+    check(S, "a closed one is, with a taper", warnings(output) == [] and solid.get("closed") is True and solid.get("genus") == 1 and 0.0 < solid.get("volume", 0.0) < area * 0.375, f"{warnings(output)} {solid}")
+    set_param(extruded, {"taper": 0.9})
+    told = warnings(extruded)
+    check(S, "a taper that loses edges names one that works", len(told) == 1 and "The taper of 0.9 m" in told[0] and told[0].endswith("m works"), str(told))
+    undo()
+    set_param(nodes["extrusion"], {"pieces": [[0, 1, 2]]})
+    check(S, "pieces beside a region are a note", warnings(nodes["extrusion"]) == ["The pieces are not used: the region gives its own"] and report(meshes["extrusion"]).get("closed") is True, str(warnings(nodes["extrusion"])))
+    undo()
+    disconnect(moved, 0, nodes["lathe"], pin["lathe"])
+    connect(plate, 0, nodes["lathe"], pin["lathe"])
+    check(S, "a region across the axis is refused", any("beyond the axis" in text for text in warnings(nodes["lathe"])), str(warnings(nodes["lathe"])))
+    undo()
+    undo()
+    check(S, "undo of both links", report(meshes["lathe"]).get("closed") is True, str(warnings(nodes["lathe"])))
+
+    results = {node["type"] + str(k): (report(node["id"]), node["parameters"]) for k, node in enumerate(get_graph()["nodes"]) if node["type"] in (*nodes, "part_to_geometry")}
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_region_solids.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_region_solids"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    after = {node["type"] + str(k): (report(node["id"]), node["parameters"]) for k, node in enumerate(get_graph()["nodes"]) if node["type"] in (*nodes, "part_to_geometry")}
+    check(S, "the loaded nodes give the same solids", after == results, str([key for key in results if after.get(key) != results[key]]))
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
+    mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": "", "scene_name": sn})
 
 
 def subdivide_measurement(S):
@@ -7097,6 +7224,7 @@ def main():
         section_mesh_report,
         section_mesh_measure,
         section_region_nodes,
+        section_region_solids,
         section_multilink_partial_disconnect,
         section_invalid_connects,
         section_link_types,

@@ -776,8 +776,8 @@ auto add_sweep(Kit_mesh_builder& builder, const Kit_sweep& sweep) -> uint32_t
     const Kit_loft loft{
         .points        = points,
         .point_count   = static_cast<int>(n),
-        .first_end     = closed ? Kit_loft_end::loop : Kit_loft_end::polygon,
-        .last_end      = closed ? Kit_loft_end::loop : Kit_loft_end::polygon,
+        .first_end     = closed ? Kit_loft_end::loop : sweep.end,
+        .last_end      = closed ? Kit_loft_end::loop : sweep.end,
         .cell          = sweep.cell,
         .shading       = sweep.shading,
         .ring_w1       = ring_w1,

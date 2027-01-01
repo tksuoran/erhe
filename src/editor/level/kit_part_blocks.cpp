@@ -1,5 +1,8 @@
 #include "level/kit_part_blocks.hpp"
+#include "level/kit_region_section.hpp"
 #include "level/kit_shape_checks.hpp"
+
+#include "erhe_geometry/region_2d.hpp"
 
 #include <fmt/format.h>
 #include <glm/gtc/constants.hpp>
@@ -798,30 +801,113 @@ void get_sweep_points(const std::span<const Kit_sweep_station> stations, const s
     }
 }
 
+// The rings of one outline after the other.
+[[nodiscard]] auto get_sweep_sections(const Kit_sweep_shape& shape) -> std::vector<std::span<const glm::vec2>>
+{
+    if (!shape.region) {
+        return {shape.section};
+    }
+    std::vector<std::span<const glm::vec2>> sections;
+    for (const Kit_region_section::Loop& loop : shape.region->loops) {
+        sections.push_back(shape.region->get_loop_points(loop));
+    }
+    return sections;
+}
+
+[[nodiscard]] auto get_sweep_ends(const Kit_sweep_shape& shape) -> std::vector<const Kit_sweep_station*>
+{
+    return shape.stations.empty() ? std::vector<const Kit_sweep_station*>{} : std::vector<const Kit_sweep_station*>{&shape.stations.front(), &shape.stations.back()};
+}
+
+// The greatest coordinate at a station of a section that reaches this far.
+[[nodiscard]] auto get_sweep_end_reach(const Kit_sweep_station& station, const float section_reach) -> float
+{
+    return get_kit_reach(std::array{glm::abs(station.center) + (section_reach * (glm::abs(station.side) + glm::abs(station.up)))});
+}
+
+// Six times the volume: holes count below 0.
+[[nodiscard]] auto get_sweep_volume(const Kit_sweep_shape& shape) -> double
+{
+    double                 volume = 0.0;
+    std::vector<glm::vec3> points;
+    for (const std::span<const glm::vec2> section : get_sweep_sections(shape)) {
+        get_sweep_points(shape.stations, section, points);
+        volume += get_solid_volume(points, section.size(), Ring_path::open, nullptr, nullptr);
+    }
+    return volume;
+}
+
 } // anonymous namespace
+
+auto make_kit_sweep_region(const std::shared_ptr<const erhe::geometry::Region_2d>& region, Kit_sweep_shape& io_shape) -> std::string
+{
+    if (region->is_empty()) {
+        return "The region is empty";
+    }
+    if (const std::size_t count = region->get_points().size(); count > c_max_kit_points) {
+        return fmt::format("The region has {} points; a sweep takes up to {}", count, c_max_kit_points);
+    }
+    // Only the ends have pieces. The height is that of the region, which the vectors of a station scale by this at least.
+    float least_height = 0.0f;
+    for (const Kit_sweep_station* const station : get_sweep_ends(io_shape)) {
+        const float a     = glm::dot(station->side, station->side);
+        const float b     = glm::dot(station->side, station->up);
+        const float c     = glm::dot(station->up,   station->up);
+        const float scale = std::sqrt(std::max(0.0f, 0.5f * ((a + c) - std::hypot(a - c, 2.0f * b))));
+        if (scale > 0.0f) { // else the check of the sweep refuses it
+            least_height = std::max(least_height, get_kit_least_corner_height(get_sweep_end_reach(*station, get_kit_region_reach(*region))) / scale);
+        }
+    }
+    for (const Kit_region_turn turn : {Kit_region_turn::as_region, Kit_region_turn::reversed}) {
+        const std::shared_ptr<Kit_region_section> section = std::make_shared<Kit_region_section>();
+        if (const erhe::geometry::Region_status status = make_kit_region_section(region, turn, least_height, *section); status != erhe::geometry::Region_status::ok) {
+            return erhe::geometry::c_str(status);
+        }
+        io_shape.region = section;
+        if ((io_shape.stations.size() < 2) || (get_sweep_volume(io_shape) > 0.0)) {
+            break;
+        }
+    }
+    return {};
+}
 
 auto check_kit_sweep(const Kit_sweep_shape& shape, const Kit_profile* const profile) -> std::string
 {
     if (shape.stations.size() < 2) {
         return fmt::format("The sweep has {} stations; it takes 2 or more", shape.stations.size());
     }
-    if ((shape.section.size() < 3) || (shape.section.size() > static_cast<std::size_t>(c_max_kit_part_segments))) {
+    if (!shape.region && ((shape.section.size() < 3) || (shape.section.size() > static_cast<std::size_t>(c_max_kit_part_segments)))) {
         return fmt::format("The section has {} points; it takes 3 to {}", shape.section.size(), c_max_kit_part_segments);
     }
     std::vector<glm::vec3> points;
-    get_sweep_points(shape.stations, shape.section, points);
-    if (std::string refusal = check_ring_points(points, shape.section.size(), Ring_path::open); !refusal.empty()) {
-        return refusal;
+    float                  extent = 1.0f;
+    for (const std::span<const glm::vec2> section : get_sweep_sections(shape)) {
+        get_sweep_points(shape.stations, section, points);
+        if (std::string refusal = check_ring_points(points, section.size(), Ring_path::open); !refusal.empty()) {
+            return refusal;
+        }
+        extent = std::max(extent, get_extent(points));
     }
-    if (!(get_solid_volume(points, shape.section.size(), Ring_path::open, nullptr, nullptr) > 0.0)) {
+    if (!(get_sweep_volume(shape) > 0.0)) {
         return "The sweep encloses nothing or is inside out: a section that runs counter-clockwise in (side, up) takes a side to the left of the path, or a negative side scale";
     }
-    if (std::string refusal = check_pieces(shape.section, (get_doubled_kit_area(shape.section) < 0.0f) ? -1.0f : 1.0f, {}, "section"); !refusal.empty()) {
+    if (std::string refusal = shape.region ? std::string{} : check_pieces(shape.section, (get_doubled_kit_area(shape.section) < 0.0f) ? -1.0f : 1.0f, {}, "section"); !refusal.empty()) {
         return "The section is concave";
+    }
+    if (shape.region) {
+        const Kit_region_section& region = *shape.region;
+        const float               reach  = get_kit_region_reach(*region.region);
+        const float               side   = (region.turn == Kit_region_turn::as_region) ? 1.0f : -1.0f;
+        for (const Kit_sweep_station* const station : get_sweep_ends(shape)) {
+            get_sweep_points({station, 1}, region.points, points);
+            if (std::string refusal = check_kit_section_pieces(region.pieces, region.points, points, side * glm::cross(station->side, station->up), get_sweep_end_reach(*station, reach)); !refusal.empty()) {
+                return refusal;
+            }
+        }
     }
     // The middle has no length where the path turns in place, and the texture of that band none either.
     if (shape.along == Kit_along::middle) {
-        const float least = c_kit_near_miss_distance * get_extent(points);
+        const float least = c_kit_near_miss_distance * extent;
         for (std::size_t i = 1; i < shape.stations.size(); ++i) {
             if (glm::distance(shape.stations[i].center, shape.stations[i - 1].center) <= least) {
                 return fmt::format("The centers {} and {} are one, counted from 0: the length along is that of the longest cell or of a profile", i - 1, i);
@@ -850,8 +936,30 @@ void Kit_sweep_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, c
         get_profile_lengths(*m_profile, stations.size(), station_s);
     } else if (m_shape.along == Kit_along::longest_cell) {
         std::vector<glm::vec3> points;
-        get_sweep_points(stations, m_shape.section, points);
-        get_kit_longest_cell_t(points, static_cast<int>(m_shape.section.size()), station_s);
+        const std::span<const glm::vec2> section = m_shape.region ? m_shape.region->points : m_shape.section; // one length along for all loops
+        get_sweep_points(stations, section, points);
+        get_kit_longest_cell_t(points, static_cast<int>(section.size()), station_s);
+    }
+    if (m_shape.region) {
+        const uint32_t        first_facet = builder.get_facet_count();
+        std::vector<uint32_t> loop_vertices;
+        for (const Kit_region_section::Loop& loop : m_shape.region->loops) {
+            loop_vertices.push_back(
+                add_sweep(
+                    builder,
+                    Kit_sweep{.stations = stations, .section = m_shape.region->get_loop_points(loop), .cell = m_shape.cell, .shading = m_shape.shading, .station_s = station_s, .end = Kit_loft_end::open}
+                )
+            );
+        }
+        const Kit_region_ends::End end{.pieces = m_shape.region->pieces, .slot = builder.get_slot()};
+        add_kit_region_ends(
+            builder,
+            *m_shape.region,
+            Kit_region_ends{
+                .loop_vertices = loop_vertices, .ring_count = static_cast<uint32_t>(stations.size()), .first_facet = first_facet, .first = end, .last = end, .shading = m_shape.shading
+            }
+        );
+        return;
     }
     static_cast<void>(add_sweep(builder, Kit_sweep{.stations = stations, .section = m_shape.section, .cell = m_shape.cell, .shading = m_shape.shading, .station_s = station_s}));
 }

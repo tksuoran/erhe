@@ -824,6 +824,26 @@ TEST(Kit_graph_shape, a_shape_holds_region_nodes_but_not_one_that_reads_the_scen
     block.builder.add_link(hole,        plate,   1);
     EXPECT_EQ(make_values(make_shape(block, 1), 1.0f, 2.5f, 1.0f).validate(), "");
 
+    // A solid of them beside the box, closed as a shape can require it.
+    json fields = block_fields();
+    fields["require_closed"] = true;
+    Block_builder     solid{fields};
+    const std::size_t wall   = solid.builder.add_node("region_rectangle", {{"size_y", 2.0f}});
+    const std::size_t window = solid.builder.add_node("region_circle",    {{"radius", 0.25f}});
+    const std::size_t cut    = solid.builder.add_node("region_boolean",   {{"operation", "difference"}});
+    const std::size_t thick  = solid.builder.add_node("extrude_region",   {{"front", 9.0f}, {"back", 8.75f}, {"taper", 0.01f}});
+    solid.builder.add_link(wall,   cut,          0);
+    solid.builder.add_link(window, cut,          1);
+    solid.builder.add_link(cut,    thick,        1);
+    solid.builder.add_link(thick,  solid.output, 0);
+    const Kit_shape_definition shape  = make_shape(solid, 1);
+    const Kit_parameter_values values = make_values(shape, 1.0f, 2.5f, 1.0f);
+    EXPECT_EQ(values.validate(), "");
+    GEO::Mesh mesh{3, true};
+    values.get_shape()->generator(values, mesh);
+    EXPECT_TRUE(check_kit_mesh(mesh).is_valid());
+    EXPECT_GT(mesh.facets.nb(), 40u);
+
     Block_builder curve;
     curve.builder.add_node("region_from_curve");
     EXPECT_NE(curve.refuse().find("which a kit shape cannot hold"), std::string::npos) << curve.refuse();

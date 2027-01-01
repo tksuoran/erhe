@@ -561,7 +561,8 @@ side by side" has the measurements):
   with its memory state: a group that turns up there again and again points at
   memory the editor does not give back.
 - `editor_level_tests` loads the shipped kit shape files, so its cases check the
-  file of a converted shape; `kit_shape_files_verify.py --only-switch` compares
+  file of a converted shape; `kit_shape_files_verify.py --compare-editor <editor of an older build>` proves that
+  a change of the kit keeps every byte of the shapes' meshes, and `--only-switch` compares
   a file with the C++ shape in the editor, `--shapes <id> ...` the named shapes
   alone. It runs two editors side by side; `--measure` also prints the times of
   handle drag steps and of placing 500 pieces, one editor at a time.

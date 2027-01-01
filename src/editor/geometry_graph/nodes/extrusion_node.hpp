@@ -24,6 +24,9 @@ public:
 private:
     // Takes all or, with the refusal, nothing.
     [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
+    // The block of the region or of the outline and its pieces; returns why there is none, else empty.
+    [[nodiscard]] auto make_region_block (std::shared_ptr<const Kit_part_block>& out_block) const -> std::string;
+    [[nodiscard]] auto make_outline_block(std::shared_ptr<const Kit_part_block>& out_block) const -> std::string;
     // The fields with the values of the inputs.
     [[nodiscard]] auto get_shape() const -> Kit_extrusion_shape;
     [[nodiscard]] auto uses_pin(const erhe::graph::Pin& pin) const -> bool override;

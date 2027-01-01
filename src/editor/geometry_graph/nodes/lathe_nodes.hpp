@@ -70,8 +70,13 @@ private:
     [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
     // The lathe of the inputs, without rings and plan.
     [[nodiscard]] auto get_lathe() const -> Kit_lathe;
-    // Empty when the inputs make a solid.
+    // Empty when the inputs make a solid; the frame and what a region's own block checks are not looked at.
     [[nodiscard]] auto get_refusal() const -> std::string;
+    // wide: the most the plan or the point scales make of a radius.
+    [[nodiscard]] auto get_region_refusal (float wide) const -> std::string;
+    [[nodiscard]] auto get_profile_refusal(const Kit_profile& profile, const Kit_lathe& lathe, float wide) const -> std::string;
+    [[nodiscard]] auto has_region() const -> bool; // linked
+    [[nodiscard]] auto uses_pin(const erhe::graph::Pin& pin) const -> bool override;
 
     int             m_segments{16};
     Kit_lathe_phase m_phase   {Kit_lathe_phase::point};

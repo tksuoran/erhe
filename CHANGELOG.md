@@ -17,7 +17,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - Geometry graph nodes **Mesh Measure** (volume, area, size and closed) and **Mesh Clearance** (least distance of two meshes and whether they
   overlap).
 - Geometry graph **Regions**: outlines with holes in a plane, from rectangles, circles, ellipses, slots, polygons, profiles and closed scene curves,
-  with Boolean, Offset, Fillet, Transform and Simplify nodes and names for edges.
+  with Boolean, Offset, Fillet, Transform and Simplify nodes and names for edges. **Extrude Region** makes a closed solid of one, with its holes and
+  a taper; **Extrusion**, **Lathe** and **Sweep** take a region too, and **Region to SDF Function (2D)** gives its outline to the SDF nodes.
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.
@@ -41,7 +42,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   signed volume, area and bounds of a mesh (`doc/erhe/geometry.md` "Mesh report").
 - `erhe::geometry`: `Region_2d` (`region_2d.hpp`), outlines with holes on a fixed-point grid, with named edges: `region_from_polylines()`,
   `region_boolean()`, `region_offset()`, `region_fillet()`, `region_chamfer()`, `region_simplify()`, `region_transform()`, area and bounds,
-  `region_shared_points()`, and `region_triangulate()` (`region_triangulate.hpp`), with equal results on every platform but for offsets, which use
+  `region_shared_points()`, `region_triangulate()` and `region_convex_pieces()` (`region_triangulate.hpp`), with equal results on every platform but for offsets, which use
   Clipper2's `ClipperOffset` (`doc/erhe/region_2d.md`).
 - `erhe::geometry`: `compute_mesh_clearance()` and `compute_triangle_clearance()` (`mesh_clearance.hpp`) give the least distance between two
   meshes, whether they overlap, and the closest points (`doc/erhe/geometry.md` "Mesh clearance").

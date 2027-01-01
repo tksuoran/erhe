@@ -94,7 +94,14 @@ with one `shape_output` node.
   points of the outline, and `i`, from 0 to the `piece count`, for which the pieces
   repeat: `i i+1 n-2-i n-1-i` are the quads of a band whose outline runs along
   one side and back along the other, and `0 i+1 i+2` a fan.
-- The region nodes but `region_from_curve` may be used (`doc/editor/geometry_nodes.md` "Regions").
+- The region nodes but `region_from_curve` may be used (`doc/editor/geometry_nodes.md` "Regions"), and make parts by `extrude_region` and the
+  `region` pins of `extrusion`, `lathe` and `sweep` ("Solids from regions" there): an outline with holes that needs no pieces. Their
+  chord errors decide the triangle count, as a smaller one gives more points.
+  - Collision is of the whole mesh, as for every part. A plate with a hole collides as its hull with `convex_hull`, which fills the hole, and as its
+    bounds with `box`; `triangle_mesh` keeps the hole open.
+  - A `lathe` of a region with a hole off the axis has a closed hollow, which the checks refuse too: it is for geometry, not for a shape.
+  - A region whose loops touch in a point makes a closed mesh with two vertices at one place, which the checks of a kit mesh refuse: a shape keeps
+    such loops apart.
 - `formula_points` makes the points of a `loft` or a `sweep` by formulas
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
   index to the next, such as a length summed over stations, is a named row there or

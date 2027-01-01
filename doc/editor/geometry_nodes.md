@@ -614,7 +614,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   the front, which faces away from the back. A concave outline states its convex
   `pieces` by point numbers or formulas of them
   (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape"); they must
-  cover it once. The two ends may have slots of their own.
+  cover it once. The two ends may have slots of their own. A `region` in place of the outline needs no pieces.
 - **Lofts, sweeps and bored plates**: `loft`, `sweep` and `bored_plate` ("Lofts,
   sweeps and bored plates" below) make a part of a list of points.
 - **Ring wall**: `ring_wall` makes the wall around a room, with openings ("Ring wall" below).
@@ -640,7 +640,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   ("Formula points" below), on the `points` pins of `distribute`; `point_at` gives
   one of them as numbers ("Point at" below).
 - **Regions**: outlines with holes in the xy plane, from `region_rectangle` and the other sources, with
-  booleans, offsets, fillets and named edges ("Regions" below); `switch_region` picks one.
+  booleans, offsets, fillets and named edges ("Regions" below); `switch_region` picks one. `extrude_region` and the `region`
+  pins of `extrusion`, `lathe` and `sweep` make parts of them, `region_to_sdf2d` a function ("Solids from regions" below).
 - **Normal style**: a geometry payload says whether its corner normals fit its
   surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
   normals; transform, passthrough, realize and a join of like geometry keep
@@ -712,6 +713,44 @@ plane, on a grid of 2^-20 m. The nodes are in the palette category "Regions", an
   Corners that `region_fillet` leaves sharp, as their edges are too short, are a warning with their count, beside the region.
 - **Preview**: the triangulated region as a flat mesh with a front and a back (`make_region_geometry()`), drawn as other meshes are.
 - **MCP** gives `loop_count` (the holes too), `hole_count`, `point_count`, `area`, `bounds_min`, `bounds_max` and `edge_names`.
+
+### Solids from regions
+
+The blocks are in `doc/editor/level_kit_shapes.md` "Regions", so texture coordinates, slots, hard edges and the `frame` are as for other parts.
+Each solid is closed, also where loops of the region touch in a point, and has a tunnel for each hole.
+
+- `extrude_region` moves a region along the `axis` of its frame from `front` to `back`, each meters along it. The points are (z, y) for axis x,
+  (x, z) for y and (x, y) for z; a region has no direction to state.
+  - `taper` is how far the edges of the front are inside of those of the back, in meters, and below 0 those of the back inside of the front's. The
+    region is the wider end, so a hole has its own size there and is wider at the other end. Both ends need the same edges: a taper
+    at which an edge vanishes, holes join or a corner is too sharp is refused, with a taper that works if a smaller one does. It is a length, as
+    the delta of `region_offset`, so the limit does not change with the depth; a draft angle `a` is `depth * tan(a)` in an `expression`.
+  - `front_end` and `back_end` are `closed` or `open`.
+  - `slot` is that of the sides, `hole_slot` that of the sides on the edges of holes (the reveal of a window, a bore), also where the hole
+    touches its outer, `front_slot` and `back_slot` those of the
+    ends; -1 is the `slot`.
+  - `map` and `map_space` are as for `extrusion`: `around` for a standing solid, `along` for a lying one.
+  - A fillet or a circle shades round and a corner is hard, by the hard edge angle of the shape or of `part_to_geometry`. An arc of few edges, by a
+    large chord error, that turns more than that angle at each shows its edges.
+- `extrusion` takes a `region` in place of the `outline`; it makes the convex pieces itself, and stated `pieces` are left out with a note on
+  the node. To a point it takes one outline without holes.
+- `lathe` takes a `region` in place of the `profile`, x the radius and y the height. Its ends are its own, so `bottom`, `top` and their heights
+  do not count.
+  - Off the axis each outline is a ring. A hole makes a closed hollow inside the ring that nothing shows. That is geometry for a mesh, a Boolean or a
+    volume, not for a kit shape, whose checks refuse the hollow as a body that looks inward.
+  - A region with an edge on the axis (x = 0) is a solid without a bore, such as a ball or a bowl.
+  - A region that crosses the axis, touches it in a point alone or comes closer to it than the near miss distance is refused.
+- `sweep` takes a `region` in place of the `section`, x along the sides and y along the ups, with holes and concave corners. Its
+  points are meters, so `side scale` and `up scale` do not count; the lengths of `sides` and `ups` do. The sides may be on either side of the path.
+- `region_to_sdf2d` gives the signed distance to the outline as a function of the plane, for `sdf3d_extrusion` and the other SDF nodes: a polygon
+  (`sdf2d_from_curve`) for each loop, holes subtracted from their outer, and these united. As loops do not cross, the value is the true distance
+  everywhere, also in holes and islands; the function states so (`is_exact()`) for one loop, since a boolean never does. A loop
+  takes up to 64 points (`doc/erhe/sdf.md` "2D profiles"), which a rounded rectangle at the default chord error exceeds: a larger one or
+  `region_simplify` gives fewer.
+- An input with both a region and what it replaces is refused. Two points of a region closer than 0.00001 of its size are one for a mesh and
+  refuse it; `region_simplify` drops one. A place of the region thinner than 0.0000005 of the distance to the origin, such as a wall of 0.4 mm 1000 m
+  away, is nothing in `float`: an extrusion, also at its narrow end, and a sweep refuse it and name the place.
+- **Repeatability**: without a taper, a lathe and a region made by an offset the mesh has the same bits on every platform.
 
 ### Mesh report
 
@@ -1737,7 +1776,8 @@ section `mesh_report` the MCP argument and the Output node.
 `Mesh_clearance.*`, `Mesh_measure_nodes.*` and the smoke test section
 `mesh_measure` cover `mesh_measure` and `mesh_clearance`. `Region_nodes.*` and
 the section `region_nodes` cover the region nodes; with `--shots` the section
-saves pictures of them and their previews.
+saves pictures of them and their previews. `Region_solids.*` and the section
+`region_solids` cover what is made of regions.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
@@ -2020,6 +2060,7 @@ src/editor/geometry_graph/
         region_from_curve_node            -- region_from_curve: the inside of a scene curve
         region_nodes                      -- the other region sources and operations ("Regions")
         region_outline                    -- what the two share
+        region_solid_nodes                -- extrude_region and region_to_sdf2d ("Solids from regions")
         sdf_curve_profile_node            -- sdf2d_from_curve: a scene curve as a 2D profile
         sdf_function_from_grid_node       -- sdf grid -> SDF function; ERHE_VOXEL_LIBRARY=openvdb only
         sdf_function_node                 -- one class for every erhe::sdf function descriptor

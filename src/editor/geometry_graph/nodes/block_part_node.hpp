@@ -82,6 +82,15 @@ public:
     const char* tooltip;
 };
 
+// A material slot beside that of the node, for a part of its faces: c_kit_part_own_slot is the node's own.
+class Block_part_slot
+{
+public:
+    const char* key;   // in the JSON
+    const char* label;
+    const char* tooltip;
+};
+
 class Block_output
 {
 public:
@@ -100,10 +109,13 @@ public:
     std::span<const Block_stream> streams{};
     std::span<const Block_output> outputs{c_block_part_output}; // the part first, or without a part any
     std::span<const Block_text>   texts{};
+    std::span<const Block_part_slot> part_slots{};
 };
 
 // What a node shows of the region it gives.
 [[nodiscard]] auto describe_region(const erhe::geometry::Region_2d& region) -> std::string;
+// Why the links of a region input give no region; empty for an input without links.
+[[nodiscard]] auto check_region_input(const erhe::graph::Pin& pin, const Geometry_payload& payload) -> std::string;
 
 // A node whose pins, rows and JSON fields are those of a table (doc/editor/geometry_nodes.md "Trees, leaves, rocks and wind").
 // Its outputs are those of the table and, with draws, the number of the first draw after its own.
@@ -140,6 +152,7 @@ protected:
     [[nodiscard]] auto get_count (std::size_t row) const -> int;
     [[nodiscard]] auto get_vector(std::size_t row) const -> glm::vec3;
     [[nodiscard]] auto get_text  (std::size_t row) const -> const std::string&; // of the texts
+    [[nodiscard]] auto get_part_slot(std::size_t row) const -> int;             // of the part slots
     template <typename T>
     [[nodiscard]] auto get_choice(const std::size_t row) const -> T { return static_cast<T>(m_fields.choices[row]); }
     // At the first draw of the node.
@@ -157,6 +170,7 @@ private:
         std::string              stream;  // empty: the stream of the seed alone
         std::vector<std::string> streams; // those of the table, likewise
         std::vector<std::string> texts;
+        std::vector<int>         part_slots;
         int                      slot{0};
     };
     // Takes all or, with the refusal, nothing.

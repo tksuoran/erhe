@@ -17,7 +17,11 @@ is prepared anew. The code run and the file run's own scene are made side by sid
 --shapes compares the named shapes alone (and runs no checks of loaded and failed files). --measure also prints the times
 of handle drag steps and of placing 500 pieces for both, one editor at a time so that the times are of one editor.
 
-Usage: python3 scripts/kit_shape_files_verify.py [--only-files] [--only-switch] [--shapes ID ...] [--measure] [--editor PATH] [--cwd DIR]
+--compare-editor PATH does none of this: it makes the scene of every shape with the editor and with that other one, such as a
+build of an older commit, with the shipped files and without them. Every byte of the meshes and what the editor says of the
+pieces are to be equal, for near shapes too.
+
+Usage: python3 scripts/kit_shape_files_verify.py [--only-files] [--only-switch] [--shapes ID ...] [--measure] [--compare-editor PATH] [--editor PATH] [--cwd DIR]
 Exit code 0 = pass.
 """
 
@@ -678,7 +682,10 @@ SWITCH_SHAPES = [
 
 
 NEAR_SHAPES = {entry.shape for entry in SWITCH_SHAPES if entry.near}
-GRAPH_SHAPES = {"architecture.opening_wall"}  # files without a code shape to compare with
+# Files without a code shape to compare with; the values of their pieces under --compare-editor.
+GRAPH_SHAPES = {
+    "architecture.opening_wall": [{}, {"length": 6.0, "opening_x": -1.5, "sill_height": 0.0, "opening_height": 0.9}, {"seed": 17, "derive": ["length", "height", "thickness", "opening_width", "opening_x"]}]
+}
 
 
 def read_meshes(path):
@@ -995,7 +1002,7 @@ def run_switch(exe, work, shapes, is_measured):
         difference = first_difference([code_shape, code_thumbnail], [file_shape, file_thumbnail])
         check(f"{name}: the catalog says the same of both, and the thumbnails have one key", not difference, difference)
     shipped = {name.removesuffix(".json") for name in os.listdir(os.path.join(REPO_ROOT, "res", "editor", "kit_shapes")) if name.endswith(".json")}
-    check("every shipped file of a code shape is compared", shipped - GRAPH_SHAPES == {entry.shape for entry in SWITCH_SHAPES}, str(sorted(shipped)))
+    check("every shipped file of a code shape is compared", shipped - set(GRAPH_SHAPES) == {entry.shape for entry in SWITCH_SHAPES}, str(sorted(shipped)))
     for expected, other, label in ((code["scene"], file["scene"], "made with the file"), (loaded_code_scene, loaded_scene, "loaded with the file")):
         for key, value in expected.items():
             difference = first_difference(value, other[key])
@@ -1004,6 +1011,39 @@ def run_switch(exe, work, shapes, is_measured):
     for path, label in ((file_path, "made with the file"), (loaded_path, "loaded with the file")):
         differences = compare_meshes(expected, read_meshes(path))
         check(f"the scene {label} has the same meshes", not differences and len(expected) >= 10 * len(shapes), "; ".join(differences) or f"{len(expected)} meshes")
+
+
+def make_compared_scene(exe, workdir, path, shapes, graph_shapes):
+    """The switch scene and a piece of each of the graph shapes, saved to path; what the editor says of it, and its meshes."""
+    editor = pav.Editor(exe, workdir)
+    scene, _ = make_switch_scene(editor, shapes)
+    if graph_shapes:
+        pieces = [{"shape": shape, "name": f"{shape} size {i}", "position": [-200.0 * (index + 1), 0.0, 70.0 * i], "parameters": values}
+                  for index, shape in enumerate(graph_shapes) for i, values in enumerate(GRAPH_SHAPES[shape])]
+        editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces})
+        editor.wait_idle()
+    described = describe_scene(editor, scene)
+    editor.save(scene, path)
+    editor.stop()
+    return described, read_meshes(path)
+
+
+def run_compare(exe, other_exe, work, shapes, graph_shapes):
+    for source, used_graph_shapes in (("files", graph_shapes), ("code", [])):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+            runs = []
+            for name, binary in (("this", exe), ("other", other_exe)):
+                workdir = pav.make_workdir(work, f"{name}_{source}") if source == "files" else make_workdir(work, f"{name}_{source}")[0]
+                runs.append(executor.submit(make_compared_scene, binary, workdir, os.path.join(work, f"{name}_{source}.gltf"), shapes, used_graph_shapes))
+            (described, meshes), (other_described, other_meshes) = (run.result() for run in runs)
+        placed = {shape for _, _, _, shape in meshes}
+        wanted = {entry.shape for entry in shapes} | set(used_graph_shapes)
+        check(f"the scene of the {source} has every shape", wanted <= placed, str(sorted(wanted - placed)))
+        differences = [name for (name, _, digests, shape), other in zip(meshes, other_meshes) if (name, digests, shape) != (other[0], other[2], other[3])]
+        check(f"the scene of the {source} has the mesh bytes of the other editor", not differences and len(meshes) == len(other_meshes), f"{len(meshes)} meshes, {len(differences)} differ: {differences[:8]}")
+        for key, value in described.items():
+            difference = first_difference(value, other_described[key])
+            check(f"the scene of the {source} has the {key} of the other editor", len(value) > 0 and not difference, difference or f"{len(value)} entries")
 
 
 def run_files(exe, work):
@@ -1038,9 +1078,12 @@ def main():
     parser.add_argument("--only-switch", action="store_true", help="run the comparison of a C++ shape with its shipped file alone")
     parser.add_argument("--shapes", nargs="+", metavar="ID", choices=[entry.shape for entry in SWITCH_SHAPES], help="compare these shapes alone")
     parser.add_argument("--measure", action="store_true", help="print the times of handle drag steps and of placing 500 pieces")
+    parser.add_argument("--compare-editor", metavar="PATH", help="compare the meshes of every shape with those of this editor binary alone")
     args = parser.parse_args()
     if args.only_files and (args.only_switch or args.shapes or args.measure):
         parser.error("--only-files compares no shape")
+    if args.compare_editor and (args.only_files or args.only_switch or args.measure):
+        parser.error("--compare-editor runs alone")
     shapes = [entry for entry in SWITCH_SHAPES if not args.shapes or entry.shape in args.shapes]
     exe = args.editor if os.path.isabs(args.editor) else os.path.join(REPO_ROOT, args.editor)
     if args.cwd:
@@ -1048,9 +1091,11 @@ def main():
     work = os.path.realpath(tempfile.mkdtemp(prefix="kit_shape_files_verify_", dir=args.cwd))
     start = time.monotonic()
     try:
-        if not (args.only_switch or args.shapes):
+        if args.compare_editor:
+            run_compare(exe, os.path.join(REPO_ROOT, args.compare_editor), work, shapes, [] if args.shapes else sorted(GRAPH_SHAPES))
+        elif not (args.only_switch or args.shapes):
             run_files(exe, work)
-        if not args.only_files:
+        if not (args.only_files or args.compare_editor):
             run_switch(exe, work, shapes, args.measure)
     except Exception as error:  # noqa: BLE001 - a failed step is a failed check
         check("run completed without an error", False, f"{type(error).__name__}: {error}")
