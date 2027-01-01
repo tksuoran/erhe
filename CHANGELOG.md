@@ -62,6 +62,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `Bevel_edges_options::between` = `Bevel_between::planar` keeps every face in its plane where unbeveled edges
+  lie between two beveled ones at a vertex (a pyramid apex, a frustum corner whose sides slope differently): new vertices on
+  those edges, and where one edge lies between and the bevels reach it at two places, the deeper bevel cuts the end of the other
+  one. The default `Bevel_between::one_vertex` is the result as it was (`doc/erhe/geometry.md` "Bevel corners").
 - `erhe::geometry`: `operation::bevel_edges()` reports the least amount at which a facet degenerates, and the edge or facet of the
   source that sets it (`Bevel_edges_result::amount_limit`, `limit_cause`, `limit_edge`, `limit_edge_length`, `limit_facet`,
   `amount_used`). `Bevel_edges_options::overlap` = `Bevel_overlap::clamp` bevels at the limit when more is asked for, with the

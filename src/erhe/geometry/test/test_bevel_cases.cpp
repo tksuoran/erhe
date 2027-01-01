@@ -23,6 +23,7 @@
 #include <vector>
 
 using erhe::geometry::Geometry;
+using erhe::geometry::operation::Bevel_between;
 using erhe::geometry::operation::Bevel_edges_options;
 using erhe::geometry::operation::Bevel_edges_result;
 using erhe::geometry::operation::Bevel_limit_cause;
@@ -676,6 +677,29 @@ public:
     return problems;
 }
 
+// Every vertex facet is a triangle in the plane of an edge facet beside it: where two bevels end at two places of one edge,
+// one of them cuts the end of the other.
+[[nodiscard]] auto check_vertex_facets_in_bevel_planes(const Shape& result, const Bevel_edges_result& report) -> Problems
+{
+    Problems problems;
+    for (const GEO::index_t f : report.vertex_facets) {
+        const std::vector<int>& facet  = result.facets[f];
+        const Vec3              normal = unit(newell(result, facet));
+        bool                    found  = false;
+        for (const GEO::index_t e : report.edge_facets) {
+            int shared = 0;
+            for (const int vertex : result.facets[e]) {
+                shared += (std::find(facet.begin(), facet.end(), vertex) != facet.end()) ? 1 : 0;
+            }
+            found = found || ((shared == 2) && (GEO::dot(normal, unit(newell(result, result.facets[e]))) > 0.99999));
+        }
+        if ((facet.size() != 3) || !found) {
+            problems.push_back(describe(result, f) + ": in the plane of no edge facet beside it");
+        }
+    }
+    return problems;
+}
+
 // ---------------------------------------------------------------- formulas
 
 [[nodiscard]] auto area(const Outline& outline) -> double
@@ -789,6 +813,14 @@ const Bevel_edges_options no_slide{.amount = 0.25f, .loop_slide = false};
 [[nodiscard]] auto with_amount(Bevel_edges_options options, const float amount) -> Bevel_edges_options
 {
     options.amount = amount;
+    return options;
+}
+
+// The corners that keep every face in its plane (doc/erhe/geometry.md "Bevel corners").
+[[nodiscard]] auto planar(Bevel_edges_options options, const float amount) -> Bevel_edges_options
+{
+    options.amount  = amount;
+    options.between = Bevel_between::planar;
     return options;
 }
 
@@ -1348,7 +1380,7 @@ TEST(BevelCases, B17_every_edge_split)
 // ============================================================ C: corners
 
 // C1. A pyramid: 1, 2 adjacent, 2 opposite, 3 and 4 of the 4 edges at the apex. Faces stay planar with loop slide.
-TEST(BevelCases, DISABLED_C1_pyramid_apex_edge_counts)
+TEST(BevelCases, C1_pyramid_apex_edge_counts)
 {
     Shape shape;
     shape.points = {{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {0, 0, 1.5}};
@@ -1365,7 +1397,7 @@ TEST(BevelCases, DISABLED_C1_pyramid_apex_edge_counts)
     };
     for (const Edge_set& edges : selections) {
         SCOPED_TRACE(edges.size());
-        const Case_run run = bevel(shape, edges, with_amount(slide, 0.1f));
+        const Case_run run = bevel(shape, edges, planar(slide, 0.1f));
         EXPECT_EQ(run.report.beveled_edges, edges.size());
         expect_sound(run, Convexity::convex);
     }
@@ -1373,7 +1405,7 @@ TEST(BevelCases, DISABLED_C1_pyramid_apex_edge_counts)
 
 // C2. Two rim edges at a frustum corner whose sides slope differently. With loop slide the source faces stay
 // planar and the widths give; without it widths and planes are kept (plan, decision 3).
-TEST(BevelCases, DISABLED_C2_frustum_corner_two_edges)
+TEST(BevelCases, C2_frustum_corner_two_edges)
 {
     Shape shape;
     shape.points = {{-2, -1, 0}, {2, -1, 0}, {2, 1, 0}, {-2, 1, 0}, {-1, -0.5, 1}, {1, -0.5, 1}, {1, 0.5, 1}, {-1, 0.5, 1}};
@@ -1383,9 +1415,9 @@ TEST(BevelCases, DISABLED_C2_frustum_corner_two_edges)
     shape.add({4, 5, 6, 7}, "top");
     shape.add({3, 2, 1, 0}, "bottom");
     const Edge_set edges = {key(4, 5), key(5, 6)};
-    const Case_run with_slide = bevel(shape, edges, with_amount(slide, 0.1f));
+    const Case_run with_slide = bevel(shape, edges, planar(slide, 0.1f));
     expect_sound(with_slide, Convexity::convex, Planarity::not_required); // the bevel facets twist
-    const Case_run without = bevel(shape, edges, with_amount(no_slide, 0.1f));
+    const Case_run without = bevel(shape, edges, planar(no_slide, 0.1f));
     expect_sound(without, Convexity::convex);
     EXPECT_NONE(check_offset(without.result, without.report, without.source, edges, 0.1));
 }
@@ -1443,9 +1475,9 @@ TEST(BevelCases, C11_segments_end_at_reflex_vertex)
 
 // C12. A rim edge and the upright at the reflex vertex of the L: the other rim edge is between them, and the two
 // offset lines reach its line on opposite sides of the vertex.
-TEST(BevelCases, DISABLED_C12_rim_and_upright_at_reflex_vertex)
+TEST(BevelCases, C12_rim_and_upright_at_reflex_vertex)
 {
-    for (const Bevel_edges_options& options : {with_amount(slide, 0.1f), with_amount(no_slide, 0.1f)}) {
+    for (const Bevel_edges_options& options : {planar(slide, 0.1f), planar(no_slide, 0.1f)}) {
         SCOPED_TRACE(options.loop_slide ? "slide" : "no slide");
         const Edge_set edges = {key(8, 9), key(3, 9)};
         const Case_run run   = bevel(make_prism(l_outline(), 1.0, Caps::ngon), edges, options);
@@ -1483,12 +1515,195 @@ TEST(BevelCases, C8_very_sharp_edge)
 }
 
 // C13. The sharp upright of the blade and one rim edge at its top, three segments, slide: at any amount a facet of the
-// strip crosses itself and one lies in the side (found by the limit sweep of step 4; c876dc35f gives the same).
+// strip crosses itself and one lies in the side. The two offset lines reach the other rim edge at 1 and 8 amounts from the
+// vertex, and slide puts the one new vertex at 4.5: the strip of the upright is 0.12 amounts wide below and 3.5 above.
 TEST(BevelCases, DISABLED_C13_blade_upright_and_rim_with_segments)
 {
     const Outline  outline{{0.0, 0.0}, {4.0, 0.0}, {0.0, 0.5}};
     const Case_run run = bevel(make_prism(outline, 1.0, Caps::ngon), {key(1, 4), key(3, 4)}, Bevel_edges_options{.amount = 0.005f, .loop_slide = true, .segments = 3});
     expect_sound(run, Convexity::not_convex, Planarity::not_required);
+}
+
+// C14. The same without slide, with the corners that keep the planes: the bevel of the rim cuts the end of the upright's.
+TEST(BevelCases, C14_blade_upright_and_rim_planar)
+{
+    const Outline outline{{0.0, 0.0}, {4.0, 0.0}, {0.0, 0.5}};
+    for (const int segments : {1, 2, 3}) {
+        SCOPED_TRACE(segments);
+        const Edge_set edges = {key(1, 4), key(3, 4)};
+        Bevel_edges_options options = planar(no_slide, 0.005f);
+        options.segments = segments;
+        const Case_run run = bevel(make_prism(outline, 1.0, Caps::ngon), edges, options);
+        EXPECT_EQ(run.report.beveled_edges, 2u);
+        expect_sound(run, (segments == 1) ? Convexity::convex : Convexity::not_convex, (segments == 1) ? Planarity::required : Planarity::not_required);
+        if (segments == 1) {
+            EXPECT_NONE(check_offset(run.result, run.report, run.source, edges, 0.005));
+        }
+    }
+}
+
+// C15. The pyramid of C1 with segments: the new vertices on the edges between, and the profiles that end at them.
+TEST(BevelCases, C15_pyramid_apex_segments)
+{
+    Shape shape;
+    shape.points = {{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {0, 0, 1.5}};
+    for (int i = 0; i < 4; ++i) {
+        shape.add({i, (i + 1) % 4, 4}, "s" + std::to_string(i));
+    }
+    shape.add({3, 2, 1, 0}, "bottom");
+    const std::vector<Edge_set> selections = {
+        {key(0, 4)},
+        {key(0, 4), key(1, 4)},
+        {key(0, 4), key(2, 4)},
+        {key(0, 4), key(1, 4), key(2, 4)},
+        {key(0, 4), key(1, 4), key(2, 4), key(3, 4)}
+    };
+    for (const Edge_set& edges : selections) {
+        for (const int segments : {2, 3}) {
+            for (const float profile : {0.0f, 0.5f}) {
+                SCOPED_TRACE(std::to_string(edges.size()) + " edges, " + std::to_string(segments) + " segments, profile " + std::to_string(profile));
+                Bevel_edges_options options = planar(no_slide, 0.1f);
+                options.segments = segments;
+                options.profile  = profile;
+                const Case_run run = bevel(shape, edges, options);
+                EXPECT_EQ(run.report.beveled_edges, edges.size());
+                expect_sound(run, Convexity::not_convex, Planarity::not_required);
+            }
+        }
+    }
+}
+
+// C16. The frustum of C2, every way: all of the top rim, faces of triangles, turned inside out, the limit, and amount 0.
+TEST(BevelCases, C16_frustum_planar_corners)
+{
+    Shape shape;
+    shape.points = {{-2, -1, 0}, {2, -1, 0}, {2, 1, 0}, {-2, 1, 0}, {-1, -0.5, 1}, {1, -0.5, 1}, {1, 0.5, 1}, {-1, 0.5, 1}};
+    for (int i = 0; i < 4; ++i) {
+        shape.add({i, (i + 1) % 4, 4 + ((i + 1) % 4), 4 + i}, "s" + std::to_string(i));
+    }
+    shape.add({4, 5, 6, 7}, "top");
+    shape.add({3, 2, 1, 0}, "bottom");
+    Shape triangles;
+    triangles.points = shape.points;
+    Shape inside_out;
+    inside_out.points = shape.points;
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        const std::vector<int>& facet = shape.facets[f];
+        triangles.add({facet[1], facet[2], facet[3]}, *shape.tags[f].begin());
+        triangles.add({facet[1], facet[3], facet[0]}, *shape.tags[f].begin());
+        inside_out.add({facet[3], facet[2], facet[1], facet[0]}, *shape.tags[f].begin());
+    }
+    const Edge_set rim = {key(4, 5), key(5, 6), key(6, 7), key(7, 4)};
+    const Case_run whole = bevel(shape, rim, planar(no_slide, 0.1f));
+    EXPECT_EQ(whole.report.beveled_edges, 4u);
+    expect_sound(whole, Convexity::convex);
+    EXPECT_NONE(check_offset(whole.result, whole.report, whole.source, rim, 0.1));
+    // The top is the rectangle 0.1 inside of its rim, and each corner has the triangle of the deeper bevel.
+    EXPECT_EQ(whole.report.vertex_facets.size(), 4u);
+    EXPECT_EQ(whole.result.facets.size(), 6u + 4u + 4u);
+    EXPECT_NONE(check_vertex_facets_in_bevel_planes(whole.result, whole.report));
+
+    const Case_run parts = bevel(triangles, rim, planar(no_slide, 0.1f));
+    expect_sound(parts, Convexity::convex);
+    EXPECT_NEAR(volume(parts.result), volume(whole.result), 1e-6);
+
+    const Case_run hollow = bevel(inside_out, rim, planar(no_slide, 0.1f));
+    expect_sound(hollow, Convexity::not_convex);
+    EXPECT_NONE(check_offset(hollow.result, hollow.report, hollow.source, rim, 0.1));
+    EXPECT_NEAR(volume(hollow.result), -volume(whole.result), 1e-6);
+
+    // The sharpness of a sloped edge stays on what is left of it: from the new vertex on it down to its lower end.
+    {
+        const std::unique_ptr<Geometry> creased = to_geometry(shape);
+        creased->set_edge_sharpness(1, 5, 3.0f);
+        Geometry result{"bevel"};
+        erhe::geometry::operation::bevel_edges(*creased, result, rim, planar(no_slide, 0.1f));
+        const GEO::Mesh& mesh  = result.get_mesh();
+        int              count = 0;
+        for (const GEO::index_t edge : mesh.edges) {
+            if (!result.get_attributes().edge_sharpness.has(edge) || !(result.get_attributes().edge_sharpness.get(edge) > 0.0f)) {
+                continue;
+            }
+            ++count;
+            EXPECT_EQ(result.get_attributes().edge_sharpness.get(edge), 3.0f);
+            const GEO::vec3f p      = erhe::geometry::get_pointf(mesh.vertices, mesh.edges.vertex(edge, 0));
+            const GEO::vec3f q      = erhe::geometry::get_pointf(mesh.vertices, mesh.edges.vertex(edge, 1));
+            const Vec3       lower  = shape.points[1];
+            const Vec3       upper  = shape.points[5];
+            const double     length = GEO::length(Vec3{p.x, p.y, p.z} - Vec3{q.x, q.y, q.z});
+            EXPECT_LT(std::min(GEO::length(Vec3{p.x, p.y, p.z} - lower), GEO::length(Vec3{q.x, q.y, q.z} - lower)), eps);
+            EXPECT_LT(distance_to_line(Vec3{p.x, p.y, p.z}, lower, upper) + distance_to_line(Vec3{q.x, q.y, q.z}, lower, upper), eps);
+            EXPECT_NEAR(length, GEO::length(upper - lower) - (0.1 * 1.5 / std::sqrt(1.25)), eps); // the deeper bevel: of the rim along x
+        }
+        EXPECT_EQ(count, 1);
+    }
+
+    for (const Bevel_edges_options& options : {planar(no_slide, 0.0f), planar(slide, 0.0f)}) {
+        for (const int segments : {1, 3}) {
+            SCOPED_TRACE(std::string{options.loop_slide ? "slide, " : "no slide, "} + std::to_string(segments) + " segments");
+            Bevel_edges_options with_segments = options;
+            with_segments.segments = segments;
+            for (const Shape* const source : {&shape, &triangles}) {
+                const std::unique_ptr<Geometry>      geometry = to_geometry(*source);
+                const bevel_limit_test::Limit_check check    = bevel_limit_test::check_limit(*geometry, rim, with_segments);
+                ASSERT_TRUE(check.has_limit);
+                EXPECT_EQ(check.problem, std::string{});
+                EXPECT_FALSE(check.is_careful);
+            }
+            const Case_run zero = bevel(shape, rim, with_segments);
+            with_segments.amount = 0.05f;
+            const Case_run some = bevel(shape, rim, with_segments);
+            ASSERT_EQ(zero.result.facets, some.result.facets);
+            ASSERT_EQ(zero.report.boundary_vertices, some.report.boundary_vertices);
+            for (std::size_t k = 0; k < zero.report.boundary_vertices.size(); ++k) {
+                const GEO::vec3f d        = zero.report.boundary_directions[k];
+                const Vec3       expected = zero.result.points[zero.report.boundary_vertices[k]] + (0.05 * Vec3{d.x, d.y, d.z});
+                EXPECT_LT(GEO::length(some.result.points[some.report.boundary_vertices[k]] - expected), 1e-5);
+            }
+        }
+    }
+}
+
+// C18. A hole whose walls slope, each by its own angle: its rim edges are convex and the edge between two walls concave.
+// There the bevel that reaches less far down that edge cuts the end of the other one: the wall of the deeper bevel keeps
+// the piece above it.
+TEST(BevelCases, C18_rim_of_a_hole_with_sloped_walls)
+{
+    Shape source = make_ring_prism(rectangle(4.0, 4.0), Outline{{1.0, 1.5}, {3.0, 1.5}, {3.0, 2.5}, {1.0, 2.5}}, 1.0);
+    for (int i = 8; i < 12; ++i) { // the lower end of the hole, scaled about a point beside its middle
+        const Vec3 center{1.7, 2.1, 0.0};
+        source.points[i] = center + (0.6 * (source.points[i] - center));
+    }
+    Edge_set edges;
+    for (int i = 0; i < 4; ++i) {
+        edges.insert(key(12 + i, 12 + ((i + 1) % 4)));
+    }
+    const Case_run run = bevel(source, edges, planar(no_slide, 0.1f));
+    EXPECT_EQ(run.report.beveled_edges, 4u);
+    expect_sound(run, Convexity::not_convex);
+    EXPECT_NONE(check_offset(run.result, run.report, run.source, edges, 0.1));
+    EXPECT_EQ(run.report.vertex_facets.size(), 4u);
+    EXPECT_NONE(check_vertex_facets_in_bevel_planes(run.result, run.report));
+    EXPECT_LT(volume(run.result), volume(run.source));
+    const std::unique_ptr<Geometry>      geometry = to_geometry(source);
+    const bevel_limit_test::Limit_check check    = bevel_limit_test::check_limit(*geometry, edges, planar(no_slide, 0.0f));
+    ASSERT_TRUE(check.has_limit);
+    EXPECT_EQ(check.problem, std::string{});
+}
+
+// C17. A star as the base of a pyramid: every second edge at the apex is concave. With three of the six beveled the vertex
+// facet has five corners, 0.018 out of one plane; with more of them it crosses itself seen along its mean normal.
+TEST(BevelCases, DISABLED_C17_star_apex_vertex_facet)
+{
+    Shape star;
+    star.points = {{-0.0702, 1.0517, 0}, {-0.3827, 0.2569, 0}, {-0.9451, -0.4470, 0}, {0.0478, -0.3753, 0}, {0.7564, -0.5025, 0}, {0.3315, 0.1827, 0}, {-0.1282, 0.0111, 0.7113}};
+    for (int i = 0; i < 6; ++i) {
+        star.add({i, (i + 1) % 6, 6}, "s" + std::to_string(i));
+    }
+    star.add({5, 4, 3, 2, 1, 0}, "base");
+    const Case_run run = bevel(star, {key(0, 6), key(1, 6), key(3, 6)}, planar(no_slide, 0.05f));
+    EXPECT_EQ(run.report.beveled_edges, 3u);
+    expect_sound(run, Convexity::not_convex);
 }
 
 // C4. Triangulated faces everywhere (every face of a box is two triangles):
@@ -1776,6 +1991,23 @@ TEST(BevelCases, E4_limit_of_divided_caps)
             }
         }
     }
+}
+
+// E5. With loop slide an edge facet turns over below the limit: at the tip of a star (vertex 0) the two offset lines reach
+// the rim edge between them at places far apart, the one vertex at their mean twists the facet of the rim edge, and the limit
+// looks at the faces only (the cause is that of C13).
+TEST(BevelCases, DISABLED_E5_slide_turns_an_edge_facet_below_the_limit)
+{
+    Shape star;
+    star.points = {{-0.0702, 1.0517, 0}, {-0.3827, 0.2569, 0}, {-0.9451, -0.4470, 0}, {0.0478, -0.3753, 0}, {0.7564, -0.5025, 0}, {0.3315, 0.1827, 0}, {-0.1282, 0.0111, 0.7113}};
+    for (int i = 0; i < 6; ++i) {
+        star.add({i, (i + 1) % 6, 6}, "s" + std::to_string(i));
+    }
+    star.add({5, 4, 3, 2, 1, 0}, "base");
+    const std::unique_ptr<Geometry>      geometry = to_geometry(star);
+    const bevel_limit_test::Limit_check check    = bevel_limit_test::check_limit(*geometry, {key(0, 1), key(0, 6)}, Bevel_edges_options{.loop_slide = true});
+    ASSERT_TRUE(check.has_limit);
+    EXPECT_EQ(check.problem, std::string{});
 }
 
 // ============================================================ F: second bevel

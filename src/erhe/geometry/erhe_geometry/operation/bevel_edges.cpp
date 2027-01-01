@@ -62,6 +62,12 @@ constexpr double c_weld_distance = 1e-6;
 
 constexpr int c_max_weld_passes = 64;
 
+// Two offset lines that reach an edge closer together than this share of their distances from the vertex reach it at one point.
+constexpr float c_same_crossing = 1e-4f;
+
+// A plane and a line whose sine is below this do not meet.
+constexpr float c_least_crossing_sine = 1e-4f;
+
 constexpr std::size_t c_no_boundary = std::numeric_limits<std::size_t>::max();
 
 // Segments are clamped to this.
@@ -1121,6 +1127,83 @@ private:
         }
     }
 
+    // One unbeveled edge (vertex, far_vertex) between two beveled ones whose offset lines a (in the sector before it) and b
+    // (after it) reach it at two places: two boundary vertices (doc/erhe/geometry.md "Bevel corners"). a_across and b_across
+    // are the other offset lines of the two beveled edges. False: one vertex will do.
+    [[nodiscard]] auto place_planar_corner(
+        const GEO::index_t        vertex,
+        const GEO::index_t        far_vertex,
+        const Offset_line&        line_a,
+        const Offset_line&        a_across,
+        const Offset_line&        line_b,
+        const Offset_line&        b_across,
+        std::vector<std::size_t>& chain_a,
+        std::vector<std::size_t>& chain_b,
+        std::vector<std::size_t>& polygon
+    ) -> bool
+    {
+        const GEO::vec3f           axis    = get_axis(vertex, far_vertex);
+        const std::optional<float> param_a = axis_parameter(axis, line_a);
+        const std::optional<float> param_b = axis_parameter(axis, line_b);
+        if (!param_a.has_value() || !param_b.has_value()) {
+            return false;
+        }
+        const float a = param_a.value();
+        const float b = param_b.value();
+        if ((m_options.loop_slide && ((a * b) > 0.0f)) || (std::abs(a - b) <= (c_same_crossing * (std::abs(a) + std::abs(b))))) {
+            return false; // slides to the mean of the two, or they are one place
+        }
+        // Where the plane of one bevel (of its two offset lines) cuts the offset line of the other one, inside of that line's
+        // face: the end of the other bevel. The face then has the corner on the edge where the first bevel's line reaches it,
+        // which is further along the edge than its own line does, or between the vertex and there.
+        const GEO::vec3f normal_a = GEO::cross(line_a.direction, a_across.point - line_a.point);
+        const GEO::vec3f normal_b = GEO::cross(line_b.direction, b_across.point - line_b.point);
+        const auto get_cut = [&axis](const GEO::vec3f& normal, const Offset_line& line, const float parameter, const Offset_line& cut_line, const float cut_parameter) -> std::optional<GEO::vec3f> {
+            const float slope = GEO::dot(normal, cut_line.direction);
+            if (!(std::abs(slope) > (c_least_crossing_sine * GEO::length(normal))) || !((parameter > cut_parameter) || (parameter > 0.0f))) {
+                return std::nullopt;
+            }
+            const float t      = GEO::dot(normal, line.point - cut_line.point) / slope;
+            const float t_edge = GEO::dot((cut_parameter * axis) - cut_line.point, cut_line.direction);
+            const float reach  = GEO::length(cut_line.point) + std::abs(t_edge);
+            if (!std::isfinite(t) || !((t - t_edge) > (c_same_crossing * reach))) {
+                return std::nullopt;
+            }
+            return cut_line.point + (t * cut_line.direction);
+        };
+        // The bevel that reaches further along the edge cuts the end of the other one where it can, else the other way around.
+        const bool                      is_a_deep = (a > b);
+        const std::optional<GEO::vec3f> cut_b     = get_cut(normal_a, line_a, a, line_b, b);
+        const std::optional<GEO::vec3f> cut_a     = get_cut(normal_b, line_b, b, line_a, a);
+        const bool                      is_b_cut  = is_a_deep ? cut_b.has_value() : !cut_a.has_value();
+        const bool                      has_cut   = cut_a.has_value() || cut_b.has_value();
+        std::size_t                     on_edge   = 0;
+        std::size_t                     second    = 0;
+        bool                            is_in_b   = is_b_cut; // the face after the edge takes both
+        if (has_cut) {
+            on_edge = add_boundary_vertex(vertex, (is_b_cut ? a : b) * axis, far_vertex);
+            second  = add_boundary_vertex(vertex, is_b_cut ? cut_b.value() : cut_a.value(), GEO::NO_INDEX);
+        } else {
+            // No such cut in a face: each line's own place on the edge. The face of the nearer one has a straight corner at
+            // the other.
+            on_edge = add_boundary_vertex(vertex, std::max(a, b) * axis, far_vertex);
+            second  = add_boundary_vertex(vertex, std::min(a, b) * axis, far_vertex);
+            is_in_b = is_a_deep;
+        }
+        if (is_in_b) {
+            chain_a = {on_edge};
+            chain_b = {second, on_edge};
+            polygon.push_back(on_edge);
+            polygon.push_back(second);
+        } else {
+            chain_a = {on_edge, second};
+            chain_b = {on_edge};
+            polygon.push_back(second);
+            polygon.push_back(on_edge);
+        }
+        return true;
+    }
+
     // The boundary vertices of one bevel vertex (see the header), the chain
     // of every wedge and the vertex facet's vertices.
     void place_boundary_vertices(const GEO::index_t vertex, const Ring& ring)
@@ -1150,6 +1233,7 @@ private:
         }
         std::vector<std::vector<std::size_t>> chains(wedge_count);
         std::vector<std::size_t>              polygon;
+        const bool                            is_planar = (m_options.between == Bevel_between::planar);
 
         if (ring.closed && (beveled.size() == 1) && (wedge_count == 2)) {
             // The bevel ends in a straight crease: its full width here, and a point on the crease beyond.
@@ -1208,6 +1292,28 @@ private:
                 const Offset_line line_a = get_line(start, start);
                 const Offset_line line_b = get_line(end, end - 1);
                 const std::size_t middle = end - start - 1;
+                if (is_planar && (middle >= 2)) {
+                    // A vertex on every edge between, as where a bevel ends.
+                    std::size_t previous = add_on_edge_vertex(vertex, far_of(start + 1), line_a);
+                    chains[start % wedge_count] = {previous};
+                    polygon.push_back(previous);
+                    for (std::size_t j = start + 2; j < end; ++j) {
+                        const std::size_t on_edge = ((j + 1) == end)
+                            ? add_on_edge_vertex(vertex, far_of(j), line_b)
+                            : add_boundary_vertex(vertex, get_axis(vertex, far_of(j)), far_of(j));
+                        chains[(j - 1) % wedge_count] = {on_edge, previous};
+                        polygon.push_back(on_edge);
+                        previous = on_edge;
+                    }
+                    chains[(end - 1) % wedge_count] = {previous};
+                    continue;
+                }
+                if (is_planar && (middle == 1)) {
+                    const std::size_t before = ring.closed ? (start + wedge_count - 1) : (start - 1);
+                    if (place_planar_corner(vertex, far_of(start + 1), line_a, get_line(start, before), line_b, get_line(end, end), chains[start % wedge_count], chains[(start + 1) % wedge_count], polygon)) {
+                        continue;
+                    }
+                }
                 std::size_t boundary = 0;
                 bool        placed   = false;
                 if ((middle == 1) && m_options.loop_slide) {
@@ -1759,6 +1865,7 @@ private:
         // averaging every original corner at the vertex.
         std::vector<std::size_t>              polygon;
         std::vector<std::vector<std::size_t>> sides;
+        std::array<std::vector<std::size_t>, 2> sides_of_corner;
         for (const std::pair<const GEO::index_t, std::vector<std::size_t>>& entry : m_polygons) {
             const GEO::index_t vertex = entry.first;
             const Ring&        ring   = m_rings.at(vertex);
@@ -1797,6 +1904,31 @@ private:
                     add_vertex_facet(triangle);
                 }
                 continue;
+            }
+            if ((n >= 2) && (k == 3) && (m_options.between == Bevel_between::planar)) {
+                // Two profiles from one corner, which are in two planes: triangles between their samples.
+                bool is_done = false;
+                for (std::size_t i = 0; (i < 3) && !is_done; ++i) {
+                    std::vector<std::size_t>& side_a = sides_of_corner[0];
+                    std::vector<std::size_t>& side_b = sides_of_corner[1];
+                    get_profile(vertex, ring_polygon[i], ring_polygon[(i + 1) % 3], side_a);
+                    get_profile(vertex, ring_polygon[i], ring_polygon[(i + 2) % 3], side_b);
+                    if ((side_a.size() != (n + 1)) || (side_b.size() != (n + 1)) || get_profile_interior(vertex, ring_polygon[(i + 1) % 3], ring_polygon[(i + 2) % 3], interior)) {
+                        continue;
+                    }
+                    const std::size_t first[3] = {side_a[0], side_a[1], side_b[1]};
+                    add_vertex_facet(first);
+                    for (std::size_t j = 1; j < n; ++j) {
+                        const std::size_t outer[3] = {side_a[j], side_a[j + 1], side_b[j + 1]};
+                        const std::size_t inner[3] = {side_a[j], side_b[j + 1], side_b[j]};
+                        add_vertex_facet(outer);
+                        add_vertex_facet(inner);
+                    }
+                    is_done = true;
+                }
+                if (is_done) {
+                    continue;
+                }
             }
             bool cutoff = (n >= 2) && m_cutoff_vertices.contains(vertex);
             if (cutoff) {
@@ -1850,9 +1982,10 @@ private:
             if (m_rings.contains(other)) {
                 other = GEO::NO_INDEX;
                 for (const Boundary_vertex& candidate : m_boundary) {
-                    if ((candidate.bevel_vertex == boundary.edge_far_vertex) && (candidate.edge_far_vertex == boundary.bevel_vertex)) {
+                    // With two new vertices on the edge at one end, the one that the shortened edge ends at.
+                    if ((candidate.bevel_vertex == boundary.edge_far_vertex) && (candidate.edge_far_vertex == boundary.bevel_vertex) &&
+                        ((other == GEO::NO_INDEX) || (m_edit_mesh.find_edge(boundary.scratch_vertex, candidate.scratch_vertex) != GEO::NO_INDEX))) {
                         other = candidate.scratch_vertex;
-                        break;
                     }
                 }
             }

@@ -29,6 +29,7 @@ namespace {
 
 using namespace erhe::geometry;
 using namespace region_test;
+using erhe::geometry::operation::Bevel_between;
 using erhe::geometry::operation::Bevel_edges_options;
 using erhe::geometry::operation::Bevel_edges_result;
 
@@ -48,9 +49,17 @@ enum class End : unsigned int { bottom, top };
     return glm::dvec3{p.x, p.y, p.z};
 }
 
+// The upper end of a solid is its lower end scaled about a point: each side gets a slope of its own, and stays in a plane.
+class Taper
+{
+public:
+    double     scale {1.0};
+    glm::dvec2 center{0.0};
+};
+
 // The region in (x, -z), from y = 0 up to the height, as extrude_region of the geometry graph makes it: ends of convex
 // pieces, a quad for each edge, tags, and texture coordinates (x, z) on the ends.
-[[nodiscard]] auto make_solid(const Region_2d& region, const double height) -> Geometry_ptr
+[[nodiscard]] auto make_solid(const Region_2d& region, const double height, const Taper& taper = {}) -> Geometry_ptr
 {
     Geometry_ptr  geometry = std::make_unique<Geometry>("solid");
     GEO::Mesh&    mesh     = geometry->get_mesh();
@@ -62,7 +71,8 @@ enum class End : unsigned int { bottom, top };
     for (GEO::index_t i = 0; i < count; ++i) {
         const glm::dvec2 p = region_to_meters(region.get_points()[i]);
         set_pointf(mesh.vertices, i,         GEO::vec3f{static_cast<float>(p.x), 0.0f,                       static_cast<float>(-p.y)});
-        set_pointf(mesh.vertices, i + count, GEO::vec3f{static_cast<float>(p.x), static_cast<float>(height), static_cast<float>(-p.y)});
+        const glm::dvec2 q = taper.center + (taper.scale * (p - taper.center));
+        set_pointf(mesh.vertices, i + count, GEO::vec3f{static_cast<float>(q.x), static_cast<float>(height), static_cast<float>(-q.y)});
     }
     std::vector<GEO::index_t> bottom;
     std::vector<GEO::index_t> top;
@@ -445,4 +455,59 @@ TEST(BevelPlates, limit_of_random_plates)
     EXPECT_EQ(careful_count, 0);
     EXPECT_GT(upright_count, 150);
     EXPECT_LE(below_outline_count, 6); // 4; more without the choice of the chain end by the limit
+}
+
+// Plates whose sides slope, each by its own angle, and whose holes widen upward: at every vertex of an end the edges
+// of the end reach the sloped edge between them at two places (doc/erhe/geometry.md "Bevel corners").
+TEST(BevelPlates, tapered_plates)
+{
+    std::mt19937 random{31};
+    int          bevel_count = 0;
+    int          limit_count = 0;
+    std::size_t  sliver_count = 0; // where a hole is round, the two bevels of a vertex end almost at one place
+    const auto next = [&random](const double low, const double high) -> double { return low + ((high - low) * (static_cast<double>(random()) / 4294967296.0)); };
+    for (int i = 0; i < 40; ++i) {
+        const Region_2d    region   = make_random_plate(random);
+        const Taper        taper{.scale = next(0.7, 0.92), .center = glm::dvec2{next(-0.3, 0.3), next(-0.3, 0.3)}};
+        const Geometry_ptr solid    = make_solid(region, 0.4, taper);
+        const bool         has_hole = region.get_loops().size() > 1;
+        std::vector<std::pair<const char*, Selection_rule_ptr>> rules{
+            std::pair{"top", select_tag("top")}, std::pair{"outer rim", rule_outer_rim()}, std::pair{"bottom", select_tag("bottom")},
+            std::pair{"rim and uprights", select_either(rule_outer_rim(), rule_uprights())}, std::pair{"both ends", select_either(select_tag("top"), select_tag("bottom"))},
+            std::pair{"all", select_sharp(5.0, Edge_bend::both)}
+        };
+        if (has_hole) {
+            rules.push_back(std::pair{"hole", select_tag("hole")});
+        }
+        for (const auto& [name, rule] : rules) {
+            const std::set<Selection_edge> edges = select_edges(*solid, rule);
+            for (const bool loop_slide : {true, false}) {
+                const int segments = 1 + static_cast<int>(random() % 3);
+                SCOPED_TRACE(testing::Message{} << "plate " << i << ", " << name << ", slide " << loop_slide << ", segments " << segments);
+                const Bevel_edges_options options{.loop_slide = loop_slide, .segments = segments, .between = Bevel_between::planar};
+                const bevel_limit_test::Limit_check check = bevel_limit_test::check_limit(*solid, edges, options, bevel_limit_test::Vertex_facets::planar);
+                ASSERT_TRUE(check.has_limit);
+                EXPECT_EQ(check.problem, std::string{});
+                sliver_count += check.slivers;
+                ++limit_count;
+                if (!check.problem.empty()) {
+                    continue;
+                }
+                Bevel_edges_options some = options;
+                some.amount = std::min(0.02f, 0.5f * check.report.amount_limit);
+                Bevel_edges_result report;
+                const Geometry_ptr result = bevel(*solid, edges, some, report);
+                EXPECT_EQ(report.beveled_edges, edges.size());
+                EXPECT_EQ(describe_damage(*solid, *result), std::string{});
+                EXPECT_LT(get_largest_texcoord_error(*result), c_texcoord_epsilon);
+                if ((segments == 1) && !loop_slide) {
+                    EXPECT_LT(get_largest_width_error(*solid, edges, *result, report.edge_facets, static_cast<double>(some.amount)), 1.0e-5);
+                }
+                ++bevel_count;
+            }
+        }
+    }
+    EXPECT_GT(bevel_count, 450);
+    EXPECT_GT(limit_count, 450);
+    EXPECT_GT(sliver_count, 1000u);
 }

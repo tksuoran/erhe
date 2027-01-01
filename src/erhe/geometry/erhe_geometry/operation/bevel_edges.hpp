@@ -48,6 +48,9 @@ class Component_remap;
 //   (their meet when they intersect);
 // - an end span of an open fan (a mesh boundary edge at its end): where the
 //   offset line comes closest to the unbeveled edge next to the beveled one.
+// With Bevel_between::planar a span with unbeveled edges between has more than
+// one boundary vertex where one would leave the planes of its faces
+// (doc/erhe/geometry.md "Bevel corners").
 // A closed fan with a single beveled edge e_i gets a boundary vertex on each
 // of its other edges: on e_i+1 and e_i-1 where the offset lines come closest
 // to them, on every edge further around at the amount along the edge; the
@@ -137,6 +140,13 @@ enum class Bevel_overlap : unsigned int
     clamp = 1  // the limit, with the vertices that meet there welded
 };
 
+// The new vertices where unbeveled edges that are not flat lie between two beveled ones (doc/erhe/geometry.md "Bevel corners").
+enum class Bevel_between : unsigned int
+{
+    one_vertex = 0, // one vertex for the span: the faces between bend where it is on no line of them all
+    planar     = 1  // vertices on the edges between: every face stays in its plane
+};
+
 class Bevel_edges_options
 {
 public:
@@ -146,6 +156,7 @@ public:
     int               segments   {1};    // clamped to 1 .. 1000; 1 is the one segment bevel
     float             profile    {0.5f}; // clamped to 0 .. 1; see "Segments and profile" above
     Bevel_overlap     overlap    {Bevel_overlap::allow};
+    Bevel_between     between    {Bevel_between::one_vertex};
 };
 
 // What sets Bevel_edges_result::amount_limit.

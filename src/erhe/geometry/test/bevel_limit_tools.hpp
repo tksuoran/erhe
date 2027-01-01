@@ -9,6 +9,7 @@
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -111,7 +112,7 @@ using Edge_set = std::set<std::pair<GEO::index_t, GEO::index_t>>;
 
 // The first facet that is unsound, each against the way it faces in `reference` (the same bevel at a small amount, so the
 // same facets).
-[[nodiscard]] inline auto describe_unsound(const Geometry& reference, const Geometry& result) -> std::string
+[[nodiscard]] inline auto describe_unsound(const Geometry& reference, const Geometry& result, const std::set<GEO::index_t>& skipped = {}) -> std::string
 {
     const GEO::Mesh& mesh = result.get_mesh();
     if (mesh.facets.nb() != reference.get_mesh().facets.nb()) {
@@ -122,7 +123,7 @@ using Edge_set = std::set<std::pair<GEO::index_t, GEO::index_t>>;
             return "facet " + std::to_string(facet) + " has other corners than at a small amount";
         }
         const glm::dvec3 area = get_vector_area(get_facet_points(reference, facet));
-        if (!(glm::length(area) > 0.0)) {
+        if (!(glm::length(area) > 0.0) || skipped.contains(facet)) {
             continue;
         }
         const std::string problem = describe_unsound_facet(get_facet_points(result, facet), glm::normalize(area));
@@ -134,6 +135,51 @@ using Edge_set = std::set<std::pair<GEO::index_t, GEO::index_t>>;
 }
 
 enum class Closed : unsigned int { required, not_required };
+
+// A vertex facet of more than three corners is bent where they are in no plane: all: looked at as any facet; planar: only
+// those that are planar, and no slivers.
+enum class Vertex_facets : unsigned int { all, planar };
+
+// A triangle whose height is below this share of its longest side is a sliver.
+constexpr double c_sliver = 1.0e-3;
+
+// The vertex facets of a report whose corners are in no plane, and its slivers.
+[[nodiscard]] inline auto get_bent_vertex_facets(const Geometry& geometry, const Bevel_edges_result& report, std::size_t* const out_sliver_count = nullptr) -> std::set<GEO::index_t>
+{
+    std::set<GEO::index_t> bent;
+    std::size_t            sliver_count = 0;
+    for (const GEO::index_t facet : report.vertex_facets) {
+        const std::vector<glm::dvec3> points = get_facet_points(geometry, facet);
+        const glm::dvec3              area   = get_vector_area(points);
+        if (points.size() == 3) {
+            // A triangle between two bevels that end almost at one place is thinner than float positions can tell.
+            const double longest = std::max({glm::distance(points[0], points[1]), glm::distance(points[1], points[2]), glm::distance(points[2], points[0])});
+            if ((2.0 * glm::length(area)) < (c_sliver * longest * longest)) {
+                bent.insert(facet);
+                ++sliver_count;
+            }
+        }
+        if ((points.size() < 4) || !(glm::length(area) > 0.0)) {
+            continue;
+        }
+        const glm::dvec3 normal = glm::normalize(area);
+        double           low    = 0.0;
+        double           high   = 0.0;
+        double           size   = 0.0;
+        for (const glm::dvec3& p : points) {
+            low  = std::min(low,  glm::dot(p - points[0], normal));
+            high = std::max(high, glm::dot(p - points[0], normal));
+            size = std::max(size, glm::distance(p, points[0]));
+        }
+        if ((high - low) > (1.0e-3 * size)) {
+            bent.insert(facet);
+        }
+    }
+    if (out_sliver_count != nullptr) {
+        *out_sliver_count = sliver_count;
+    }
+    return bent;
+}
 
 [[nodiscard]] inline auto is_closed(const Geometry& geometry) -> bool
 {
@@ -227,13 +273,15 @@ public:
     bool               has_limit   {false};
     bool               is_careful  {false}; // sound at 1.01 of the limit too
     bool               is_unsound_at_start{false}; // a facet is unsound at any amount
+    std::size_t        bent_vertex_facets{0}; // left out with Vertex_facets::planar
+    std::size_t        slivers{0};            // left out too
     std::string        problem;             // empty: the limit is right from both sides, and the clamped mesh is good
     std::unique_ptr<Geometry> clamped;      // with Bevel_overlap::clamp above the limit
 };
 
 // The limit from both sides: sound at 0.99 of it, not at 1.01 (or is_careful), and with clamp a mesh without facets of no
 // area, closed as the source is, that is the same for every amount above.
-[[nodiscard]] inline auto check_limit(const Geometry& source, const Edge_set& edges, Bevel_edges_options options) -> Limit_check
+[[nodiscard]] inline auto check_limit(const Geometry& source, const Edge_set& edges, Bevel_edges_options options, const Vertex_facets vertex_facets = Vertex_facets::all) -> Limit_check
 {
     Limit_check check;
     const auto run = [&source, &edges, &options](const float amount, const Bevel_overlap overlap, Bevel_edges_result& report) -> std::unique_ptr<Geometry> {
@@ -260,19 +308,21 @@ public:
         check.problem = "the limit depends on the amount";
         return check;
     }
-    const std::string start_problem = describe_unsound(*reference, *reference);
+    const std::set<GEO::index_t> skipped = (vertex_facets == Vertex_facets::planar) ? get_bent_vertex_facets(*reference, report, &check.slivers) : std::set<GEO::index_t>{};
+    check.bent_vertex_facets = skipped.size() - check.slivers;
+    const std::string start_problem = describe_unsound(*reference, *reference, skipped);
     if (!start_problem.empty()) {
         check.is_unsound_at_start = true; // no matter of the limit
         check.problem             = "at 0.01 of the limit " + std::to_string(limit) + ": " + start_problem;
         return check;
     }
-    const std::string below_problem = describe_unsound(*reference, *below);
+    const std::string below_problem = describe_unsound(*reference, *below, skipped);
     if (!below_problem.empty()) {
         check.problem = "at 0.99 of the limit " + std::to_string(limit) + ": " + below_problem;
         return check;
     }
     const std::unique_ptr<Geometry> above = run(1.01f * limit, Bevel_overlap::allow, report);
-    check.is_careful = describe_unsound(*reference, *above).empty();
+    check.is_careful = describe_unsound(*reference, *above, skipped).empty();
 
     Bevel_edges_result clamped_report;
     check.clamped = run(1.5f * limit, Bevel_overlap::clamp, clamped_report);
