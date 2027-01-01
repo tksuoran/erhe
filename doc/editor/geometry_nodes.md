@@ -1337,6 +1337,32 @@ follows the names; a name no pin has refuses the file. A file without names
 has slots alone, as the groups embedded in a scene do
 (`make_geometry_group_file_text()`, `parse_geometry_group_file()`).
 
+### Demonstration graphs
+
+`res/editor/graphs/demo/` holds one group file per feature group, made to be
+read and edited. A `group` node with the path `res/editor/graphs/demo/<name>.json`
+loads one; its inputs have names, ranges and defaults, its mesh outputs go to
+Output nodes and its value outputs give the numbers it shows. An Output node
+publishes one mesh, so a scene that shows every mesh output with a material
+of its own has a Graph Mesh with an instance of the file for each.
+
+| File | Shows | Inputs | Outputs |
+|---|---|---|---|
+| `mesh_report.json` | a closed box beside a crate without its top, `mesh_measure` of both and `mesh_clearance` between them. A column beside each mesh is as high as its volume, over a plinth of 0.05 m, and a rod from the top edge of the box is as long as the clearance; while the meshes overlap the rod stands as a post. The crate's `mesh_measure` warns that the mesh is not closed, which is what the file shows. | `width`, `height`, `gap` (at 0 and below the meshes overlap), `lid` (closes the crate: its warning goes and its column rises) | `solid`, `crate`, `gauges`; `solid volume`, `crate volume`, `crate closed`, `clearance`, `overlap` |
+
+`scripts/graph_demo_author.py [name ...]` makes the files, as
+`scripts/kit_shape_author.py` makes the kit shapes: it builds each graph in the
+group editing of a headless editor and ends with Save As, so a file is the one
+the editor writes, and a repeated run gives the same bytes. `--check` writes
+nothing and fails when a file differs from what the script gives; `--image-dir`
+saves a picture of each canvas. The entries are in
+`scripts/graph_demo_authors/`, one module per file: `common.py` has the
+`Demo_author` (inputs, outputs, groups with a label and their further
+instances, over the `Shape_author` of the kit shapes) and the `Demo` and `Case`
+a module states its materials, camera and expected values with. A file that is
+edited in the editor gets its edit into its module too, as the check compares
+the two.
+
 ## Groups: reference
 
 ### Format
@@ -1704,6 +1730,15 @@ and Ctrl+G;
 round trip, skipped by a build without USD),
 out-of-range parameter abuse, output physics edge cases, and screenshot
 checkpoints. A new node type must gain its row in the sweep.
+
+`scripts/graph_demos_verify.py [name ...]` checks the demonstration graphs
+("Demonstration graphs") in one headless editor: each file is what its author
+gives (`--skip-author` leaves that out) and loads through a `group` node; for
+each `Case` of its module the value outputs, the named fields of the mesh
+reports and the warnings of every node, also inside the groups, are the stated
+ones, so a warning the case does not name fails; and an image of each case is
+saved to `logs/graph_demos/` below the editor's working directory
+(`<name>.png` for the first case, `<name>.<case>.png` for the others).
 
 `scripts/sdf_function_verify.py` covers the SDF function nodes with its own
 headless editor; `--only-nodes` adds every type of the "SDF Function" palette

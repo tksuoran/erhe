@@ -1,0 +1,1252 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Crate",
+                "links": [
+                    {
+                        "sink_node": 4,
+                        "sink_pin": "width",
+                        "sink_slot": 4,
+                        "source_node": 1,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 4,
+                        "sink_pin": "height",
+                        "sink_slot": 5,
+                        "source_node": 2,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "points",
+                        "sink_slot": 1,
+                        "source_node": 4,
+                        "source_pin": "points",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "lid",
+                        "sink_slot": 9,
+                        "source_node": 3,
+                        "source_pin": "bool",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "geometry",
+                        "sink_slot": 0,
+                        "source_node": 5,
+                        "source_pin": "geometry",
+                        "source_slot": 0
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "around": 1,
+                            "count": 1,
+                            "edges": "by_angle",
+                            "inputs": [
+                                {
+                                    "name": "lid",
+                                    "type": "bool",
+                                    "value": false
+                                }
+                            ],
+                            "map": "planar",
+                            "map_space": "part",
+                            "rows": [
+                                "0; 3; 2; 1",
+                                "0; 1; 5; 4",
+                                "1; 2; 6; 5",
+                                "2; 3; 7; 6",
+                                "3; 0; 4; 7",
+                                "if lid: 4; 5; 6; 7"
+                            ],
+                            "s_period": 0.0,
+                            "slot": 0,
+                            "t_period": 0.0
+                        },
+                        "type": "faces",
+                        "width": 300.0,
+                        "x": 740.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "description": "Size along X and Z",
+                            "max": 3.0,
+                            "min": 0.2,
+                            "name": "width",
+                            "order": 0,
+                            "type": "float",
+                            "unit": "m"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "description": "Size along Y",
+                            "max": 3.0,
+                            "min": 0.2,
+                            "name": "height",
+                            "order": 1,
+                            "type": "float",
+                            "unit": "m"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": false,
+                            "description": "Adds the top face, which closes the mesh",
+                            "name": "lid",
+                            "order": 2,
+                            "type": "bool"
+                        },
+                        "type": "group_input",
+                        "x": 340.0,
+                        "y": 470.0
+                    },
+                    {
+                        "parameters": {
+                            "around": 1,
+                            "count": 1,
+                            "inputs": [
+                                {
+                                    "name": "width",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "height",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "half = width / 2",
+                                "-half; 0; half",
+                                "half; 0; half",
+                                "half; 0; -half",
+                                "-half; 0; -half",
+                                "-half; height; half",
+                                "half; height; half",
+                                "half; height; -half",
+                                "-half; height; -half"
+                            ]
+                        },
+                        "type": "formula_points",
+                        "width": 300.0,
+                        "x": 340.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "hard_edge_angle": 50.0
+                        },
+                        "type": "part_to_geometry",
+                        "x": 1140.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "crate",
+                            "order": 0,
+                            "type": "geometry"
+                        },
+                        "type": "group_output",
+                        "x": 1480.0,
+                        "y": 0.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_96374f958baa84c4"
+        },
+        {
+            "asset": {
+                "label": "Column",
+                "links": [
+                    {
+                        "sink_node": 3,
+                        "sink_pin": "value",
+                        "sink_slot": 0,
+                        "source_node": 2,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 3,
+                        "source_pin": "top",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 4,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "in",
+                        "sink_slot": 0,
+                        "source_node": 4,
+                        "source_pin": "geometry",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "translation",
+                        "sink_slot": 1,
+                        "source_node": 1,
+                        "source_pin": "vec3",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "geometry",
+                        "sink_slot": 0,
+                        "source_node": 5,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.15000000596046448,
+                                1.0,
+                                0.15000000596046448
+                            ],
+                            "lo": [
+                                -0.15000000596046448,
+                                0.0,
+                                -0.15000000596046448
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "x",
+                            "map_mode": "upright",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 680.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": [
+                                0,
+                                0,
+                                0
+                            ],
+                            "description": "Center of the base",
+                            "name": "at",
+                            "order": 0,
+                            "type": "vec3"
+                        },
+                        "type": "group_input",
+                        "x": 1020.0,
+                        "y": 300.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "description": "Height over the plinth",
+                            "name": "value",
+                            "order": 1,
+                            "type": "float",
+                            "unit": "m"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "value",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "top = 0.05 + value"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 260.0,
+                        "x": 340.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "hard_edge_angle": 50.0
+                        },
+                        "type": "part_to_geometry",
+                        "x": 1020.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "rotation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rotation_mode": 0,
+                            "rotation_quaternion": [
+                                0.0,
+                                0.0,
+                                0.0,
+                                1.0
+                            ],
+                            "scale": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "translation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        "type": "transform",
+                        "x": 1360.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "column",
+                            "order": 0,
+                            "type": "geometry"
+                        },
+                        "type": "group_output",
+                        "x": 1700.0,
+                        "y": 0.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_423344ef7b3e4576"
+        },
+        {
+            "asset": {
+                "label": "Rod",
+                "links": [
+                    {
+                        "sink_node": 4,
+                        "sink_pin": "distance",
+                        "sink_slot": 0,
+                        "source_node": 2,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 4,
+                        "sink_pin": "overlap",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "bool",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low x",
+                        "sink_slot": 1,
+                        "source_node": 4,
+                        "source_pin": "low_x",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high x",
+                        "sink_slot": 4,
+                        "source_node": 4,
+                        "source_pin": "high_x",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 4,
+                        "source_pin": "high_y",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "in",
+                        "sink_slot": 0,
+                        "source_node": 5,
+                        "source_pin": "geometry",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "translation",
+                        "sink_slot": 1,
+                        "source_node": 1,
+                        "source_pin": "vec3",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 7,
+                        "sink_pin": "geometry",
+                        "sink_slot": 0,
+                        "source_node": 6,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.0,
+                                0.0,
+                                0.03999999910593033
+                            ],
+                            "lo": [
+                                0.0,
+                                -0.07999999821186066,
+                                -0.03999999910593033
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "x",
+                            "map_mode": "upright",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 750.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": [
+                                0,
+                                0,
+                                0
+                            ],
+                            "description": "Where the rod starts",
+                            "name": "at",
+                            "order": 0,
+                            "type": "vec3"
+                        },
+                        "type": "group_input",
+                        "x": 1090.0,
+                        "y": 300.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.5,
+                            "description": "Length along X",
+                            "name": "distance",
+                            "order": 1,
+                            "type": "float",
+                            "unit": "m"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": false,
+                            "description": "Makes the rod a post",
+                            "name": "overlap",
+                            "order": 2,
+                            "type": "bool"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "distance",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "overlap",
+                                    "type": "bool",
+                                    "value": false
+                                }
+                            ],
+                            "rows": [
+                                "low_x = select(overlap, -0.04, 0)",
+                                "high_x = select(overlap, 0.04, distance)",
+                                "high_y = select(overlap, 0.6, 0)"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 330.0,
+                        "x": 340.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "hard_edge_angle": 50.0
+                        },
+                        "type": "part_to_geometry",
+                        "x": 1090.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "rotation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rotation_mode": 0,
+                            "rotation_quaternion": [
+                                0.0,
+                                0.0,
+                                0.0,
+                                1.0
+                            ],
+                            "scale": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "translation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        "type": "transform",
+                        "x": 1430.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "rod",
+                            "order": 0,
+                            "type": "geometry"
+                        },
+                        "type": "group_output",
+                        "x": 1770.0,
+                        "y": 0.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_465599e4f72a57a6"
+        }
+    ],
+    "label": "Mesh report",
+    "links": [
+        {
+            "sink_node": 5,
+            "sink_pin": "width",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "height",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "gap",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "x size",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "z size",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "y size",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "translation",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "solid_at",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "width",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "height",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "lid",
+            "sink_slot": 2,
+            "source_node": 4,
+            "source_pin": "bool",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "crate",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "translation",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "crate_at",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "at",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "solid_column",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "value",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "volume",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "at",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "crate_column",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "value",
+            "sink_slot": 1,
+            "source_node": 10,
+            "source_pin": "volume",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "at",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "rod_at",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "distance",
+            "sink_slot": 1,
+            "source_node": 11,
+            "source_pin": "distance",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "overlap",
+            "sink_slot": 2,
+            "source_node": 11,
+            "source_pin": "overlap",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 12,
+            "source_pin": "column",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 14,
+            "source_pin": "rod",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 13,
+            "source_pin": "column",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 15,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "volume",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "volume",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "bool",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "closed",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 11,
+            "source_pin": "distance",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "bool",
+            "sink_slot": 0,
+            "source_node": 11,
+            "source_pin": "overlap",
+            "source_slot": 1
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "power": 1.0,
+                "size": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "subdivisions": [
+                    0,
+                    0,
+                    0
+                ]
+            },
+            "type": "mesh_box",
+            "x": 800.0,
+            "y": -760.0
+        },
+        {
+            "parameters": {
+                "default": 1.2,
+                "description": "Size of both meshes along X and Z",
+                "max": 3.0,
+                "min": 0.2,
+                "name": "width",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": -170.0
+        },
+        {
+            "parameters": {
+                "default": 0.8,
+                "description": "Size of both meshes along Y",
+                "max": 3.0,
+                "min": 0.2,
+                "name": "height",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.75,
+                "description": "Space between the meshes; at 0 and below they overlap",
+                "max": 4.0,
+                "min": -1.0,
+                "name": "gap",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 170.0
+        },
+        {
+            "parameters": {
+                "default": false,
+                "description": "Closes the crate: its report turns closed and its column rises",
+                "name": "lid",
+                "order": 3,
+                "type": "bool"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1020.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "width",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "gap",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "offset = (gap + width) / 2",
+                    "beside = offset + width / 2 + 0.5",
+                    "vec3 solid_at = -offset; height / 2; 0",
+                    "vec3 solid_column = -beside; 0; 0",
+                    "vec3 rod_at = -gap / 2; height; 0",
+                    "vec3 crate_column = beside; 0; 0",
+                    "vec3 crate_at = offset; 0; 0"
+                ]
+            },
+            "type": "formulas",
+            "width": 330.0,
+            "x": 340.0,
+            "y": -170.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 1240.0,
+            "y": -760.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "width",
+                            "type": "float"
+                        },
+                        {
+                            "name": "height",
+                            "type": "float"
+                        },
+                        {
+                            "name": "lid",
+                            "type": "bool"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "crate",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_96374f958baa84c4",
+            "x": 800.0,
+            "y": 960.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 1240.0,
+            "y": 960.0
+        },
+        {
+            "parameters": {},
+            "type": "mesh_measure",
+            "x": 1580.0,
+            "y": -640.0
+        },
+        {
+            "parameters": {},
+            "type": "mesh_measure",
+            "x": 1580.0,
+            "y": 1080.0
+        },
+        {
+            "parameters": {},
+            "type": "mesh_clearance",
+            "x": 1580.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        },
+                        {
+                            "name": "value",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "column",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_423344ef7b3e4576",
+            "x": 1920.0,
+            "y": -400.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        },
+                        {
+                            "name": "value",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "column",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_423344ef7b3e4576",
+            "x": 1920.0,
+            "y": 560.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        },
+                        {
+                            "name": "distance",
+                            "type": "float"
+                        },
+                        {
+                            "name": "overlap",
+                            "type": "bool"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "rod",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_465599e4f72a57a6",
+            "x": 1920.0,
+            "y": 150.0
+        },
+        {
+            "parameters": {},
+            "type": "join",
+            "x": 2260.0,
+            "y": 150.0
+        },
+        {
+            "parameters": {
+                "name": "solid",
+                "order": 0,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": -760.0
+        },
+        {
+            "parameters": {
+                "name": "crate",
+                "order": 1,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": 960.0
+        },
+        {
+            "parameters": {
+                "name": "gauges",
+                "order": 2,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": 150.0
+        },
+        {
+            "parameters": {
+                "name": "solid volume",
+                "order": 3,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": -590.0
+        },
+        {
+            "parameters": {
+                "name": "crate volume",
+                "order": 4,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": 1130.0
+        },
+        {
+            "parameters": {
+                "name": "crate closed",
+                "order": 5,
+                "type": "bool"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": 1300.0
+        },
+        {
+            "parameters": {
+                "name": "clearance",
+                "order": 6,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": -340.0
+        },
+        {
+            "parameters": {
+                "name": "overlap",
+                "order": 7,
+                "type": "bool"
+            },
+            "type": "group_output",
+            "x": 2600.0,
+            "y": -170.0
+        }
+    ],
+    "version": 1
+}

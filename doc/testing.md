@@ -244,7 +244,7 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/prepared_asset_verify.py`, `scripts/prepared_asset_bistro_verify.py`,
 `scripts/level_shape_render.py`, `scripts/foliage_wind_verify.py`, `scripts/terrain_verify.py`,
 `scripts/character_verify.py`, `scripts/physics_play_verify.py`, `scripts/animation_verify.py`, `scripts/sdf_function_verify.py`,
-`scripts/texture_graph_node_verify.py`, `scripts/texture_graph_smoke_test.py`) launch their headless editor through
+`scripts/texture_graph_node_verify.py`, `scripts/texture_graph_smoke_test.py`, `scripts/graph_demos_verify.py`) launch their headless editor through
 `prepared_asset_verify.Editor`.
 
 `scripts/save_overlap_verify.py` checks that a scene save holds every node
