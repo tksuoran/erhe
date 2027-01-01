@@ -1,6 +1,7 @@
 """The demonstration graphs scripts/graph_demo_author.py makes and scripts/graph_demos_verify.py checks, one module per file of
 res/editor/graphs/demo. A module's DEMO is its common.Demo."""
 
-from . import mesh_report
+from . import mesh_report, region_booleans, region_extrude_holes, region_offset_fillet
 
-DEMOS = {"mesh_report": mesh_report.DEMO}
+DEMOS = {"mesh_report": mesh_report.DEMO, "region_booleans": region_booleans.DEMO, "region_extrude_holes": region_extrude_holes.DEMO,
+         "region_offset_fillet": region_offset_fillet.DEMO}

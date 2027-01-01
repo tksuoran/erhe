@@ -23,6 +23,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   seam. **Tag Faces** adds your own, and the Geometry Spreadsheet lists them.
 - Geometry graph **Selections** say which faces or edges a node takes: **Select Tag**, **Normal**, **Slope**, **Sharp**, **Boundary**, **Between**,
   **Outline** and **All**, put together with **Select Combine**. **Tag Faces** takes one, and tags those faces alone.
+- Level kit shape **Wall with a row of windows** (`architecture.window_row`): as many windows as you ask for and the wall has room for, with flat
+  heads, rounded corners or round arches by one radius, and sill boards if you give them a depth.
+- Three more demonstration graphs to load in a Group node and change: `res/editor/graphs/demo/region_booleans.json`, `region_offset_fillet.json`
+  and `region_extrude_holes.json`.
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.

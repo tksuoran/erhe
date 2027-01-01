@@ -16,6 +16,9 @@ Each headless editor runs in a working directory with its own copy of the files 
   late  a drag with more pieces than a step has time for: a pile stands on the meshes that show in the end
   geometry  a shape made by geometry nodes (architecture.opening_wall): placed, saved, prepared and loaded; the opening moved in the
         graph; a geometry that is no part keeps the last good shape and names its node; the times of a drag
+  region  a shape made of a 2D region that is to be closed (architecture.window_row): placed at values within its ranges and at
+        all corners of them, which give no refused piece; as many windows as the length has room for; saved, prepared and loaded;
+        an open end in the graph gives no shape, names its node and leaves the pieces the last good one
   safe  what is not lost: the file of a deleted shape once the undo history is gone; the declaration a saved scene's records are of,
         when the editor ends without an exit; what holds a deleted or renamed shape
   preview  the inputs of an open graph have the defaults a piece gets at the lengths of the scene of the Level Kit window: after
@@ -23,7 +26,7 @@ Each headless editor runs in a working directory with its own copy of the files 
   home  the user's own shapes: New Shape, a copy, a kit of its own, taken ids, Save As, the next start, Delete and its undo; a scene
         without the files of its shapes; shipped files that are read-only and a directory that cannot be made
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-nested] [--only-late] [--only-geometry] [--only-safe] [--only-preview] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-nested] [--only-late] [--only-geometry] [--only-region] [--only-safe] [--only-preview] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -49,6 +52,7 @@ REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
 CODE_SHAPE, CODE_LABEL = "nature.rock", "Rock"  # made by code here: make_workdir() leaves its file out
 OPENING_WALL = "architecture.opening_wall"
+WINDOW_ROW = "architecture.window_row"
 GEAR = "machine.gear"
 MEMBER_TYPES = ("handle", "map_property", "detail_count")
 KIT_WINDOW = "Level Kit"
@@ -1179,6 +1183,76 @@ def run_geometry(exe, work, screenshot):
     check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
 
 
+def triangles_of(piece):
+    """The triangles of the body of a piece with a triangle mesh."""
+    return int(piece["physics"]["collision_shape"].split("triangles = ")[1].split(")")[0])
+
+
+def run_region(exe, work, screenshot):
+    """architecture.window_row: the face of a wall minus its windows, a 2D region, extruded; its shape_output asks for a closed mesh."""
+    workdir, _ = make_workdir(work, "region")
+    scene_path = os.path.join(work, "windows.gltf")
+    rows = {"three": {}, "round": {"length": 3.0, "windows": 2, "window_width": 0.9, "arch_radius": 0.45, "sill_depth": 0.04}, "flat": {"length": 6.0, "windows": 6, "window_width": 0.6, "arch_radius": 0.0},
+            "crowded": {"length": 2.0, "windows": 8}, "four": {"length": 2.0, "windows": 4}, "fewer": {"length": 2.0, "windows": 3}}
+    pieces = [{"shape": WINDOW_ROW, "name": name, "position": [8.0 * (i % 2) - 4.0, 0.0, -4.0 * (i // 2)], "parameters": values} for i, (name, values) in enumerate(rows.items())]
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = make_saved_scene(editor, pieces, scene_path)
+    placed = files.pieces_of(editor, scene)
+    names = tuple(rows)
+    check("the walls stand at their sizes", widths(editor, scene, names) == {"three": 4.0, "round": 3.0, "flat": 6.0, "crowded": 2.0, "four": 2.0, "fewer": 2.0} and heights(editor, scene, names) == dict.fromkeys(names, 3.0),
+          json.dumps(widths(editor, scene, names)))
+    depth = {name: round(placed[name]["world_aabb"]["max"][2] - placed[name]["world_aabb"]["min"][2], 4) for name in ("three", "round")}
+    check("a wall is as deep as its thickness, and sill boards stand out of its faces", depth == {"three": 0.25, "round": 0.33}, json.dumps(depth))
+    counts = {name: triangles_of(placed[name]) for name in names}
+    check("a wall has as many windows as its length has room for: eight asked for are four", counts["crowded"] == counts["four"] and counts["four"] > counts["fewer"] and counts["flat"] > 0, json.dumps(counts))
+    check("every piece has a body that keeps the windows open", all(placed[name]["collision"] == "triangle_mesh" and placed[name]["problem"] == "" for name in names), "")
+    exported = editor.export(scene)
+    check("the scene is prepared", exported.get("state") == "done" and editor.status(scene)["matches"], json.dumps(exported)[:300])
+    keys = set(pav.mesh_items(editor.status(scene)["prepared_asset"]))
+    if screenshot:
+        editor.call("capture_screenshot", {"path": os.path.abspath(screenshot)})
+    editor.stop()
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scene = editor.load(scene_path)
+    status = editor.status(scene)
+    check("a later session makes the same meshes: the prepared scene matches", status["matches"] and set(pav.mesh_items(status["prepared_asset"])) == keys and len(keys) >= 6, json.dumps(status.get("mismatch")))
+
+    # No value of the ranges gives a refused piece: every corner of them, but for the detail.
+    shape = shape_of(editor, scene, WINDOW_ROW)
+    ranges = [(parameter["name"], parameter["min"], parameter["max"]) for parameter in shape["parameters"] if "min" in parameter and parameter["name"] not in ("seed", "detail")]
+    corners = [{name: (high if (corner >> bit) & 1 else low) for bit, (name, low, high) in enumerate(ranges)} for corner in range(2 ** len(ranges))]
+    editor.call("create_scene")
+    editor.wait_idle()
+    sweep = editor.scene_names()[-1]
+    error = files.call_error(editor, "level_place_pieces", {"scene_name": sweep, "pieces": [
+        {"shape": WINDOW_ROW, "name": f"corner {i}", "position": [70.0 * (i % 16), 0.0, 40.0 * (i // 16)], "parameters": values} for i, values in enumerate(corners)]})
+    editor.wait_idle()
+    swept = files.pieces_of(editor, sweep)
+    refused = [piece["parameters_text"] for piece in swept.values() if piece["problem"] != "" or triangles_of(piece) == 0]
+    check(f"the {len(corners)} corners of its ranges are pieces", error == "" and len(ranges) == 9 and len(swept) == len(corners) and not refused, f"{error}; {len(swept)} pieces; {refused[:3]}")
+    most = max(triangles_of(piece) for piece in swept.values())
+    check("none of them has more triangles than the kit's ceiling", most <= 2000, str(most))
+    editor.close(sweep)
+
+    show_graph(editor, scene, WINDOW_ROW, zoom=0.4)
+    check("the shape asks for a closed mesh", session.output()["parameters"]["require_closed"] is True, "")
+    good = Everything(editor, session, (scene,), with_graph=False)
+    solid = session.nodes("extrude_region")[0]
+    session.set(solid, front_end="open")
+    editor.wait_idle()
+    message = problems(editor, scene).get(WINDOW_ROW, "")
+    marked = [node["type"] for node in session.graph()["nodes"] if any("not closed" in warning for warning in node.get("warnings", []))]
+    check("a wall without its front gives no shape: the message names the node and the open edges, and the pieces keep the last good one",
+          "not closed" in message and "boundary edges" in message and "shape_output" in marked and good == Everything(editor, session, (scene,), with_graph=False),
+          f"{message}; {marked}; {good.difference(Everything(editor, session, (scene,), with_graph=False))}")
+    step(editor, "undo")
+    check("its undo gives the shape back", WINDOW_ROW not in problems(editor, scene) and good == Everything(editor, session, (scene,), with_graph=False), good.difference(Everything(editor, session, (scene,), with_graph=False)))
+    editor.stop()
+    check("the editor ended without an error", editor.process.returncode == 0, str(editor.process.returncode))
+
+
 def catalog(editor, scene):
     return editor.call("level_get_kits", {"scene_name": scene, "shapes": []})
 
@@ -1835,7 +1909,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "nested": run_nested, "late": run_late, "geometry": run_geometry, "safe": run_safe, "preview": run_preview, "home": run_home}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "nested": run_nested, "late": run_late, "geometry": run_geometry, "region": run_region, "safe": run_safe, "preview": run_preview, "home": run_home}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()

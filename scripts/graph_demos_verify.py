@@ -160,7 +160,11 @@ class Demo_scene:
             for field, expected in fields.items():
                 check(f"{label}: the report of '{output}' has {field} {expected}", is_equal(report.get(field), expected), str(report.get(field)))
         for output in self.mesh_outputs:
-            check(f"{label}: '{output}' has facets", payloads[output].get("facet_count", 0) > 0, str(payloads[output].get("facet_count")))
+            facets = payloads[output].get("facet_count", 0)
+            if output in case.empty:
+                check(f"{label}: '{output}' has no facets, as the case means it", facets == 0, str(facets))
+            else:
+                check(f"{label}: '{output}' has facets", facets > 0, str(facets))
         # Inside the groups a warning has the names of the groups before it; a case names the node alone.
         warnings = sorted((path.split(" / ")[-1], text) for path, text in self.warnings())
         check(f"{label}: the warnings are the intended ones", warnings == sorted(case.warnings), str(warnings))

@@ -1525,6 +1525,9 @@ of its own has a Graph Mesh with an instance of the file for each.
 | File | Shows | Inputs | Outputs |
 |---|---|---|---|
 | `mesh_report.json` | a closed box beside a crate without its top, `mesh_measure` of both and `mesh_clearance` between them. A column beside each mesh is as high as its volume, over a plinth of 0.05 m, and a rod from the top edge of the box is as long as the clearance; while the meshes overlap the rod stands as a post. The crate's `mesh_measure` warns that the mesh is not closed, which is what the file shows. | `width`, `height`, `gap` (at 0 and below the meshes overlap), `lid` (closes the crate: its warning goes and its column rises) | `solid`, `crate`, `gauges`; `solid volume`, `crate volume`, `crate closed`, `clearance`, `overlap` |
+| `region_booleans.json` | a rounded rectangle `a` and a circle `b` that moves over it, and beside them their union, difference, intersection and xor from the same two regions, each a plate on the ground with its area. With the circle inside the rectangle the difference has a hole (genus 1) and equals the xor; with the two apart the intersection is an empty region, which `extrude_region` says, and that output has no mesh. | `radius`, `move x`, `move y` (the circle), `corner` (the rectangle's corner radius) | `a`, `b`, `union`, `difference`, `intersection`, `xor`; the area of each, such as `union area` |
+| `region_offset_fillet.json` | a star from a `formula_profile`, ten times. Far row: grown by `region_offset` with the joins `miter`, `round` and `bevel` (the star lies on the result), then its convex corners as fillets and as chamfers. Near row: shrunk with the three joins (the result lies on the star), then its concave corners. A miter limit below what a tip needs cuts the miters; a radius that the edges cannot hold leaves the corners sharp with the warning of `region_fillet`; a delta beyond the arms leaves nothing of the shrunk stars. | `points`, `inner` (the star), `delta`, `miter limit`, `radius` | `star`, `offsets`, `corners`; `star area`, `miter out area`, `round out area`, `round in area`, `fillet convex area`, `fillet concave area` |
+| `region_extrude_holes.json` | solids of regions: a plate with a row of holes by `extrude_region`, the same region as a block with a `taper`, a ring by a `lathe` of a rounded square off the axis and a tube with a bore by a `sweep` along a bent path of `formula_points`. Each mesh report is closed with the genus of its holes: the count of `holes` for the plate and the block, 1 for the ring and the tube. A taper at which the holes join (they are 0.2 m apart at the default radius) is refused with the taper that works. | `holes`, `hole radius`, `taper`, `wall` (of the tube and the ring), `bend` (of the tube) | `plate`, `block`, `ring`, `tube`; the volume of each, such as `plate volume` |
 
 `scripts/graph_demo_author.py [name ...]` makes the files, as
 `scripts/kit_shape_author.py` makes the kit shapes: it builds each graph in the
@@ -1534,8 +1537,15 @@ nothing and fails when a file differs from what the script gives; `--image-dir`
 saves a picture of each canvas. The entries are in
 `scripts/graph_demo_authors/`, one module per file: `common.py` has the
 `Demo_author` (inputs, outputs, groups with a label and their further
-instances, over the `Shape_author` of the kit shapes) and the `Demo` and `Case`
-a module states its materials, camera and expected values with. A file that is
+instances, the group `Plate` that lays a region on the ground with its area,
+over the `Shape_author` of the kit shapes) and the `Demo` and `Case`
+a module states its materials, camera and expected values with. A `Case` names
+the warnings it is meant to show and the mesh outputs it is meant to leave
+empty; `scripts/graph_demos_verify.py` fails on any other.
+
+A count of copies in a region, such as the holes of the plate, is made without a
+loop: one copy, then two and four by `region_transform` and a union, and an
+intersection with a rectangle as long as the copies that are asked for. A file that is
 edited in the editor gets its edit into its module too, as the check compares
 the two.
 

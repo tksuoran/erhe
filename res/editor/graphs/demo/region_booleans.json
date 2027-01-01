@@ -1,0 +1,987 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Plate",
+                "links": [
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "region",
+                        "sink_slot": 1,
+                        "source_node": 1,
+                        "source_pin": "region",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "front",
+                        "sink_slot": 2,
+                        "source_node": 2,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 4,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "in",
+                        "sink_slot": 0,
+                        "source_node": 4,
+                        "source_pin": "geometry",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "translation",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "vec3",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "geometry",
+                        "sink_slot": 0,
+                        "source_node": 4,
+                        "source_pin": "geometry",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 7,
+                        "sink_pin": "volume",
+                        "sink_slot": 0,
+                        "source_node": 6,
+                        "source_pin": "volume",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 7,
+                        "sink_pin": "top",
+                        "sink_slot": 1,
+                        "source_node": 2,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "geometry",
+                        "sink_slot": 0,
+                        "source_node": 5,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 9,
+                        "sink_pin": "float",
+                        "sink_slot": 0,
+                        "source_node": 7,
+                        "source_pin": "area",
+                        "source_slot": 0
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "axis": "z",
+                            "back": 0.0,
+                            "back_end": "closed",
+                            "back_slot": -1,
+                            "front": 0.5,
+                            "front_end": "closed",
+                            "front_slot": -1,
+                            "hole_slot": -1,
+                            "map": "around",
+                            "map_space": "part",
+                            "slot": 0,
+                            "taper": 0.0
+                        },
+                        "type": "extrude_region",
+                        "x": 340.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "description": "The outline of the plate",
+                            "name": "region",
+                            "order": 0,
+                            "type": "region"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.08,
+                            "description": "Height of the plate",
+                            "max": 1.0,
+                            "min": 0.01,
+                            "name": "top",
+                            "order": 1,
+                            "type": "float",
+                            "unit": "m"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": [
+                                0,
+                                0,
+                                0
+                            ],
+                            "description": "Where the origin of the region lies on the ground",
+                            "name": "at",
+                            "order": 2,
+                            "type": "vec3"
+                        },
+                        "type": "group_input",
+                        "x": 680.0,
+                        "y": 400.0
+                    },
+                    {
+                        "parameters": {
+                            "hard_edge_angle": 50.0
+                        },
+                        "type": "part_to_geometry",
+                        "x": 680.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "rotation": [
+                                -90.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rotation_mode": 0,
+                            "rotation_quaternion": [
+                                0.0,
+                                0.0,
+                                0.0,
+                                1.0
+                            ],
+                            "scale": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "translation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        "type": "transform",
+                        "x": 1020.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "mesh_measure",
+                        "x": 1020.0,
+                        "y": 400.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "volume",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "top",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "area = volume / top"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 260.0,
+                        "x": 1360.0,
+                        "y": 400.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "plate",
+                            "order": 0,
+                            "type": "geometry"
+                        },
+                        "type": "group_output",
+                        "x": 1360.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "area",
+                            "order": 1,
+                            "type": "float"
+                        },
+                        "type": "group_output",
+                        "x": 1700.0,
+                        "y": 400.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_572ef6fa7e2e77a3"
+        }
+    ],
+    "label": "Region booleans",
+    "links": [
+        {
+            "sink_node": 0,
+            "sink_pin": "corner radius",
+            "sink_slot": 2,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "radius",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "x",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 11,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 13,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 15,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "plate",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "plate",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "plate",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 12,
+            "source_pin": "plate",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 14,
+            "source_pin": "plate",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 16,
+            "source_pin": "plate",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "area",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "area",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "area",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 12,
+            "source_pin": "area",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 14,
+            "source_pin": "area",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 16,
+            "source_pin": "area",
+            "source_slot": 1
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "chord_error": 0.0010000000474974513,
+                "corner_radius": 0.0,
+                "edge_name": "a",
+                "size_x": 1.2000000476837158,
+                "size_y": 0.800000011920929
+            },
+            "type": "region_rectangle",
+            "x": 680.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.42,
+                "description": "Radius of the circle",
+                "max": 0.8,
+                "min": 0.1,
+                "name": "radius",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 660.0
+        },
+        {
+            "parameters": {
+                "default": 0.45,
+                "description": "The circle's center from that of the rectangle, along X",
+                "max": 1.6,
+                "min": -1.6,
+                "name": "move x",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 830.0
+        },
+        {
+            "parameters": {
+                "default": 0.25,
+                "description": "The circle's center from that of the rectangle, away from the viewer",
+                "max": 1.2,
+                "min": -1.2,
+                "name": "move y",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "default": 0.1,
+                "description": "Corner radius of the rectangle",
+                "max": 0.4,
+                "min": 0.0,
+                "name": "corner",
+                "order": 3,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "chord_error": 0.0010000000474974513,
+                "edge_name": "b",
+                "radius": 0.5
+            },
+            "type": "region_circle",
+            "x": 340.0,
+            "y": 660.0
+        },
+        {
+            "parameters": {
+                "mirror": "none",
+                "rotation": 0.0,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "x": 0.0,
+                "y": 0.0
+            },
+            "type": "region_transform",
+            "x": 680.0,
+            "y": 660.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "region",
+                            "type": "region"
+                        },
+                        {
+                            "name": "top",
+                            "type": "float"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "plate",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "area",
+                            "type": "float"
+                        }
+                    ]
+                },
+                "values": {
+                    "at": [
+                        -2.9,
+                        0,
+                        0
+                    ],
+                    "top": 0.06
+                }
+            },
+            "type": "geometry_group_572ef6fa7e2e77a3",
+            "x": 1480.0,
+            "y": -660.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "region",
+                            "type": "region"
+                        },
+                        {
+                            "name": "top",
+                            "type": "float"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "plate",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "area",
+                            "type": "float"
+                        }
+                    ]
+                },
+                "values": {
+                    "at": [
+                        -2.9,
+                        0,
+                        0
+                    ],
+                    "top": 0.08
+                }
+            },
+            "type": "geometry_group_572ef6fa7e2e77a3",
+            "x": 1480.0,
+            "y": -330.0
+        },
+        {
+            "parameters": {
+                "operation": "union"
+            },
+            "type": "region_boolean",
+            "x": 1080.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "region",
+                            "type": "region"
+                        },
+                        {
+                            "name": "top",
+                            "type": "float"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "plate",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "area",
+                            "type": "float"
+                        }
+                    ]
+                },
+                "values": {
+                    "at": [
+                        -0.1,
+                        0,
+                        -1.2
+                    ],
+                    "top": 0.08
+                }
+            },
+            "type": "geometry_group_572ef6fa7e2e77a3",
+            "x": 1480.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "operation": "difference"
+            },
+            "type": "region_boolean",
+            "x": 1080.0,
+            "y": 330.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "region",
+                            "type": "region"
+                        },
+                        {
+                            "name": "top",
+                            "type": "float"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "plate",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "area",
+                            "type": "float"
+                        }
+                    ]
+                },
+                "values": {
+                    "at": [
+                        2.7,
+                        0,
+                        -1.2
+                    ],
+                    "top": 0.08
+                }
+            },
+            "type": "geometry_group_572ef6fa7e2e77a3",
+            "x": 1480.0,
+            "y": 330.0
+        },
+        {
+            "parameters": {
+                "operation": "intersection"
+            },
+            "type": "region_boolean",
+            "x": 1080.0,
+            "y": 660.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "region",
+                            "type": "region"
+                        },
+                        {
+                            "name": "top",
+                            "type": "float"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "plate",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "area",
+                            "type": "float"
+                        }
+                    ]
+                },
+                "values": {
+                    "at": [
+                        -0.1,
+                        0,
+                        1.2
+                    ],
+                    "top": 0.08
+                }
+            },
+            "type": "geometry_group_572ef6fa7e2e77a3",
+            "x": 1480.0,
+            "y": 660.0
+        },
+        {
+            "parameters": {
+                "operation": "xor"
+            },
+            "type": "region_boolean",
+            "x": 1080.0,
+            "y": 990.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "region",
+                            "type": "region"
+                        },
+                        {
+                            "name": "top",
+                            "type": "float"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "plate",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "area",
+                            "type": "float"
+                        }
+                    ]
+                },
+                "values": {
+                    "at": [
+                        2.7,
+                        0,
+                        1.2
+                    ],
+                    "top": 0.08
+                }
+            },
+            "type": "geometry_group_572ef6fa7e2e77a3",
+            "x": 1480.0,
+            "y": 990.0
+        },
+        {
+            "parameters": {
+                "name": "a",
+                "order": 0,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 1880.0,
+            "y": -660.0
+        },
+        {
+            "parameters": {
+                "name": "b",
+                "order": 1,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 1880.0,
+            "y": -330.0
+        },
+        {
+            "parameters": {
+                "name": "union",
+                "order": 2,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 1880.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "difference",
+                "order": 3,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 1880.0,
+            "y": 330.0
+        },
+        {
+            "parameters": {
+                "name": "intersection",
+                "order": 4,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 1880.0,
+            "y": 660.0
+        },
+        {
+            "parameters": {
+                "name": "xor",
+                "order": 5,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 1880.0,
+            "y": 990.0
+        },
+        {
+            "parameters": {
+                "name": "a area",
+                "order": 6,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2220.0,
+            "y": -660.0
+        },
+        {
+            "parameters": {
+                "name": "b area",
+                "order": 7,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2220.0,
+            "y": -330.0
+        },
+        {
+            "parameters": {
+                "name": "union area",
+                "order": 8,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2220.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "difference area",
+                "order": 9,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2220.0,
+            "y": 330.0
+        },
+        {
+            "parameters": {
+                "name": "intersection area",
+                "order": 10,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2220.0,
+            "y": 660.0
+        },
+        {
+            "parameters": {
+                "name": "xor area",
+                "order": 11,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2220.0,
+            "y": 990.0
+        }
+    ],
+    "version": 1
+}

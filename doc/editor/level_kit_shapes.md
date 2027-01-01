@@ -57,7 +57,9 @@ the ceiling at its range maxima.
   its rows of slits (as many of `slit_rows` as fit between the cut's head,
   from `opening_height`, and the corbels or the top floor, from `height`),
   and its front slits and the wall rings' plan corners (those the doorway's
-  jambs leave room for, from `opening_width` and `width`). The bridge deck,
+  jambs leave room for, from `opening_width` and `width`). The window row
+  takes its windows from `windows` and `length`, and the points of a window
+  from `arch_radius` (none, a corner, a round arch). The bridge deck,
   buttress, log, shell and blocky tree draw integers only to choose places
   (a side, a face), never a count.
 - Slots at every form: a shape of the prop, ruin, traversal, harbour, light,
@@ -557,7 +559,8 @@ The shapes with detail counts scale their `segments`: `basic.cylinder`,
 `prop.barrel`, `prop.pot`, `prop.cart`, `prop.well`, `harbour.pier`,
 `harbour.mooring`, `harbour.buoy`, `harbour.lighthouse`, `light.lamp_post`,
 `industrial.pipe`, `industrial.tank`, `ruin.broken_pillar` and
-`ruin.broken_arch`. The vegetation scales counts of its own:
+`ruin.broken_arch`. `architecture.window_row` scales the edges of its arches
+("Window row"). The vegetation scales counts of its own:
 
 - `nature.palm` and `nature.palm_clump` (and the trunk sides, `segments`,
   of the palm): a feather frond's steps follow the factor; from 5/3 of the
@@ -1861,6 +1864,71 @@ Derive ranges: `length` 2 - 6 modules (step 1), `wall` 0.2 - 0.5 m (0.05),
 At the defaults it has 92 triangles (budget 100); the most is 236 (a round head
 of 48 segments). Built from
 `res/editor/kit_shapes/architecture.tunnel.json`.
+
+### Window row
+
+`architecture.window_row` is `architecture.wall` with a row of windows at even
+distances, each with a flat head, rounded upper corners or a round arch. It has
+no C++ shape: its mesh is a 2D region, the face of the wall minus the windows,
+extruded (`doc/editor/geometry_nodes.md` "Regions", "Solids from regions"), and
+its `shape_output` asks for a closed mesh (`require_closed`). Parameters
+`length` (4 modules, 1 - 64 m), `height` (1 wall height, 1 - 32 m), `thickness`
+(0.25 m, 0.05 - 4), `windows` (3, 1 - 8), `window_width` (0.7 m, 0.3 - 8),
+`window_height` (the clear height from the sill to the crown, 1.4 m, 0.3 - 16),
+`sill_height` (0.9 m, 0.1 - 16), `arch_radius` (the radius of the two upper
+corners of a window, 0.35 m, 0 - 4), `sill_depth` (0 m, 0 - 0.3; not derivable)
+and `seed` (draws nothing); slots `wall` and `trim` (the reveals and the sill
+boards); the wall's six connectors (start, end, base, top, front, back); a
+triangle mesh body, so the windows stay open; mirror planes x and z; smooth
+shading with a hard edge angle of 40 degrees, so an arch shades round and a
+corner is sharp; tags `obstacle`, `wall`, `window` and `tiles`.
+Handles: faces of `length` (x) and `height` (+y); lines of `thickness` (z, over
+the windows near an end, +z at the start and -z at the end; lines, as sill
+boards widen the bounds) and, on the front face at the middle of the wall, of
+`sill_height` (+y) and `window_height` (+y, from the sill up). The widths, the count and the radius have none: a window is at the
+middle of the wall at an odd count alone.
+
+- No value in the ranges is refused; the wall decides what it has room for:
+  - `windows` is at most the whole number of bays of 0.45 m in `length`, a bay
+    being `length` divided by the count.
+  - A window is at the middle of its bay and at most the bay less 0.15 m wide.
+    So two windows have a pier of 0.15 m or more between them, and an end of
+    the wall half of it: walls joined end to end have one rhythm.
+  - The sill is at most 0.45 m under the top, and the crown 0.15 m or more.
+  - The radius is at most half the width and 0.05 m less than the height of
+    the window. Under 0.02 m it is none (a flat head), and within 0.01 m of
+    half the width it is half the width (a round arch): a wall of 64 m cannot
+    tell an arc or a flat of a millimetre from a point, and such a mesh is
+    refused.
+- The windows: one `region_rectangle` twice as high as a window with the corner
+  radius, about the sill; two, four and eight of it a bay apart by
+  `region_transform` and unions; the intersection with a rectangle as long as
+  the wall from the sill up, which keeps the count and the upper halves; the
+  face minus that. `extrude_region` makes the solid with `hole_slot` `trim`.
+- An arch has 8 edges to a quarter turn, by the chord error of the rectangle;
+  the detail makes them 4 to 16 (`detail`, a count of the shape's own). The
+  region halves an arc until the error is met, so the counts are 4, 8 and 16.
+- With a `sill_depth` of 0.005 m or more each window has a board of slot
+  `trim`, a closed part of its own: 0.06 m high with its top at the sill,
+  0.04 m wider than the window to each side, through the wall and that far out
+  of both faces. The opening then starts 0.02 m lower, inside the board.
+- Seam sides -x, +x, -y and +y of a wall without boards, so it joins plain
+  walls end to end and carries what a wall carries. With boards the bounds are
+  wider than the ends and the top, and it has no seam side.
+- Texture coordinates are those of `extrude_region`: the faces map by x and y
+  in meters, and a reveal around its own outline.
+
+Derive ranges: `length` 2 - 6 modules (step 0.5), `height` 0.85 - 1.25 wall
+heights, `thickness` 0.15 - 0.4 m, `window_width` 0.5 - 0.9 m, `window_height`
+1.1 - 1.6 m, `sill_height` 0.7 - 1.0 m, `arch_radius` 0 - 0.45 m (step 0.05
+each), `windows` 2 - 4. No parameter is in the default mask.
+
+At the defaults it has 252 triangles; the most at the default detail is 780
+(eight round arches with boards) and 1292 at the full detail. Built from
+`res/editor/kit_shapes/architecture.window_row.json`, which
+`scripts/kit_shape_author.py architecture.window_row` makes;
+`scripts/kit_shape_graph_verify.py --only-region` places it at the corners of
+its ranges.
 
 ## Nature kit
 

@@ -264,7 +264,9 @@ A drag step with blocks (Debug, median): 0.9 ms with one piece, 4.5 ms with 500
 of one size and 4.4 ms with 500 sizes; after the release all are final in
 0.08 s and 1.9 s.
 
-`scripts/kit_shape_graph_verify.py` checks this in the headless editor.
+`scripts/kit_shape_graph_verify.py` checks this in the headless editor. Its
+groups `geometry` and `region` are of the two shapes without a C++ original:
+one made by geometry nodes, one by region nodes.
 
 ## New, copied and deleted shapes
 
@@ -390,7 +392,7 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
-are the files with a C++ shape; `architecture.opening_wall` is a file without one. Block, floor slab, wall, wedge and
+are the files with a C++ shape; `architecture.opening_wall` and `architecture.window_row` are files without one. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
 a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike).
 The file runs its graph once at a step. The stone lantern, the arch and the tower are measured so; the other rows are of
@@ -621,3 +623,9 @@ the rest is the preview of a mesh of that size, the same for the C++ shape.
 `architecture.opening_wall`, a wall with an opening at any place, has no C++
 original. Its step takes 5.6 ms with one piece and 10.8 ms with 500 sizes, most
 of it in its two booleans.
+
+`architecture.window_row`, a wall with a row of windows, has no C++ original
+either (`doc/editor/level_kit_shapes.md` "Window row"). It is made of region
+nodes and asks for a closed mesh. A file without a C++ shape has its values in
+`GRAPH_SHAPES` of `scripts/kit_shape_files_verify.py`, for `--compare-editor`,
+and its rows in `src/editor/level/test/kit_shape_rows_graph.cpp`.

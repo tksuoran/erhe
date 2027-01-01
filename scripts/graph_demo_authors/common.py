@@ -18,8 +18,10 @@ class Demo_author(Shape_author):
         self.output_count = 0
 
     def value(self, position, name, type_name, default, description, range_=None, unit=None):
-        """An input of the group with its default; range_ is (min, max) of a number."""
-        fields = {"name": name, "type": type_name, "default": default, "description": description}
+        """An input of the group with its default, None for a type that has none; range_ is (min, max) of a number."""
+        fields = {"name": name, "type": type_name, "description": description}
+        if default is not None:
+            fields["default"] = default
         if range_ is not None:
             fields["min"], fields["max"] = range_
         if unit is not None:
@@ -66,6 +68,39 @@ class Demo_author(Shape_author):
         entry = next(node for node in self.nodes() if node["id"] == group.node)["group"]["entry"]
         return self.add(entry, position)
 
+    def plate_group(self, position):
+        """The group Plate: a region as a plate that lies on the ground at the input `at`, its top at the height `top`, with its
+        area. y of the region is away from the viewer, -Z. Set `at` and `top` of each instance by its values."""
+        with self.group(position, "Plate", "extrude_region") as plate:
+            region = self.value((0, 0), "region", "region", None, "The outline of the plate")
+            top = self.value((0, 170), "top", "float", 0.08, "Height of the plate", (0.01, 1.0), "m")
+            at = self.value((2 * COLUMN, 400), "at", "vec3", [0.0, 0.0, 0.0], "Where the origin of the region lies on the ground")
+            self.place(plate.first, (COLUMN, 0), axis="z", back=0.0)
+            self.link(region, plate.first, "region")
+            self.link(top, plate.first, "front")
+            mesh = self.add("part_to_geometry", (2 * COLUMN, 0))
+            self.link(plate.first, mesh, "part")
+            laid = self.add("transform", (3 * COLUMN, 0), rotation=[-90.0, 0.0, 0.0])
+            self.link(mesh, laid, "in")
+            self.link(at, laid, "translation")
+            measure = self.add("mesh_measure", (3 * COLUMN, 400))
+            self.link(mesh, measure, "geometry")
+            area = self.formulas((4 * COLUMN, 400), {"volume": (measure, "volume"), "top": top}, ["area = volume / top"], width=260)
+            self.result((4 * COLUMN, 0), "plate", "geometry", laid)
+            self.result((5 * COLUMN, 400), "area", "float", area["area"])
+        return plate
+
+    def plate(self, position, group, region, at, top):
+        """A plate of the region: the node of plate_group() itself where it has no region yet, else another instance of it."""
+        if not hasattr(group, "used"):
+            group.used, node = True, group.node
+            self.placed[node] = position
+        else:
+            node = self.instance(position, group)
+        self.set(node, values={"at": [float(value) for value in at], "top": float(top)})
+        self.link(region, node, "region")
+        return node
+
     def join(self, position, *sources):
         node = self.add("join", position)
         for source in sources:
@@ -77,10 +112,11 @@ class Case:
     """Values of inputs of a demonstration graph and what it then gives, for scripts/graph_demos_verify.py. values is
     {input: value}; an input left out has its default. outputs is {value output: value}, reports {mesh output: the fields of its
     mesh report that are checked, None in a list for a number that is not}, and warnings the (node name, text) of every warning the case is meant to show, among all nodes
-    of the graph and of the groups in it. Every case gets an image; that of the first one is the image of the demonstration."""
+    of the graph and of the groups in it. empty names the mesh outputs that are meant to have no facets in the case. Every case gets an
+    image; that of the first one is the image of the demonstration."""
 
-    def __init__(self, label, values, outputs, reports, warnings=()):
-        self.label, self.values, self.outputs, self.reports, self.warnings = label, values, outputs, reports, list(warnings)
+    def __init__(self, label, values, outputs, reports, warnings=(), empty=()):
+        self.label, self.values, self.outputs, self.reports, self.warnings, self.empty = label, values, outputs, reports, list(warnings), tuple(empty)
 
 
 class Demo:

@@ -4089,4 +4089,128 @@ def author_column(editor):
     return shape
 
 
-AUTHORS = {"architecture.column": author_column, "architecture.tower": author_tower, "architecture.tunnel": author_tunnel, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+def author_window_row(editor):
+    shape = Shape_author(editor, "Wall with a row of windows", part="extrude_region")
+    shape.image_zoom = 0.4
+    length = shape.length((0, 0), "length", "Size along X", 4.0, (1.0, 64.0), (2.0, 6.0, 0.5))
+    height = shape.length((0, 260), "height", "Size along Y", 1.0, (1.0, 32.0), (0.85, 1.25, 0.05), scale="wall_heights")
+    thickness = shape.length((0, 520), "thickness", "Size along Z", 0.25, (0.05, 4.0), (0.15, 0.4, 0.05), scale="meters")
+    windows = shape.seeded_int((0, 780), "windows", "Windows along the wall, as many of them as the length has room for", 3, (1, 8), (2, 4))
+    window_width = shape.length((0, 1040), "window_width", "Clear width of a window", 0.7, (0.3, 8.0), (0.5, 0.9, 0.05), scale="meters")
+    window_height = shape.length((0, 1300), "window_height", "Clear height of a window from its sill to its crown", 1.4, (0.3, 16.0), (1.1, 1.6, 0.05), scale="meters")
+    sill_height = shape.length((0, 1560), "sill_height", "Height of the sills above the base", 0.9, (0.1, 16.0), (0.7, 1.0, 0.05), scale="meters")
+    arch_radius = shape.length((0, 1820), "arch_radius", "Radius of the upper corners of a window: 0 is a flat head, half the width a round arch", 0.35, (0.0, 4.0),
+                               (0.0, 0.45, 0.05), scale="meters")
+    # No value of a seed: a wall with boards is wider than its ends, and is no seam side there.
+    sill_depth = shape.input((0, 2080), name="sill_depth", type="float", default=0.0, unit="m", min=0.0, max=0.3, default_scale="meters",
+                             description="How far a sill board under each window stands out of the faces; 0 is a wall without them, whose ends, top and bottom are seam sides")
+    shape.seed((-300, 0))
+    arc = shape.add("detail", (0, 2340), own=8, least=4, most=16)  # edges of a quarter turn of an arch
+
+    # What the wall has room for decides: every window keeps a pier of 0.15 m to the next one, half of it to an end of the wall, so
+    # walls in a row have one rhythm, and 0.15 m of wall over its crown. A radius is none, a corner of its own, or the round arch:
+    # never an arc or a flat of a millimetre, which a long wall could not tell from a point.
+    sizes = shape.formulas((340, 0), {"length": length, "height": height, "thickness": thickness, "windows": ("int", windows), "window_width": window_width,
+                                      "window_height": window_height, "sill_height": sill_height, "arch_radius": arch_radius, "sill_depth": sill_depth,
+                                      "arc": ("int", (arc, "count"))}, [
+        "int count = clamp(windows, 1, max(1, floor(length / 0.45)))",
+        "bay = length / count",
+        "width = min(window_width, bay - 0.15)",
+        "sill = min(sill_height, height - 0.45)",
+        "tall = min(window_height, height - sill - 0.15)",
+        "fits = min(arch_radius, min(width / 2, tall - 0.05))",
+        "radius = select(lt(fits, 0.02), 0, select(gt(fits, width / 2 - 0.01), width / 2, fits))",
+        "chord = max(1.05 * radius * (1 - cos(pi / (4 * arc))), 0.00001)",
+        "first = -bay * (count - 1) / 2",                      # the middle of the first window
+        "twice_tall = 2 * tall",                               # the window is the upper half of a rounded rectangle about its sill
+        "two_bays = 2 * bay",
+        "four_bays = 4 * bay",
+        "bool boards = ge(sill_depth, 0.005)",
+        "bool plain = not(boards)",
+        "int board_count = select(boards, count, 0)",
+        "foot = sill - select(boards, 0.02, 0)",               # the opening's lower edge: inside the board
+        "over = height - foot",
+        "clip_at = (height + foot) / 2",
+        "middle = height / 2",
+        "half_length = length / 2",
+        "start = -half_length",
+        "front = thickness / 2",
+        "behind = -front"
+    ], width=560)
+
+    # One window, then two, four and eight of them a bay apart.
+    window = shape.part_node("region_rectangle", (1000, 600), {"size x": sizes["width"], "size y": sizes["twice_tall"], "corner radius": sizes["radius"],
+                                                               "chord error": sizes["chord"]})
+    row = shape.part_node("region_transform", (1340, 600), {"region": window, "x": sizes["first"], "y": sizes["sill"]})
+    for n, step in enumerate(("bay", "two_bays", "four_bays")):
+        moved = shape.part_node("region_transform", (1680 + 680 * n, 1000), {"region": row, "x": sizes[step]})
+        if n == 2:
+            break
+        row = shape.part_node("region_boolean", (2020 + 680 * n, 600), {"a": row, "b": moved}, operation="union")
+
+    # The wall's length keeps the windows it has room for, and the height from the sills up their upper halves.
+    kept = shape.part_node("region_rectangle", (2700, 200), {"size x": length, "size y": sizes["over"]})
+    kept_at = shape.part_node("region_transform", (3040, 200), {"region": kept, "y": sizes["clip_at"]})
+    openings = shape.add("region_boolean", (3380, 600), operation="intersection")
+    shape.link(kept_at, openings, "a")
+    for source in (row, moved):
+        shape.link(source, openings, "b")
+    face = shape.part_node("region_rectangle", (3040, -200), {"size x": length, "size y": height})
+    face_at = shape.part_node("region_transform", (3380, -200), {"region": face, "y": sizes["middle"]})
+    wall = shape.add("region_boolean", (3720, 200), operation="difference")
+    shape.link(face_at, wall, "a")
+    shape.link(openings, wall, "b")
+    shape.part_node("extrude_region", (4060, 200), {"region": wall, "front": sizes["front"], "back": sizes["behind"]}, node=shape.part, hole_slot=1)
+
+    # A board under each window, through the wall and out of both faces.
+    with shape.for_each((4060, 1000), "Sill boards", "box", sizes["board_count"], **sizes.take("first", "bay", "width", "sill", "front"), depth=sill_depth) as each:
+        at = each.formulas([
+            "x = first + bay * i",
+            "left = x - width / 2 - 0.04",
+            "right = x + width / 2 + 0.04",
+            "low = sill - 0.06",
+            "out = front + depth",
+            "back = -out"
+        ], width=420)
+        shape.box((1000, 340), (at["left"], at["low"], at["back"]), (at["right"], each.inputs["sill"], at["out"]), node=each.part, map_mode="along", map_axis="x", slot=1)
+        shape.placed[each.output] = (1340, 340)
+    boards = each.node
+
+    output = shape.shape_output(
+        (5100, 200), (4760, 200), shape.part,
+        id="architecture.window_row", kit="architecture", display_name="Wall with a row of windows",
+        description="Wall along X with a row of windows at even distances, made as a 2D region: the face of the wall minus the windows, "
+                    "extruded. A window has a flat head, rounded upper corners or a round arch, by its radius, and a sill board if "
+                    "asked for. The ends keep half a pier, so walls in a row have one rhythm; ends, top and bottom meet plain walls.",
+        tags=["obstacle", "wall", "window", "tiles", "size:4x1"], material_slots=["wall", "trim"], collision="triangle_mesh",
+        hard_edge_angle=40.0, default_shading="smooth", require_closed=True,
+        mirror_planes=["x", "z"]
+    )
+    for side in ("-x", "+x", "-y", "+y"):
+        shape.link(sizes["plain"], output, f"seam {side}")
+    shape.show_parts(boards)
+    run = {"types": ["generic", "wall"]}
+    x, y = 4420, 1000
+    connectors = {
+        "start": shape.connector((x, y), "start", SIDES["-x"], at=("x", sizes["start"]), **run),
+        "end":   shape.connector((x, y + 210), "end", SIDES["+x"], at=("x", sizes["half_length"]), **run),
+        "base":  shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0), types=["wall-floor"]),
+        "top":   shape.connector((x, y + 630), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height), types=["generic", "rail"], rail_end="host")
+    }
+    shape.connector((x, y + 840), "front", SIDES["+z"], at=("z", sizes["front"]))
+    shape.connector((x, y + 1050), "back", SIDES["-z"], at=("z", sizes["behind"]))
+    wall_supplies(shape, connectors, length, height, thickness)
+    wall_properties(shape, length, height, thickness)
+
+    for side in ("+x", "-x"):
+        shape.handle(length, side)
+    shape.handle(height, "+y", "from_base")
+    # Lines, as sill boards widen the bounds beyond the thickness: over the windows near an end, apart from the other grips.
+    for side, along in (("+z", 0.06), ("-z", 0.94)):
+        shape.handle(thickness, side, kind="line", at=(along, 0.95, 0.5))
+    shape.from_base_handle(sill_height, "+y", at=(0.5, 0.5, (0.5, thickness)))
+    shape.from_base_handle(window_height, "+y", at=(0.5, 0.5, (0.5, thickness)), starts_at=sill_height)
+    return shape
+
+
+AUTHORS = {"architecture.column": author_column, "architecture.tower": author_tower, "architecture.tunnel": author_tunnel, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.window_row": author_window_row, "architecture.timber_bay": author_timber_bay}

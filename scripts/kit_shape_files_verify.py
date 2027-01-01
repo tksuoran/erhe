@@ -684,7 +684,9 @@ SWITCH_SHAPES = [
 NEAR_SHAPES = {entry.shape for entry in SWITCH_SHAPES if entry.near}
 # Files without a code shape to compare with; the values of their pieces under --compare-editor.
 GRAPH_SHAPES = {
-    "architecture.opening_wall": [{}, {"length": 6.0, "opening_x": -1.5, "sill_height": 0.0, "opening_height": 0.9}, {"seed": 17, "derive": ["length", "height", "thickness", "opening_width", "opening_x"]}]
+    "architecture.opening_wall": [{}, {"length": 6.0, "opening_x": -1.5, "sill_height": 0.0, "opening_height": 0.9}, {"seed": 17, "derive": ["length", "height", "thickness", "opening_width", "opening_x"]}],
+    "architecture.window_row": [{}, {"length": 6.0, "windows": 5, "window_width": 0.8, "arch_radius": 0.0}, {"length": 3.0, "windows": 8, "arch_radius": 0.15, "sill_depth": 0.04, "detail": 1.0},
+                                {"seed": 17, "derive": ["length", "height", "thickness", "windows", "window_width", "window_height", "sill_height", "arch_radius"]}]
 }
 
 
