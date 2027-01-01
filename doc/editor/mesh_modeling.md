@@ -198,7 +198,9 @@ The extrude modes of the transform tool are no modal tool of this page
 (`doc/editor/transform.md` "Live vertex writes",
 `doc/editor/mesh_component_selection.md`): they build the side faces once
 with `detach_facets_with_walls()` and move the new vertices with the gizmo
-(`doc/erhe/geometry.md` "Extruding facets"). The drag keeps the topology, so
+(`doc/erhe/geometry.md` "Extruding facets"). A vertex that faces outside the
+selection use too stays with them, also where two parts touch in that vertex
+alone and every face of one of them there is selected. The drag keeps the topology, so
 the distance has no limit here: past the room of the faces
 (`doc/erhe/geometry.md` "Extrude limit") they fold, and a face moved into
 the mesh goes through its far side. The Extrude Faces node of the geometry

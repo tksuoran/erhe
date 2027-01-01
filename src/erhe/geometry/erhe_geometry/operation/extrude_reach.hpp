@@ -23,23 +23,39 @@ inline constexpr double c_in_plane_slack = 1.0e-6;
 // The clamp stops at this share of a reach, so that a wall is left.
 inline constexpr float c_reach_stop = 0.999f;
 
+// The share of the angle of a corner, from the edge to the next vertex, at which get_corner_inside() points: on no line
+// of symmetry of the facet, so that what starts there meets edges and vertices of a regular solid nowhere.
+inline constexpr double c_corner_inside_turn = 0.381966;
+
+class Corner_inside
+{
+public:
+    glm::dvec3 direction{0.0}; // of length 1, in the plane of the facet and inside it at the corner; 0 without two edges
+    double     sine     {0.0}; // of its angle to the nearer of the two edges, 1 from 90 degrees up
+    double     angle    {0.0}; // of the corner inside the facet, radians, above 0 and up to 2 pi
+};
+
+// normal is that of the facet, of length 1: the facet runs around it from `previous` over `at` to `next`.
+[[nodiscard]] auto get_corner_inside(const glm::dvec3& previous, const glm::dvec3& at, const glm::dvec3& next, const glm::dvec3& normal) -> Corner_inside;
+
 class Extrude_reach
 {
 public:
     double       amount{std::numeric_limits<double>::infinity()};
-    GEO::index_t facet {GEO::NO_INDEX}; // of the source: the facet reached, or the one taken that, or whose wall, meets the rest
+    GEO::index_t facet {GEO::NO_INDEX}; // of the source: the facet reached, or the one taken that, or whose wall, meets the rest; none: no reach
 };
 
-// The least amount at which a facet that moves against its normal leaves the solid with a vertex, or gets to a vertex or
-// an edge that stays. mesh is the copy of the source with the facets detached and not yet moved; directions are by vertex
-// of it, sign is that of the distance.
+// The least amount below `most` at which a facet that moves against its normal leaves the solid, or gets to a vertex or
+// an edge that stays; else `most` and no facet. mesh is the copy of the source with the facets detached and not yet
+// moved; directions are by vertex of it, sign is that of the distance.
 [[nodiscard]] auto get_extrude_reach(
     const Geometry&               source,
     const GEO::Mesh&              mesh,
     const std::set<GEO::index_t>& facets,
     const Detached_facets&        detached,
     std::span<const glm::dvec3>   directions,
-    double                        sign
+    double                        sign,
+    double                        most = std::numeric_limits<double>::infinity()
 ) -> Extrude_reach;
 
 } // namespace erhe::geometry::operation

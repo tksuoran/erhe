@@ -935,7 +935,6 @@ TEST(Selection_consumers, distance_of_an_extrude_is_limited_by_its_room)
     EXPECT_NE(moved, get_facets_with(*source, "top")); // the weld took facets before them
     EXPECT_EQ(Preview_access::make(lifted).facets, moved);
     EXPECT_EQ(test.get_facets(top, *mesh), moved); // the next selection
-    EXPECT_FALSE(mesh->get_mesh().facets.attributes().is_defined("extrude_node_source_facet"));
     for (const GEO::index_t facet : mesh->get_mesh().facets) {
         const bool is_top = std::ranges::find(moved, facet) != moved.end();
         for (const GEO::index_t corner : mesh->get_mesh().facets.corners(facet)) {
@@ -1041,22 +1040,52 @@ TEST(Selection_consumers, extrude_warns_of_vertices_held_short)
     EXPECT_TRUE(get_report(*test.get_mesh(wider)).closed);
 }
 
-TEST(Selection_consumers, extrude_that_uses_up_a_solid_is_refused)
+// Every face of a box of 1 sunk: at 0.5 they meet in its center and nothing would be left, so they stop just short of it.
+TEST(Selection_consumers, extrude_that_would_use_up_a_solid_stops_short)
 {
     Selection_graph      test;
     Geometry_graph_node& box  = test.add("mesh_box");
-    // Every face of a box of 1 sunk: at 0.5 they meet in its center.
     Geometry_graph_node& some = test.add("extrude_faces", {{"distance", -0.25f}}, {{"geometry", &box}});
     EXPECT_EQ(test.get_warnings(some), Texts{});
     EXPECT_NEAR(get_report(*test.get_mesh(some)).volume.value_or(0.0), 0.125, 1.0e-5);
-    Geometry_graph_node& at   = test.add("extrude_faces", {{"distance", -0.5f}}, {{"geometry", &box}});
-    EXPECT_EQ(at.get_evaluation_problem(), "");
-    EXPECT_EQ(test.get_warnings(at), Texts{"The distance -0.5 leaves nothing of the mesh: the faces taken meet there. Take less"});
-    EXPECT_EQ(at.get_evaluation_problem(), "The distance -0.5 leaves nothing of the mesh: the faces taken meet there. Take less");
-    EXPECT_FALSE(at.get_output(0).has_value());
-    Geometry_graph_node& over = test.add("extrude_faces", {{"distance", -2.0f}}, {{"geometry", &box}});
-    EXPECT_EQ(test.get_warnings(over), Texts{"The distance -2 is too much: at -0.5, the most there is room for, nothing is left of the mesh. Take less"});
-    EXPECT_FALSE(over.get_output(0).has_value());
+    for (const float distance : {-0.5f, -2.0f}) {
+        Geometry_graph_node& over = test.add("extrude_faces", {{"distance", distance}}, {{"geometry", &box}});
+        EXPECT_EQ(test.get_warnings(over), Texts{fmt::format("The distance {} is limited to -0.4995, where an edge 0.5 long is used up: the faces stop just short of it", distance)});
+        EXPECT_EQ(over.get_evaluation_problem(), "");
+        const erhe::geometry::Mesh_report report = get_report(*test.get_mesh(over));
+        EXPECT_TRUE(report.closed);
+        EXPECT_EQ(report.facet_without_area_count, 0u);
+        EXPECT_NEAR(report.volume.value_or(0.0), 1.0e-9, 1.0e-10); // a box of 0.001
+    }
+}
+
+// The faces inside the rims are highlighted where a weld at the limit put them: the narrow faces of a box of 3 x 2 x 1
+// are used up at 0.5, and the two wide ones after them have new numbers.
+TEST(Selection_consumers, highlight_of_an_inset_that_is_limited)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box   = test.add("mesh_box", {{"size", {3.0f, 2.0f, 1.0f}}, {"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& all   = test.add("select_all");
+    Geometry_graph_node& inset = test.add("inset_faces", {{"thickness", 0.6f}, {"mode", "individual"}}, {{"geometry", &box}, {"selection", &all}});
+    ASSERT_EQ(test.get_warnings(inset).size(), 1u);
+    EXPECT_TRUE(test.get_warnings(inset)[0].starts_with("The thickness 0.6 is limited to 0.5")) << test.get_warnings(inset)[0];
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(inset);
+    std::vector<GEO::index_t>       inner; // 2 x 1 in the middle of the faces of 3 x 2
+    for (const GEO::index_t facet : mesh->get_mesh().facets) {
+        bool is_inner = true;
+        for (const GEO::index_t corner : mesh->get_mesh().facets.corners(facet)) {
+            const GEO::vec3f p = erhe::geometry::get_pointf(mesh->get_mesh().vertices, mesh->get_mesh().facet_corners.vertex(corner));
+            is_inner = is_inner && (std::abs(p.x) < 1.001f) && (std::abs(p.y) < 0.501f) && (std::abs(std::abs(p.z) - 0.5f) < 0.001f);
+        }
+        if (is_inner) {
+            inner.push_back(facet);
+        }
+    }
+    ASSERT_EQ(inner.size(), 2u);
+    const editor::Preview_highlight highlight = Preview_access::make(inset);
+    EXPECT_EQ(highlight.facets, inner);
+    EXPECT_EQ(highlight.taken_count, 6u);
+    EXPECT_NE(highlight.facets, (std::vector<GEO::index_t>{0, 1, 2, 3, 4, 5})); // the numbers of the faces taken
 }
 
 TEST(Selection_consumers, set_material)

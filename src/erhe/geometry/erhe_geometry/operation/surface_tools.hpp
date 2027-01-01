@@ -24,6 +24,7 @@ namespace erhe::geometry::operation::surface {
 [[nodiscard]] auto get_vector_area    (const GEO::Mesh& mesh, GEO::index_t facet) -> glm::dvec3; // twice the area, along the normal
 [[nodiscard]] auto get_unit_normal    (const GEO::Mesh& mesh, GEO::index_t facet) -> glm::dvec3; // 0 for a facet without area
 [[nodiscard]] auto get_corner_angle   (const GEO::Mesh& mesh, GEO::index_t facet, GEO::index_t corner) -> double;
+[[nodiscard]] auto is_directed_in_facet(const GEO::Mesh& mesh, GEO::index_t facet, GEO::index_t a, GEO::index_t b) -> bool; // the facet has b right after a
 
 // The faces of a facet set: its facets joined across flat edges without sharpness (doc/erhe/geometry.md "Flat faces").
 class Flat_faces

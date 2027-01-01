@@ -33,6 +33,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   they use each other up, and a face sunk into a solid stops just short of its far side. The node warns of side faces that lie on the faces
   beside them or go through them, and says what helps. New demonstration graph `res/editor/graphs/demo/selection_extrude.json`: a sunk panel and
   a raised top.
+- **Extrude Faces**: a face sunk past the corner of an older pit, or beside a pocket that it only touches, keeps its full way, and one
+  between older pits no longer goes through the far side. A pit whose side gets flush with another face stops there. Where the faces
+  taken use each other up and joining them leaves no sound mesh, they stop just short of it: every face of a box sunk leaves a small box
+  and no longer "nothing". Side faces that go through another face at one of their ends are counted in the warning. **Inset Faces**
+  highlights the faces inside the rims where a limit renumbered them.
 - **Inset Faces** and the **Inset** tool take a flat face as one face however it is divided: the rim follows its outline, and a triangulated
   side no longer gets a rim in every triangle. The rim has the thickness at corners of any angle, a depth moves every face by the depth
   where two or three faces meet, and outset with a depth moves the faces taken. The node limits a thickness that has no room, with a
@@ -91,6 +96,16 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   passes it on as `Limit_piece`s, and `follow_weld()` adds the pieces to a list of facets. `Inset_faces_result::rim_facets`
   and `inset_facets`, and `Bevel_edges_result::edge_facets` and `vertex_facets`, hold the pieces of their facets after a
   clamp. `get_polygon_limit()` takes a coefficient below its float rounding as zero (`c_limit_rounding`).
+- `erhe::geometry`: `operation::extrude_faces()`: `Extrude_faces_result::facet_sources` and `corner_sources` name the facet
+  and the corner of the source that each of the destination comes from, also after a weld. `Extrude_overlap::clamp` welds
+  at the room of the moved facets only where the welded mesh is sound, and else stops at 0.999 of it, so its destination
+  always has facets. The reach casts its rays from inside the facets and takes a touch for none, sees walls that get
+  onto a facet or another wall in one plane, leaves walls that are no plane out of the edges it meets, and looks no
+  further than the room (`get_extrude_reach()` takes it as `most`; new `get_corner_inside()`). `turned_wall_count`
+  counts walls that go through another facet at one of their ends. A sharpness that divides no face is inside it
+  (`surface::Flat_faces`), and `detach_facets_with_walls()` gives the facets a copy of a vertex that facets outside the
+  set use too, also without a wall there. New `surface::is_directed_in_facet()`. `build_box_tree()` parts a node along the
+  axis that the centres of its boxes are spread most. `doc/erhe/geometry.md` "Extruding facets", "Extrude limit".
 - `erhe::geometry`: `Extrude_faces_result::distance_limit` of `operation::extrude_faces()` is also held by the reach of
   the faces that move into the solid: the least distance at which a vertex of one leaves the solid through another
   facet, a facet taken where the distance puts it, or a wall, and at which a facet taken or a wall gets to a vertex

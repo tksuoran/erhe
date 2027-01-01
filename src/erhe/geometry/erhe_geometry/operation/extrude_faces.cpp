@@ -20,6 +20,7 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <numbers>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -34,6 +35,7 @@ using surface::get_next_corner;
 using surface::get_position;
 using surface::get_texture_outward;
 using surface::get_unit_normal;
+using surface::is_directed_in_facet;
 using surface::Flat_faces;
 using surface::Group_of_facet;
 using surface::Weighted_normal;
@@ -334,8 +336,59 @@ public:
     return room;
 }
 
+// Whether the wall from `vertex` between its edge and its upright goes through a facet at the vertex that stays, other
+// than the one beside it: the two are flat corners with one tip (doc/erhe/geometry.md "Extrude limit", turned walls).
+[[nodiscard]] auto is_wall_through_facet_at_end(
+    const Geometry&               source,
+    const std::set<GEO::index_t>& facets,
+    const GEO::index_t            vertex,
+    const GEO::index_t            beside,
+    const glm::dvec3&             edge,     // from the vertex along the edge of the wall, of length 1
+    const glm::dvec3&             direction // of the vertex
+) -> bool
+{
+    const GEO::Mesh& mesh  = source.get_mesh();
+    const glm::dvec3 at    = get_position(mesh, vertex);
+    const glm::dvec3 to    = glm::normalize(direction);
+    const glm::dvec3 cross = glm::cross(edge, to);
+    const double     slack = glm::radians(selection_angle_slack_degrees);
+    const double     sweep = std::atan2(glm::length(cross), glm::dot(edge, to));
+    if (!(sweep > (2.0 * slack))) {
+        return false;
+    }
+    const glm::dvec3 axis = glm::normalize(cross);
+    for (const GEO::index_t corner : source.get_vertex_corners(vertex)) {
+        const GEO::index_t other = source.get_corner_facet(corner);
+        if ((other == beside) || facets.contains(other)) {
+            continue;
+        }
+        const glm::dvec3 normal = get_unit_normal(mesh, other);
+        const glm::dvec3 line   = glm::cross(axis, normal);
+        if ((normal == glm::dvec3{0.0}) || !(glm::length(line) > c_in_plane_slack)) {
+            continue; // no plane, or that of the wall
+        }
+        const glm::dvec3    next   = get_position(mesh, mesh.facet_corners.vertex(get_next_corner(mesh, other, corner)));
+        const Corner_inside inside = get_corner_inside(get_position(mesh, mesh.facet_corners.vertex(surface::get_previous_corner(mesh, other, corner))), at, next, normal);
+        if (inside.direction == glm::dvec3{0.0}) {
+            continue;
+        }
+        const glm::dvec3 first = glm::normalize(next - at);
+        for (const glm::dvec3& along : {glm::normalize(line), -glm::normalize(line)}) {
+            // Inside the wall by more than the slack of a flat edge, and in the corner of the facet or on its edges.
+            const double swept = std::atan2(glm::dot(glm::cross(edge, along), axis), glm::dot(edge, along));
+            const double raw   = std::atan2(glm::dot(glm::cross(first, along), normal), glm::dot(first, along));
+            const double turn  = (raw < 0.0) ? (raw + (2.0 * std::numbers::pi)) : raw;
+            if ((swept > slack) && (swept < (sweep - slack)) && ((turn < (inside.angle + slack)) || (turn > ((2.0 * std::numbers::pi) - slack)))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // The walls that no distance of the sign makes right: they lie on the face beside them or go through it, and where that
-// face moves too, on its wall or through it (doc/erhe/geometry.md "Extrude limit").
+// face moves too, on its wall or through it; or they go through another face that stays, at one of their ends
+// (doc/erhe/geometry.md "Extrude limit").
 [[nodiscard]] auto count_turned_walls(
     const Geometry&                     source,
     const GEO::Mesh&                    mesh,
@@ -389,12 +442,15 @@ public:
         for (const std::array<GEO::index_t, 2>& end : ends) {
             const glm::dvec3 direction = sign * directions[mesh.facet_corners.vertex(end[0])];
             const glm::dvec3 across    = direction - (glm::dot(direction, tangent) * tangent);
+            const bool       is_out    = (glm::dot(direction, normal) > 0.0);
             if (!(glm::length(across) > c_in_plane_slack)) {
                 continue; // no direction, or along the edge
             }
+            is_turned = is_turned || is_wall_through_facet_at_end(
+                source, facets, source_mesh.facet_corners.vertex(end[0]), beside, (end[0] == wall.corner_a) ? tangent : -tangent, direction
+            );
             // Out, the wall lies beyond the moved face and short of the face beside; in, between the two. A face
             // beside that moves too is there no more: its own wall stands for it.
-            const bool   is_out = (glm::dot(direction, normal) > 0.0);
             double       bound  = is_out ? 360.0 : 0.0;
             if (has_wall_beside) {
                 const glm::dvec3 beside_direction = sign * directions[mesh.facet_corners.vertex(end[1])];
@@ -454,8 +510,15 @@ public:
     {
     }
 
-    // moved names vertices of unwelded; io_walls facets of it, and then of the destination. False: the weld did not end.
-    [[nodiscard]] auto build(const std::span<const Limit_vertex> moved, const double amount, std::vector<GEO::index_t>& io_walls) -> bool
+    // moved names vertices of unwelded; io_walls facets of it, and then of the destination. The origins name the facet
+    // and the corner of unwelded that each of the destination comes from. False: the weld did not end.
+    [[nodiscard]] auto build(
+        const std::span<const Limit_vertex> moved,
+        const double                        amount,
+        std::vector<GEO::index_t>&          io_walls,
+        std::vector<GEO::index_t>&          facet_origins,
+        std::vector<GEO::index_t>&          corner_origins
+    ) -> bool
     {
         std::vector<bool> had_facets(m_edit_mesh.get_vertex_slot_count(), false);
         for (GEO::index_t vertex = 0; vertex < m_edit_mesh.get_vertex_slot_count(); ++vertex) {
@@ -476,8 +539,6 @@ public:
 
         // emit() writes the live vertices, facets and corners in slot order.
         std::vector<GEO::index_t> vertex_origins;
-        std::vector<GEO::index_t> facet_origins;
-        std::vector<GEO::index_t> corner_origins;
         std::vector<GEO::index_t> emitted_facet(m_edit_mesh.get_facet_slot_count(), GEO::NO_INDEX);
         for (GEO::index_t vertex = 0; vertex < m_edit_mesh.get_vertex_slot_count(); ++vertex) {
             if (m_edit_mesh.is_vertex_alive(vertex)) {
@@ -505,6 +566,85 @@ public:
     }
 };
 
+[[nodiscard]] auto get_normal_or_zero(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dvec3
+{
+    double squared_edge_lengths = 0.0;
+    for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+        const glm::dvec3 along = get_position(mesh, mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner))) - get_position(mesh, mesh.facet_corners.vertex(corner));
+        squared_edge_lengths += glm::dot(along, along);
+    }
+    return get_facet_normal_or_zero(surface::get_vector_area(mesh, facet), squared_edge_lengths);
+}
+
+// Whether the weld left a mesh to go on with: what moved has area, is closed where the source is, has no edge of more
+// than two facets that the source has none of, no two facets that lie on each other at an edge, and no two vertices at
+// one place, which are surfaces that met and were not joined. origins name, by facet of welded, a facet of the source
+// or, from its facet count on, a wall.
+[[nodiscard]] auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::span<const GEO::index_t> origins, const std::set<GEO::index_t>& facets) -> bool
+{
+    const GEO::Mesh& source_mesh = source.get_mesh();
+    const GEO::Mesh& mesh        = welded.get_mesh();
+    if (mesh.facets.nb() == 0) {
+        return false;
+    }
+    bool is_open  = false;
+    bool has_fins = false;
+    for (GEO::index_t edge = 0, end = source_mesh.edges.nb(); edge < end; ++edge) {
+        const std::size_t count = source.get_edge_facets(edge).size();
+        is_open  = is_open  || (count < 2);
+        has_fins = has_fins || (count > 2);
+    }
+    std::vector<bool>                            is_listed(mesh.vertices.nb(), false);
+    std::vector<std::pair<double, GEO::index_t>> places; // along a line that no edge of a regular solid is square to
+    double                                       place_size = 0.0;
+    const glm::dvec3                             line{0.3717, 0.6015, 0.7074};
+    for (const GEO::index_t facet : mesh.facets) {
+        if ((origins[facet] < source_mesh.facets.nb()) && !facets.contains(origins[facet])) {
+            continue; // it stays
+        }
+        const glm::dvec3 normal = get_normal_or_zero(mesh, facet);
+        if (normal == glm::dvec3{0.0}) {
+            return false;
+        }
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t a    = mesh.facet_corners.vertex(corner);
+            if (!is_listed[a]) {
+                const glm::dvec3 place = get_position(mesh, a);
+                is_listed[a] = true;
+                place_size   = std::max(place_size, glm::length(place));
+                places.emplace_back(glm::dot(place, line), a);
+            }
+            const GEO::index_t b    = mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner));
+            const GEO::index_t edge = welded.get_edge(a, b);
+            if (edge == GEO::NO_EDGE) {
+                return false;
+            }
+            const std::span<const GEO::index_t> edge_facets = welded.get_edge_facets(edge);
+            if (((edge_facets.size() < 2) && !is_open) || ((edge_facets.size() > 2) && !has_fins)) {
+                return false;
+            }
+            if ((edge_facets.size() != 2) || (edge_facets[0] == edge_facets[1])) {
+                continue;
+            }
+            const GEO::index_t other        = (edge_facets[0] == facet) ? edge_facets[1] : edge_facets[0];
+            const glm::dvec3   other_normal = get_normal_or_zero(mesh, other);
+            if (is_directed_in_facet(mesh, other, b, a) && (other_normal != glm::dvec3{0.0}) && (get_angle_degrees(normal, other_normal) > (180.0 - selection_angle_slack_degrees))) {
+                return false; // back to back
+            }
+        }
+    }
+    std::ranges::sort(places);
+    const double met = c_weld_distance * place_size;
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        for (std::size_t j = i + 1; (j < places.size()) && !((places[j].first - places[i].first) > met); ++j) {
+            if (!(glm::length(get_position(mesh, places[j].second) - get_position(mesh, places[i].second)) > met)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 [[nodiscard]] auto detach(
     const Geometry&               source,
     Geometry&                     io_geometry,
@@ -528,6 +668,22 @@ public:
                 result.walls.push_back(Extrude_wall{.detached_facet = facet, .corner_a = corner_a, .corner_b = corner_b});
                 boundary_vertices.insert(a);
                 boundary_vertices.insert(b);
+            }
+        }
+    }
+
+    // A vertex that facets not taken use too stays with them, also where no wall stands at it (two parts that touch there).
+    std::vector<bool> is_looked_at(source_mesh.vertices.nb(), false);
+    for (const GEO::index_t facet : facets) {
+        for (const GEO::index_t corner : source_mesh.facets.corners(facet)) {
+            const GEO::index_t vertex = source_mesh.facet_corners.vertex(corner);
+            if (is_looked_at[vertex]) {
+                continue;
+            }
+            is_looked_at[vertex] = true;
+            const std::span<const GEO::index_t> corners = source.get_vertex_corners(vertex);
+            if (std::ranges::any_of(corners, [&source, &facets](const GEO::index_t other) { return !facets.contains(source.get_corner_facet(other)); })) {
+                boundary_vertices.insert(vertex);
             }
         }
     }
@@ -665,36 +821,43 @@ void extrude_faces(
     const bool          is_clamp   = (options.overlap == Extrude_overlap::clamp);
     const bool          is_asked   = (result != nullptr) || is_clamp;
     const Extrude_room  room       = is_asked ? get_room(source, mesh, facets, directions, sign, flat_faces.has_value() ? &flat_faces.value() : nullptr) : Extrude_room{};
-    // Along its normals a face moves in below 0 alone; along one direction each face has its own side.
+    // Along its normals a face moves in below 0 alone; along one direction each face has its own side. No reach is
+    // looked for beyond the room.
     const bool          is_inward  = (options.mode == Extrude_mode::vector) || (sign < 0.0);
-    const Extrude_reach reach      = (is_asked && is_inward) ? get_extrude_reach(source, mesh, facets, detached, directions, sign) : Extrude_reach{};
+    const Extrude_reach reach      = (is_asked && is_inward) ? get_extrude_reach(source, mesh, facets, detached, directions, sign, room.event.amount) : Extrude_reach{};
     // A reach within the snap of the room is the room: where moved facets are used up they also meet.
-    const bool          is_reach   = (reach.amount < (room.event.amount * (1.0 - static_cast<double>(c_limit_snap))));
+    const bool          is_reach   = (reach.facet != GEO::NO_INDEX) && (reach.amount < (room.event.amount * (1.0 - static_cast<double>(c_limit_snap))));
     const bool          has_limit  = is_reach || (room.event.kind != Limit_event_kind::none);
     const float         limit      = static_cast<float>(is_reach ? reach.amount : room.event.amount);
-    const bool          is_over    = is_clamp && has_limit && (options.distance != 0.0f);
-    const bool          is_clamped = is_over && !is_reach && !(std::abs(options.distance) < (limit * (1.0f - c_limit_snap)));
-    const bool          is_stopped = is_over && is_reach && (std::abs(options.distance) > (limit * c_reach_stop));
-    const float         distance_used = is_clamped ? std::copysign(limit, options.distance) : (is_stopped ? std::copysign(limit * c_reach_stop, options.distance) : options.distance);
-    for (const GEO::index_t vertex : detached.moved_vertices) {
-        const glm::dvec3 moved = get_position(mesh, vertex) + (static_cast<double>(distance_used) * directions[vertex]);
-        set_pointf(mesh.vertices, vertex, GEO::vec3f{static_cast<float>(moved.x), static_cast<float>(moved.y), static_cast<float>(moved.z)});
-    }
+    const float         at_limit   = std::copysign(limit, options.distance);
+    const float         at_stop    = std::copysign(limit * c_reach_stop, options.distance);
+    const bool          is_over    = is_clamp && has_limit && (options.distance != 0.0f) && (std::abs(options.distance) > (limit * c_reach_stop));
+    const bool          is_at_room = is_over && !is_reach && !(std::abs(options.distance) < (limit * (1.0f - c_limit_snap)));
 
-    // Only a region has facets whose corners move apart; the walls then take the values of the moved corners.
-    if (options.mode == Extrude_mode::region) {
-        Facet_reshaper reshaper;
-        for (const GEO::index_t facet : facets) {
-            reshaper.reshape(source, destination, facet, directions, static_cast<double>(distance_used));
+    // The places and what follows from them; the topology is that of every distance.
+    Facet_reshaper reshaper;
+    const auto place = [&](const float distance) {
+        for (std::size_t i = 0, end = detached.moved_vertices.size(); i < end; ++i) {
+            const GEO::index_t vertex = detached.moved_vertices[i];
+            const glm::dvec3   moved  = get_position(source_mesh, detached.origins[i]) + (static_cast<double>(distance) * directions[vertex]);
+            set_pointf(mesh.vertices, vertex, GEO::vec3f{static_cast<float>(moved.x), static_cast<float>(moved.y), static_cast<float>(moved.z)});
         }
-    }
-    for (const Extrude_wall& wall : detached.walls) {
-        fill_wall_attributes(source, destination, wall);
-    }
-    if (tags_new_facets(source)) {
-        std::ranges::fill(edit_facet_tags(mesh).subspan(source_facet_count), uint64_t{0});
-        static_cast<void>(destination.add_facet_tag({.first = source_facet_count, .end = mesh.facets.nb()}, c_tag_side));
-    }
+        // Only a region has facets whose corners move apart; the walls then take the values of the moved corners.
+        if (options.mode == Extrude_mode::region) {
+            for (const GEO::index_t facet : facets) {
+                reshaper.reshape(source, destination, facet, directions, static_cast<double>(distance));
+            }
+        }
+        for (const Extrude_wall& wall : detached.walls) {
+            fill_wall_attributes(source, destination, wall);
+        }
+        if (tags_new_facets(source)) {
+            std::ranges::fill(edit_facet_tags(mesh).subspan(source_facet_count), uint64_t{0});
+            static_cast<void>(destination.add_facet_tag({.first = source_facet_count, .end = mesh.facets.nb()}, c_tag_side));
+        }
+    };
+    float distance_used = is_over ? (is_reach ? at_stop : at_limit) : options.distance;
+    place(distance_used);
 
     destination.process({.flags = Geometry_operation::structural_post_process_flags});
 
@@ -720,7 +883,6 @@ void extrude_faces(
         result->along_facet_count    = selected_facets.size() - facets.size();
         result->turned_wall_count    = count_turned_walls(source, mesh, facets, detached.walls, directions, sign);
         result->distance_limit       = has_limit ? limit : std::numeric_limits<float>::infinity();
-        result->distance_used        = distance_used;
         result->limit_cause          = !has_limit ? Limit_cause::none : (is_reach ? Limit_cause::reach : ((room.event.kind == Limit_event_kind::edge) ? Limit_cause::edge : Limit_cause::facet));
         result->limit_facet          = is_reach ? reach.facet : room.facet;
         result->limit_edge           = std::pair<GEO::index_t, GEO::index_t>{GEO::NO_INDEX, GEO::NO_INDEX};
@@ -733,20 +895,44 @@ void extrude_faces(
         }
     }
 
-    if (is_clamped) {
+    // Beyond the room: the result of the room, welded, where that is a mesh to go on with; else just short of it.
+    std::vector<GEO::index_t> facet_origins;  // of the welded result, in the destination before the weld
+    std::vector<GEO::index_t> corner_origins;
+    const GEO::index_t        source_corner_count = source_mesh.facet_corners.nb();
+    if (is_over && !is_reach) {
         std::vector<Limit_vertex> moved;
         for (const GEO::index_t vertex : detached.moved_vertices) {
             moved.push_back(Limit_vertex{.vertex = vertex, .direction = sign * directions[vertex]});
         }
-        Geometry     welded{destination.get_name()};
-        Extrude_weld weld{destination, welded};
-        if (!weld.build(moved, static_cast<double>(limit), wall_facets)) {
-            log_operation->warn("extrude_faces: the weld at the distance {} did not end in {} passes", distance_used, c_max_weld_passes);
+        Geometry                  welded{destination.get_name()};
+        Extrude_weld              weld{destination, welded};
+        std::vector<GEO::index_t> welded_walls = wall_facets;
+        const bool                is_sound     = weld.build(moved, static_cast<double>(limit), welded_walls, facet_origins, corner_origins) && is_sound_weld(source, welded, facet_origins, facets);
+        if (is_sound && is_at_room) {
+            destination.copy_with_transform(welded, GEO::create_scaling_matrix(1.0f));
+            wall_facets = std::move(welded_walls);
+        } else {
+            facet_origins .clear();
+            corner_origins.clear();
+            distance_used = is_sound ? options.distance : at_stop;
+            place(distance_used);
+            destination.process({.flags = Geometry::process_flag_compute_facet_centroids}); // of the new places
         }
-        destination.copy_with_transform(welded, GEO::create_scaling_matrix(1.0f));
     }
     if (result != nullptr) {
-        result->wall_facets = std::move(wall_facets);
+        const bool is_welded = !facet_origins.empty();
+        result->distance_used = distance_used;
+        result->wall_facets   = std::move(wall_facets);
+        result->facet_sources .resize(mesh.facets.nb());
+        result->corner_sources.resize(mesh.facet_corners.nb());
+        for (GEO::index_t facet = 0, end = mesh.facets.nb(); facet < end; ++facet) {
+            const GEO::index_t origin = is_welded ? facet_origins[facet] : facet;
+            result->facet_sources[facet] = (origin < source_facet_count) ? origin : ((origin != GEO::NO_INDEX) ? detached.walls[origin - source_facet_count].detached_facet : GEO::NO_INDEX);
+        }
+        for (GEO::index_t corner = 0, end = mesh.facet_corners.nb(); corner < end; ++corner) {
+            const GEO::index_t origin = is_welded ? corner_origins[corner] : corner;
+            result->corner_sources[corner] = (origin < source_corner_count) ? origin : GEO::NO_INDEX;
+        }
     }
 }
 

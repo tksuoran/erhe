@@ -1296,8 +1296,8 @@ TEST(ExtrudeCases, L4_clamp_keeps_what_is_left)
     EXPECT_EQ(sharpness(Vec3{2.0, 0.0, 0.0}, Vec3{2.0, 0.0, 2.0}), 0.0f);
 }
 
-// L5. A closed mesh stays closed when the weld uses up a facet, both facets at an edge, or everything: then the
-// destination has no facet.
+// L5. A closed mesh stays closed when the weld uses up a facet or both facets at an edge. Where it would use up
+// everything the clamp stops short of the room instead, and a thin rest is left.
 TEST(ExtrudeCases, L5_closed_after_the_weld)
 {
     // Both inner sides of the L at once (E5), with caps of one facet and of triangles.
@@ -1322,12 +1322,15 @@ TEST(ExtrudeCases, L5_closed_after_the_weld)
     EXPECT_TRUE(peak.report.wall_facets.empty());
     EXPECT_GT(volume(peak.result), 0.1);
 
-    // All faces of a box, in: at half its size nothing is left.
-    for (const double distance : {-1.0, -1.5, -40.0}) {
+    // All faces of a box, in: at half its size nothing would be left, so it stops at 0.999 of that.
+    for (const double distance : {-0.9995, -1.0, -1.5, -40.0}) {
         const Case_run run = extrude(box, all_facets(box), clamped(region(distance)));
-        EXPECT_EQ(run.report.distance_used, -1.0f);
-        EXPECT_TRUE(run.result.facets.empty());
-        EXPECT_TRUE(run.result.points.empty());
+        EXPECT_EQ(run.report.distance_used, -0.999f);
+        EXPECT_FLOAT_EQ(run.report.distance_limit, 1.0f);
+        EXPECT_EQ(run.result.facets.size(), 6u);
+        EXPECT_NONE(check_closed(run.result));
+        EXPECT_NONE(check_facets(run.result));
+        EXPECT_NEAR(volume(run.result), 8.0e-9, 1e-10);
         EXPECT_TRUE(run.report.wall_facets.empty());
         EXPECT_TRUE(run.geometry->validate().empty());
     }
@@ -1403,12 +1406,14 @@ TEST(ExtrudeCases, L6_turned_walls)
     EXPECT_EQ(get_turned(ell, both(facets_of(ell, "s2"), facets_of(ell, "s3")), region(-0.5)), 6u); // on the caps and the outer sides
     // Out of a fold that turns in, beside the face taken: the wall at the fold lies on the other inner side.
     EXPECT_EQ(get_turned(ell, facets_of(ell, "s2"), region(0.3)), 1u);
-    // A direction that leans into a neighbour: through a side of the box, flat on two; into the other inner side of the L.
+    // A direction that leans into a neighbour: through a side of the box, flat on two; into the other inner side of the
+    // L, which the walls on the caps go through as well, since their ends at the fold are inside the solid.
     EXPECT_EQ(get_turned(box, facets_of(box, "top"), along(Vec3{0.6, 0.0, -0.8}, 0.5)), 3u);
-    EXPECT_EQ(get_turned(ell, facets_of(ell, "s2"), along(Vec3{-0.6, 0.8, 0.0}, 0.3)), 1u);
-    // Sunk under neighbours at less than 90 degrees: the bottom of a frustum, and one of its sides at the bottom.
+    EXPECT_EQ(get_turned(ell, facets_of(ell, "s2"), along(Vec3{-0.6, 0.8, 0.0}, 0.3)), 3u);
+    // Sunk under neighbours at less than 90 degrees: the bottom of a frustum; one of its sides, whose lower vertices
+    // leave through the bottom with the wall there and the two walls that end at them.
     EXPECT_EQ(get_turned(frustum, facets_of(frustum, "bottom"), region(-0.2)), 4u);
-    EXPECT_EQ(get_turned(frustum, facets_of(frustum, "s0"), region(-0.2)), 1u);
+    EXPECT_EQ(get_turned(frustum, facets_of(frustum, "s0"), region(-0.2)), 3u);
     // Individual: two faces of a fold sunk, two out of a fold that turns in, pieces divided by a sharp flat edge (B5).
     EXPECT_EQ(get_turned(box, both(facets_of(box, "top"), facets_of(box, "s0")), individual(-0.5)), 8u);
     EXPECT_EQ(get_turned(ell, both(facets_of(ell, "s2"), facets_of(ell, "s3")), individual(0.3)), 2u);
@@ -1656,9 +1661,9 @@ TEST(ExtrudeCases, R1_far_side_at_its_edges)
     }
 }
 
-// R2. A region over a fold along one direction: the top moves in and the side out. The vertices of the far edge of the
-// top cross the solid to the edge of the bottom under the side; with a flatter direction they leave where the side was,
-// and those at the fold leave at once: nothing is reached.
+// R2. A region over a fold along one direction: the top moves in and the side out. The far edge of the top crosses the
+// solid to the edge of the bottom under the side, where its wall gets onto the wall of the side, in one plane; with a
+// flatter direction it leaves where the side was, and the vertices at the fold leave at once: nothing is reached.
 TEST(ExtrudeCases, R2_vector_in_and_out)
 {
     const Facet_set fold = both(facets_of(box, "top"), facets_of(box, "s1"));
@@ -1666,8 +1671,12 @@ TEST(ExtrudeCases, R2_vector_in_and_out)
         const Extrude_faces_result report = get_report(box, fold, options);
         EXPECT_NEAR(report.distance_limit, 2.0 * std::sqrt(2.0), 1e-5);
         EXPECT_EQ(report.limit_cause, Limit_cause::reach);
-        EXPECT_TRUE(facets_of(box, "bottom").contains(report.limit_facet));
+        EXPECT_TRUE(facets_of(box, "s1").contains(report.limit_facet)); // the face whose wall is met
     }
+    // A steeper direction: the vertices of the far edge leave through the bottom.
+    const Extrude_faces_result steep = get_report(box, fold, along(Vec3{0.6, 0.0, -0.8}, 0.1));
+    EXPECT_NEAR(steep.distance_limit, 2.5, 1e-5);
+    EXPECT_TRUE(facets_of(box, "bottom").contains(steep.limit_facet));
     EXPECT_EQ(get_limit(box, fold, along(Vec3{1.0, 0.0, -0.2}, 0.1)), no_limit);
     EXPECT_EQ(get_limit(box, fold, along(Vec3{1.0, 0.0, 1.0}, 0.1)), no_limit); // both out
     // The top out and the side in: the lower edge of the side crosses to the upper edge of the side across.
@@ -1812,7 +1821,8 @@ TEST(ExtrudeCases, R6_clamp_at_the_reach)
     }
     const Extrude_faces_result all = get_report(box, all_facets(box), clamped(region(-3.0)));
     EXPECT_NE(all.limit_cause, Limit_cause::reach);
-    EXPECT_NEAR(all.distance_used, -1.0, 1e-6);
+    EXPECT_NEAR(all.distance_limit, 1.0, 1e-6);
+    EXPECT_NEAR(all.distance_used, -0.999, 1e-6); // the weld would leave nothing
 }
 
 // G2. The gate of the reach: a random panel sunk into a random solid, which may be a star or have an older pit, is sound

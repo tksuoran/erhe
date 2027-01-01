@@ -45,6 +45,7 @@ public:
 
 // io_geometry is a copy of source, which has edges. Its facets and vertices keep their indices, walls and copies of vertices
 // follow them. The copies lie on their originals, have the position alone, and the walls no attributes. Process it afterwards.
+// A vertex that facets outside the set use too stays with them, also where no wall stands at it.
 [[nodiscard]] auto detach_facets_with_walls(
     const Geometry&               source,
     Geometry&                     io_geometry,
@@ -61,7 +62,7 @@ enum class Extrude_mode : unsigned int {
 // What a distance beyond Extrude_faces_result::distance_limit gives (doc/erhe/geometry.md "Extrude limit").
 enum class Extrude_overlap : unsigned int {
     allow = 0, // the distance as it is: moved facets fold beyond the limit
-    clamp = 1  // the limit, with the vertices that meet there welded; just short of it where it is a reach
+    clamp = 1  // the limit, with the vertices that meet there welded; just short of it at a reach and where the weld leaves no sound mesh
 };
 
 class Extrude_faces_options
@@ -76,11 +77,14 @@ public:
 // distance_limit is the least distance of the sign asked for (0 counts as above 0), as a size, at which a moved facet
 // degenerates or a face that moves into the solid leaves it (Limit_cause::reach), and distance_used the distance of the
 // result, with its sign. limit_edge names vertices of the source.
-// turned_wall_count: walls that lie on the face beside them or go through it, at any distance of that sign.
+// turned_wall_count: walls that lie on the face beside them or go through it or another face at their ends, at any
+// distance of that sign.
 class Extrude_faces_result
 {
 public:
     std::vector<GEO::index_t>             wall_facets;             // ascending; without what a weld removed, with its pieces
+    std::vector<GEO::index_t>             facet_sources;           // by facet of the destination: the facet of the source it is, or that its wall stands at
+    std::vector<GEO::index_t>             corner_sources;          // by corner of the destination: the corner of the source it has its values of; none at a wall
     std::size_t                           unmoved_vertex_count{0}; // the normals at these give no direction
     std::size_t                           limited_vertex_count{0}; // held at 1000 distances, short of the planes of their facets
     std::size_t                           along_facet_count   {0}; // Extrude_mode::vector: facets taken that lie along the direction and stay
@@ -94,7 +98,7 @@ public:
 };
 
 // source has edges and is not changed. Its facets keep their indices in the destination, but for a clamp that welds:
-// then they keep their order, and a destination without facets says that nothing is left.
+// then they keep their order, and Extrude_faces_result::facet_sources names them.
 void extrude_faces(
     const Geometry&               source,
     Geometry&                     destination,

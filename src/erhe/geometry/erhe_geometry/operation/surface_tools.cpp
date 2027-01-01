@@ -28,10 +28,7 @@ auto get_previous_corner(const GEO::Mesh& mesh, const GEO::index_t facet, const 
     return ((corner == mesh.facets.corners_begin(facet)) ? mesh.facets.corners_end(facet) : corner) - 1;
 }
 
-namespace {
-
-// The facet has b right after a.
-[[nodiscard]] auto is_directed_in_facet(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t a, const GEO::index_t b) -> bool
+auto is_directed_in_facet(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t a, const GEO::index_t b) -> bool
 {
     for (const GEO::index_t corner : mesh.facets.corners(facet)) {
         if ((mesh.facet_corners.vertex(corner) == a) && (mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner)) == b)) {
@@ -40,8 +37,6 @@ namespace {
     }
     return false;
 }
-
-} // anonymous namespace
 
 Flat_faces::Flat_faces(const Geometry& source, const std::set<GEO::index_t>& facets)
     : m_is_inside_face(source.get_mesh().edges.nb(), 0)
@@ -102,6 +97,31 @@ Flat_faces::Flat_faces(const Geometry& source, const std::set<GEO::index_t>& fac
         m_face[facet] = face;
         if (face != facet) {
             m_normal[face] += m_normal[facet];
+        }
+    }
+    // A sharpness with one face on both its sides divides none: the edge is inside that face.
+    for (const GEO::index_t facet : facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t a    = mesh.facet_corners.vertex(corner);
+            const GEO::index_t b    = mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner));
+            const GEO::index_t edge = source.get_edge(a, b);
+            if ((edge == GEO::NO_EDGE) || (m_is_inside_face[edge] != 0)) {
+                continue;
+            }
+            const std::span<const GEO::index_t> edge_facets = source.get_edge_facets(edge);
+            if ((edge_facets.size() != 2) || (edge_facets[0] == edge_facets[1])) {
+                continue;
+            }
+            const GEO::index_t other = (edge_facets[0] == facet) ? edge_facets[1] : edge_facets[0];
+            if (
+                (m_face[other] == m_face[facet]) &&
+                is_directed_in_facet(mesh, other, b, a) &&
+                (flat_normals[facet] != glm::dvec3{0.0}) &&
+                (flat_normals[other] != glm::dvec3{0.0}) &&
+                is_flat_edge_angle(get_angle_degrees(flat_normals[facet], flat_normals[other]))
+            ) {
+                m_is_inside_face[edge] = 1;
+            }
         }
     }
     for (const GEO::index_t facet : facets) {

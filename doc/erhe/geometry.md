@@ -494,7 +494,9 @@ copies of vertices follow them.
 
 - **Modes**: `region` along the normals, `vector` along one direction, both with the facets joined where they share an
   edge; `individual` moves each face by itself. A face is the facets taken that are joined across edges inside a face:
-  flat ("Flat faces") and without a sharpness. It ends where the facets taken end, it has its walls at its outline and at
+  flat ("Flat faces") and without a sharpness. A sharpness with one face on both its sides divides none (an edge that
+  ends inside the face, whose facets are joined around its end): it is inside that face, gets no wall and moves with
+  it. A face ends where the facets taken end, it has its walls at its outline and at
   its holes alone, and it moves along the normal of its summed vector areas. A facet without area is a face of its own
   that stays, and an edge of more than two facets is inside no face.
 - **Distance**: in `region` and `individual` the plane of each face moves by the distance: a vertex goes to where the
@@ -507,11 +509,15 @@ copies of vertices follow them.
   get a wall at the common edge. The result counts these facets (`along_facet_count`); with every facet taken among them
   the destination is the source.
 - **Closed and open**: a closed mesh stays closed. Two facets that touch in a point alone have a copy of it each, so that
-  no edge has four facets. An edge at the boundary of the mesh gets a wall and stays a boundary. All facets of a
+  no edge has four facets. A vertex that facets not taken use too stays with them, and the facets taken get a copy, also
+  where no wall stands at it: two parts that touch in a point, with every facet of one of them at that point taken. An edge at the boundary of the mesh gets a wall and stays a boundary. All facets of a
   closed mesh have no walls.
 - **Attributes**: the facets keep theirs, and a wall has those of its facet and of the two corners it
   stands at, also ones the library does not know, but for the normal, which is its own, the tangent, which it has none of,
   and the tags. The sharpness of an edge stays and goes along with the facet; the uprights of a wall have none.
+  `Extrude_faces_result::facet_sources` names for every facet of the destination the facet of the source that it is, or
+  that its wall stands at, and `corner_sources` the corner of the source that a corner has its values of, none for the
+  corners of a wall; both also after a weld of the clamp, which renumbers facets and corners.
 - **Textures keep their size**: a facet of a region over a fold grows or shrinks in its plane. A corner that moves in
   the plane of its facet takes the value of its new place: its own value plus the gradient of the facet times the move.
   The gradient is the least squares fit of a linear function to the corners of the source facet, so a linear texture is
@@ -524,7 +530,8 @@ copies of vertices follow them.
 
 `operation::detach_facets_with_walls()` is the step that changes the topology alone. The extrude modes of the transform
 tool (`src/editor/transform/mesh_component_extrude.hpp`) use it for faces and move the vertices with the gizmo; facets that touch in
-a point share its copy there (`Extrude_sharing::vertex`). `Extrude_sharing::face` is the sharing of `individual`: the
+a point share its copy there (`Extrude_sharing::vertex`); in every sharing a vertex that facets outside the set use too
+gets a copy. `Extrude_sharing::face` is the sharing of `individual`: the
 facets of one face share a copy, and walls stand at the outline of each face (`surface::Flat_faces` of
 `erhe_geometry/operation/surface_tools.hpp` finds the faces of a facet set).
 
@@ -560,7 +567,9 @@ its moved edge with a moved facet and is not looked at.
   distance the edge is named. `reach`, which `extrude_faces()` alone gives: the reach is the lesser, and `limit_facet`
   is the source facet that is reached, or the facet taken whose wall is. A reach within 1e-5 (`c_limit_snap`) of the
   room is the room: where moved facets are used up they also meet (all faces of a box at half its size).
-- **What the room does not see.** One facet at a time, as the inset: a face of thin facets has the room of its facets.
+- **What the room does not see.** One facet at a time, as the inset: a face of thin facets has the room of its facets,
+  and where an edge of a face is the edges of two facets, with a vertex of the division inside it, its two ends meet
+  across that vertex before the room (a ring whose top is quads: at 0.138, for a room of 0.225).
   Nothing outside the moved facets, which is the matter of the reach. A facet that
   is no plane is looked at along its mean normal. Where a corner goes closely past another one, the edge between them
   turns around while the corner goes over an edge of the facet: that is the limit, though each facet can be a sound
@@ -570,66 +579,89 @@ its moved edge with a moved facet and is not looked at.
 - **The reach** (`erhe_geometry/operation/extrude_reach.hpp`). A facet taken moves into the solid where its vertices
   move against its normal: in `region` and `individual` every one below 0 and none above, in `vector` each by the side
   of its plane that the direction points to, whatever the sign (a region over a fold can move one face in and one
-  out). Three things are looked for, and the least distance of them is the reach. (1) Every vertex of such a facet is
-  a ray from its place along its direction, against every facet of the source that does not hold the vertex and
-  against every wall: a facet taken is where the distance puts it (its plane moves along its normal, its corners along
-  their directions), and a wall is the quad that has grown from its edge by then. Where the ray goes through one of
-  these from behind it leaves the solid. (2) Every vertex of a facet that stays, against the facets taken that move
+  out). Four things are looked for, up to the room and no further, and the least distance of them is the reach.
+  (1) Rays: every corner of such a facet at an outline, and every vertex inside the facets taken once, along the
+  direction of its vertex, against every facet of the source that does not hold the vertex and against the walls of the
+  facets that move in. A facet taken is where the distance puts it (its plane moves along its normal, its corners along
+  their directions), and a wall is the quad that has grown from its edge by then. The ray starts inside its own facet
+  beside the corner, 4 slacks of the rounding from the two edges and at 0.382 of the angle of the corner
+  (`get_corner_inside()`), which is on no line of symmetry: it goes through the edges and vertices of a box-aligned
+  solid nowhere. Where it goes through a facet from behind, inside the outline by more than the rounding, it leaves the
+  solid, at the distance at which the corner itself gets to that plane. A ray that passes an edge of a facet within the
+  rounding touches it and meets nothing: the corner of the floor of an older pit that a panel beside it slides past, a
+  pocket that shares one upright line with the pit. A ray that goes through something from the front first started
+  outside the solid and reaches nothing. (2) Every vertex of a facet that stays, against the facets taken that move
   in: the distance at which the facet gets to it, inside the outline of the face by more than the rounding (a pit 0.4
   wide from the other side under a panel 1 wide: the corners of its floor). An edge inside a face is no outline. (3)
-  Every edge of a facet that stays, against every wall: where the edge goes through the plane of the wall, the
-  distance at which the wall has grown to that point, between its uprights (a hole behind a panel that is wider: the
-  edges of the hole; this is the edge of a floor against an edge of the rest). An edge that ends in the plane of a
-  wall or lies in it touches the wall and is none, so the sides that a whole top slides down, the walls of an older
-  pit in the same planes and a hole whose side is flush with a wall set no reach. Examples of (1): a panel of a box of 2 sunk: 2, the bottom; along a direction that leans 37
-  degrees: 5 / 6, a side; a panel from each side, one over the other: 1, where they meet; a panel of the top and one
-  of a side: where a corner of one floor reaches a wall of the other pit). A ray that goes through something from the
-  front first started outside the solid (a vertex at a fold whose other face moves out) and reaches nothing. Facets
-  are polygons in the plane of their mean normal, with their outline, so a ray that arrives at an edge or a corner of
-  the far side arrives (the whole top of a box sunk: its corners slide down the sides to the corners of the bottom).
-  - **Rounding.** A ray whose start is within a millionth of the largest coordinate of the mesh (`c_limit_rounding`)
+  Every edge of a facet that stays, against every wall that is a plane: where the edge goes through the plane of the
+  wall, the distance at which the wall has grown to that point, between its uprights (a hole behind a panel that is
+  wider: the edges of the hole). An edge that ends in the plane of a wall or lies in it touches the wall and is none.
+  (4) Walls in one plane: two points of every edge that a plane wall of a facet that moves in stands on, 4 slacks from
+  its ends, move in the plane of that wall. Where one gets inside a facet that stays, or inside another wall as it has
+  grown by then, and the two planes are within 0.1 degrees (the slack of a flat edge), the wall lies on it from there
+  on, with nothing between them: a pit whose side gets flush with a face of a notch beside it, two pits of one extrude
+  whose sides get flush, and a wall that gets onto the wall of a facet that moves out. A wall that is on such a facet
+  from the start is a turned wall and sets no reach; a wall that goes on from the face beside it in one plane (the
+  floor of a pit sunk again) is not on it. Examples of (1): a panel of a box of 2 sunk: 2, the bottom; along a
+  direction that leans 37 degrees: 5 / 6, a side; a panel from each side, one over the other: 1, where they meet; a
+  panel of the top and one of a side: where a corner of one floor reaches a wall of the other pit; the whole top of a
+  box sunk: the bottom.
+  - **Rounding.** A ray whose corner is within a millionth of the largest coordinate of the mesh (`c_limit_rounding`)
     of a plane, or that leaves the plane by less than 1e-6 of its length (`c_in_plane_slack`), does not meet that
     plane: round-off alone would say where. That leaves out the facets beside a vertex that do not hold it (the other
     facets of a side that a corner slides down, of any size and turned any way), and no solid is that thin. The same
-    millionth widens the outline of a facet.
-  - **Cost.** Nothing where no facet moves in. Else a tree of boxes over the facets and walls
-    (`erhe_geometry/box_tree.hpp`, as "Mesh clearance" builds), each box with the least and the most rate of its
-    corners, so that a ray is tested against the box as it is at each distance; facets that move as every ray does are
-    left out (a flat sheet sunk as a whole has walls alone). The facets that stay, the facets taken and the walls have
-    a tree each: rays ask all three, vertices that of the facets taken, edges that of the walls. Debug build, with a
-    result asked for: a sheet of 160 x 160 sunk 79 ms for 67 without the reach; a box of 49686 facets, its top of 8281
-    sunk 131 ms for 85, 4500 single facets of five of its sides sunk (18000 rays, 18000 walls) 224 ms for 136.
-  - **What it does not see.** The reach is exact against everything that stays, for walls whose two moved vertices
-    have parallel directions (every wall of `individual` and `vector`, and of a region away from its folds). One
-    thing is not looked for: an edge of one pit against an edge of another pit of the same extrude, both moving. Pits
-    of a box-aligned solid meet at a corner of one of them, which is seen; two pits at a skew angle meet edge against
-    edge, and the result goes through itself below the reach. The smallest example: panels in two sides of a prism
-    that are no right angle apart. Of 18 thousand random single panels in frusta, a third of them in a star and a
-    third in a solid with an older pit, sunk along their normals or a leaning direction, every one was sound at 0.98
-    of its reach and all but 2 went through something at 1.02 of it (those two have a corner of the older pit 1e-4
-    inside a wall, less than the checks see); of 2800 pairs of panels in two faces of a frustum, 900 met edge against
-    edge before the reach (none after it). `mesh_report` after the node shows such a result. The whole top of a solid
-    that is wider above than below leaves the solid at once (its walls are counted as turned) and has the reach at
-    which it is over the corners of the bottom. Where a vertex or an edge that stays is what is met, `limit_facet` is
-    the facet taken that gets to it. Outward nothing
-    is looked for: parts that meet there look united, which is Boolean's work. A sheet and a solid whose facets face
-    inwards have no inside and get the reach that their normals tell: mostly none.
+    millionth narrows the outline of a facet for a ray. A point of (4) that goes along an edge within the rounding of
+    the directions (the slack over the length of the edge of the wall) does not cross it.
+  - **Cost.** Nothing where no facet moves in. Else trees of boxes (`erhe_geometry/box_tree.hpp`, as "Mesh clearance"
+    builds), over the facets that stay, the facets taken, the walls of facets that move in and, for (4) alone, the
+    walls of facets that move out. A box holds its target at every distance: without a room it has the least and the
+    most rate of its corners, with a room it runs from its bounds at 0 to its bounds at the room, which is tight where
+    facets shrink as they move (all faces of a sphere sunk: every facet, and so every box, closes in on the centre).
+    The boxes lie along the axes that the edges of the mesh lie along most (the eigenvectors of the summed squares of
+    its edges), so long thin facets have thin boxes however the mesh is turned, and `build_box_tree()` parts a node
+    along the axis that the centres of its boxes are spread most. Facets that move as every ray does are left out (a
+    flat sheet sunk as a whole has walls alone). Debug build, with a result asked for, against without: a sheet of
+    160 x 160 sunk 126 ms for 108; a sphere of 51200 facets, all of them sunk, 430 ms for 260; the top of a box as
+    160 x 160 quads, every other one sunk (51200 walls), 650 ms for 400; 4000 strips of 0.025 x 100 on a box turned
+    off the axes, every other one sunk, 210 ms for 80, and twice that for twice as many.
+  - **What it does not see.** The reach is exact against everything that stays. Not looked for: an edge of one pit
+    against an edge of another pit of the same extrude, both moving (pits of a box-aligned solid meet at a corner of
+    one of them or with flush sides, which are seen; two pits at a skew angle meet edge against edge, and the result
+    goes through itself below the reach; the smallest example: panels in two sides of a prism that are no right angle
+    apart). A wall that is no plane (the two walls where an outline crosses a fold whose other face is not square to
+    it) is left out of (3) and (4): what it meets is met late. (4) looks at the ends of an edge: a facet in the plane
+    of a wall whose corner points at the moving edge between its ends is met late. Two facets taken that touch in one
+    point of a curved surface have a copy of it each and cross each other at once when sunk, with no count and no
+    reach. A rest thinner than the rounding (a floor that an earlier clamp stopped a thousandth short of a bottom, and
+    that is sunk again by 0.999 of what is left) is not seen. The whole top of a solid that is wider above than below
+    leaves the solid at once (its walls are counted as turned) and has the reach at which it is over the corners of
+    the bottom. Where a vertex or an edge that stays is what is met, `limit_facet` is the facet taken that gets to
+    it; where a wall is met, the facet it stands at. Outward nothing is looked for: parts that meet there look united,
+    which is Boolean's work. A sheet and a solid whose facets face inwards have no inside and get the reach that their
+    normals tell: mostly none. With turned walls no distance is right and the limit tells nothing: it differs with the
+    division of the faces.
 - `Extrude_overlap::allow` (the default) takes the distance as it is. `Extrude_overlap::clamp` at a reach stops at
   0.999 of it (`c_reach_stop`) and welds nothing: a wall of a thousandth of the reach is left between the floor and
-  the far side, so the solid stays closed and sound, and no two surfaces lie on each other. `distance_used` is the
-  distance asked up to there and 0.999 of the reach beyond, so it never steps back as the distance grows. At the room
-  of the moved facets `Extrude_overlap::clamp` gives the result of the
-  limit for every distance from 0.99999 of it up, in `distance_used` (with the sign asked for), and welds there as bevel
-  and inset do (`weld_at_limit()`): moved vertices of one facet at one place become one vertex, an edge with a moved
-  vertex inside it gets a vertex there, and the facets left with fewer than three corners go. Below that the result is
-  that of `allow`, bit for bit. The weld runs on an `Edit_mesh` of the unwelded result of the limit (`Extrude_weld` in
+  the far side, so the solid stays closed and sound, and no two surfaces lie on each other. At the room of the moved
+  facets it gives the result of the limit for every distance from 0.99999 of it up, welded as bevel and inset weld
+  (`weld_at_limit()`): moved vertices of one facet at one place become one vertex, an edge with a moved vertex inside
+  it gets a vertex there, and the facets left with fewer than three corners go. That holds where the welded mesh is
+  sound (`is_sound_weld()` in `extrude_faces.cpp`, a pass over what moved): it has facets, every facet that moved has
+  area, it is closed where the source is, it has no edge of more than two facets unless the source has one, no two
+  facets back to back at an edge (normals within 0.1 degrees of opposite), and no two vertices at one place, which
+  are surfaces that met and were not joined. Else the clamp stops at 0.999 of the room as at a reach, and welds
+  nothing: all faces of a box or a slab sunk leave a box of a thousandth of the room, and a groove whose sides move
+  towards each other stays a thousandth open. So the destination of a clamp always has facets. `distance_used` is the
+  distance asked up to 0.999 of the limit; beyond that 0.999 of it, or with a sound weld the distance asked up to
+  0.99999 of the room and the room from there on. It never steps back as the distance grows, and below 0.999 of the
+  limit the result is that of `allow`, bit for bit; a clamp that stops short is the result of `allow` at the distance
+  used, bit for bit. The weld runs on an `Edit_mesh` of the unwelded result of the limit (`Extrude_weld` in
   `extrude_faces.cpp`), so what is left keeps its order, tags, attributes and the sharpness of its edges; attributes
   that the library does not know are carried over from the facet, corner and vertex each element comes from. The
-  facets of the source then keep their order but not their indices, `wall_facets` leaves out the walls that are gone
-  and holds the pieces that the weld cut off a wall. A closed mesh stays closed. Where everything is used up (all
-  faces of a box sunk to half its size) the destination has no facet and no vertex, which is how a caller tells it.
+  facets of the source then keep their order but not their indices (`facet_sources` names them), `wall_facets` leaves
+  out the walls that are gone and holds the pieces that the weld cut off a wall. A closed mesh stays closed.
   A corner that reaches an edge close to its end leaves a short edge there (under 1e-4 of the size in 0.5 % of random
-  regions), since the two ends have not met.
+  regions), since the two ends have not met, and facets that are nearly used up at the room stay as small facets.
 - **Turned walls.** `turned_wall_count` counts the walls that no distance of the sign makes right, from the
   directions alone. Seen around the edge of a wall, with the face beside it at angle 0 and the moved face at its inner
   angle `a` through the solid: a wall of a face that moves out must lie beyond `a` and short of 360, one of a face
@@ -642,7 +674,13 @@ its moved edge with a moved facet and is not looked at.
   too (`individual`), its own wall takes its place as the bound: two faces of a ridge moved out part, two of a valley
   cross, and two pieces of a plane divided by a sharpness lie back to back (2). Each end of a wall is judged with the
   direction of its vertex, and a wall is counted once. An edge at the boundary of the mesh or with more than two
-  facets has no face beside it. One face out of a convex solid, a sunk panel, a sunk top of a frustum whose sides lean
+  facets has no face beside it. A wall that goes through another facet that stays, at one of its ends, is counted too:
+  seen from the vertex at that end, the wall (between its edge and the direction of the vertex) and the corner of the
+  facet are two flat corners with one tip, and they cross where the line of their planes is inside the wall by more
+  than 0.1 degrees and in the corner of the facet or on its edges. That is a facet sunk beside a sharp upright, whose
+  vertex leaves the solid through the other face of the upright (the wall to that vertex goes through it), and the
+  two upright walls of a side of a frustum sunk under its bottom (3 walls with the one at the bottom edge). Facets
+  that move too are not looked at here. One face out of a convex solid, a sunk panel, a sunk top of a frustum whose sides lean
   back, a region out over a fold and a sheet count nothing.
 
 ## Shell

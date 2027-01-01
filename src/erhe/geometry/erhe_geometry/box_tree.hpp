@@ -25,9 +25,13 @@ auto build_box_tree(std::vector<Item>& items, std::vector<Node>& nodes, const ui
     node.count = count;
     node.left  = 0;
     node.right = 0;
+    glm::dvec3 centre_min = items[first].min + items[first].max; // twice the centres
+    glm::dvec3 centre_max = centre_min;
     for (uint32_t i = first; i < (first + count); ++i) {
-        node.min = glm::min(node.min, items[i].min);
-        node.max = glm::max(node.max, items[i].max);
+        node.min   = glm::min(node.min, items[i].min);
+        node.max   = glm::max(node.max, items[i].max);
+        centre_min = glm::min(centre_min, items[i].min + items[i].max);
+        centre_max = glm::max(centre_max, items[i].min + items[i].max);
         include(node, items[i]);
     }
     const uint32_t index = static_cast<uint32_t>(nodes.size());
@@ -35,7 +39,8 @@ auto build_box_tree(std::vector<Item>& items, std::vector<Node>& nodes, const ui
     if (count <= c_box_tree_leaf_size) {
         return index;
     }
-    const glm::dvec3 size = node.max - node.min;
+    // Along the axis that the centres are spread most: long items side by side are parted across their length.
+    const glm::dvec3 size = centre_max - centre_min;
     const int        axis = (size.x >= size.y) ? ((size.x >= size.z) ? 0 : 2) : ((size.y >= size.z) ? 1 : 2);
     const uint32_t   half = count / 2;
     std::nth_element(

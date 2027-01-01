@@ -411,6 +411,9 @@ auto Inset_faces_node::make(const Geometry& source, const Taken_elements& taken)
     if (used.depth == 0.0f) {
         made.normal_style = get_input(c_geometry_input).normal_style; // the surface is the same
     }
+    if (!std::ranges::equal(report.inset_facets, facets)) {
+        made.taken_facets = report.inset_facets; // a weld at the limit renumbers the facets
+    }
     return made;
 }
 
@@ -577,15 +580,6 @@ auto Extrude_faces_node::check_values() const -> std::string
 
 namespace {
 
-constexpr const char* c_source_facet_attribute = "extrude_node_source_facet"; // until make() ends
-
-[[nodiscard]] auto describe_nothing_left(const Amount_limit& limit, const bool is_limited) -> std::string
-{
-    return is_limited
-        ? fmt::format("The {} {:.4g} is too much: at {}, the most there is room for, nothing is left of the mesh. Take less", limit.name, limit.asked, describe_room(limit))
-        : fmt::format("The {} {:.4g} leaves nothing of the mesh: the faces taken meet there. Take less", limit.name, limit.asked);
-}
-
 // The walls that no distance makes right; region_count is what the mode region would leave of them, where the mode is individual.
 [[nodiscard]] auto describe_turned_walls(const std::size_t count, const std::optional<std::size_t> region_count) -> std::string
 {
@@ -609,21 +603,36 @@ constexpr const char* c_source_facet_attribute = "extrude_node_source_facet"; //
     return report.turned_wall_count;
 }
 
-// The facets of the result that the facets taken are now, and its facets without the attribute that told it.
-[[nodiscard]] auto take_source_facets(Geometry& result, const std::set<GEO::index_t>& taken, const std::vector<GEO::index_t>& wall_facets) -> std::vector<GEO::index_t>
+// The facets of the result that the facets taken are now.
+[[nodiscard]] auto get_taken_now(const erhe::geometry::operation::Extrude_faces_result& report, const std::set<GEO::index_t>& taken) -> std::vector<GEO::index_t>
 {
-    GEO::Mesh&                mesh = result.get_mesh();
     std::vector<GEO::index_t> now;
-    {
-        const GEO::Attribute<GEO::index_t> source_facets{mesh.facets.attributes(), c_source_facet_attribute};
-        for (const GEO::index_t facet : mesh.facets) {
-            if (!std::ranges::binary_search(wall_facets, facet) && taken.contains(source_facets[facet])) {
-                now.push_back(facet);
-            }
+    for (GEO::index_t facet = 0, end = static_cast<GEO::index_t>(report.facet_sources.size()); facet < end; ++facet) {
+        if (!std::ranges::binary_search(report.wall_facets, facet) && taken.contains(report.facet_sources[facet])) {
+            now.push_back(facet);
         }
     }
-    mesh.facets.attributes().delete_attribute_store(c_source_facet_attribute);
     return now;
+}
+
+// The facets that come from the source show the normals they showed there; a weld at the limit renumbers their corners.
+void keep_shown_normals_of_sources(
+    const Geometry&                                        source,
+    const erhe::primitive::Normal_style                    normal_style,
+    const erhe::geometry::operation::Extrude_faces_result& report,
+    Geometry&                                              result
+)
+{
+    for (GEO::index_t corner = 0, end = static_cast<GEO::index_t>(report.corner_sources.size()); corner < end; ++corner) {
+        const GEO::index_t source_corner = report.corner_sources[corner];
+        if (source_corner == GEO::NO_INDEX) {
+            continue;
+        }
+        const GEO::vec3f normal = erhe::geometry::resolve_raw_corner_frame(source.get_mesh(), source.get_attributes(), source.get_corner_facet(source_corner), source_corner, normal_style).normal;
+        if (GEO::length(normal) > 0.0f) {
+            result.get_attributes().corner_normal.set(corner, normal);
+        }
+    }
 }
 
 } // anonymous namespace
@@ -634,19 +643,9 @@ auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& take
     const glm::vec3                 direction = (used.mode == Extrude_mode::vector) ? glm::normalize(used.direction) : glm::vec3{0.0f};
     const std::set<GEO::index_t>    facets{taken.facets.begin(), taken.facets.end()};
     const std::shared_ptr<Geometry> result    = std::make_shared<Geometry>("extrude_faces");
-
-    // A weld at the limit renumbers facets and corners: the normals shown and the facet numbers go through it as attributes.
-    const std::shared_ptr<Geometry> numbered = make_mesh_copy(source, "extrude_faces");
-    keep_shown_normals(source, get_input(c_geometry_input).normal_style, *numbered);
-    {
-        GEO::Attribute<GEO::index_t> source_facets{numbered->get_mesh().facets.attributes(), c_source_facet_attribute};
-        for (const GEO::index_t facet : numbered->get_mesh().facets) {
-            source_facets[facet] = facet;
-        }
-    }
     erhe::geometry::operation::Extrude_faces_result report;
     erhe::geometry::operation::extrude_faces(
-        *numbered, *result, facets,
+        source, *result, facets,
         {.mode = used.mode, .distance = used.distance, .direction = GEO::vec3f{direction.x, direction.y, direction.z}, .overlap = Extrude_overlap::clamp},
         &report
     );
@@ -660,23 +659,22 @@ auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& take
     const Amount_limit limit{
         .name        = "distance",
         .asked       = used.distance,
-        .limit       = is_reach ? std::abs(report.distance_used) : report.distance_limit, // a reach is stopped short of
+        .limit       = is_limited ? std::abs(report.distance_used) : report.distance_limit, // where it stops, which can be short of the limit
         .cause       = report.limit_cause,
         .edge_length = report.limit_edge_length,
         .facet       = report.limit_facet
     };
-    if (result->get_mesh().facets.nb() == 0) {
-        made.refusal = describe_nothing_left(limit, is_limited);
-        return made;
-    }
     if (!is_closed(*result) && is_closed(source)) {
         made.refusal = describe_not_closed(limit, is_limited);
         return made;
     }
-    std::vector<GEO::index_t> taken_now = take_source_facets(*result, facets, report.wall_facets);
+    std::vector<GEO::index_t> taken_now = get_taken_now(report, facets);
+    keep_shown_normals_of_sources(source, get_input(c_geometry_input).normal_style, report, *result);
     finish_operation_geometry(*result);
     if (is_limited) {
-        made.warnings.push_back(describe_limit(limit) + (is_reach ? ": the faces stop just short of it. A hole through the solid takes a Boolean" : ""));
+        // At the room the faces that meet are joined where that leaves a sound mesh, else they stop short as at a reach.
+        const bool is_short = !is_reach && (std::abs(report.distance_used) < (report.distance_limit * (1.0f - 1.0e-5f)));
+        made.warnings.push_back(describe_limit(limit) + (is_reach ? ": the faces stop just short of it. A hole through the solid takes a Boolean" : (is_short ? ": the faces stop just short of it" : "")));
     }
     if (report.turned_wall_count > 0) {
         made.warnings.push_back(describe_turned_walls(

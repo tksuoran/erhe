@@ -27,6 +27,7 @@ add_executable(${_target}
     test_facet_tags.cpp
     test_extrude_cases.cpp
     test_extrude_faces.cpp
+    test_extrude_review.cpp
     test_fill.cpp
     test_flip_facets.cpp
     test_geogram_input.cpp

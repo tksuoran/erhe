@@ -847,7 +847,7 @@ example. A derived class has:
 - `get_unlinked_selection()`, if an input without links is to be refused, or to take nothing, and not to mean all;
 - `get_empty_selection()`, if `make()` is to run for a selection that takes nothing (`shell`);
 - `get_taken_faces()`, for a node of faces whose result does not begin with the facets of the source in their order: the highlight needs to know.
-  A node whose result has them at other indices in some results alone (`extrude_faces` after a weld at its limit) names them in
+  A node whose result has them at other indices in some results alone (`extrude_faces` and `inset_faces` after a weld at their limit) names them in
   `Made::taken_facets`, which the base keeps for the highlight.
 
 The base does the rest: it refuses an input whose source gives no selection, warns of each tag that no face has and of a selection that takes
@@ -958,18 +958,22 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
   - **The limit.** The distance stops at the most there is room for, with a warning that names it and its cause; a distance up to the
     number named has room. Faces that move together use each other up: the two sides of the inner corner of an L fill it, and the mesh
     is that of the limit, with the vertices that met welded (`The distance 1.5 is limited to 1, where an edge 1 long is used up`, or
-    `where face 12 of the input has no room left`, its index in the spreadsheet of the input mesh). A face that moves into the solid
+    `where face 12 of the input has no room left`, its index in the spreadsheet of the input mesh). Where joining what met leaves no
+    sound mesh, the faces stop at 0.999 of the limit and the warning ends with `: the faces stop just short of it`: every face of a box
+    sunk by half its size leaves a box of a thousandth of it, a groove whose sides move together stays a thousandth open. A face that moves into the solid
     stops just short of what it reaches, at 0.999 of the way: the far side, another face taken that comes towards it, a side face of
     another pit (`The distance -2 is limited to -0.999, where face 3 of the input is reached: the faces stop just short of it. A hole
     through the solid takes a Boolean`). So a panel sunk too deep leaves a thin sound floor; for a hole take `mesh_boolean`. Outward
-    nothing is looked for: parts that meet outside the solid overlap, and `mesh_boolean` unites them. A distance at which nothing
-    is left of the mesh, as every face of a box sunk by half its size, is refused, and so is a closed input whose result is not closed.
-    A weld renumbers facets and corners: `Extrude_faces_node::make()` gives the normals shown and the numbers of the facets to a copy of
-    the input as attributes, which go through the weld, so the normals, the tags and the highlight are those of the faces where they are now.
+    nothing is looked for: parts that meet outside the solid overlap, and `mesh_boolean` unites them. A closed input whose result is
+    not closed is refused. A weld renumbers facets and corners: `extrude_faces()` names the facet and the corner of the input that each
+    of the result comes from (`Extrude_faces_result::facet_sources`, `corner_sources`), and `Extrude_faces_node::make()` gives the
+    faces the normals they showed and the highlight the faces where they are now.
   - **Side faces on their neighbours.** A side face starts at the outline of the faces taken, so it can lie flat on the face beside it
     or go through it, at any distance: the whole top of a box sunk (the side faces lie on the sides of the box: the volume is right,
     and the sides keep their full height under them), a face sunk under a neighbour that leans over it, two faces of a fold sunk in
-    `individual`. The node warns with their count: `4 side faces lie on the faces beside them or go through them. Inset the faces
+    `individual`. A side face that goes through another face at one of its ends counts too (a face beside a sharp upright, whose
+    corner leaves the solid through the other face of the upright). No distance is right for these, so the limit tells nothing there.
+    The node warns with their count: `4 side faces lie on the faces beside them or go through them. Inset the faces
     first`. An inset before the extrusion puts the outline inside the face, where the side faces have room: `inset_faces`, then
     `extrude_faces` with the faces taken but for the tag `rim` (`select_combine` `without`). For a lower box change the box: the node
     does not shorten the faces beside the ones taken. In `individual` the warning names the mode `region` where that leaves fewer of
