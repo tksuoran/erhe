@@ -146,12 +146,10 @@ Before step 1, one commit without a change of the library: the shared header, `t
 1. **Faces**: Done, a7ed8cfe1. Green: B1, B2, B4, B5, B6, E3, F2, S1. `inset_probe`: 14330 of 16308 cases equal; the others are the 1458 individual ones
    where two facets taken share a flat edge and 176 region ones whose rail was a flat edge, and nothing else. For step 2: a face of several facets in
    individual mode still takes its depth direction from the region arithmetic.
-2. **Directions.** The cosine floor becomes 0.001 (R3). Depth direction of a vertex: the point at distance 1 from the planes of
-   its faces (one: the normal; two: today's; three: the meet of the three planes); today's arithmetic stays where it gives one
-   distance from every plane to 1e-6 (bits), and a face of several facets counts once, with the normal of its summed vector areas.
-   Outset: depth moves the vertices of the faces taken (they join `inset_vertices`, with no thickness direction).
-   `Inset_faces_result::bent_vertices` counts the outline vertices whose fan has outline edges in two planes and no rail taken.
-   Green: C1, D2, D3, D4.
+2. **Directions**: Done, 270dee61b. Green: C1, D2, D3, D4, and C2, C3, D5 - D7, F3 (new). `inset_probe`: 2727 cases differ, each from the floor, the depth
+   directions, outset with depth or the turn-back rule (section 6). D3: two rims beside the region bend, as their vertices move with one plane and
+   with two. For step 3: where the outline turns straight back (C2) the copy lies on its vertex at depth 0, so a rim has an edge without length or
+   no area; `clamp` welds these too, at any thickness, and they set no limit.
 3. **The limit.** `polygon_limit` and the weld moved out of the bevel (bits of the bevel unchanged, `bevel_probe` and
    `BevelCases.*`). `Inset_faces_result`: `thickness_limit` (the least thickness at which a moved facet degenerates, at the depth
    asked for, for any thickness asked, also 0), `limit_cause`, `limit_edge`, `limit_edge_length`, `limit_facet`, `thickness_used`.
@@ -175,6 +173,7 @@ orchestrator reads each diff and runs section 7 before the commit. A Fable revie
 | A concave face divided into thin pieces (ear clipping) | the pieces fold before the face does | the same clamp, at less than the face's room; the editor's own divisions are not of this kind |
 | Outline crosses a fold, edge rail off (F3) | the option's meaning | faces bent; the node warns and names edge rail |
 | Two or more sharp edges between two outline edges (F4); rail with unequal slopes | no vertex keeps all faces planar; on a rail no point is at the thickness from both edges | one vertex: bent faces and the warning; on a rail the widths are the mean |
+| The outline turns back over a fold (both outline edges at a vertex belong to one face left out, at a reflex edge: the top of an L with one side at its reflex corner, C2, C3) | no single vertex is at the thickness from both edges; two vertices would be exact, which is new topology | the vertex moves by (t1 + t2) / (1 - c), c the cosine of the two tangents: the rims narrow to (1 + c) / (1 - c) of the thickness there, to nothing at 270 degrees; faces bend unless the tangents are opposite; counted in `bent_vertices` |
 | Four or more planes at a vertex of a region with depth | no common point | the normalized sum, as today |
 | Depth past the solid, or into a concave fold until faces meet | a whole-mesh test; a limit in two amounts | not detected; `mesh_report` after the node |
 | Relative offset on an outline with vertices in its edges | by definition it reads edge lengths | as today |
@@ -220,6 +219,7 @@ Taken by the orchestrator as recommended, for the user's review:
 5. Depth with outset moves the faces taken, not the rest of the mesh (as Blender does).
 6. Over the limit the node clamps, welds and warns; the mesh tool does not clamp, since it drags at fixed topology.
 7. Depth has no limit of its own.
+8. Where the outline turns back over a fold the rim narrows, and the node warns; no second vertex.
 
 ## 10. Risks
 
