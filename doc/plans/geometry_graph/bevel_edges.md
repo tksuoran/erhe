@@ -166,29 +166,15 @@ under `DISABLED_`; each step removes the prefix of the cases it turns green.
    - Step 7: a weld into an edge leaves a straight corner in the facet across it.
 5. **Sharp edges between two bevelled ones**: Done, 903056971. How it works: `doc/erhe/geometry.md` "Bevel corners". The corner of decision 3 is not the pair of
    vertices on the edge, which makes a ridge: one bevel cuts the end of the other, which at a convex vertex is the solid behind the two bevel planes.
-   Left, as `DISABLED_` cases:
-   - C13, E5: with loop slide the one vertex can be at 4.5 amounts where the lines reach the edge at 1 and 8, so an edge facet twists, crosses itself
-     with segments, or turns over below the limit, which looks at the rebuilt facets alone.
-   - C17: a vertex facet of more than three corners is in no plane, and at star apexes crosses itself seen along its normal. `one_vertex` has the same.
-   - Slivers: on a round hole whose wall slopes the triangle at every vertex is a thousandth to a hundredth of the amount wide without slide.
-   Step 5b. **Findings of the review** of steps 1 to 5 (about 70 000 bevels of random solids; no other solid for triangulated faces, no crossing of
-   the whole mesh below the limit but by loop slide, mirrored, rotated and scaled input alike):
-   - Loop slide gives crossed edge facets below the limit, also under `clamp`, on a plain tetrahedron with four edges in a ring. The limit looks at the
-     edge facets (and the strips of their segments) too, and with `planar` slide gives way to the planar corner when the two places are far apart
-     (E5, C13).
-   - Two places that are almost one: the vertex goes on the edge between, with its attributes and sharpness; places within a hundredth are one
-     place. Slivers below that limited a following bevel to a thousandth of its width. The edge facets then leave their plane by about 1.5e-4 of
-     the size at most.
-   - `clamp` welds by the measure with which the limit calls two vertices met.
-   - A vertex facet that is in no plane is divided: along convex diagonals at a convex vertex, else as a fan around a centre (C17).
-   - New facets have the tag `bevel` also when the source has no tags.
-   - Two or more edges between (found in step 6): the vertex on an inner edge "at the amount along it" leaves a point sticking out when the sides are
-     inset before the rim is bevelled. It goes where the plane of a bevel cuts that edge.
+   Step 5b. **Findings of the review**: Done, f0cf464a5. How it works: `doc/erhe/geometry.md` "Bevel corners", "Bevel limit". All of them are repaired; on 678 048
+   random bevels no facet crosses itself below the limit on a sound source. Left:
+   - Places up to about one percent apart, but further than one place, still give a thin triangle, and a following bevel of its edges is small. One place
+     within a flat percent would remove most of these, but folds bevel facets by more than a flat edge does.
    - The limit depends on how a face is divided (down to two thirds), the solid does not.
+   - C13 uses `planar` now: with the default options its strip crosses itself at any amount, as before.
 6. **Node, documents**: Done, 0d2040ad4. `loop_slide` is off for a new node. The library call takes 73 ms for the top rims of a plate with 100 round holes and
-   187 ms for an n-gon of 1000 corners. Left: the rules in `bevel_edges.hpp` move to `doc/erhe/geometry.md` (with step 5b), and counts of skipped edges
-   by reason in `Bevel_edges_result`, which the node now counts itself.
-   Inset Faces: `individual` takes each piece of a divided face for itself, thin pieces fold, and neither mode has a limit or a warning.
+   187 ms for an n-gon of 1000 corners.
+   Inset Faces has faults of the same kind; it gets a plan of its own.
 7. **Concave facets of a result** (defect 4), outside the bevel: the attempt's `Flat_faces` division and
    `planar_mesh.*` as a function of its own (`divide_concave_facets(geometry)`), called by the nodes' finish for what goes
    to `geometry_part`, never inside `bevel_edges()`. `inset_faces` gets the ring-by-faces treatment in a plan of its own
@@ -253,6 +239,8 @@ Taken by the orchestrator as recommended, for the user's review:
 4. A bevel that ends in the middle of a straight crease has the hip end of B9.
 5. Over the limit the node clamps the width and warns, so that a dragged number keeps giving a mesh.
 6. Steps 2 and 3 change the results of every caller where they were wrong (attributes of C6) or missing (skipped edges of B8).
+7. In the geometry graph new facets get their tag also on a mesh without tags (`Tag_new_facets_scope`); the mesh tools and the C++ kit builders keep their bytes.
+8. Two places within 0.1 degrees of turn are one vertex, so a bevel facet is out of its plane by at most that, and its width off by at most one percent.
 
 ## 10. Risks
 
