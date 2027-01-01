@@ -3,6 +3,7 @@ add_library(${_target})
 add_library(erhe::geometry ALIAS ${_target})
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_geometry/box_tree.hpp
     erhe_geometry/corner_frame.cpp
     erhe_geometry/corner_frame.hpp
     erhe_geometry/edit_mesh.cpp
@@ -102,6 +103,8 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/edit_mesh_operation.hpp
     erhe_geometry/operation/extrude_faces.cpp
     erhe_geometry/operation/extrude_faces.hpp
+    erhe_geometry/operation/extrude_reach.cpp
+    erhe_geometry/operation/extrude_reach.hpp
     erhe_geometry/operation/fill.cpp
     erhe_geometry/operation/fill.hpp
     erhe_geometry/operation/flat_edges.cpp

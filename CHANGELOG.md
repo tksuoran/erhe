@@ -85,6 +85,12 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   passes it on as `Limit_piece`s, and `follow_weld()` adds the pieces to a list of facets. `Inset_faces_result::rim_facets`
   and `inset_facets`, and `Bevel_edges_result::edge_facets` and `vertex_facets`, hold the pieces of their facets after a
   clamp. `get_polygon_limit()` takes a coefficient below its float rounding as zero (`c_limit_rounding`).
+- `erhe::geometry`: `Extrude_faces_result::distance_limit` of `operation::extrude_faces()` is also held by the reach of
+  the faces that move into the solid: the least distance at which a vertex of one leaves the solid through another
+  facet, a facet taken where the distance puts it, or a wall. The cause is the new `Limit_cause::reach`, with the facet
+  reached in `limit_facet`, and `Extrude_overlap::clamp` stops at 0.999 of a reach without a weld. New
+  `erhe_geometry/box_tree.hpp` (`build_box_tree()`), which `compute_mesh_clearance()` builds its trees with.
+  `doc/erhe/geometry.md` "Extrude limit".
 - `erhe::geometry`: `operation::extrude_faces()` reports the least distance of the sign asked for at which a moved facet
   degenerates, and the edge or facet of the source that sets it (`Extrude_faces_result::distance_limit`, `limit_cause`,
   `limit_edge`, `limit_edge_length`, `limit_facet`, `distance_used`), and counts the walls that lie on the face beside them

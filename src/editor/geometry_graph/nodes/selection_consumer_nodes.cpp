@@ -130,7 +130,9 @@ public:
 {
     const std::string place = (limit.cause == Limit_cause::edge)
         ? fmt::format("an edge {:.4g} long is used up", limit.edge_length)
-        : fmt::format("face {} of the input has no room left", limit.facet);
+        : (limit.cause == Limit_cause::reach)
+            ? fmt::format("face {} of the input is reached", limit.facet)
+            : fmt::format("face {} of the input has no room left", limit.facet);
     return fmt::format("The {} {:.4g} is limited to {}, where {}", limit.name, limit.asked, describe_room(limit.limit), place);
 }
 

@@ -61,7 +61,7 @@ enum class Extrude_mode : unsigned int {
 // What a distance beyond Extrude_faces_result::distance_limit gives (doc/erhe/geometry.md "Extrude limit").
 enum class Extrude_overlap : unsigned int {
     allow = 0, // the distance as it is: moved facets fold beyond the limit
-    clamp = 1  // the limit, with the vertices that meet there welded
+    clamp = 1  // the limit, with the vertices that meet there welded; just short of it where it is a reach
 };
 
 class Extrude_faces_options
@@ -74,7 +74,8 @@ public:
 };
 
 // distance_limit is the least distance of the sign asked for (0 counts as above 0), as a size, at which a moved facet
-// degenerates, and distance_used the distance of the result, with its sign. limit_edge names vertices of the source.
+// degenerates or a face that moves into the solid leaves it (Limit_cause::reach), and distance_used the distance of the
+// result, with its sign. limit_edge names vertices of the source.
 // turned_wall_count: walls that lie on the face beside them or go through it, at any distance of that sign.
 class Extrude_faces_result
 {

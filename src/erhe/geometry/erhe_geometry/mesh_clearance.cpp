@@ -1,5 +1,6 @@
 #include "erhe_geometry/mesh_clearance.hpp"
 
+#include "erhe_geometry/box_tree.hpp"
 #include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
 
@@ -14,7 +15,6 @@ namespace erhe::geometry {
 
 namespace {
 
-constexpr uint32_t c_leaf_size = 4;
 // A box bound and a triangle distance round apart by a few units of the last place: cull only clearly farther boxes.
 constexpr double c_cull_margin = 1.0 + 1.0e-9;
 
@@ -244,46 +244,6 @@ void closest_points_of_segments(
     return i;
 }
 
-auto build_node(Mesh_clearance_scratch::Side& side, const uint32_t first, const uint32_t count) -> uint32_t
-{
-    Mesh_clearance_scratch::Node node{
-        .min   = side.triangles[first].min,
-        .max   = side.triangles[first].max,
-        .first = first,
-        .count = count,
-        .left  = 0,
-        .right = 0
-    };
-    for (uint32_t i = first + 1; i < (first + count); ++i) {
-        node.min = glm::min(node.min, side.triangles[i].min);
-        node.max = glm::max(node.max, side.triangles[i].max);
-    }
-    const uint32_t index = static_cast<uint32_t>(side.nodes.size());
-    side.nodes.push_back(node);
-    if (count <= c_leaf_size) {
-        return index;
-    }
-    const glm::dvec3 size = node.max - node.min;
-    const int        axis = (size.x >= size.y) ? ((size.x >= size.z) ? 0 : 2) : ((size.y >= size.z) ? 1 : 2);
-    const uint32_t   half = count / 2;
-    std::nth_element(
-        side.triangles.begin() + first,
-        side.triangles.begin() + first + half,
-        side.triangles.begin() + first + count,
-        [axis](const Mesh_clearance_scratch::Triangle& a, const Mesh_clearance_scratch::Triangle& b) -> bool {
-            const double center_a = a.min[axis] + a.max[axis];
-            const double center_b = b.min[axis] + b.max[axis];
-            return (center_a != center_b) ? (center_a < center_b) : (a.index < b.index);
-        }
-    );
-    const uint32_t left  = build_node(side, first, half);
-    const uint32_t right = build_node(side, first + half, count - half);
-    side.nodes[index].count = 0;
-    side.nodes[index].left  = left;
-    side.nodes[index].right = right;
-    return index;
-}
-
 // The facets as triangle fans from their first corner, and the tree over them.
 void build_side(const GEO::Mesh& mesh, Mesh_clearance_scratch::Side& side)
 {
@@ -326,7 +286,10 @@ void build_side(const GEO::Mesh& mesh, Mesh_clearance_scratch::Side& side)
     std::sort(side.component_roots.begin(), side.component_roots.end());
     side.component_roots.erase(std::unique(side.component_roots.begin(), side.component_roots.end()), side.component_roots.end());
     if (!side.triangles.empty()) {
-        build_node(side, 0, static_cast<uint32_t>(side.triangles.size()));
+        build_box_tree(
+            side.triangles, side.nodes, 0, static_cast<uint32_t>(side.triangles.size()),
+            [](Mesh_clearance_scratch::Node&, const Mesh_clearance_scratch::Triangle&) {}
+        );
     }
 }
 

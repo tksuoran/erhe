@@ -307,8 +307,8 @@ void expect_extrusion(const Case_run& run, const std::size_t wall_count, const d
 
 enum class Room_of : unsigned int
 {
-    moved_facets, // the report names it
-    reach         // of sunk faces: the step of the reach reports it
+    moved_facets, // a moved facet degenerates
+    reach         // a face that moves into the solid leaves it
 };
 
 // The room of a distance of the sign of `room`: just below it the result is sound, just above it is not, and the report
@@ -319,10 +319,9 @@ void expect_room(const Shape& source, const Facet_set& facets, const Extrude_fac
     const Case_run above = extrude(source, facets, with_distance(options, 1.02 * room));
     EXPECT_NONE(get_problems(below));
     EXPECT_FALSE(get_problems(above).empty()) << "sound above the room " << room;
-    if (room_of == Room_of::moved_facets) {
-        for (const Case_run* const run : {&below, &above}) {
-            EXPECT_NEAR(run->report.distance_limit, std::abs(room), 1e-5);
-        }
+    for (const Case_run* const run : {&below, &above}) {
+        EXPECT_NEAR(run->report.distance_limit, std::abs(room), 1e-5);
+        EXPECT_EQ(run->report.limit_cause == Limit_cause::reach, room_of == Room_of::reach);
     }
 }
 
@@ -581,7 +580,7 @@ TEST(ExtrudeCases, E5_over_the_room)
 }
 
 // E6. Sunk past the bottom with the clamp: the floor of the panel stops just short of the bottom, a sound solid.
-TEST(ExtrudeCases, DISABLED_E6_sunk_over_the_room)
+TEST(ExtrudeCases, E6_sunk_over_the_room)
 {
     const Shape    source = make_panel_box(Panels::top);
     const Case_run run    = extrude(source, facets_of(source, "panel"), clamped(region(-3.0)));
@@ -1031,10 +1030,11 @@ public:
         const Shape&     source    = gate_case.source;
         const Facet_set& facets    = gate_case.facets;
         const double     sign      = gate_case.sign;
-        const float      limit     = get_limit(source, facets, region(sign * 0.01));
+        const Extrude_faces_result report = extrude(source, facets, region(sign * 0.01)).report;
+        const float                limit  = report.distance_limit;
         ++counts.regions;
-        if (limit == no_limit) {
-            continue;
+        if ((limit == no_limit) || (report.limit_cause == Limit_cause::reach)) {
+            continue; // the reach has its own gate
         }
         if (limit > 100.0f) {
             ++counts.far_limit; // 2 % of it is below what float directions tell at that distance
@@ -1089,17 +1089,21 @@ TEST(ExtrudeCases, L1_limit_of_the_sign_asked)
         ASSERT_LT(run.report.limit_edge.second, source.points.size());
         EXPECT_NEAR(GEO::length(source.points[run.report.limit_edge.first] - source.points[run.report.limit_edge.second]), 1.0, 1e-6);
     }
+    // In, no moved facet is used up: the arm of 1 behind s2 is, which is the reach.
     for (const double distance : {-0.25, -3.0}) {
         const Case_run run = extrude(source, facets, region(distance));
-        EXPECT_EQ(run.report.distance_limit, no_limit);
-        EXPECT_EQ(run.report.limit_cause, Limit_cause::none);
-        EXPECT_EQ(run.report.limit_facet, GEO::NO_INDEX);
+        EXPECT_NEAR(run.report.distance_limit, 1.0, 1e-5);
+        EXPECT_EQ(run.report.limit_cause, Limit_cause::reach);
+        EXPECT_TRUE(facets_of(source, "s0").contains(run.report.limit_facet));
         EXPECT_EQ(run.report.limit_edge.first, GEO::NO_INDEX);
     }
-    // In individual and vector every corner of a facet moves alike.
-    for (const Extrude_faces_options& options : {individual(0.5), individual(-0.5), along(Vec3{0.3, 0.4, 0.5}, 0.5), along(Vec3{0.3, 0.4, 0.5}, -0.5)}) {
+    // In individual and vector every corner of a facet moves alike: out no limit, in the reach (along the direction
+    // 1 / 0.4 of its length).
+    for (const Extrude_faces_options& options : {individual(0.5), along(Vec3{0.3, 0.4, 0.5}, 0.5)}) {
         EXPECT_EQ(get_limit(source, facets, options), no_limit);
     }
+    EXPECT_NEAR(get_limit(source, facets, individual(-0.5)), 1.0, 1e-5);
+    EXPECT_NEAR(get_limit(source, facets, along(Vec3{0.3, 0.4, 0.5}, -0.5)), std::sqrt(0.5) / 0.4, 1e-5);
     EXPECT_EQ(get_limit(box, all_facets(box), region(0.5)), no_limit);
     EXPECT_NEAR(get_limit(box, all_facets(box), region(-0.5)), 1.0, 1e-5);
     // A concave cap and a side, in: the arm of width 1 is used up.
@@ -1125,7 +1129,8 @@ TEST(ExtrudeCases, L2_no_limit_by_accident)
     const Shape     blade  = make_prism(Outline{{0.0, 0.0}, {4.0, 0.0}, {4.0, 4.0 * slope}}, 1.0, Caps::ngon);
     const Facet_set wedge  = both(facets_of(blade, "s0"), facets_of(blade, "s2"));
     EXPECT_EQ(get_limit(blade, wedge, region(0.001)), no_limit);
-    EXPECT_NEAR(get_limit(blade, wedge, region(-0.001)), 0.004, 0.0002);
+    // In, the two faces meet at the thick end of 0.007 at 0.0035, which the vertices held short tell to a tenth.
+    EXPECT_NEAR(get_limit(blade, wedge, region(-0.001)), 0.00375, 0.0003);
 
     // A top that is no plane, a corner raised by 0.3.
     Shape bent = box;
@@ -1145,7 +1150,7 @@ TEST(ExtrudeCases, L2_no_limit_by_accident)
     for (const double distance : {0.0, 0.5}) {
         EXPECT_NEAR(get_limit(thin, with_thin, region(distance)), 1.0, 1e-5);
     }
-    EXPECT_EQ(get_limit(thin, with_thin, region(-0.5)), no_limit);
+    EXPECT_NEAR(get_limit(thin, with_thin, region(-0.5)), 1.0, 1e-5); // the reach
 
     // The top of a box the wrong way around: the normals at its corners cancel in part.
     Shape wrong = box;
@@ -1176,14 +1181,18 @@ TEST(ExtrudeCases, L3_limit_away_from_the_origin)
         const Shape      folded = placed(ell,  place.scale, place.angle, place.offset);
         const Facet_set  inner  = both(facets_of(folded, "s2"), facets_of(folded, "s3"));
         const double     step   = 0.1 * place.scale;
-        for (const double distance : {step, -step}) {
-            for (const Facet_set& facets : {facets_of(flat, "top"), both(facets_of(flat, "top"), facets_of(flat, "bottom"))}) {
-                EXPECT_EQ(get_limit(flat, facets, region(distance)), no_limit) << place.scale << " " << place.angle;
-                EXPECT_EQ(get_limit(flat, facets, individual(distance)), no_limit) << place.scale << " " << place.angle;
-            }
+        // Out no limit. In the reach: the whole top slides down the sides to the corners of the bottom, at the height
+        // of 2; with the bottom taken too the two meet halfway.
+        for (const Extrude_faces_options& options : {region(step), individual(step)}) {
+            EXPECT_EQ(get_limit(flat, facets_of(flat, "top"), options), no_limit) << place.scale << " " << place.angle;
+            EXPECT_EQ(get_limit(flat, both(facets_of(flat, "top"), facets_of(flat, "bottom")), options), no_limit) << place.scale << " " << place.angle;
+        }
+        for (const Extrude_faces_options& options : {region(-step), individual(-step)}) {
+            EXPECT_NEAR(get_limit(flat, facets_of(flat, "top"), options) / place.scale, 2.0, 1e-4) << place.scale << " " << place.angle;
+            EXPECT_NEAR(get_limit(flat, both(facets_of(flat, "top"), facets_of(flat, "bottom")), options) / place.scale, 1.0, 1e-4) << place.scale << " " << place.angle;
         }
         EXPECT_NEAR(get_limit(folded, inner, region(step)) / place.scale, 1.0, 1e-3) << place.scale << " " << place.angle;
-        EXPECT_EQ(get_limit(folded, inner, region(-step)), no_limit) << place.scale << " " << place.angle;
+        EXPECT_NEAR(get_limit(folded, inner, region(-step)) / place.scale, 1.0, 1e-4) << place.scale << " " << place.angle;
         // The grid's top and a side: the row of squares at the fold is used up at their width of 0.5.
         EXPECT_NEAR(get_limit(flat, both(facets_of(flat, "top"), facets_of(flat, "s0")), region(-step)) / place.scale, 0.5, 1e-3) << place.scale << " " << place.angle;
         EXPECT_EQ(get_limit(flat, both(facets_of(flat, "top"), facets_of(flat, "s0")), region(step)), no_limit) << place.scale << " " << place.angle;
@@ -1424,6 +1433,349 @@ TEST(ExtrudeCases, G1_random_rooms)
 {
     const Gate_counts counts = run_room_gate(1, 400);
     EXPECT_GT(counts.with_limit, 100);
+    EXPECT_EQ(counts.bad_below, 0);
+    EXPECT_EQ(counts.sound_above, 0);
+    EXPECT_EQ(counts.bad_clamp, 0);
+}
+
+// ============================================================ R: the reach of faces that move into the solid
+
+namespace {
+
+// The quad with the tag (its one facet, corners c0 to c3) becomes a frame of four quads with that tag around a panel
+// from c0 + u0 (c1 - c0) + v0 (c3 - c0) to the same with u1 and v1.
+[[nodiscard]] auto with_panel(Shape shape, const std::string& tag, const Vec2& from, const Vec2& to, const std::string& panel_tag) -> Shape
+{
+    const GEO::index_t     f     = *facets_of(shape, tag).begin();
+    const std::vector<int> outer = shape.facets[f];
+    const Vec3             c0    = shape.points[outer[0]];
+    const Vec3             u     = shape.points[outer[1]] - c0;
+    const Vec3             v     = shape.points[outer[3]] - c0;
+    const int              first = static_cast<int>(shape.points.size());
+    for (const Vec2& p : {Vec2{from.x, from.y}, Vec2{to.x, from.y}, Vec2{to.x, to.y}, Vec2{from.x, to.y}}) {
+        shape.points.push_back(c0 + (p.x * u) + (p.y * v));
+    }
+    shape.facets[f] = {outer[0], outer[1], first + 1, first};
+    for (int i = 1; i < 4; ++i) {
+        const int j = (i + 1) % 4;
+        shape.add({outer[i], outer[j], first + j, first + i}, tag);
+    }
+    shape.add({first, first + 1, first + 2, first + 3}, panel_tag);
+    return shape;
+}
+
+[[nodiscard]] auto reversed(Shape shape) -> Shape
+{
+    for (std::vector<int>& facet : shape.facets) {
+        std::reverse(facet.begin(), facet.end());
+    }
+    return shape;
+}
+
+// `other` as a second part of `shape`, moved by `offset`.
+[[nodiscard]] auto joined(Shape shape, const Shape& other, const Vec3& offset) -> Shape
+{
+    const int first = static_cast<int>(shape.points.size());
+    for (const Vec3& p : other.points) {
+        shape.points.push_back(p + offset);
+    }
+    for (std::size_t f = 0; f < other.facets.size(); ++f) {
+        std::vector<int> facet = other.facets[f];
+        for (int& vertex : facet) {
+            vertex += first;
+        }
+        shape.facets.push_back(facet);
+        shape.tags.push_back({"part"});
+    }
+    return shape;
+}
+
+[[nodiscard]] auto get_report(const Shape& source, const Facet_set& facets, const Extrude_faces_options& options) -> Extrude_faces_result
+{
+    return extrude(source, facets, options).report;
+}
+
+class Reach_gate_counts
+{
+public:
+    int cases       {0};
+    int with_reach  {0};
+    int grazing     {0}; // 2 % of the reach is under 0.001 across the facet reached: the checks tell nothing
+    int bad_below   {0}; // a convex solid: not sound at 0.98 of the reach
+    int late        {0}; // a star, or two panels: not sound at 0.98, something meets a floor between its vertices
+    int pairs       {0}; // two panels, with a reach
+    int late_pairs  {0}; // of `late`
+    int sound_above {0};
+    int bad_clamp   {0};
+};
+
+
+class Reach_gate_case
+{
+public:
+    Shape                 source;
+    Facet_set             panel; // empty: no case
+    Extrude_faces_options options;
+    Vec3                  direction{0.0, 0.0, 0.0};
+    double                sign   {1.0};
+    int                   mode   {0};
+    bool                  is_star{false};
+    bool                  is_pair{false};
+};
+
+// A panel (an inset) in a side or the top of a random frustum, whose outline is convex or a star, sunk in a random mode;
+// in one case of three a panel in each of two faces.
+[[nodiscard]] auto make_reach_gate_case(const unsigned seed, const int s) -> Reach_gate_case
+{
+    std::mt19937 rng{(seed * 104729u) + static_cast<unsigned>(s)};
+    const auto real = [&rng](const double a, const double b) { return std::uniform_real_distribution<double>(a, b)(rng); };
+    const int    n        = 3 + static_cast<int>(rng() % 6);
+    const bool   is_star  = (rng() % 3) == 0;
+    const double flatness = real(0.6, 1.0);
+    Outline      outline;
+    for (int i = 0; i < n; ++i) {
+        const double angle  = (2.0 * std::numbers::pi * (i + real(-0.3, 0.3))) / n;
+        const double radius = is_star ? real(0.45, 1.0) : 1.0;
+        outline.push_back(Vec2{radius * std::cos(angle), radius * flatness * std::sin(angle)});
+    }
+    const Shape        solid = tapered(make_prism(outline, real(0.5, 1.5), Caps::ngon), n, real(0.6, 1.3));
+    const GEO::index_t face  = (!is_star && ((rng() % 3) == 0)) ? static_cast<GEO::index_t>(n) : static_cast<GEO::index_t>(rng() % n);
+    // Each panel with its own thickness, so that no edges of two pits lie in one plane by construction.
+    const bool         is_pair = (rng() % 3) == 0;
+    const GEO::index_t second  = static_cast<GEO::index_t>((face + 1 + (rng() % n)) % (n + 1));
+    Shape              source  = solid;
+    Facet_set          panel;
+    for (const GEO::index_t taken : is_pair ? std::vector<GEO::index_t>{face, second} : std::vector<GEO::index_t>{face}) {
+        double least_edge = std::numeric_limits<double>::max();
+        for (std::size_t i = 0; i < solid.facets[taken].size(); ++i) {
+            least_edge = std::min(least_edge, GEO::length(solid.points[solid.facets[taken][(i + 1) % solid.facets[taken].size()]] - solid.points[solid.facets[taken][i]]));
+        }
+        const std::unique_ptr<Geometry>               geometry = to_geometry(source);
+        Geometry                                      framed{"framed"};
+        erhe::geometry::operation::Inset_faces_result inset;
+        erhe::geometry::operation::inset_faces(*geometry, framed, Facet_set{taken}, erhe::geometry::operation::Inset_faces_options{.thickness = static_cast<float>(real(0.05, 0.2) * least_edge)}, &inset);
+        source = to_shape(framed);
+        if (inset.inset_facets != std::vector<GEO::index_t>{taken}) {
+            return Reach_gate_case{}; // the panel keeps the index of its face
+        }
+        panel.insert(taken);
+    }
+    if (panel.empty() || !check_facets(source).empty()) {
+        return Reach_gate_case{};
+    }
+    const Vec3                  normal    = unit(newell(source, source.facets[*panel.begin()]));
+    const int                   mode      = static_cast<int>(rng() % (is_pair ? 2 : 3));
+    const Vec3                  direction = (mode == 2) ? unit((-1.0 * normal) + (0.6 * Vec3{real(-1.0, 1.0), real(-1.0, 1.0), real(-1.0, 1.0)})) : (-1.0 * normal);
+    const double                sign      = (mode == 2) ? 1.0 : -1.0;
+    const Extrude_faces_options options   = (mode == 0) ? region(-0.01) : ((mode == 1) ? individual(-0.01) : along(direction, 0.01));
+    return Reach_gate_case{.source = source, .panel = panel, .options = options, .direction = direction, .sign = sign, .mode = mode, .is_star = is_star, .is_pair = is_pair};
+}
+
+[[nodiscard]] auto run_reach_gate(const unsigned seed, const int count) -> Reach_gate_counts
+{
+    Reach_gate_counts counts;
+    for (int s = 0; s < count; ++s) {
+        const Reach_gate_case       gate_case = make_reach_gate_case(seed, s);
+        const Shape&                source    = gate_case.source;
+        const Facet_set&            panel     = gate_case.panel;
+        const Extrude_faces_options options   = gate_case.options;
+        const Vec3                  direction = gate_case.direction;
+        const double                sign      = gate_case.sign;
+        const int                   mode      = gate_case.mode;
+        const bool                  is_star   = gate_case.is_star;
+        const bool                  is_pair   = gate_case.is_pair;
+        ++counts.cases;
+        if (panel.empty()) {
+            continue;
+        }
+        const Extrude_faces_result  report    = get_report(source, panel, options);
+        if (report.limit_cause != Limit_cause::reach) {
+            continue;
+        }
+        ++counts.with_reach;
+        const double reach = report.distance_limit;
+        if (is_pair ? (reach < 0.25) : ((0.02 * reach * std::abs(GEO::dot(direction, unit(newell(source, source.facets[report.limit_facet]))))) < 0.001)) {
+            ++counts.grazing;
+            continue;
+        }
+        counts.pairs += is_pair ? 1 : 0;
+        const std::string what  = "seed " + std::to_string(seed) + " case " + std::to_string(s) + " mode " + std::to_string(mode) + " reach " + std::to_string(reach) + (panel.contains(report.limit_facet) ? " of a panel" : " of the rest");
+        const Problems    below = get_problems(extrude(source, panel, with_distance(options, sign * 0.98 * reach)));
+        const Problems    above = get_problems(extrude(source, panel, with_distance(options, sign * 1.02 * reach)));
+        const Case_run    clamp = extrude(source, panel, clamped(with_distance(options, sign * 1.5 * reach)));
+        Problems          stopped = (is_star || is_pair) ? Problems{} : get_problems(clamp);
+        if (std::abs(std::abs(clamp.report.distance_used) - (0.999 * reach)) > (1e-5 * reach)) {
+            stopped.push_back("the distance used is " + std::to_string(clamp.report.distance_used));
+        }
+        if (!below.empty()) {
+            if (is_star || is_pair) {
+                ++counts.late;
+                counts.late_pairs += is_pair ? 1 : 0;
+            } else if (counts.bad_below++ < 3) {
+                ADD_FAILURE() << "below the reach: " << what << join(below);
+            }
+        }
+        if (above.empty() && (counts.sound_above++ < 3)) {
+            ADD_FAILURE() << "sound above the reach: " << what;
+        }
+        if (!stopped.empty() && (counts.bad_clamp++ < 3)) {
+            ADD_FAILURE() << "clamped: " << what << join(stopped);
+        }
+    }
+    return counts;
+}
+
+} // anonymous namespace
+
+// R1. The far side met at a vertex of it and at an edge inside it: the panel's corners are over the diagonal of a bottom
+// of two triangles. At sizes of 0.01 and 100 and turned away from the origin as well.
+TEST(ExtrudeCases, R1_far_side_at_its_edges)
+{
+    const Shape source = triangulated(make_panel_box(Panels::top));
+    for (const Extrude_faces_options& options : {region(0.0), individual(0.0)}) {
+        expect_room(source, facets_of(source, "panel"), options, -2.0, Room_of::reach);
+        expect_room(placed(source, 1.0, 0.7, Vec3{1.0, 2.0, 3.0}), facets_of(source, "panel"), options, -2.0, Room_of::reach);
+    }
+    for (const double scale : {0.01, 100.0}) {
+        const Shape                at     = placed(source, scale, 2.1, Vec3{30.0 * scale, -20.0 * scale, 10.0 * scale});
+        const Extrude_faces_result report = get_report(at, facets_of(at, "panel"), region(-0.1 * scale));
+        EXPECT_NEAR(report.distance_limit / scale, 2.0, 1e-4);
+        EXPECT_EQ(report.limit_cause, Limit_cause::reach);
+        EXPECT_TRUE(facets_of(at, "bottom").contains(report.limit_facet));
+    }
+}
+
+// R2. A region over a fold along one direction: the top moves in and the side out. The vertices of the far edge of the
+// top cross the solid to the edge of the bottom under the side; with a flatter direction they leave where the side was,
+// and those at the fold leave at once: nothing is reached.
+TEST(ExtrudeCases, R2_vector_in_and_out)
+{
+    const Facet_set fold = both(facets_of(box, "top"), facets_of(box, "s1"));
+    for (const Extrude_faces_options& options : {along(Vec3{1.0, 0.0, -1.0}, 0.1), along(Vec3{-1.0, 0.0, 1.0}, -0.1)}) {
+        const Extrude_faces_result report = get_report(box, fold, options);
+        EXPECT_NEAR(report.distance_limit, 2.0 * std::sqrt(2.0), 1e-5);
+        EXPECT_EQ(report.limit_cause, Limit_cause::reach);
+        EXPECT_TRUE(facets_of(box, "bottom").contains(report.limit_facet));
+    }
+    EXPECT_EQ(get_limit(box, fold, along(Vec3{1.0, 0.0, -0.2}, 0.1)), no_limit);
+    EXPECT_EQ(get_limit(box, fold, along(Vec3{1.0, 0.0, 1.0}, 0.1)), no_limit); // both out
+    // The top out and the side in: the lower edge of the side crosses to the upper edge of the side across.
+    EXPECT_NEAR(get_limit(box, fold, along(Vec3{1.0, 0.0, -1.0}, -0.1)), 2.0 * std::sqrt(2.0), 1e-5);
+    // One face along a direction that leans: out nothing, in the side it leans to (E3), whatever the sign says.
+    const Shape source = make_panel_box(Panels::top);
+    EXPECT_EQ(get_limit(source, facets_of(source, "panel"), along(Vec3{0.6, 0.0, 0.8}, 0.1)), no_limit);
+    EXPECT_NEAR(get_limit(source, facets_of(source, "panel"), along(Vec3{-0.6, 0.0, 0.8}, -0.1)), 5.0 / 6.0, 1e-5);
+}
+
+// R3. Faces taken are where they are at the distance, and so are their walls. Two panels of the top and the bottom
+// beside each other pass and reach the other side at 2; with a corner of each over the other they meet at 1. A panel of
+// the top and a smaller one of a side: the corners of the side's floor reach the wall of the top's pit at 0.5, where no
+// facet of the source is.
+TEST(ExtrudeCases, R3_taken_faces_and_their_walls)
+{
+    const Shape above  = with_panel(box, "top", Vec2{0.125, 0.25}, Vec2{0.375, 0.75}, "panel"); // x 0.25 to 0.75, y 0.5 to 1.5
+    const Shape beside = with_panel(above, "bottom", Vec2{0.625, 0.25}, Vec2{0.875, 0.75}, "under"); // x 1.25 to 1.75, y as above
+    const Shape over   = with_panel(above, "bottom", Vec2{0.25, 0.125}, Vec2{0.75, 0.375}, "under"); // x 0.5 to 1.5, y 1.25 to 1.75
+    const Shape corner = with_panel(make_panel_box(Panels::top), "s1", Vec2{0.375, 0.5}, Vec2{0.625, 0.875}, "window");
+    for (const Extrude_faces_options& options : {region(0.0), individual(0.0)}) {
+        expect_room(beside, both(facets_of(beside, "panel"), facets_of(beside, "under")), options, -2.0, Room_of::reach);
+        expect_room(over, both(facets_of(over, "panel"), facets_of(over, "under")), options, -1.0, Room_of::reach);
+        expect_room(corner, both(facets_of(corner, "panel"), facets_of(corner, "window")), options, -0.5, Room_of::reach);
+        EXPECT_TRUE(facets_of(corner, "panel").contains(get_report(corner, both(facets_of(corner, "panel"), facets_of(corner, "window")), with_distance(options, -0.1)).limit_facet));
+    }
+    // The window alone crosses the box.
+    expect_room(corner, facets_of(corner, "window"), region(0.0), -2.0, Room_of::reach);
+}
+
+// R4. Solids that turn in. A panel under a step reaches it with two of its corners; one in the outside of a tube reaches
+// the wall of the hole when it is narrower than that wall. A wider one has its corners beside the hole and reaches the
+// far side: the edges of the hole meet its floor at 1.5 and are not seen.
+TEST(ExtrudeCases, R4_steps_and_holes)
+{
+    const Shape step = with_panel(make_prism(l_outline(), 2.0, Caps::ngon), "s0", Vec2{0.125, 0.25}, Vec2{0.875, 0.75}, "panel");
+    const Shape tube = make_ring_prism(rectangle(4.0, 4.0), Outline{{1.5, 1.0}, {2.5, 1.0}, {2.5, 3.0}, {1.5, 3.0}}, 2.0);
+    const Shape slim = with_panel(tube, "s1", Vec2{0.375, 0.25}, Vec2{0.625, 0.75}, "panel");
+    const Shape wide = with_panel(tube, "s1", Vec2{0.125, 0.25}, Vec2{0.875, 0.75}, "panel");
+    for (const Extrude_faces_options& options : {region(0.0), individual(0.0)}) {
+        expect_room(step, facets_of(step, "panel"), options, -1.0, Room_of::reach);
+        expect_room(slim, facets_of(slim, "panel"), options, -1.5, Room_of::reach);
+    }
+    EXPECT_TRUE(facets_of(slim, "h").contains(get_report(slim, facets_of(slim, "panel"), region(-0.1)).limit_facet));
+    EXPECT_NEAR(get_limit(wide, facets_of(wide, "panel"), region(-0.1)), 4.0, 1e-5);
+    EXPECT_FALSE(get_problems(extrude(wide, facets_of(wide, "panel"), region(-2.0))).empty());
+}
+
+// R5. What has no inside has no reach: a sheet, and a box whose facets face inwards. An open box has the reach its
+// normals tell, and of two parts the one that is reached counts: the other box is not, a hollow is.
+TEST(ExtrudeCases, R5_sheets_inward_facets_and_parts)
+{
+    Shape sheet;
+    for (int y = 0; y < 3; ++y) {
+        for (int x = 0; x < 3; ++x) {
+            sheet.points.push_back(Vec3{static_cast<double>(x), static_cast<double>(y), 0.0});
+        }
+    }
+    for (const int i : {0, 1, 3, 4}) {
+        sheet.add({i, i + 1, i + 4, i + 3}, "q" + std::to_string(i));
+    }
+    const Shape inward = reversed(box);
+    for (const Extrude_faces_options& options : {region(-0.5), individual(-0.5), region(0.5), along(Vec3{0.3, 0.0, -1.0}, 0.5)}) {
+        EXPECT_EQ(get_limit(sheet, all_facets(sheet), options), no_limit);
+        EXPECT_EQ(get_limit(sheet, facets_of(sheet, "q0"), options), no_limit);
+        EXPECT_EQ(get_limit(inward, facets_of(inward, "top"), options), no_limit);
+    }
+    Shape open = box;
+    open.facets.erase(open.facets.begin() + 4);
+    open.tags.erase(open.tags.begin() + 4);
+    EXPECT_NEAR(get_limit(open, facets_of(open, "s1"), region(-0.5)), 2.0, 1e-5);
+
+    const Shape two = joined(box, box, Vec3{3.0, 0.0, 0.0});
+    EXPECT_NEAR(get_limit(two, facets_of(two, "s1"), region(-0.5)), 2.0, 1e-5);
+    EXPECT_NEAR(get_limit(two, facets_of(two, "s3"), region(-0.5)), 2.0, 1e-5);
+    // The top in and the side out towards the other box: the rays leave where the side was, come into the other box from
+    // its front and go out at its back, which is no reach.
+    EXPECT_EQ(get_limit(two, both(facets_of(two, "top"), facets_of(two, "s1")), along(Vec3{1.0, 0.0, -0.2}, 0.1)), no_limit);
+    Shape room = reversed(box);
+    for (Vec3& p : room.points) {
+        p = 0.5 * p;
+    }
+    const Shape hollow = joined(with_panel(box, "top", Vec2{0.375, 0.375}, Vec2{0.625, 0.625}, "panel"), room, Vec3{0.5, 0.5, 0.5});
+    expect_room(hollow, facets_of(hollow, "panel"), region(0.0), -0.5, Room_of::reach);
+}
+
+// R6. The clamp at a reach: the distance asked up to 0.999 of it, then 0.999 of it, with nothing welded. A reach at the
+// room of the moved facets is that room (all faces of a box meet at 1, where they are used up).
+TEST(ExtrudeCases, R6_clamp_at_the_reach)
+{
+    const Shape     source = make_panel_box(Panels::top);
+    const Facet_set panel  = facets_of(source, "panel");
+    for (const Extrude_faces_options& options : {region(0.0), individual(0.0), along(Vec3{0.0, 0.0, 1.0}, 0.0)}) {
+        for (const double distance : {-0.5, -1.99, -1.9985, -2.0, -3.0}) {
+            const Case_run run  = extrude(source, panel, clamped(with_distance(options, distance)));
+            const Case_run free = extrude(source, panel, with_distance(options, distance));
+            const double   used = std::max(distance, -1.998);
+            EXPECT_NONE(get_problems(run));
+            EXPECT_NEAR(run.report.distance_used, used, 1e-6);
+            EXPECT_EQ(run.report.distance_used == static_cast<float>(distance), distance > -1.998);
+            EXPECT_NEAR(run.report.distance_limit, 2.0, 1e-6);
+            EXPECT_EQ(run.report.limit_cause, Limit_cause::reach);
+            EXPECT_EQ(run.report.wall_facets.size(), 4u);
+            EXPECT_EQ(run.result.facets.size(), free.result.facets.size());
+            EXPECT_NEAR(volume(run.result), 8.0 + used, 1e-4);
+            EXPECT_EQ(free.report.distance_used, static_cast<float>(distance));
+        }
+    }
+    const Extrude_faces_result all = get_report(box, all_facets(box), clamped(region(-3.0)));
+    EXPECT_NE(all.limit_cause, Limit_cause::reach);
+    EXPECT_NEAR(all.distance_used, -1.0, 1e-6);
+}
+
+// G2. The gate of the reach: a random panel sunk into a random solid is sound just below the reach and through the far
+// side just above it; in a star the rest of the solid may meet the floor first, which is counted.
+TEST(ExtrudeCases, G2_random_reaches)
+{
+    const Reach_gate_counts counts = run_reach_gate(1, 300);
+    EXPECT_GT(counts.with_reach - counts.grazing, 150);
     EXPECT_EQ(counts.bad_below, 0);
     EXPECT_EQ(counts.sound_above, 0);
     EXPECT_EQ(counts.bad_clamp, 0);

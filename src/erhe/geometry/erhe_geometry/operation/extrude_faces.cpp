@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/extrude_faces.hpp"
 #include "erhe_geometry/operation/edit_mesh_operation.hpp"
+#include "erhe_geometry/operation/extrude_reach.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/operation/polygon_limit.hpp"
 #include "erhe_geometry/operation/surface_tools.hpp"
@@ -40,9 +41,6 @@ using surface::Weighted_normal;
 namespace {
 
 constexpr double c_max_miter = 1000.0; // times the distance: an edge of 0.12 degrees still reaches its planes
-
-// A direction leaves the normal of its facet by less through round-off and the slack of the solve alone.
-constexpr double c_in_plane_slack = 1.0e-6;
 
 // The edge has no second facet of the set.
 [[nodiscard]] auto is_region_boundary(const Geometry& source, const GEO::index_t edge, const std::set<GEO::index_t>& facets) -> bool
@@ -662,14 +660,22 @@ void extrude_faces(
         directions[vertex] = direction;
     }
 
-    // The room and the turned walls follow from the directions and the sign of the distance alone.
-    const double       sign       = (options.distance < 0.0f) ? -1.0 : 1.0;
-    const bool         is_clamp   = (options.overlap == Extrude_overlap::clamp);
-    const Extrude_room room       = ((result != nullptr) || is_clamp) ? get_room(source, mesh, facets, directions, sign, flat_faces.has_value() ? &flat_faces.value() : nullptr) : Extrude_room{};
-    const bool         has_limit  = (room.event.kind != Limit_event_kind::none);
-    const float        limit      = static_cast<float>(room.event.amount);
-    const bool         is_clamped = is_clamp && has_limit && (options.distance != 0.0f) && !(std::abs(options.distance) < (limit * (1.0f - c_limit_snap)));
-    const float        distance_used = is_clamped ? std::copysign(limit, options.distance) : options.distance;
+    // The room, the reach and the turned walls follow from the directions and the sign of the distance alone.
+    const double        sign       = (options.distance < 0.0f) ? -1.0 : 1.0;
+    const bool          is_clamp   = (options.overlap == Extrude_overlap::clamp);
+    const bool          is_asked   = (result != nullptr) || is_clamp;
+    const Extrude_room  room       = is_asked ? get_room(source, mesh, facets, directions, sign, flat_faces.has_value() ? &flat_faces.value() : nullptr) : Extrude_room{};
+    // Along its normals a face moves in below 0 alone; along one direction each face has its own side.
+    const bool          is_inward  = (options.mode == Extrude_mode::vector) || (sign < 0.0);
+    const Extrude_reach reach      = (is_asked && is_inward) ? get_extrude_reach(source, mesh, facets, detached, directions, sign) : Extrude_reach{};
+    // A reach within the snap of the room is the room: where moved facets are used up they also meet.
+    const bool          is_reach   = (reach.amount < (room.event.amount * (1.0 - static_cast<double>(c_limit_snap))));
+    const bool          has_limit  = is_reach || (room.event.kind != Limit_event_kind::none);
+    const float         limit      = static_cast<float>(is_reach ? reach.amount : room.event.amount);
+    const bool          is_over    = is_clamp && has_limit && (options.distance != 0.0f);
+    const bool          is_clamped = is_over && !is_reach && !(std::abs(options.distance) < (limit * (1.0f - c_limit_snap)));
+    const bool          is_stopped = is_over && is_reach && (std::abs(options.distance) > (limit * c_reach_stop));
+    const float         distance_used = is_clamped ? std::copysign(limit, options.distance) : (is_stopped ? std::copysign(limit * c_reach_stop, options.distance) : options.distance);
     for (const GEO::index_t vertex : detached.moved_vertices) {
         const glm::dvec3 moved = get_position(mesh, vertex) + (static_cast<double>(distance_used) * directions[vertex]);
         set_pointf(mesh.vertices, vertex, GEO::vec3f{static_cast<float>(moved.x), static_cast<float>(moved.y), static_cast<float>(moved.z)});
@@ -715,8 +721,8 @@ void extrude_faces(
         result->turned_wall_count    = count_turned_walls(source, mesh, facets, detached.walls, directions, sign);
         result->distance_limit       = has_limit ? limit : std::numeric_limits<float>::infinity();
         result->distance_used        = distance_used;
-        result->limit_cause          = !has_limit ? Limit_cause::none : ((room.event.kind == Limit_event_kind::edge) ? Limit_cause::edge : Limit_cause::facet);
-        result->limit_facet          = room.facet;
+        result->limit_cause          = !has_limit ? Limit_cause::none : (is_reach ? Limit_cause::reach : ((room.event.kind == Limit_event_kind::edge) ? Limit_cause::edge : Limit_cause::facet));
+        result->limit_facet          = is_reach ? reach.facet : room.facet;
         result->limit_edge           = std::pair<GEO::index_t, GEO::index_t>{GEO::NO_INDEX, GEO::NO_INDEX};
         result->limit_edge_length    = 0.0f;
         if (result->limit_cause == Limit_cause::edge) {
