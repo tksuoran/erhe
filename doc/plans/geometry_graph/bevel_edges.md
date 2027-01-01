@@ -1,5 +1,7 @@
 # Bevel on triangulated and crowded corners
 
+Status: in progress
+
 > Plan. The problem cases of `bevel_edges()`, their causes, and the repair in steps. Part of step C5 of
 > [regions_tags_selections.md](regions_tags_selections.md).
 
