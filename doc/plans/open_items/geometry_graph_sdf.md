@@ -10,12 +10,8 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 ## An agent can close
 
 - Repair of Extrude Faces, as bevel and inset were: `doc/plans/geometry_graph/extrude_faces.md`, steps in its order, all by Fable.
-- **After the repair of Extrude Faces: one implementation of each operation for the geometry graph and the editor's own tools** (the
-  user, 2027-01-01). Review every operation outside the graph (Operations window, mesh component tools, transform tool, MCP tools)
-  against its node. Seen so far: bevel and inset call the same library function, the tools without its limit; the extrude of the
-  transform tool (`mesh_component_extrude.cpp`) shares `detach_facets_with_walls()` alone and has normals of its own (the mean of a
-  subset or of a vertex, so slanted faces do not keep the distance), no flat faces, no limit, stretched textures; its edge and vertex
-  modes have no node. A drag needs a fixed topology: a tool can show the limit while it drags and clamp and weld at the commit.
+- After the repair of Extrude Faces: one implementation of each operation for the geometry graph and the editor's own tools,
+  `doc/plans/geometry_graph/one_implementation.md`, steps in its order, all by Fable.
 - **After one implementation: a "cut" option of the Extrude Faces node** (the user, 2027-01-01: "Proceed as recommended"), off by
   default. Faces that move into the solid cut their swept volume out with a Boolean (`mesh_boolean`'s code) in place of walls: a hole through the
   solid, a pocket that opens into a tunnel or an older pit, a lower box for a whole top sunk. To settle: tags (`side` for walls, the
