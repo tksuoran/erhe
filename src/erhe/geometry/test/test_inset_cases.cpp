@@ -190,9 +190,10 @@ public:
     return options;
 }
 
-// Over the room the thickness is the room. Step 3 sets Inset_overlap::clamp here.
-[[nodiscard]] auto clamped(const Inset_faces_options options) -> Inset_faces_options
+// Over the room the thickness is the room.
+[[nodiscard]] auto clamped(Inset_faces_options options) -> Inset_faces_options
 {
+    options.overlap = erhe::geometry::operation::Inset_overlap::clamp;
     return options;
 }
 
@@ -346,13 +347,23 @@ void expect_face_inset(const Case_run& run, const std::string& tag, const Outlin
     EXPECT_NEAR(tag_area(run, tag, Part::rim), area(outline) - inset_area(outline, thickness), 1e-4);
 }
 
-// The room of a thickness: just below it the result is sound, just above it is not. Step 3 adds the reported limit.
+// The room of a thickness: just below it the result is sound, just above it is not; the result reports it for any
+// thickness, and with the clamp a thickness above it gives the closed result of the room.
 void expect_room(const Shape& source, const Facet_set& facets, const Inset_faces_options& options, const double room)
 {
     const Case_run below = inset(source, facets, with_thickness(options, 0.98 * room));
     const Case_run above = inset(source, facets, with_thickness(options, 1.02 * room));
     EXPECT_NONE(get_problems(below, In_planes::yes));
     EXPECT_FALSE(get_problems(above, In_planes::yes).empty()) << "sound above the room " << room;
+    for (const Case_run* run : {&below, &above}) {
+        EXPECT_NEAR(run->report.thickness_limit, room, 1e-5 * room);
+        EXPECT_EQ(run->report.thickness_used, run->report.inset_vertices.empty() ? 0.0f : static_cast<float>(((run == &below) ? 0.98 : 1.02) * room));
+        EXPECT_NE(run->report.limit_cause, erhe::geometry::operation::Limit_cause::none);
+    }
+    EXPECT_EQ(inset(source, facets, with_thickness(options, 0.0)).report.thickness_limit, below.report.thickness_limit);
+    const Case_run at_room = inset(source, facets, clamped(with_thickness(options, 1.02 * room)));
+    EXPECT_EQ(at_room.report.thickness_used, at_room.report.thickness_limit);
+    EXPECT_NONE(get_problems(at_room, In_planes::yes));
 }
 
 // Thickness and depth 0 give the topology of any amounts, and a vertex sits at its place at 0 plus thickness and
@@ -662,6 +673,46 @@ TEST(InsetCases, B6_edge_rail_and_flat_edge)
     expect_face_inset(run, "top", outline, 4, 0.1);
 }
 
+// B7 (found in step 3). A face with thin pieces (an outline of ten corners as ear triangles, two of them with areas
+// 0.006 and 0.013 beside edges 0.2 and 0.7 long; the coordinates are those of a random probe): the float normal of a
+// thin piece is off by 1e-4, and a tangent taken from it moved its vertex out of the plane of the face by that share of
+// the thickness, so that two vertices that meet at the room stayed 3e-5 apart. The tangent of an outline edge is that of
+// the face: the vertices stay in the plane, and the two are welded.
+TEST(InsetCases, B7_thin_pieces_stay_in_the_plane)
+{
+    const Outline outline{
+        {0.705131920, 0.105434985}, {0.698213841, 0.300928013}, {0.752165390, 1.026434620}, {0.095255921, 0.509614060}, {0.049369834, 0.671524697},
+        {-0.392313779, 0.491727582}, {-1.059309674, 0.313962256}, {-0.873075385, -1.438176007}, {0.137134714, -1.012546104}, {0.604795963, -0.716178586}
+    };
+    const double height = 1.3352;
+    Shape        shape  = make_prism(outline, height, Caps::ngon);
+    const int    n      = static_cast<int>(outline.size());
+    const std::vector<std::vector<int>> pieces{{9, 0, 1}, {9, 1, 2}, {9, 2, 3}, {3, 4, 5}, {9, 3, 5}, {9, 5, 6}, {9, 6, 7}, {7, 8, 9}};
+    Shape divided;
+    divided.points = shape.points;
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        if (!shape.tags[f].contains("top")) {
+            divided.add(shape.facets[f], *shape.tags[f].begin());
+        }
+    }
+    for (const std::vector<int>& piece : pieces) {
+        divided.add({n + piece[0], n + piece[1], n + piece[2]}, "top");
+    }
+    const Facet_set top = facets_of(divided, "top");
+    for (const Inset_faces_options& options : {region(0.3f), individual(0.3f)}) {
+        const Case_run run = inset(divided, top, options);
+        EXPECT_NONE(get_problems(run, In_planes::yes));
+        double off_plane = 0.0;
+        for (const GEO::index_t vertex : run.report.inset_vertices) {
+            off_plane = std::max(off_plane, std::abs(run.result.points[vertex].z - run.source.points[n].z));
+        }
+        EXPECT_LT(off_plane, 1e-6);
+        const Case_run at_room = inset(divided, top, clamped(with_thickness(options, 1.0)));
+        EXPECT_NEAR(at_room.report.thickness_used, 0.3285f, 1e-3f);
+        EXPECT_NONE(get_problems(at_room, In_planes::yes));
+    }
+}
+
 // ============================================================ C: corners
 
 // C1. A 7 degree corner: the inset vertex is 16 thicknesses from the corner, and every rim is the thickness wide.
@@ -709,6 +760,16 @@ TEST(InsetCases, C2_outline_turns_back_over_a_fold)
         const Case_run outset = inset(fan, facets_of(fan, "s2"), Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f, .outset = true});
         expect_tapered_rims(outset, 4);
         EXPECT_EQ(outset.report.bent_vertices, edge_rail ? 2u : 4u);
+        // With the clamp the copy on the corner is welded to its vertex at any thickness: no rim is left without area.
+        const Case_run welded_l      = inset(l, both(facets_of(l, "top"), facets_of(l, "s3")), clamped(Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f}));
+        const Case_run welded_cross  = inset(cross, both(facets_of(cross, "top"), facets_of(cross, "s2")), clamped(Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f}));
+        const Case_run welded_outset = inset(fan, facets_of(fan, "s2"), clamped(Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f, .outset = true}));
+        for (const Case_run* run : {&welded_l, &welded_cross, &welded_outset}) {
+            EXPECT_NONE(get_problems(*run, In_planes::yes));
+            EXPECT_EQ(run->report.thickness_used, 0.1f);
+        }
+        EXPECT_EQ(welded_l.report.rim_facets.size(), of_l.report.rim_facets.size());
+        EXPECT_EQ(welded_outset.report.rim_facets.size() + 1, outset.report.rim_facets.size()); // the rim of the upright edge is gone
     }
 }
 
@@ -890,7 +951,7 @@ TEST(InsetCases, E3_room_of_divided_faces_individual)
 
 // E4. Over the room: the result of the room, with the vertices that meet there welded. A 3 x 1 top at 0.7 is used
 // up at 0.5: no top is left, and the rim covers it.
-TEST(InsetCases, DISABLED_E4_over_the_room)
+TEST(InsetCases, E4_over_the_room)
 {
     const Shape source = make_prism(rectangle(3.0, 1.0), 1.0, Caps::ngon);
     for (const Inset_faces_options& options : {region(0.7f), individual(0.7f)}) {
@@ -900,6 +961,90 @@ TEST(InsetCases, DISABLED_E4_over_the_room)
         EXPECT_NEAR(tag_area(run, "top", Part::rim), 3.0, 1e-4);
         EXPECT_NEAR(volume(run.result), 3.0, 1e-4);
     }
+}
+
+// E5. Uneven and relative offset: the copies of the two ends of an outline edge are not at one distance from it, so a rim
+// crosses itself before the moved facet does (the moved facets alone would give about 0.69 and 0.27). The reported room is right
+// from both sides.
+TEST(InsetCases, E5_a_rim_sets_the_room)
+{
+    const Shape pentagon = make_prism(Outline{{1.1, 1.2}, {-1.6, 0.3}, {-1.4, -0.6}, {0.35, -0.85}, {0.75, -0.7}}, 1.0, Caps::ngon);
+    const Shape quad     = make_prism(Outline{{0.5, 0.45}, {0.5, 0.65}, {-1.2, -0.7}, {0.55, -0.85}}, 1.0, Caps::ngon);
+    for (const bool is_individual : {false, true}) {
+        const Inset_faces_options uneven  {.even_offset = false, .individual = is_individual};
+        const Inset_faces_options relative{.relative_offset = true, .individual = is_individual};
+        const Inset_faces_result report = inset(pentagon, facets_of(pentagon, "top"), uneven).report;
+        EXPECT_EQ(report.limit_cause, erhe::geometry::operation::Limit_cause::facet); // no edge is used up
+        EXPECT_EQ(report.limit_edge, (std::pair<GEO::index_t, GEO::index_t>{GEO::NO_INDEX, GEO::NO_INDEX}));
+        EXPECT_EQ(report.limit_facet, *facets_of(pentagon, "top").begin());
+        const double uneven_room   = report.thickness_limit;
+        const double relative_room = inset(quad, facets_of(quad, "top"), relative).report.thickness_limit;
+        EXPECT_NEAR(uneven_room, 0.60, 0.02);
+        EXPECT_NEAR(relative_room, 0.11, 0.02);
+        expect_room(pentagon, facets_of(pentagon, "top"), uneven, uneven_room);
+        expect_room(quad, facets_of(quad, "top"), relative, relative_room);
+    }
+}
+
+// E6. What sets the room, as the bevel names it: an edge of the source that is used up (its vertices and length), else a
+// facet. The room is that of the depth asked for and does not read the thickness.
+TEST(InsetCases, E6_what_sets_the_room)
+{
+    using erhe::geometry::operation::Limit_cause;
+    const Shape     slab = make_prism(rectangle(3.0, 1.0), 1.0, Caps::ngon);
+    const Facet_set top  = facets_of(slab, "top");
+    for (const Inset_faces_options& options : {region(0.0f), individual(0.2f), region(0.7f, -0.3f), region(0.1f, 0.3f)}) {
+        const Inset_faces_result report = inset(slab, top, options).report;
+        EXPECT_NEAR(report.thickness_limit, 0.5f, 1e-6f);
+        EXPECT_EQ(report.thickness_used, options.thickness);
+        EXPECT_EQ(report.limit_cause, Limit_cause::edge);
+        EXPECT_NEAR(report.limit_edge_length, 1.0f, 1e-6f);
+        EXPECT_TRUE((report.limit_edge == key(5, 6)) || (report.limit_edge == key(4, 7)));
+        EXPECT_EQ(report.limit_facet, *top.begin());
+    }
+    // An L: the two sides of an arm meet where the edge at its end is used up, and the edge is named.
+    const Shape              l    = make_prism(l_outline(), 1.0, Caps::ngon);
+    const Inset_faces_result of_l = inset(l, facets_of(l, "top"), region(0.1f)).report;
+    EXPECT_NEAR(of_l.thickness_limit, 0.5f, 1e-6f);
+    EXPECT_EQ(of_l.limit_cause, Limit_cause::edge);
+    EXPECT_NEAR(of_l.limit_edge_length, 1.0f, 1e-6f);
+    EXPECT_EQ(of_l.limit_facet, *facets_of(l, "top").begin());
+    // A grid: the cell in the corner is used up, and the edge named is an edge of the outline.
+    const Shape              grids   = make_box_of_grids();
+    const Inset_faces_result of_grid = inset(grids, facets_of(grids, "top"), region(0.1f)).report;
+    EXPECT_EQ(of_grid.limit_cause, Limit_cause::edge);
+    EXPECT_NEAR(of_grid.limit_edge_length, 0.5f, 1e-6f);
+    // Nothing moves: no limit.
+    const Shape box = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    Facet_set   all;
+    for (std::size_t f = 0; f < box.facets.size(); ++f) {
+        all.insert(static_cast<GEO::index_t>(f));
+    }
+    const Inset_faces_result of_all = inset(box, all, region(0.1f)).report;
+    EXPECT_EQ(of_all.limit_cause, Limit_cause::none);
+    EXPECT_TRUE(std::isinf(of_all.thickness_limit));
+}
+
+// E7. The clamp below the room is the plain result; at thickness and depth 0 every copy lies on its vertex, and the
+// welded result is the source. With a depth the copies are apart, and the rim stays.
+TEST(InsetCases, E7_clamp_below_the_room)
+{
+    const Shape     source = make_prism(rectangle(3.0, 1.0), 1.0, Caps::fan);
+    const Facet_set top    = facets_of(source, "top");
+    for (const Inset_faces_options& options : {region(0.2f), individual(0.2f), region(0.2f, -0.1f)}) {
+        const Case_run plain = inset(source, top, options);
+        const Case_run limited = inset(source, top, clamped(options));
+        EXPECT_EQ(plain.result.facets, limited.result.facets);
+        EXPECT_EQ(plain.report.rim_facets, limited.report.rim_facets);
+        EXPECT_EQ(limited.report.thickness_used, 0.2f);
+    }
+    const Case_run at_zero = inset(source, top, clamped(region(0.0f)));
+    EXPECT_NONE(get_problems(at_zero, In_planes::yes));
+    EXPECT_EQ(at_zero.result.facets.size(), at_zero.source.facets.size());
+    EXPECT_TRUE(at_zero.report.rim_facets.empty());
+    const Case_run sunk = inset(source, top, clamped(region(0.0f, -0.1f)));
+    EXPECT_EQ(sunk.report.rim_facets.size(), 4u);
+    EXPECT_NONE(check_closed(sunk.result));
 }
 
 // ============================================================ F: the outline crosses a fold of the region
@@ -932,6 +1077,22 @@ TEST(InsetCases, F3_bent_vertices)
     EXPECT_EQ(inset(prism, folded, individual(0.1f)).report.bent_vertices, 0u);
     EXPECT_EQ(inset(frustum, facets_of(frustum, "top"), Inset_faces_options{.edge_rail = true, .thickness = 0.25f, .outset = true}).report.bent_vertices, 0u);
     EXPECT_EQ(inset(frustum, facets_of(frustum, "top"), Inset_faces_options{.thickness = 0.25f, .outset = true}).report.bent_vertices, 4u);
+}
+
+// F5 (found in step 3, open). A rail at a corner of the outline that is just over 180 degrees, where the side slopes: the
+// tangents of the two outline edges have a cosine above zero, so the turn-back rule does not apply and the rail is taken,
+// though it runs outside the top (its dot product with the tangent of the top's outline edge is -0.2). The rim of that edge
+// is turned over at any thickness. A prism of a square with a notch of 0.1, its top drawn toward the corner at the origin.
+TEST(InsetCases, DISABLED_F5_rail_outside_a_face)
+{
+    Shape shape = make_prism(Outline{{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {1.0, 1.9}, {0.0, 2.0}}, 0.5, Caps::ngon);
+    for (int i = 5; i < 10; ++i) {
+        shape.points[i].x *= 0.7;
+        shape.points[i].y *= 0.7;
+    }
+    const Case_run run = inset(shape, both(facets_of(shape, "top"), facets_of(shape, "s2")), Inset_faces_options{.edge_rail = true, .thickness = 0.05f});
+    EXPECT_NONE(check_facets(run.result, Planarity::not_required));
+    EXPECT_NONE(check_source_planes(run.result, run.source));
 }
 
 // F2. Edge rail where the faces beside the fold are triangles: the flat edges are no rails, the fold is.

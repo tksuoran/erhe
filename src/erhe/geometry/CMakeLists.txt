@@ -120,6 +120,7 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/knife_cut.hpp
     erhe_geometry/operation/lattice_deform.cpp
     erhe_geometry/operation/lattice_deform.hpp
+    erhe_geometry/operation/limit_cause.hpp
     erhe_geometry/operation/make_atlas.cpp
     erhe_geometry/operation/make_atlas.hpp
     erhe_geometry/operation/merge_faces.cpp
@@ -146,6 +147,8 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/smooth_normals.hpp
     erhe_geometry/operation/operation_timing.cpp
     erhe_geometry/operation/operation_timing.hpp
+    erhe_geometry/operation/polygon_limit.cpp
+    erhe_geometry/operation/polygon_limit.hpp
     erhe_geometry/operation/project_texcoords.cpp
     erhe_geometry/operation/project_texcoords.hpp
     erhe_geometry/operation/remesh.cpp

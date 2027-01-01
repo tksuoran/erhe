@@ -1094,10 +1094,18 @@ void Edit_mesh::weld_vertices(const std::span<const std::pair<GEO::index_t, GEO:
 
     // 1. Split every facet holding a non-adjacent merge pair between the two
     //    (recursively), so each facet only holds adjacent merge pairs.
+    // Each facet or edge once, in the order of its first use: a flag per slot, since a weld can take most of a mesh.
+    const auto push_once = [](std::vector<GEO::index_t>& values, std::vector<std::uint8_t>& is_listed, const GEO::index_t value) {
+        if (is_listed[value] == 0) {
+            is_listed[value] = 1;
+            values.push_back(value);
+        }
+    };
     std::vector<GEO::index_t> worklist;
+    std::vector<std::uint8_t> is_listed(m_facets.size(), 0);
     for (const GEO::index_t v : merged_vertices) {
         for (const GEO::index_t facet : m_vertices[v].facets) {
-            push_unique(worklist, facet);
+            push_once(worklist, is_listed, facet);
         }
     }
     while (!worklist.empty()) {
@@ -1133,9 +1141,10 @@ void Edit_mesh::weld_vertices(const std::span<const std::pair<GEO::index_t, GEO:
 
     // 2. Unlink every facet touching a merged vertex.
     std::vector<GEO::index_t> affected_facets;
+    is_listed.assign(m_facets.size(), 0);
     for (const GEO::index_t v : merged_vertices) {
         for (const GEO::index_t facet : m_vertices[v].facets) {
-            push_unique(affected_facets, facet);
+            push_once(affected_facets, is_listed, facet);
         }
     }
     for (const GEO::index_t facet : affected_facets) {
@@ -1153,9 +1162,10 @@ void Edit_mesh::weld_vertices(const std::span<const std::pair<GEO::index_t, GEO:
     };
     std::vector<Pending_edge> pending_edges;
     std::vector<GEO::index_t> merged_edges;
+    is_listed.assign(m_edges.size(), 0);
     for (const GEO::index_t v : merged_vertices) {
         for (const GEO::index_t edge : m_vertices[v].edges) {
-            push_unique(merged_edges, edge);
+            push_once(merged_edges, is_listed, edge);
         }
     }
     for (const GEO::index_t edge : merged_edges) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_geometry/operation/limit_cause.hpp"
+
 #include <geogram/basic/geometry.h>
 #include <geogram/basic/numeric.h>
 
@@ -52,12 +54,7 @@ public:
 };
 
 // What sets Bevel_edges_result::amount_limit.
-enum class Bevel_limit_cause : unsigned int
-{
-    none  = 0, // no limit
-    edge  = 1, // an edge of the source is used up: limit_edge, limit_edge_length
-    facet = 2  // a facet of the source has no room: limit_facet
-};
+using Bevel_limit_cause = Limit_cause;
 
 // Destination indices, ascending. boundary_vertices are the new vertices and boundary_directions[i] the direction of
 // boundary_vertices[i] per unit amount from its bevel vertex, exact at fixed topology. amount_limit is the least amount at

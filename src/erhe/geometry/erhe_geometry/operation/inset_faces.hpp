@@ -1,9 +1,14 @@
 #pragma once
 
+#include "erhe_geometry/operation/limit_cause.hpp"
+
 #include <geogram/basic/geometry.h>
 #include <geogram/basic/numeric.h>
 
+#include <cstddef>
+#include <limits>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace erhe::geometry { class Geometry; }
@@ -32,9 +37,9 @@ class Component_remap;
 // edge of a region facet that is not a boundary edge (boundary off) moves with
 // the region and gets no rim facet.
 //
-// Each boundary edge holds the unit tangent in its region facet's plane,
-// perpendicular to the edge and pointing into the facet. An inset vertex moves
-// along:
+// Each boundary edge holds the unit tangent in the plane of its face (its
+// region facet's plane where the face is that facet alone), perpendicular to
+// the edge and pointing into the facet. An inset vertex moves along:
 // - two boundary edges at the vertex in its fan: the normalized sum of their
 //   tangents; even offset scales it by 1 / cos(half angle) (the reciprocal of
 //   its dot product with either tangent), so the inset edges lie at the
@@ -100,6 +105,13 @@ class Component_remap;
 // A region without boundary edges (every facet of a closed mesh selected)
 // leaves the mesh unchanged.
 
+// What a thickness above Inset_faces_result::thickness_limit gives (doc/erhe/geometry.md "Inset limit").
+enum class Inset_overlap : unsigned int
+{
+    allow = 0, // the thickness as it is: facets fold above the limit
+    clamp = 1  // the limit, with the vertices that meet there welded
+};
+
 class Inset_faces_options
 {
 public:
@@ -112,6 +124,7 @@ public:
     bool  outset         {false};
     bool  individual     {false};
     bool  interpolate    {true};
+    Inset_overlap overlap{Inset_overlap::allow};
 };
 
 // Destination indices. inset_vertices are every vertex of the inset facets
@@ -126,16 +139,27 @@ public:
 // the inset vertices whose fan has boundary edges in two planes and either no
 // rail taken (their facets leave their planes) or an outline that turns back
 // over the fold (the rim is narrower than the thickness there, and the facets
-// bend unless the tangents are opposite).
+// bend unless the tangents are opposite). thickness_limit is the least thickness
+// at which a moved facet degenerates at the depth asked for, whatever the
+// thickness asked for, with its cause as in Bevel_edges_result (limit_edge:
+// source vertices; limit_facet: a source facet), and thickness_used the
+// thickness of the result, which takes the place of the thickness above
+// (doc/erhe/geometry.md "Inset limit").
 class Inset_faces_result
 {
 public:
-    std::vector<GEO::index_t> inset_vertices;
-    std::vector<GEO::vec3f>   inset_directions;
-    std::vector<GEO::vec3f>   depth_directions;
-    std::vector<GEO::index_t> inset_facets;
-    std::vector<GEO::index_t> rim_facets;
-    std::size_t               bent_vertices{0};
+    std::vector<GEO::index_t>             inset_vertices;
+    std::vector<GEO::vec3f>               inset_directions;
+    std::vector<GEO::vec3f>               depth_directions;
+    std::vector<GEO::index_t>             inset_facets;
+    std::vector<GEO::index_t>             rim_facets;
+    std::size_t                           bent_vertices    {0};
+    float                                 thickness_limit  {std::numeric_limits<float>::infinity()};
+    float                                 thickness_used   {0.0f};
+    Limit_cause                           limit_cause      {Limit_cause::none};
+    std::pair<GEO::index_t, GEO::index_t> limit_edge       {GEO::NO_INDEX, GEO::NO_INDEX};
+    float                                 limit_edge_length{0.0f};
+    GEO::index_t                          limit_facet      {GEO::NO_INDEX};
 };
 
 // selected_facets are source facet indices; an index that is not a facet of

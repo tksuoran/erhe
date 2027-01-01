@@ -2,6 +2,7 @@
 #include "erhe_geometry/operation/edit_mesh_operation.hpp"
 #include "erhe_geometry/operation/flat_edges.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/operation/polygon_limit.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_geometry/selection_rule.hpp"
@@ -96,6 +97,7 @@ public:
     std::vector<GEO::vec3f>               positions;      // original corner positions
     std::vector<std::vector<Edit_source>> corner_sources; // original corner provenance
     std::vector<std::optional<float>>     sharpness;      // of edge (vertices[i], vertices[i + 1])
+    std::vector<std::uint8_t>             is_edge;        // that edge is of the outline or not flat; empty where no corner moves
     GEO::vec3f                            normal{0.0f, 0.0f, 1.0f};
 };
 
@@ -110,6 +112,16 @@ public:
     GEO::index_t b{GEO::NO_INDEX};
     GEO::vec3f   tangent{0.0f, 0.0f, 0.0f};
     float        length{0.0f};
+};
+
+// The facets of faces and the normals of the faces, made when asked for.
+class Face_normals
+{
+public:
+    std::vector<GEO::index_t>                          face;    // per scratch facet, where it is not the face vector of the operation
+    std::vector<std::pair<GEO::index_t, GEO::index_t>> members; // (face, facet), sorted
+    std::map<GEO::index_t, glm::dvec3>                 normals;
+    bool                                               is_sorted{false};
 };
 
 // A facet that depth moves, at one of its vertices.
@@ -141,8 +153,10 @@ public:
         const Inset_faces_options&    options
     )
         : Edit_mesh_operation{source, destination}
-        , m_options          {options}
-        , m_flat_edges       {m_edit_mesh}
+        , m_options            {options}
+        , m_thickness_used     {options.thickness}
+        , m_flat_edges         {m_edit_mesh}
+        , m_source_vertex_count{m_edit_mesh.get_vertex_slot_count()}
     {
         const GEO::index_t facet_count = m_edit_mesh.get_facet_slot_count();
         m_selected.assign(facet_count, 0);
@@ -155,6 +169,7 @@ public:
 
     void build(Inset_faces_result* result)
     {
+        m_wants_limit = (result != nullptr) || (m_options.overlap == Inset_overlap::clamp);
         if (m_options.individual) {
             build_individual();
         } else {
@@ -177,7 +192,9 @@ public:
 
         m_dst_rim_facets.clear();
         for (const GEO::index_t facet : m_rim_facets) {
-            m_dst_rim_facets.insert(facet_to_dst[facet]);
+            if (facet_to_dst[facet] != GEO::NO_INDEX) {
+                m_dst_rim_facets.insert(facet_to_dst[facet]);
+            }
         }
         if (result == nullptr) {
             return;
@@ -188,6 +205,12 @@ public:
         result->inset_facets.clear();
         result->rim_facets.clear();
         result->bent_vertices = 0;
+        result->thickness_limit   = static_cast<float>(m_limit.amount);
+        result->thickness_used    = m_thickness_used;
+        result->limit_cause       = m_limit_cause;
+        result->limit_edge        = m_limit_edge;
+        result->limit_edge_length = m_limit_edge_length;
+        result->limit_facet       = m_limit_facet;
         // m_inset_vertices is keyed by scratch vertex; emit() keeps the order.
         for (const std::pair<const GEO::index_t, Inset_vertex>& entry : m_inset_vertices) {
             const GEO::index_t dst_vertex = get_emitted_vertex(entry.first);
@@ -199,7 +222,9 @@ public:
             result->depth_directions.push_back(entry.second.depth_direction);
         }
         for (const Facet_record& record : m_records) {
-            result->inset_facets.push_back(facet_to_dst[record.facet]);
+            if (facet_to_dst[record.facet] != GEO::NO_INDEX) {
+                result->inset_facets.push_back(facet_to_dst[record.facet]);
+            }
         }
         result->rim_facets.assign(m_dst_rim_facets.begin(), m_dst_rim_facets.end());
         result->bent_vertices = m_bent_vertices;
@@ -272,16 +297,17 @@ private:
             }
         }
 
+        // Depth moves the region; with outset the facets taken.
+        if (m_options.outset) {
+            join_faces(std::vector<GEO::index_t>(m_selected.begin(), m_selected.end()), m_face);
+            join_faces(m_region, m_outline_faces.face);
+        } else {
+            join_faces(m_region, m_face);
+        }
         find_boundary_edges(0);
         if (m_boundary.empty()) {
             m_records.clear(); // nothing moves
             return;
-        }
-        // Depth moves the region; with outset the facets taken.
-        if (m_options.outset) {
-            join_faces(std::vector<GEO::index_t>(m_selected.begin(), m_selected.end()), m_face);
-        } else {
-            join_faces(m_region, m_face);
         }
         split_boundary_vertices(0);
         move_facets();
@@ -329,7 +355,7 @@ private:
                     .corner  = i,
                     .a       = a,
                     .b       = b,
-                    .tangent = edge_tangent(record, i),
+                    .tangent = get_outline_tangent(record, i),
                     .length  = edge_length(record, i)
                 });
             }
@@ -366,10 +392,137 @@ private:
     void move_facets()
     {
         for (Facet_record& record : m_records) {
+            if (m_wants_limit && (record.moved_vertices != record.vertices)) {
+                mark_limit_edges(record);
+            }
+        }
+        for (Facet_record& record : m_records) {
             if (record.moved_vertices != record.vertices) {
                 m_edit_mesh.set_facet_vertices(record.facet, record.moved_vertices);
             }
         }
+    }
+
+    // Which edges of a record that moves are edges for the limit; read before the facet leaves its edges.
+    void mark_limit_edges(Facet_record& record)
+    {
+        const std::size_t n         = record.vertices.size();
+        const bool        is_region = (m_region[record.facet] != 0);
+        record.is_edge.assign(n, 1);
+        for (std::size_t i = 0; is_region && (i < n); ++i) {
+            const GEO::index_t edge = m_edit_mesh.find_edge(record.vertices[i], record.vertices[(i + 1) % n]);
+            if ((edge != GEO::NO_INDEX) && (m_is_boundary_edge[edge] == 0) && m_flat_edges.is_flat(edge)) {
+                record.is_edge[i] = 0;
+            }
+        }
+    }
+
+    // The least thickness at which a moved facet or a rim facet degenerates, and what sets it (doc/erhe/geometry.md "Inset limit").
+    void compute_limit()
+    {
+        std::vector<Limit_point> points;
+        glm::dvec3               axis_u{0.0};
+        glm::dvec3               axis_v{0.0};
+        const double             depth = static_cast<double>(m_options.depth);
+        const auto set_plane = [&axis_u, &axis_v](const Facet_record& record) -> bool {
+            const glm::dvec3 normal = to_dvec3(record.normal);
+            if (!(glm::dot(normal, normal) > 0.0)) {
+                return false;
+            }
+            axis_u = glm::normalize(glm::cross(normal, (std::abs(normal.x) < 0.9) ? glm::dvec3{1.0, 0.0, 0.0} : glm::dvec3{0.0, 1.0, 0.0}));
+            axis_v = glm::cross(normal, axis_u);
+            return true;
+        };
+        const auto add_point = [&points, &axis_u, &axis_v](const glm::dvec3& origin, const glm::dvec3& direction, const bool is_edge) {
+            points.push_back(Limit_point{
+                .origin    = glm::dvec2{glm::dot(origin,    axis_u), glm::dot(origin,    axis_v)},
+                .direction = glm::dvec2{glm::dot(direction, axis_u), glm::dot(direction, axis_v)},
+                .is_edge   = is_edge
+            });
+        };
+        // Lowers the limit to that of the points. The edge of an event is the outline edge of a rim, from rim_corner.
+        const auto take = [this, &points](const Facet_record& record, const std::optional<std::size_t> rim_corner) {
+            Limit_event event{.amount = m_limit.amount, .kind = m_limit.kind};
+            get_polygon_limit(points, event);
+            if (!event.is_new) {
+                return;
+            }
+            const std::size_t corner_a = rim_corner.value_or(event.edge);
+            const std::size_t corner_b = (corner_a + 1) % record.vertices.size();
+            m_limit       = event;
+            m_limit_facet = m_edit_mesh.get_facet(record.facet).source_facet;
+            if (event.kind == Limit_event_kind::edge) {
+                m_limit_cause       = Limit_cause::edge;
+                m_limit_edge        = std::pair<GEO::index_t, GEO::index_t>{std::min(record.vertices[corner_a], record.vertices[corner_b]), std::max(record.vertices[corner_a], record.vertices[corner_b])};
+                m_limit_edge_length = GEO::length(record.positions[corner_b] - record.positions[corner_a]);
+            } else {
+                m_limit_cause       = Limit_cause::facet;
+                m_limit_edge        = std::pair<GEO::index_t, GEO::index_t>{GEO::NO_INDEX, GEO::NO_INDEX};
+                m_limit_edge_length = 0.0f;
+            }
+        };
+        // The moved facets, at the depth.
+        for (const Facet_record& record : m_records) {
+            const std::size_t n = record.is_edge.size();
+            if ((n < 3) || !set_plane(record)) {
+                continue;
+            }
+            points.clear();
+            for (std::size_t i = 0; i < n; ++i) {
+                const Inset_vertex& inset = m_inset_vertices.at(record.moved_vertices[i]);
+                add_point(to_dvec3(inset.origin) + (depth * to_dvec3(inset.depth_direction)), to_dvec3(inset.direction), record.is_edge[i] != 0);
+            }
+            take(record, std::nullopt);
+        }
+        // The rim facets, in the plane of their face and without the depth.
+        for (const Boundary_edge& edge : m_boundary) {
+            const Facet_record& record = m_records[edge.record];
+            const std::size_t   n      = record.vertices.size();
+            const std::size_t   next   = (edge.corner + 1) % n;
+            const bool          moved_a = (record.moved_vertices[edge.corner] != record.vertices[edge.corner]);
+            const bool          moved_b = (record.moved_vertices[next]        != record.vertices[next]);
+            if ((!moved_a && !moved_b) || !set_plane(record)) {
+                continue;
+            }
+            points.clear();
+            add_point(to_dvec3(record.positions[edge.corner]), glm::dvec3{0.0}, false);
+            add_point(to_dvec3(record.positions[next]),        glm::dvec3{0.0}, false);
+            if (moved_b) {
+                const Inset_vertex& inset = m_inset_vertices.at(record.moved_vertices[next]);
+                add_point(to_dvec3(inset.origin), to_dvec3(inset.direction), moved_a);
+            }
+            if (moved_a) {
+                const Inset_vertex& inset = m_inset_vertices.at(record.moved_vertices[edge.corner]);
+                add_point(to_dvec3(inset.origin), to_dvec3(inset.direction), false);
+            }
+            take(record, edge.corner);
+        }
+    }
+
+    // With Inset_overlap::clamp a thickness at or above the limit becomes the limit.
+    void clamp_thickness()
+    {
+        const bool  has_limit = (m_limit.kind != Limit_event_kind::none);
+        const float limit     = static_cast<float>(m_limit.amount);
+        if ((m_options.overlap != Inset_overlap::clamp) || !has_limit || !(m_options.thickness > 0.0f) || (m_options.thickness < (limit * (1.0f - c_limit_snap)))) {
+            return;
+        }
+        m_thickness_used = limit;
+    }
+
+    // Welds the inset vertices that lie on another vertex or an edge of their facet, which drops the facets without area.
+    void weld_met_vertices()
+    {
+        std::vector<Limit_vertex> new_vertices;
+        for (const std::pair<const GEO::index_t, Inset_vertex>& entry : m_inset_vertices) {
+            if (entry.first >= m_source_vertex_count) {
+                new_vertices.push_back(Limit_vertex{.vertex = entry.first, .direction = to_dvec3(entry.second.direction)});
+            }
+        }
+        if (!weld_at_limit(m_edit_mesh, new_vertices, static_cast<double>(m_thickness_used))) {
+            log_operation->warn("inset_faces: the weld at the thickness {} did not end in {} passes", m_thickness_used, c_max_weld_passes);
+        }
+        std::erase_if(m_rim_facets, [this](const GEO::index_t facet) -> bool { return !m_edit_mesh.is_facet_alive(facet); });
     }
 
     // Every vertex of the region facets (records from first_record on); the unsplit ones have no thickness direction.
@@ -653,31 +806,55 @@ private:
     // The unit normal of a face from the summed vector areas of its facets (zero without area).
     [[nodiscard]] auto get_face_normal(const GEO::index_t face) -> glm::dvec3
     {
-        const std::map<GEO::index_t, glm::dvec3>::const_iterator found = m_face_normals.find(face);
-        if (found != m_face_normals.end()) {
-            return found->second;
-        }
-        if (m_face_members.empty()) {
-            // Facets by face, once.
-            for (GEO::index_t facet = 0, end = static_cast<GEO::index_t>(m_face.size()); facet < end; ++facet) {
-                if (m_face[facet] != GEO::NO_INDEX) {
-                    m_face_members.emplace_back(m_face[facet], facet);
+        return get_face_normal(m_face, m_faces, face, 1).value();
+    }
+
+    // The same for a face of `faces` with at least least_size facets.
+    [[nodiscard]] auto get_face_normal(const std::vector<GEO::index_t>& face_of_facet, Face_normals& faces, const GEO::index_t face, const std::size_t least_size) -> std::optional<glm::dvec3>
+    {
+        if (!faces.is_sorted) {
+            for (GEO::index_t facet = 0, end = static_cast<GEO::index_t>(face_of_facet.size()); facet < end; ++facet) {
+                if (face_of_facet[facet] != GEO::NO_INDEX) {
+                    faces.members.emplace_back(face_of_facet[facet], facet);
                 }
             }
-            std::sort(m_face_members.begin(), m_face_members.end());
+            std::sort(faces.members.begin(), faces.members.end());
+            faces.is_sorted = true;
+        }
+        using Member = std::pair<GEO::index_t, GEO::index_t>;
+        const std::vector<Member>::const_iterator begin = std::lower_bound(faces.members.begin(), faces.members.end(), Member{face, 0});
+        if ((static_cast<std::size_t>(faces.members.end() - begin) < least_size) || (begin[least_size - 1].first != face)) {
+            return std::nullopt;
+        }
+        const std::map<GEO::index_t, glm::dvec3>::const_iterator found = faces.normals.find(face);
+        if (found != faces.normals.end()) {
+            return found->second;
         }
         glm::dvec3 sum{0.0};
-        for (
-            std::vector<std::pair<GEO::index_t, GEO::index_t>>::const_iterator i = std::lower_bound(m_face_members.begin(), m_face_members.end(), std::pair<GEO::index_t, GEO::index_t>{face, 0});
-            (i != m_face_members.end()) && (i->first == face);
-            ++i
-        ) {
+        for (std::vector<Member>::const_iterator i = begin; (i != faces.members.end()) && (i->first == face); ++i) {
             sum += m_flat_edges.get_facet_area(i->second).vector_area;
         }
         const double     length = glm::length(sum);
         const glm::dvec3 normal = (length > 0.0) ? (sum / length) : glm::dvec3{0.0};
-        m_face_normals.emplace(face, normal);
+        faces.normals.emplace(face, normal);
         return normal;
+    }
+
+    // The tangent of an outline edge: in the plane of its face where the face has several facets, whose own normals tell less.
+    [[nodiscard]] auto get_outline_tangent(const Facet_record& record, const std::size_t corner) -> GEO::vec3f
+    {
+        const bool                       is_outset     = m_options.outset && !m_options.individual;
+        const std::vector<GEO::index_t>& face_of_facet = is_outset ? m_outline_faces.face : m_face;
+        Face_normals&                    faces         = is_outset ? m_outline_faces      : m_faces;
+        const GEO::index_t               face          = face_of_facet[record.facet];
+        const std::optional<glm::dvec3>  normal        = (face != GEO::NO_INDEX) ? get_face_normal(face_of_facet, faces, face, 2) : std::nullopt;
+        if (!normal.has_value() || (normal.value() == glm::dvec3{0.0})) {
+            return edge_tangent(record, corner);
+        }
+        const std::size_t n       = record.positions.size();
+        const glm::dvec3  tangent = glm::cross(normal.value(), to_dvec3(record.positions[(corner + 1) % n]) - to_dvec3(record.positions[corner]));
+        const double      length  = glm::length(tangent);
+        return (length > 1e-12) ? to_vec3f(tangent / length) : GEO::vec3f{0.0f, 0.0f, 0.0f};
     }
 
     // The depth direction of every vertex of m_depth_uses: doc/erhe/geometry.md "Inset".
@@ -872,11 +1049,15 @@ private:
     // facets and carries the edge sharpness.
     void place_and_finish()
     {
+        if (m_wants_limit) {
+            compute_limit();
+        }
+        clamp_thickness();
         for (const std::pair<const GEO::index_t, Inset_vertex>& entry : m_inset_vertices) {
             const Inset_vertex& inset = entry.second;
             m_edit_mesh.set_position(
                 entry.first,
-                inset.origin + (m_options.thickness * inset.direction) + (m_options.depth * inset.depth_direction)
+                inset.origin + (m_thickness_used * inset.direction) + (m_options.depth * inset.depth_direction)
             );
         }
 
@@ -949,13 +1130,24 @@ private:
                 }
             }
         }
+        if (m_options.overlap == Inset_overlap::clamp) {
+            weld_met_vertices();
+        }
     }
 
     static constexpr std::size_t s_no_record = static_cast<std::size_t>(-1);
 
     Inset_faces_options                  m_options;
+    float                                m_thickness_used{0.0f};
+    bool                                 m_wants_limit{false};
+    Limit_event                          m_limit;
+    Limit_cause                          m_limit_cause{Limit_cause::none};
+    std::pair<GEO::index_t, GEO::index_t> m_limit_edge{GEO::NO_INDEX, GEO::NO_INDEX};
+    float                                m_limit_edge_length{0.0f};
+    GEO::index_t                         m_limit_facet{GEO::NO_INDEX};
     std::vector<std::uint8_t>            m_selected;         // per scratch facet
     Flat_edges                           m_flat_edges;
+    GEO::index_t                         m_source_vertex_count{0}; // scratch vertices from here on are inset vertices
     std::vector<GEO::index_t>            m_region;           // per scratch facet: its region (individual: its face of several facets), 0 for none
     std::vector<std::size_t>             m_record_of_facet;  // per scratch facet of a region
     std::vector<Facet_record>            m_records;          // the moved facets
@@ -967,8 +1159,8 @@ private:
     std::map<GEO::index_t, Inset_vertex> m_inset_vertices;   // keyed by scratch vertex
     std::vector<GEO::index_t>            m_rim_facets;       // scratch facets
     std::vector<GEO::index_t>            m_face;             // per scratch facet that depth moves: a facet of its face
-    std::vector<std::pair<GEO::index_t, GEO::index_t>> m_face_members; // (face, facet), sorted
-    std::map<GEO::index_t, glm::dvec3>   m_face_normals;
+    Face_normals                         m_faces;            // of m_face
+    Face_normals                         m_outline_faces;    // outset: the faces of the region, for the tangents of its outline
     std::vector<Depth_use>               m_depth_uses;
     std::size_t                          m_bent_vertices{0};
     std::set<GEO::index_t>               m_dst_rim_facets;

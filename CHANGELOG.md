@@ -65,6 +65,13 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `operation::inset_faces()` reports the least thickness at which a moved facet or a rim facet degenerates,
+  and the edge or facet of the source that sets it (`Inset_faces_result::thickness_limit`, `limit_cause`, `limit_edge`,
+  `limit_edge_length`, `limit_facet`, `thickness_used`). `Inset_faces_options::overlap` = `Inset_overlap::clamp` gives the result
+  of the limit for a thickness above it and welds the inset vertices that lie on another vertex or an edge of their facet.
+  `Limit_cause` (`erhe_geometry/operation/limit_cause.hpp`) is the cause of both limits; `Bevel_limit_cause` is its other name.
+  The tangent of an outline edge is taken in the plane of its face where the face has several facets, so a thin facet no
+  longer moves its vertices out of the plane. `doc/erhe/geometry.md` "Inset limit".
 - `erhe::geometry`: `Bevel_edges_result` counts the selected edges that are not beveled by reason (`skipped_boundary_edges`,
   `skipped_crowded_edges`, `skipped_opposed_edges`, `skipped_fan_edges`), and `amount_limit` looks at the edge facets too, so it
   is smaller where loop slide twists one. With `Bevel_between::planar`: two bevels that end almost at one place of an edge share a

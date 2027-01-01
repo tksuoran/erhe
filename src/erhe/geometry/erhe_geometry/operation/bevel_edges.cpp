@@ -1,6 +1,7 @@
 #include "erhe_geometry/operation/bevel_edges.hpp"
 #include "erhe_geometry/operation/edit_mesh_operation.hpp"
 #include "erhe_geometry/operation/flat_edges.hpp"
+#include "erhe_geometry/operation/polygon_limit.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
@@ -45,24 +46,6 @@ constexpr float c_same_weight_sum = 1e-3f;
 
 // A flat edge is on the inner side of a chain when the sine of its angle to the chain is above this.
 constexpr double c_least_inner_sine = 1e-3;
-
-// Three points whose sines are below this for every amount stay on one line (doc/erhe/geometry.md "Bevel limit").
-constexpr double c_limit_straight = 1e-5;
-
-// Two points closer than this share of the way they came have met.
-constexpr double c_limit_meet = 1e-5;
-
-// Amounts closer than this share are one amount.
-constexpr double c_limit_tie = 1e-6;
-
-// An amount this share below the limit is at the limit: the limit is a float.
-constexpr float c_limit_snap = 1e-5f;
-
-// At the limit, vertices closer than this share of the size of the mesh have met, whatever way they came: float positions
-// tell no less.
-constexpr double c_weld_distance = 1e-6;
-
-constexpr int c_max_weld_passes = 64;
 
 // Two offset lines that reach an edge closer together than this share of their distances from the vertex reach it at one point.
 constexpr float c_same_crossing = 1e-4f;
@@ -292,160 +275,6 @@ public:
     const double     cosine   = glm::dot(p - q, (ratio * p) - q);
     const double     flat_tan = std::tan(selection_angle_slack_degrees * (std::numbers::pi / 180.0));
     return sine <= (flat_tan * cosine);
-}
-
-// A vertex of a rebuilt facet in the plane of the facet: origin + amount * direction.
-class Limit_point
-{
-public:
-    glm::dvec2 origin   {0.0};
-    glm::dvec2 direction{0.0};
-    bool       is_edge  {false}; // from here to the next point runs an edge of the source that is not flat
-};
-
-enum class Limit_event_kind : unsigned int
-{
-    none = 0,
-    edge, // the edge of the source from point `edge` to the next one loses its length
-    facet // a point reaches another point or edge of the facet, or a flat edge loses its length
-};
-
-class Limit_event
-{
-public:
-    double           amount{std::numeric_limits<double>::infinity()};
-    Limit_event_kind kind  {Limit_event_kind::none};
-    std::size_t      edge  {0};
-    bool             is_new{false}; // set by get_polygon_limit()
-};
-
-[[nodiscard]] auto cross_2d(const glm::dvec2& a, const glm::dvec2& b) -> double
-{
-    return (a.x * b.y) - (a.y * b.x);
-}
-
-// The roots above zero of c0 + c1 a + c2 a^2, rising; a root at zero is the start and no root.
-[[nodiscard]] auto get_positive_roots(const double c0, const double c1, const double c2, std::array<double, 2>& out_roots) -> int
-{
-    int count = 0;
-    const auto add = [&out_roots, &count](const double root) {
-        if (std::isfinite(root) && (root > 0.0)) {
-            out_roots[count++] = root;
-        }
-    };
-    if (c0 == 0.0) {
-        if (c2 != 0.0) {
-            add(-c1 / c2);
-        }
-        return count;
-    }
-    if (c2 == 0.0) {
-        if (c1 != 0.0) {
-            add(-c0 / c1);
-        }
-        return count;
-    }
-    double discriminant = (c1 * c1) - (4.0 * c0 * c2);
-    if (discriminant < 0.0) {
-        if (discriminant < (-1e-9 * ((c1 * c1) + std::abs(4.0 * c0 * c2)))) {
-            return 0;
-        }
-        discriminant = 0.0; // a touch: the rounding of a double root
-    }
-    const double q = -0.5 * (c1 + std::copysign(std::sqrt(discriminant), c1));
-    add(q / c2);
-    if (q != 0.0) {
-        add(c0 / q);
-    }
-    if ((count == 2) && (out_roots[1] < out_roots[0])) {
-        std::swap(out_roots[0], out_roots[1]);
-    }
-    return count;
-}
-
-// Lowers `event` to the least amount at which the polygon degenerates: two points meet, or a point reaches an edge.
-void get_polygon_limit(const std::span<const Limit_point> points, Limit_event& event)
-{
-    const std::size_t n = points.size();
-    const auto offer = [&event](const double amount, const Limit_event_kind kind, const std::size_t edge) {
-        const bool is_less = amount < (event.amount * (1.0 - c_limit_tie));
-        const bool is_tie  = !is_less && (amount <= (event.amount * (1.0 + c_limit_tie)));
-        if (is_less || (is_tie && (kind == Limit_event_kind::edge) && (event.kind != Limit_event_kind::edge))) {
-            event = Limit_event{.amount = is_less ? amount : std::min(amount, event.amount), .kind = kind, .edge = edge, .is_new = true};
-        }
-    };
-    const glm::dvec2 zero{0.0};
-    for (std::size_t i = 0; i < n; ++i) {
-        for (std::size_t j = i + 1; j < n; ++j) {
-            const glm::dvec2 gap   = points[j].origin    - points[i].origin;
-            const glm::dvec2 speed = points[j].direction - points[i].direction;
-            if ((gap == zero) || (speed == zero)) {
-                continue;
-            }
-            const double amount = -glm::dot(gap, speed) / glm::dot(speed, speed);
-            if (!(amount > 0.0) || (amount > (event.amount * (1.0 + c_limit_tie)))) {
-                continue;
-            }
-            if (glm::length(gap + (amount * speed)) > (c_limit_meet * (glm::length(gap) + (amount * glm::length(speed))))) {
-                continue;
-            }
-            const bool is_next = (j == (i + 1));
-            const bool is_wrap = (i == 0) && (j == (n - 1));
-            const std::size_t edge = is_next ? i : j;
-            offer(amount, ((is_next || is_wrap) && points[edge].is_edge) ? Limit_event_kind::edge : Limit_event_kind::facet, edge);
-        }
-    }
-    std::array<double, 2> roots{};
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::size_t j       = (i + 1) % n;
-        const glm::dvec2  s0      = points[j].origin    - points[i].origin;
-        const glm::dvec2  s1      = points[j].direction - points[i].direction;
-        const double      s0_size = glm::length(s0);
-        const double      s1_size = glm::length(s1);
-        for (std::size_t k = 0; k < n; ++k) {
-            if ((k == i) || (k == j)) {
-                continue;
-            }
-            const glm::dvec2 k0 = points[k].origin    - points[i].origin;
-            const glm::dvec2 k1 = points[k].direction - points[i].direction;
-            if ((s1 == zero) && (k1 == zero)) {
-                continue;
-            }
-            const double k0_size = glm::length(k0);
-            const double k1_size = glm::length(k1);
-            double       c0      = cross_2d(s0, k0);
-            const double c1      = cross_2d(s0, k1) + cross_2d(s1, k0);
-            const double c2      = cross_2d(s1, k1);
-            const bool   is_c0   = std::abs(c0) > (c_limit_straight * s0_size * k0_size);
-            const bool   is_c1   = std::abs(c1) > (c_limit_straight * ((s0_size * k1_size) + (s1_size * k0_size)));
-            const bool   is_c2   = std::abs(c2) > (c_limit_straight * s1_size * k1_size);
-            if (!is_c0 && !is_c1 && !is_c2) {
-                continue; // on one line for every amount: only a meeting of two points counts
-            }
-            if (!is_c0) {
-                c0 = 0.0; // the point starts on the line
-            }
-            const int count = get_positive_roots(c0, c1, c2, roots);
-            for (int r = 0; r < count; ++r) {
-                const double amount = roots[r];
-                if (amount > (event.amount * (1.0 + c_limit_tie))) {
-                    break;
-                }
-                const glm::dvec2 edge   = s0 + (amount * s1);
-                const glm::dvec2 to_k   = k0 + (amount * k1);
-                const double     length = glm::length(edge);
-                if (length <= (c_limit_meet * (s0_size + (amount * s1_size)))) {
-                    continue; // the edge has no length here: a meeting of two points
-                }
-                const double t = glm::dot(to_k, edge) / (length * length);
-                if ((t < -c_limit_meet) || (t > (1.0 + c_limit_meet))) {
-                    continue;
-                }
-                offer(amount, Limit_event_kind::facet, 0);
-                break;
-            }
-        }
-    }
 }
 
 // Lowers `event` to the least amount at which a quad between two bevel vertices stops being convex seen along its own normal.
@@ -2172,111 +2001,11 @@ private:
     // without area (doc/erhe/geometry.md "Bevel limit").
     void weld_at_limit()
     {
-        std::vector<bool> is_new(m_edit_mesh.get_vertex_slot_count(), false);
+        std::vector<Limit_vertex> new_vertices;
         for (const Boundary_vertex& boundary : m_boundary) {
-            is_new[boundary.scratch_vertex] = true;
+            new_vertices.push_back(Limit_vertex{.vertex = boundary.scratch_vertex, .direction = to_dvec3(boundary.direction)});
         }
-        glm::dvec3 low {std::numeric_limits<double>::max()};
-        glm::dvec3 high{std::numeric_limits<double>::lowest()};
-        for (GEO::index_t vertex = 0; vertex < m_edit_mesh.get_vertex_slot_count(); ++vertex) {
-            if (m_edit_mesh.is_vertex_alive(vertex)) {
-                low  = glm::min(low,  to_dvec3(m_edit_mesh.get_position(vertex)));
-                high = glm::max(high, to_dvec3(m_edit_mesh.get_position(vertex)));
-            }
-        }
-        const double least_tolerance = c_weld_distance * glm::length(high - low);
-        // The measure of the limit: two vertices have met within c_limit_meet of the way they came.
-        std::vector<glm::dvec3> directions(m_edit_mesh.get_vertex_slot_count(), glm::dvec3{0.0});
-        for (const Boundary_vertex& boundary : m_boundary) {
-            directions[boundary.scratch_vertex] = to_dvec3(boundary.direction);
-        }
-        const double amount = static_cast<double>(m_amount_used);
-        const auto get_tolerance = [&directions, amount, least_tolerance](const GEO::index_t a, const glm::dvec3& at_a, const GEO::index_t b, const glm::dvec3& at_b) -> double {
-            const glm::dvec3 speed = directions[b] - directions[a];
-            const glm::dvec3 gap   = (at_b - at_a) - (amount * speed); // at amount 0
-            return std::max(least_tolerance, c_limit_meet * (glm::length(gap) + (amount * glm::length(speed))));
-        };
-
-        std::map<GEO::index_t, GEO::index_t>               targets; // vertex -> survivor: an old vertex, or the lower index
-        std::map<GEO::index_t, std::pair<float, GEO::index_t>> splits; // edge -> where, and the vertex that lies there
-        std::vector<std::pair<GEO::index_t, GEO::index_t>> merges;
-        std::vector<glm::dvec3>                            positions;
-        std::vector<GEO::index_t>                          vertices;
-        const auto read_facet = [&](const GEO::index_t facet) -> bool {
-            if (!m_edit_mesh.is_facet_alive(facet)) {
-                return false;
-            }
-            bool has_new = false;
-            positions.clear();
-            vertices.clear();
-            for (const Edit_corner& corner : m_edit_mesh.get_facet_corners(facet)) {
-                has_new = has_new || is_new[corner.vertex];
-                vertices.push_back(corner.vertex);
-                positions.push_back(to_dvec3(m_edit_mesh.get_position(corner.vertex)));
-            }
-            return has_new;
-        };
-        bool is_done = false;
-        for (int pass = 0; (pass < c_max_weld_passes) && !is_done; ++pass) {
-            targets.clear();
-            for (GEO::index_t facet = 0; facet < m_edit_mesh.get_facet_slot_count(); ++facet) {
-                if (!read_facet(facet)) {
-                    continue;
-                }
-                for (std::size_t i = 0; i < vertices.size(); ++i) {
-                    for (std::size_t j = i + 1; j < vertices.size(); ++j) {
-                        const GEO::index_t a = vertices[i];
-                        const GEO::index_t b = vertices[j];
-                        if ((!is_new[a] && !is_new[b]) || (glm::distance(positions[i], positions[j]) > get_tolerance(a, positions[i], b, positions[j]))) {
-                            continue;
-                        }
-                        const bool a_stays = (is_new[a] == is_new[b]) ? (a < b) : !is_new[a];
-                        targets.emplace(a_stays ? b : a, a_stays ? a : b);
-                    }
-                }
-            }
-            if (targets.empty()) {
-                // A vertex inside an edge of its facet: the edge gets a vertex there, and the two are welded.
-                splits.clear();
-                for (GEO::index_t facet = 0; facet < m_edit_mesh.get_facet_slot_count(); ++facet) {
-                    if (!read_facet(facet)) {
-                        continue;
-                    }
-                    const std::size_t n = vertices.size();
-                    for (std::size_t i = 0; i < n; ++i) {
-                        const std::size_t  j    = (i + 1) % n;
-                        const GEO::index_t edge = m_edit_mesh.find_edge(vertices[i], vertices[j]);
-                        if ((edge == GEO::NO_INDEX) || splits.contains(edge)) {
-                            continue;
-                        }
-                        const bool        is_forward = (m_edit_mesh.get_edge(edge).vertices[0] == vertices[i]);
-                        const glm::dvec3& from       = positions[is_forward ? i : j];
-                        const glm::dvec3  along      = positions[is_forward ? j : i] - from;
-                        for (std::size_t k = 0; k < n; ++k) {
-                            if ((k == i) || (k == j) || (!is_new[vertices[k]] && !is_new[vertices[i]] && !is_new[vertices[j]])) {
-                                continue;
-                            }
-                            const double t         = glm::dot(positions[k] - from, along) / glm::dot(along, along);
-                            const double tolerance = std::max(get_tolerance(vertices[k], positions[k], vertices[i], positions[i]), get_tolerance(vertices[k], positions[k], vertices[j], positions[j]));
-                            if ((t > 0.0) && (t < 1.0) && (glm::distance(positions[k], from + (t * along)) <= tolerance)) {
-                                splits.emplace(edge, std::pair<float, GEO::index_t>{static_cast<float>(t), vertices[k]});
-                                break;
-                            }
-                        }
-                    }
-                }
-                for (const std::pair<const GEO::index_t, std::pair<float, GEO::index_t>>& split : splits) {
-                    const GEO::index_t vertex = m_edit_mesh.split_edge(split.first, split.second.first);
-                    is_new.resize(m_edit_mesh.get_vertex_slot_count(), true);
-                    directions.resize(m_edit_mesh.get_vertex_slot_count(), glm::dvec3{0.0});
-                    targets.emplace(vertex, split.second.second);
-                }
-            }
-            is_done = targets.empty();
-            merges.assign(targets.begin(), targets.end());
-            m_edit_mesh.weld_vertices(merges);
-        }
-        if (!is_done) {
+        if (!operation::weld_at_limit(m_edit_mesh, new_vertices, static_cast<double>(m_amount_used))) {
             log_operation->warn("bevel_edges: the weld at the limit {} did not end in {} passes", m_amount_used, c_max_weld_passes);
         }
         const auto drop_dead = [this](std::vector<GEO::index_t>& facets) {
