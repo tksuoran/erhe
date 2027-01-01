@@ -1,0 +1,1248 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Tagged faces",
+                "links": [
+                    {
+                        "sink_node": 4,
+                        "sink_pin": "a",
+                        "sink_slot": 0,
+                        "source_node": 2,
+                        "source_pin": "selection",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "geometry",
+                        "sink_slot": 0,
+                        "source_node": 1,
+                        "source_pin": "geometry",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "selection",
+                        "sink_slot": 1,
+                        "source_node": 4,
+                        "source_pin": "selection",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "in",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "geometry",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 5,
+                        "sink_pin": "translation",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "vec3",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 6,
+                        "sink_pin": "geometry",
+                        "sink_slot": 0,
+                        "source_node": 5,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {},
+                        "type": "delete_faces",
+                        "x": 680.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "description": "The mesh with the tags",
+                            "name": "mesh",
+                            "order": 0,
+                            "type": "geometry"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "description": "The faces to keep",
+                            "name": "selection",
+                            "order": 1,
+                            "type": "selection"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": [
+                                0,
+                                0,
+                                0
+                            ],
+                            "description": "Where the faces go",
+                            "name": "at",
+                            "order": 2,
+                            "type": "vec3"
+                        },
+                        "type": "group_input",
+                        "x": 680.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "operation": "not"
+                        },
+                        "type": "select_combine",
+                        "x": 340.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "rotation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rotation_mode": 0,
+                            "rotation_quaternion": [
+                                0.0,
+                                0.0,
+                                0.0,
+                                1.0
+                            ],
+                            "scale": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "translation": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        "type": "transform",
+                        "x": 1020.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "faces",
+                            "order": 0,
+                            "type": "geometry"
+                        },
+                        "type": "group_output",
+                        "x": 1360.0,
+                        "y": 0.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_6ea03a9d2e5877ec"
+        }
+    ],
+    "label": "Tags and selection",
+    "links": [
+        {
+            "sink_node": 8,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "radius",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "region",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 11,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "region",
+            "sink_slot": 1,
+            "source_node": 12,
+            "source_pin": "region",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "front",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "part",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 14,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 15,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 13,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 16,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "width",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "height",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "cut",
+            "sink_slot": 1,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 19,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "translation",
+            "sink_slot": 1,
+            "source_node": 18,
+            "source_pin": "ball_at",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "scale",
+            "sink_slot": 3,
+            "source_node": 18,
+            "source_pin": "ball_size",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 20,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "A",
+            "sink_slot": 0,
+            "source_node": 17,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "B",
+            "sink_slot": 1,
+            "source_node": 21,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 23,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "explode",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 28,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "at",
+            "sink_slot": 2,
+            "source_node": 26,
+            "source_pin": "top_at",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 27,
+            "source_pin": "faces",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 31,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 31,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 30,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 31,
+            "sink_pin": "at",
+            "sink_slot": 2,
+            "source_node": 26,
+            "source_pin": "bevel_at",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 32,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 31,
+            "source_pin": "faces",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 34,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 34,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 33,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 34,
+            "sink_pin": "at",
+            "sink_slot": 2,
+            "source_node": 26,
+            "source_pin": "wall_at",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 35,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 34,
+            "source_pin": "faces",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 37,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 37,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 36,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 37,
+            "sink_pin": "at",
+            "sink_slot": 2,
+            "source_node": 26,
+            "source_pin": "round_at",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 38,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 37,
+            "source_pin": "faces",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 40,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 40,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 39,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 40,
+            "sink_pin": "at",
+            "sink_slot": 2,
+            "source_node": 26,
+            "source_pin": "hole_at",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 41,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 40,
+            "source_pin": "faces",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 43,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 43,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 42,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 43,
+            "sink_pin": "at",
+            "sink_slot": 2,
+            "source_node": 26,
+            "source_pin": "seam_at",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 44,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 43,
+            "source_pin": "faces",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 45,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 24,
+            "source_pin": "volume",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 46,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 24,
+            "source_pin": "area",
+            "source_slot": 1
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "axis": "y",
+                "back": 0.0,
+                "back_end": "closed",
+                "back_slot": -1,
+                "front": 0.5,
+                "front_end": "closed",
+                "front_slot": -1,
+                "hole_slot": -1,
+                "map": "around",
+                "map_space": "part",
+                "slot": 0,
+                "taper": 0.0
+            },
+            "type": "extrude_region",
+            "x": 1360.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.4,
+                "description": "Height of the solid",
+                "max": 0.8,
+                "min": 0.2,
+                "name": "height",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.25,
+                "description": "Radius of the hole",
+                "max": 0.35,
+                "min": 0.1,
+                "name": "hole radius",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 170.0
+        },
+        {
+            "parameters": {
+                "default": 0.04,
+                "description": "Width of the bevel of the top rim",
+                "max": 0.08,
+                "min": 0.01,
+                "name": "bevel",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 340.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "description": "Radius of the ball that is cut out of a corner",
+                "max": 0.5,
+                "min": 0.1,
+                "name": "cut",
+                "order": 3,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 510.0
+        },
+        {
+            "parameters": {
+                "default": 0.06,
+                "description": "How far the faces by tag stand apart",
+                "max": 0.5,
+                "min": 0.0,
+                "name": "explode",
+                "order": 4,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "chord_error": 0.0010000000474974513,
+                "corner_radius": 0.10000000149011612,
+                "edge_name": "wall",
+                "size_x": 1.600000023841858,
+                "size_y": 0.800000011920929
+            },
+            "type": "region_rectangle",
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "chord_error": 0.0010000000474974513,
+                "edge_name": "round",
+                "radius": 0.5
+            },
+            "type": "region_circle",
+            "x": 340.0,
+            "y": 340.0
+        },
+        {
+            "parameters": {
+                "mirror": "none",
+                "rotation": 0.0,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "x": 0.800000011920929,
+                "y": 0.0
+            },
+            "type": "region_transform",
+            "x": 680.0,
+            "y": 340.0
+        },
+        {
+            "parameters": {
+                "operation": "union"
+            },
+            "type": "region_boolean",
+            "x": 1020.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "chord_error": 0.0010000000474974513,
+                "edge_name": "bore",
+                "radius": 0.5
+            },
+            "type": "region_circle",
+            "x": 340.0,
+            "y": 780.0
+        },
+        {
+            "parameters": {
+                "mirror": "none",
+                "rotation": 0.0,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "x": 0.800000011920929,
+                "y": 0.0
+            },
+            "type": "region_transform",
+            "x": 680.0,
+            "y": 780.0
+        },
+        {
+            "parameters": {
+                "operation": "difference"
+            },
+            "type": "region_boolean",
+            "x": 1020.0,
+            "y": 340.0
+        },
+        {
+            "parameters": {
+                "hard_edge_angle": 50.0
+            },
+            "type": "part_to_geometry",
+            "x": 1700.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "tag": "top"
+            },
+            "type": "select_tag",
+            "x": 1700.0,
+            "y": 330.0
+        },
+        {
+            "parameters": {
+                "tag": "side"
+            },
+            "type": "select_tag",
+            "x": 1700.0,
+            "y": 460.0
+        },
+        {
+            "parameters": {},
+            "type": "select_between",
+            "x": 1700.0,
+            "y": 590.0
+        },
+        {
+            "parameters": {
+                "loop_slide": false,
+                "profile": 0.5,
+                "segments": 1,
+                "width": 0.10000000149011612,
+                "width_type": "offset"
+            },
+            "type": "bevel_edges",
+            "x": 2040.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "cut",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "vec3 ball_at = -0.8; height; 0.4",
+                    "vec3 ball_size = cut; cut; cut"
+                ]
+            },
+            "type": "formulas",
+            "width": 420.0,
+            "x": 1020.0,
+            "y": 1120.0
+        },
+        {
+            "parameters": {
+                "radius": 1.0,
+                "slices": 32,
+                "stacks": 16,
+                "uv_scale_u": 1.0,
+                "uv_scale_v": 1.0
+            },
+            "type": "mesh_sphere",
+            "x": 1020.0,
+            "y": 720.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 1360.0,
+            "y": 720.0
+        },
+        {
+            "parameters": {
+                "tag": "ball"
+            },
+            "type": "tag_faces",
+            "x": 2040.0,
+            "y": 560.0
+        },
+        {
+            "parameters": {
+                "operation": 2
+            },
+            "type": "mesh_boolean",
+            "x": 2380.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    -1.5499999523162842,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 2720.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {},
+            "type": "mesh_measure",
+            "x": 2720.0,
+            "y": 330.0
+        },
+        {
+            "parameters": {
+                "name": "solid",
+                "order": 0,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 3060.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "explode",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "vec3 top_at = 1.05 + 0.0 * explode; 2.0 * explode; 0.0",
+                    "vec3 bevel_at = 1.05 + 0.0 * explode; 1.0 * explode; 0.0",
+                    "vec3 wall_at = 1.05 + -1.0 * explode; 0.0 * explode; 0.0",
+                    "vec3 round_at = 1.05 + 1.0 * explode; 0.0 * explode; 0.0",
+                    "vec3 hole_at = 1.05 + 0.0 * explode; 0.0 * explode; 0.0",
+                    "vec3 seam_at = 1.05 + -1.0 * explode; 2.0 * explode; 0.0"
+                ]
+            },
+            "type": "formulas",
+            "width": 520.0,
+            "x": 340.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "mesh",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "selection",
+                            "type": "selection"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "faces",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_6ea03a9d2e5877ec",
+            "x": 1700.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "tag": "top"
+            },
+            "type": "select_tag",
+            "x": 1360.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "name": "top",
+                "order": 1,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2100.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "tag": "bevel"
+            },
+            "type": "select_tag",
+            "x": 1360.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "mesh",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "selection",
+                            "type": "selection"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "faces",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_6ea03a9d2e5877ec",
+            "x": 1700.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "name": "bevel",
+                "order": 2,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2100.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "tag": "wall"
+            },
+            "type": "select_tag",
+            "x": 1360.0,
+            "y": 2020.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "mesh",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "selection",
+                            "type": "selection"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "faces",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_6ea03a9d2e5877ec",
+            "x": 1700.0,
+            "y": 2020.0
+        },
+        {
+            "parameters": {
+                "name": "wall",
+                "order": 3,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2100.0,
+            "y": 2020.0
+        },
+        {
+            "parameters": {
+                "tag": "round"
+            },
+            "type": "select_tag",
+            "x": 2500.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "mesh",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "selection",
+                            "type": "selection"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "faces",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_6ea03a9d2e5877ec",
+            "x": 2840.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "name": "round",
+                "order": 4,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 3240.0,
+            "y": 1340.0
+        },
+        {
+            "parameters": {
+                "tag": "hole"
+            },
+            "type": "select_tag",
+            "x": 2500.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "mesh",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "selection",
+                            "type": "selection"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "faces",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_6ea03a9d2e5877ec",
+            "x": 2840.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "name": "hole",
+                "order": 5,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 3240.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "tag": "seam"
+            },
+            "type": "select_tag",
+            "x": 2500.0,
+            "y": 2020.0
+        },
+        {
+            "parameters": {
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "mesh",
+                            "type": "geometry"
+                        },
+                        {
+                            "name": "selection",
+                            "type": "selection"
+                        },
+                        {
+                            "name": "at",
+                            "type": "vec3"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "faces",
+                            "type": "geometry"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_6ea03a9d2e5877ec",
+            "x": 2840.0,
+            "y": 2020.0
+        },
+        {
+            "parameters": {
+                "name": "seam",
+                "order": 6,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 3240.0,
+            "y": 2020.0
+        },
+        {
+            "parameters": {
+                "name": "solid volume",
+                "order": 7,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 3060.0,
+            "y": 330.0
+        },
+        {
+            "parameters": {
+                "name": "solid area",
+                "order": 8,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 3060.0,
+            "y": 500.0
+        }
+    ],
+    "version": 1
+}

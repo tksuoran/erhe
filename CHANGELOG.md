@@ -34,6 +34,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   heads, rounded corners or round arches by one radius, and sill boards if you give them a depth.
 - Three more demonstration graphs to load in a Group node and change: `res/editor/graphs/demo/region_booleans.json`, `region_offset_fillet.json`
   and `region_extrude_holes.json`.
+- Level kit shapes **Cog wheel** (`prop.cog_wheel`), a cast wheel with round roots between its teeth, windows between its spokes and bevelled
+  rims, and **Angle bracket** (`prop.bracket`), with slots in its foot, bolt holes in its leg and bevelled edges. Both are made of 2D regions, and a
+  selection says which edges are bevelled.
+- Two more demonstration graphs: `res/editor/graphs/demo/tags_and_selection.json` shows the faces of each tag of a solid in a colour of their own, and
+  `selection_bevel_inset.json` what selections are for: bevelled rims and corners, inset sides and a deleted top that follow the count of sides.
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.

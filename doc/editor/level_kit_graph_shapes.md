@@ -104,6 +104,13 @@ with one `shape_output` node.
     such loops apart.
 - `tag_faces`, `bevel_edges`, `inset_faces`, `delete_faces`, `extrude_faces`, `set_material`, `set_crease`, `shell`, `mirror`, `bend`, `twist`, `taper` and the selection nodes may be used
   (`doc/editor/geometry_nodes.md` "Selections"). `set_material` gives faces a slot, which `geometry_part` takes with `slots` `of_facets`.
+  - They work on a mesh: `part_to_geometry` before them, `kit_map` and `geometry_part` after them.
+  - An end of a region solid is made of convex faces. A bevel of its rims moves their corners, which can leave a corner straight
+    or turned inward, and `geometry_part` refuses such a face. So these faces go through `triangulate`, apart from the others: two
+    `delete_faces`, one with the selection of the end and one with its `not`, a `geometry_part` of the kind `surface` for each, and a
+    `weld` of the two parts (`prop.cog_wheel`). A bevel of edges between sides cuts corners of the ends off and needs none of this.
+  - `kit_map` maps each face in its own plane, which is continuous across a flat edge alone. A part with round faces therefore has
+    `edges` `hard`, as the texture checks ask for continuous coordinates across every smooth edge.
 - `formula_points` makes the points of a `loft` or a `sweep` by formulas
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
   index to the next, such as a length summed over stations, is a named row there or
@@ -266,8 +273,9 @@ of one size and 4.4 ms with 500 sizes; after the release all are final in
 0.08 s and 1.9 s.
 
 `scripts/kit_shape_graph_verify.py` checks this in the headless editor. Its
-groups `geometry` and `region` are of the two shapes without a C++ original:
-one made by geometry nodes, one by region nodes.
+groups `geometry`, `region` and `selection` are of the shapes without a C++
+original: one made by geometry nodes, one by region nodes, and two whose edges
+a selection takes for a bevel.
 
 ## New, copied and deleted shapes
 
@@ -393,7 +401,7 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
-are the files with a C++ shape; `architecture.opening_wall` and `architecture.window_row` are files without one. Block, floor slab, wall, wedge and
+are the files with a C++ shape; `architecture.opening_wall`, `architecture.window_row`, `prop.bracket` and `prop.cog_wheel` are files without one. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
 a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike).
 The file runs its graph once at a step. The stone lantern, the arch and the tower are measured so; the other rows are of
@@ -630,3 +638,9 @@ either (`doc/editor/level_kit_shapes.md` "Window row"). It is made of region
 nodes and asks for a closed mesh. A file without a C++ shape has its values in
 `GRAPH_SHAPES` of `scripts/kit_shape_files_verify.py`, for `--compare-editor`,
 and its rows in `src/editor/level/test/kit_shape_rows_graph.cpp`.
+
+`prop.cog_wheel` and `prop.bracket` have no C++ original either
+(`doc/editor/level_kit_shapes.md` "Cog wheel", "Angle bracket"). Both are
+solids of regions that become meshes, since a selection takes edges of them
+for `bevel_edges`; the holes of the bracket are cut by `mesh_boolean` with
+cutters made of regions. Both ask for a closed mesh.

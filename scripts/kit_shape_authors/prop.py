@@ -1328,4 +1328,233 @@ def author_signpost(editor):
     return shape
 
 
-AUTHORS = {"prop.signpost": author_signpost, "prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well, "prop.barrel": author_barrel}
+def bevelled_region_solid(shape, position, solid, rims, width, **edges):
+    """The part of a region solid with the rims of its faces `rims`, a selection, bevelled. The solid becomes a mesh for the bevel and
+    a part again. An end of a region solid is made of convex faces, and the bevel moves their corners, which can leave a corner
+    straight or turned inward: so these faces go through a triangulate node, apart from the others, and a weld makes one skin of
+    both."""
+    x, y = position
+    mesh = shape.part_node("part_to_geometry", (x, y), {"part": solid})
+    # No slide: it would follow the edges inside a flat end, which no one sees, and leave the bevel uneven.
+    bevelled = shape.part_node("bevel_edges", (x + 340, y), {"geometry": mesh, "selection": rims, "width": width}, loop_slide=False)
+    others = shape.part_node("select_combine", (x + 340, y + 560), {"a": rims}, operation="not")
+    parts = []
+    for row, (dropped, triangles) in enumerate(((rims, False), (others, True))):
+        at = y + 420 * row
+        kept = shape.part_node("delete_faces", (x + 680, at), {"geometry": bevelled, "selection": dropped})
+        if triangles:
+            kept = shape.part_node("triangulate", (x + 1020, at), {"in": kept})
+        mapped = shape.part_node("kit_map", (x + 1360, at), {"in": kept})
+        parts.append(shape.part_node("geometry_part", (x + 1700, at), {"geometry": mapped}, mesh_kind="surface", **edges))
+    return shape.weld((x + 2040, y), *parts)
+
+
+def author_cog_wheel(editor):
+    shape = Shape_author(editor, "Cog wheel", part="extrude_region")
+    shape.image_zoom = 0.4
+    diameter = shape.length((0, 0), "diameter", "Size over the teeth", 0.8, (0.3, 4.0), (0.6, 1.2, 0.1), scale="meters")
+    teeth = shape.seeded_int((0, 260), "teeth", "Teeth", 16, (8, 24), (10, 20))
+    thickness = shape.length((0, 520), "thickness", "Size along Y", 0.08, (0.03, 0.5), (0.06, 0.12, 0.02), scale="meters")
+    bore = shape.length((0, 780), "bore", "Diameter of the bore; at most a quarter of the wheel inside its teeth", 0.1, (0.02, 1.0), (0.08, 0.14, 0.02), scale="meters")
+    spokes = shape.seeded_int((0, 1040), "spokes", "Spokes between the hub and the rim", 5, (3, 6), (4, 6))
+    bevel = shape.length((0, 1300), "bevel", "Width of the bevel of the upper rims; at most what the teeth, the spokes and the thickness have room for", 0.01,
+                         (0.002, 0.05), (0.005, 0.015, 0.005), scale="meters")
+    shape.seed((-300, 0))
+    arc = shape.add("detail", (0, 1560), own=4, least=2, most=8)  # edges of the round of a root; a window's corner has half of them
+
+    # Every size is a share of the wheel, so every value in range gives a wheel. A tooth is a flat top between two flanks; the flanks
+    # of two teeth meet in a V, which the fillet rounds: the root. The rim and the hub are polygons with three sides to a spoke,
+    # so a window between two spokes has straight edges, which its corners need for their fillets.
+    sizes = shape.formulas((340, 0), {"diameter": diameter, "teeth": ("int", teeth), "thickness": thickness, "bore": bore, "spokes": ("int", spokes),
+                                      "bevel": bevel, "arc": ("int", (arc, "count"))}, [
+        "tip = diameter / 2",
+        "angle = 2 * pi / teeth",
+        "tooth = min(tip * sin(angle / 2), 0.22 * tip)",        # height of a tooth: half the pitch, less where teeth are few
+        "land = 0.15 * angle",                                  # half the angle of the top of a tooth
+        "crest = tip / cos(land)",                             # its corners: the middle of the top is at the diameter
+        "valley = tip - tooth",                                # where two flanks meet
+        "fx = crest * cos(angle / 2 - land) - valley",          # a flank, from the V
+        "fy = crest * sin(angle / 2 - land)",
+        "half = atan2(fy, fx)",                                # half the angle of the V
+        "fillet = 0.45 * sqrt(fx * fx + fy * fy) * fy / fx",    # the fillet takes 0.45 of a flank
+        "fillet_chord = 1.05 * fillet * (1 - cos((pi - 2 * half) / (2 * arc)))",
+        "seat = valley + fillet / sin(half) - fillet",           # the root circle
+        "hole = min(bore / 2, 0.25 * seat)",
+        "hole_chord = 1.05 * hole * (1 - cos(pi / (4 * arc)))",
+        "int sides = 3 * spokes",
+        "rim = 0.86 * seat",                                   # the corners of the rim's inside
+        "hub = max(1.5 * hole + 0.06 * seat, 0.22 * seat) / cos(pi / sides)",
+        "side = 2 * hub * sin(pi / sides)",                    # a side of the hub
+        "arm = min(0.14 * seat, 0.9 * side)",                  # width of a spoke
+        "half_arm = arm / 2",
+        "notch = half_arm / sin(pi / spokes)",                 # where two spokes meet, inside the hub
+        "corner = 0.3 * side",                                 # of a window
+        "corner_chord = 1.05 * corner * (1 - cos(pi / (1.6 * arc)))",        # half the edges of a root: a corner turns by 110 degrees at most
+        "chamfer = min(min(bevel, 0.3 * thickness), min(0.5 * crest * sin(land), 0.3 * arm))",
+        "top = thickness",
+        "vec3 axis = 0; thickness; 0",
+    ], width=600)
+
+    # The outline of the teeth, counter-clockwise from the tooth on +x: its two corners, then the V to the next tooth.
+    outline = shape.formula_profile((1060, 0), sizes.take("crest", "land", "valley"), [
+        "turn = 2 * pi * i / n",
+        "crest * cos(turn - land); crest * sin(turn - land)",
+        "crest * cos(turn + land); crest * sin(turn + land)",
+        "valley * cos(turn + pi / n); valley * sin(turn + pi / n)",
+    ], count=teeth)
+    shape.widths[outline] = 520
+    toothed = shape.part_node("region_from_profile", (1640, 0), {"profile": outline})
+    rooted = shape.part_node("region_fillet", (1980, 0), {"region": toothed, "radius": sizes["fillet"], "chord error": sizes["fillet_chord"]}, corners="concave")
+
+    # The windows: the ring between the hub and the rim, less a star of spokes, its corners rounded.
+    inside = shape.part_node("region_polygon", (1060, 560), {"sides": sizes["sides"], "circumradius": sizes["rim"]})
+    hub = shape.part_node("region_polygon", (1060, 980), {"sides": sizes["sides"], "circumradius": sizes["hub"]})
+    star = shape.formula_profile((1060, 1400), sizes.take("seat", "half_arm", "notch"), [
+        "turn = 2 * pi * i / n",
+        "c = cos(turn)",
+        "s = sin(turn)",
+        "seat * c + half_arm * s; seat * s - half_arm * c",
+        "seat * c - half_arm * s; seat * s + half_arm * c",
+        "notch * cos(turn + pi / n); notch * sin(turn + pi / n)",
+    ], count=spokes)
+    shape.widths[star] = 520
+    spoked = shape.part_node("region_from_profile", (1640, 1400), {"profile": star})
+    windows = shape.add("region_boolean", (1640, 700), operation="difference")
+    shape.link(inside, windows, "a")
+    for source in (hub, spoked):
+        shape.link(source, windows, "b")
+    # The sides of the rim and of the hub turn by 40 degrees at most where they meet: those corners stay.
+    rounded = shape.part_node("region_fillet", (1980, 700), {"region": windows, "radius": sizes["corner"], "chord error": sizes["corner_chord"]}, least_turn=45.0)
+    bored = shape.part_node("region_circle", (1640, 1820), {"radius": sizes["hole"], "chord error": sizes["hole_chord"]})
+    wheel = shape.add("region_boolean", (2320, 0), operation="difference")
+    shape.link(rooted, wheel, "a")
+    for source in (rounded, bored):
+        shape.link(source, wheel, "b")
+
+    # It lies: the region is (x, z) about the axis y, and the upper end has the tag top. As edges the faces of the top are
+    # their rims: of the teeth, of the windows and of the bore.
+    solid = shape.part_node("extrude_region", (2660, 0), {"region": wheel, "front": thickness}, node=shape.part, axis="y", back=0.0)
+    rims = shape.add("select_tag", (2660, 560), tag="top")
+    part = bevelled_region_solid(shape, (3000, 0), solid, rims, sizes["chamfer"], edges="hard")
+
+    shape.shape_output(
+        (5720, 0), (5380, 0), part,
+        id="prop.cog_wheel", kit="prop", display_name="Cog wheel",
+        description="Cast cog wheel lying flat, its axis along Y: teeth with round roots around a rim that spokes join to a bored hub, "
+                    "made as one 2D region and extruded, with the upper rims bevelled. It is a piece of old machinery to lay down, "
+                    "lean or hang; the gear of the machine kit is the one that meshes.",
+        tags=["decoration", "obstacle", "prop", "gear", "size:0.8x0.1"], material_slots=["metal"],
+        hard_edge_angle=40.0, default_shading="smooth", collision="triangle_mesh", require_closed=True
+    )
+    shape.connector((5040, 860), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((5040, 1070), "axis", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("position", sizes["axis"]))
+    # The tooth on +x has its top at the diameter; on -x an odd count has a root.
+    shape.handle(diameter, "+x", kind="line")
+    shape.handle(thickness, "+y", "from_base", at=((0.35, diameter), 0.5, 0.5))
+    return shape
+
+
+
+def author_bracket(editor):
+    shape = Shape_author(editor, "Angle bracket", part="extrude_region")
+    shape.image_zoom = 0.4
+    width = shape.length((0, 0), "width", "Size along X", 0.2, (0.08, 1.0), (0.15, 0.3, 0.05), scale="meters")
+    height = shape.length((0, 260), "height", "Height of the leg that stands", 0.25, (0.1, 1.0), (0.2, 0.35, 0.05), scale="meters")
+    depth = shape.length((0, 520), "depth", "Size along Z: the foot, with the leg at its back", 0.25, (0.1, 1.0), (0.2, 0.35, 0.05), scale="meters")
+    thickness = shape.length((0, 780), "thickness", "Thickness of the foot and the leg; at most a quarter of the depth and of the height", 0.02, (0.008, 0.08),
+                             (0.015, 0.03, 0.005), scale="meters")
+    holes = shape.seeded_int((0, 1040), "holes", "Bolt holes in the leg and slots in the foot, side by side", 2, (1, 3), (1, 3))
+    bolt = shape.length((0, 1300), "bolt", "Diameter of a bolt hole and width of a slot; at most what the width and the flats have room for", 0.016,
+                        (0.004, 0.05), (0.012, 0.02, 0.004), scale="meters")
+    bevel = shape.length((0, 1560), "bevel", "Width of the bevel of the long outer edges; at most 0.3 of the thickness", 0.004, (0.001, 0.02),
+                         (0.002, 0.006, 0.002), scale="meters")
+    shape.seed((-300, 0))
+    arc = shape.add("detail", (0, 1820), own=4, least=2, most=8)  # edges of a quarter turn: of the fillet, a hole and the end of a slot
+
+    # Every size that has no handle is a share of those that have one, so every value in range gives a bracket with its holes.
+    sizes = shape.formulas((340, 0), {"width": width, "height": height, "depth": depth, "thickness": thickness, "holes": ("int", holes), "bolt": bolt,
+                                      "bevel": bevel, "arc": ("int", (arc, "count"))}, [
+        "wall = min(thickness, 0.25 * min(depth, height))",
+        "back = -depth / 2",
+        "right = width / 2",
+        "left = -right",
+        "leg_at = back + wall / 2",                              # the middle of the leg, along z
+        "leg_middle = height / 2",
+        "foot_middle = wall / 2",
+        "fillet = 0.8 * wall",                                   # of the corner between the foot and the leg
+        "quarter_chord = 1.05 * (1 - cos(pi / (4 * arc)))",      # the chord error of a quarter turn of the radius 1 with `arc` edges
+        "fillet_chord = fillet * quarter_chord",
+        "free_z = depth - wall - fillet",                        # the flat of the foot, and of the leg
+        "free_y = height - wall - fillet",
+        "hole = min(min(bolt, 0.4 * width / holes), 0.3 * min(free_z, free_y))",
+        "hole_radius = hole / 2",
+        "hole_chord = hole_radius * quarter_chord",
+        "slot = min(0.6 * free_z, 3 * hole)",                    # its length, the round ends included
+        "slot_z = back + wall + fillet + free_z / 2",
+        "hole_y = wall + fillet + free_y / 2",
+        "cut_low = -wall",                                       # the cutters reach through the foot and through the leg
+        "cut_high = 2 * wall",
+        "cut_back = back - wall",
+        "cut_front = back + 2 * wall",
+        "chamfer = min(bevel, 0.3 * wall)",
+        "front = depth / 2",
+    ], width=600)
+
+    # The section, seen along x: region x is z and region y is up. Each source names its edges, and the sides have the names.
+    foot = shape.part_node("region_rectangle", (1060, 0), {"size x": depth, "size y": sizes["wall"]}, edge_name="foot")
+    foot_at = shape.part_node("region_transform", (1400, 0), {"region": foot, "y": sizes["foot_middle"]})
+    leg = shape.part_node("region_rectangle", (1060, 420), {"size x": sizes["wall"], "size y": height}, edge_name="leg")
+    leg_at = shape.part_node("region_transform", (1400, 420), {"region": leg, "x": sizes["leg_at"], "y": sizes["leg_middle"]})
+    angle = shape.part_node("region_boolean", (1740, 0), {"a": foot_at, "b": leg_at}, operation="union")
+    # The union keeps a point where an edge of one rectangle ends in the middle of an edge of the other; the L has six corners.
+    plain = shape.part_node("region_simplify", (2080, 0), {"region": angle}, tolerance=0.00001)
+    section = shape.part_node("region_fillet", (2420, 0), {"region": plain, "radius": sizes["fillet"], "chord error": sizes["fillet_chord"]}, corners="concave")
+    solid = shape.part_node("extrude_region", (2760, 0), {"region": section, "front": sizes["right"], "back": sizes["left"]}, node=shape.part, axis="x")
+    mesh = shape.part_node("part_to_geometry", (3100, 0), {"part": solid})
+
+    # The long outer edges: where two sides meet at a corner. The edges of the fillet turn by less, and the ends have the tag cap.
+    sides = shape.add("select_tag", (2760, 620), tag="side")
+    meet = shape.part_node("select_between", (3100, 620), {"a": sides, "b": sides})
+    corners = shape.part_node("select_sharp", (3100, 860), {}, angle=60.0)
+    edges = shape.part_node("select_combine", (3440, 620), {"a": meet, "b": corners}, operation="and")
+    bevelled = shape.part_node("bevel_edges", (3440, 0), {"geometry": mesh, "selection": edges, "width": sizes["chamfer"]}, loop_slide=False)
+
+    # The cutters: for each hole a slot through the foot and a round hole through the leg, made of regions as the bracket is.
+    with shape.for_each((2760, 1300), "Holes", "extrude_region", holes, **sizes.take("hole", "hole_radius", "hole_chord", "slot", "slot_z", "hole_y", "cut_low",
+                                                                                   "cut_high", "cut_back", "cut_front"), width=width) as each:
+        place = each.formulas(["x = width * ((i + 0.5) / n - 0.5)"], width=420, n=each.n)
+        slot = shape.part_node("region_slot", (900, 340), {"length": each.inputs["slot"], "width": each.inputs["hole"], "chord error": each.inputs["hole_chord"]})
+        # The slot runs along z: for the axis y region x is x and region y is z.
+        slot_at = shape.part_node("region_transform", (1240, 340), {"region": slot, "x": place["x"], "y": each.inputs["slot_z"]}, rotation=90.0)
+        shape.part_node("extrude_region", (1580, 340), {"region": slot_at, "front": each.inputs["cut_high"], "back": each.inputs["cut_low"]}, node=each.part, axis="y")
+        round_hole = shape.part_node("region_circle", (900, 860), {"radius": each.inputs["hole_radius"], "chord error": each.inputs["hole_chord"]})
+        round_at = shape.part_node("region_transform", (1240, 860), {"region": round_hole, "x": place["x"], "y": each.inputs["hole_y"]})
+        drill = shape.part_node("extrude_region", (1580, 860), {"region": round_at, "front": each.inputs["cut_front"], "back": each.inputs["cut_back"]}, axis="z")
+        shape.link(drill, each.output, "part")
+        shape.placed[each.output] = (1920, 340)
+    cutters = shape.part_node("part_to_geometry", (3100, 1300), {"part": each.node})
+    cut = shape.part_node("mesh_boolean", (3780, 0), {"A": bevelled, "B": cutters}, operation=2)  # difference
+    mapped = shape.part_node("kit_map", (4120, 0), {"in": cut})
+    part = shape.part_node("geometry_part", (4460, 0), {"geometry": mapped}, edges="hard")
+
+    shape.shape_output(
+        (5480, 0), (5140, 0), part,
+        id="prop.bracket", kit="prop", display_name="Angle bracket",
+        description="Steel angle bracket standing on its foot, the leg at the back: an L section with a filleted corner, made as a 2D "
+                    "region and extruded along X, its long outer edges bevelled, with slots through the foot and bolt holes "
+                    "through the leg. It holds a post, a beam or a machine to the floor; turned over it carries a shelf.",
+        tags=["decoration", "obstacle", "prop", "bracket", "size:0.2x0.25"], material_slots=["metal"],
+        hard_edge_angle=40.0, default_shading="smooth", collision="triangle_mesh", require_closed=True,
+        origin_rule="base_contains_origin", mirror_planes=["x"]
+    )
+    shape.connector((4800, 620), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    back = shape.connector((4800, 830), "back", SIDES["-z"], at=("z", sizes["back"]))
+    shape.link(sizes["leg_middle"], back, "y")
+    # The ends and the foot reach the ground, where their grips stand; the leg is at the back.
+    for side in ("+x", "-x", "+z", "-z"):
+        shape.handle(width if side.endswith("x") else depth, side, at=(0.5, (0.0, None), 0.5))
+    shape.handle(height, "+y", "from_base", at=(0.5, 0.5, (-0.5, depth)))
+    return shape
+
+
+AUTHORS = {"prop.signpost": author_signpost, "prop.crate": author_crate, "prop.pot": author_pot, "prop.table": author_table, "prop.market_stall": author_market_stall, "prop.cart": author_cart, "prop.well": author_well, "prop.barrel": author_barrel, "prop.cog_wheel": author_cog_wheel, "prop.bracket": author_bracket}

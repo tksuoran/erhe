@@ -38,7 +38,8 @@ the ceiling at its range maxima.
 - Topology from integers (R3.7), but for the level of detail ("Level of
   detail"), the one float that sets counts: the basic shapes, the door wall, pillar,
   arch, battlement, tower, rock, land mass, hill, tree, bush, rock spire, leaf
-  plant and palm shrub, every shape of the prop, ruin, traversal, harbour, light, industrial and machine kits, and the
+  plant and palm shrub, every shape of the prop kit but the cog wheel and the angle bracket, every shape of the ruin, traversal, harbour, light,
+  industrial and machine kits, and the
   succulent, grass tuft, boulder cluster, stepping stone, timber bay,
   bamboo, stairs with side walls, spiral stairs, rock arch, bridge
   deck, buttress, log, shell and blocky tree build their topology (vertex
@@ -59,7 +60,11 @@ the ceiling at its range maxima.
   and its front slits and the wall rings' plan corners (those the doorway's
   jambs leave room for, from `opening_width` and `width`). The window row
   takes its windows from `windows` and `length`, and the points of a window
-  from `arch_radius` (none, a corner, a round arch). The bridge deck,
+  from `arch_radius` (none, a corner, a round arch). The cog wheel and the
+  angle bracket have the points of their outlines from their integers and the
+  detail, and their facets from the places of the points too: the ends of a
+  region solid are divided into faces anew for each outline, and a boolean
+  divides the faces it cuts. The bridge deck,
   buttress, log, shell and blocky tree draw integers only to choose places
   (a side, a face), never a count.
 - Slots at every form: a shape of the prop, ruin, traversal, harbour, light,
@@ -2912,7 +2917,8 @@ most is 264 (four cubes of a cluster).
 
 ## Prop kit
 
-`kit_shapes_extra_01_08.cpp` and `kit_shapes_extra_09_16.cpp`.
+`kit_shapes_extra_01_08.cpp` and `kit_shapes_extra_09_16.cpp`. The cog wheel and
+the angle bracket are files without a C++ shape.
 
 ### Crate
 
@@ -3157,6 +3163,126 @@ in the default mask.
 At the default seed it has 74 triangles (three derived arms; budget 100); the
 most is 90 (four arms). Built from
 `res/editor/kit_shapes/prop.signpost.json`.
+
+### Cog wheel
+
+`prop.cog_wheel` is a cast cog wheel lying flat, its axis along Y: a piece of
+old machinery to lay down, lean or hang. `machine.gear` is the gear that
+meshes, by its module, and is made of a turned body with a tooth part for each
+tooth; the cog wheel is one skin, made of one 2D region
+(`doc/editor/geometry_nodes.md` "Regions", "Selections"), with round roots
+between its teeth and windows between its spokes. It has no C++ shape.
+Parameters `diameter` (over the tops of two opposite teeth, 0.8 m, 0.3 - 4),
+`teeth` (16, 8 - 24), `thickness` (0.08 m, 0.03 - 0.5), `bore` (diameter, 0.1 m,
+0.02 - 1), `spokes` (5, 3 - 6), `bevel` (width of the bevel of the upper rims,
+0.01 m, 0.002 - 0.05) and `seed` (draws nothing); slot `metal`; connectors base
+and axis (+y, at the thickness); a triangle mesh body, so the windows and the
+bore stay open; tags `decoration`, `obstacle`, `prop` and `gear`; flat shaded
+(every edge hard), as the faces map each in their own plane.
+Handles: a line of `diameter` (+x, to the top of the tooth there; on -x an odd
+count has a root) and a face of `thickness` (+y, over the spoke on +x).
+
+- No value is refused. Every size without a handle is a share of the wheel:
+  - A tooth is as high as half the pitch of the tops, and at most 0.22 of the
+    radius, which counts where the teeth are few. Its top is 0.3 of the pitch
+    angle wide, and its corners stand out of the `diameter` by 1 / cos of half
+    that angle, 0.7 % at eight teeth: the middle of a top is at the radius.
+  - The radius of the bore is at most a quarter of that of the root circle.
+    The hub reaches 1.5 radii of the bore and 0.06 of the root circle's, and
+    at least 0.22 of the root circle's; the corners of the inside of the rim
+    are at 0.86 of it.
+  - A spoke is 0.14 of the radius of the root circle wide, and at most 0.9 of
+    a side of the hub.
+  - The bevel is at most 0.3 of the thickness, 0.3 of a spoke and a quarter
+    of the top of a tooth.
+- The outline of the teeth is a `formula_profile` of three points to a tooth:
+  the two corners of its top, and the V where its flank meets the next one.
+  `region_fillet` rounds the V, over 0.45 of each flank: the root.
+- The windows are the ring between two regular polygons, the inside of the rim
+  and the hub, with three sides to a spoke and a corner on each spoke, less a
+  star of spokes from another `formula_profile`. So a window has straight
+  edges, which a fillet of its four corners needs; the corners where two
+  sides meet turn by 40 degrees at most and stay.
+- The region is the toothed outline less the windows and the bore, extruded
+  along y. `select_tag` `top` takes, as edges, the rims of the upper end: of
+  the teeth, of each window and of the bore. `bevel_edges` bevels them, one
+  segment, without slide.
+- The bevel moves corners of the convex faces of the upper end, so these go
+  through `triangulate` apart from the other faces, and a `weld` makes one skin
+  of both (`doc/editor/level_kit_graph_shapes.md` "The graph of a shape").
+- A root has 4 edges at the default detail and 2 to 8 by it (`detail`, a count
+  of the shape's own); a corner of a window has half of them and the bore four
+  times as many. The chord errors of the fillets and of the circle follow the
+  count, so the points of the outline follow from the integers and the detail.
+- Texture coordinates: each face in its own plane, in meters (`kit_map`).
+
+Derive ranges: `diameter` 0.6 - 1.2 m (step 0.1), `teeth` 10 - 20, `thickness`
+0.06 - 0.12 m (0.02), `bore` 0.08 - 0.14 m (0.02), `spokes` 4 - 6, `bevel`
+0.005 - 0.015 m (0.005). No parameter is in the default mask.
+
+At the defaults it has 1386 triangles; the most at the default detail is 1850
+(24 teeth, 6 spokes) and 2928 at the full detail. Built from
+`res/editor/kit_shapes/prop.cog_wheel.json`, which
+`scripts/kit_shape_author.py prop.cog_wheel` makes;
+`scripts/kit_shape_graph_verify.py --only-selection` places it at every corner
+of its ranges.
+
+### Angle bracket
+
+`prop.bracket` is a steel angle bracket standing on its foot, the leg at the
+back (-Z): it holds a post, a beam or a machine to the floor, and turned over
+it carries a shelf. It has no C++ shape: its section is a 2D region, extruded
+along X. Parameters `width` (x, 0.2 m, 0.08 - 1), `height` (of the leg, 0.25 m,
+0.1 - 1), `depth` (z, the foot with the leg at its back, 0.25 m, 0.1 - 1),
+`thickness` (of the foot and the leg, 0.02 m, 0.008 - 0.08), `holes` (bolt
+holes in the leg and slots in the foot, side by side, 2, 1 - 3), `bolt`
+(diameter of a hole and width of a slot, 0.016 m, 0.004 - 0.05), `bevel` (width
+of the bevel of the long outer edges, 0.004 m, 0.001 - 0.02) and `seed` (draws
+nothing); slot `metal`; connectors base and back (-z, at the middle of the
+leg); a triangle mesh body; mirror plane x; origin rule
+`base_contains_origin`, as the slots make the foot's points uneven; tags
+`decoration`, `obstacle`, `prop` and `bracket`; flat shaded (every edge hard).
+Handles: faces of `width` (x) and `depth` (z), at the ground where the ends
+and the foot reach them, and of `height` (+y, over the back of the leg).
+
+- No value is refused. Every size without a handle is a share of those that
+  have one:
+  - The thickness is at most a quarter of the depth and of the height. The
+    fillet between the foot and the leg has 0.8 of it as its radius, and the
+    bevel is at most 0.3 of it.
+  - A hole is at most 0.4 of the width divided by `holes`, and 0.3 of the
+    flat of the foot and of the leg, which is what the thickness and the
+    fillet leave of the depth and the height.
+  - A slot is three holes long, its round ends included, and at most 0.6 of
+    the flat of the foot.
+- The section is the union of two rectangles, whose sources name their edges
+  `foot` and `leg`; `region_simplify` drops the point that the union keeps
+  where an edge of one ends in the middle of an edge of the other, and
+  `region_fillet` rounds the one concave corner.
+- The long outer edges are where two sides meet at a corner: `select_between`
+  of the tag `side` with itself, `and` `select_sharp` at 60 degrees, which the
+  edges of the fillet stay under. `bevel_edges` bevels the five of them, one
+  segment. The ends have the tag `cap`, so their rims stay sharp.
+- The holes are cut by `mesh_boolean`. The cutters are regions too, made by a
+  group that runs for each hole: a `region_slot` extruded along y through the
+  foot, at the middle of its flat, and a `region_circle` extruded along z
+  through the leg, at the middle of its flat.
+- A quarter turn of the fillet, of a hole and of the end of a slot has 4 edges
+  at the default detail and 2 to 8 by it (`detail`, a count of the shape's
+  own).
+- Texture coordinates: each face in its own plane, in meters (`kit_map`).
+
+Derive ranges: `width` 0.15 - 0.3 m (step 0.05), `height` and `depth`
+0.2 - 0.35 m (0.05), `thickness` 0.015 - 0.03 m (0.005), `holes` 1 - 3, `bolt`
+0.012 - 0.02 m (0.004), `bevel` 0.002 - 0.006 m (0.002). No parameter is in the
+default mask.
+
+At the defaults it has 344 triangles; the most at the default detail is 492
+(three holes) and 892 at the full detail. Built from
+`res/editor/kit_shapes/prop.bracket.json`, which
+`scripts/kit_shape_author.py prop.bracket` makes;
+`scripts/kit_shape_graph_verify.py --only-selection` places it at every corner
+of its ranges.
 
 ## Ruin kit
 
