@@ -56,7 +56,9 @@ class Component_remap;
 //   nothing for opposite tangents, so the rim narrows to (1 + c) / (1 - c) of
 //   the thickness at the vertex (uneven offset: that vector / sqrt(2), its
 //   ratio to even offset at c = 0). A rail with a negative dot product with
-//   either tangent leaves a face and is not taken there.
+//   a tangent of the fan (below -1e-5) runs outside the face of that outline
+//   edge and is not taken, in one plane or two and whatever c is: the vertex
+//   then moves as it does without edge rail.
 // - one boundary edge (the fan ends at a mesh boundary edge that is not a
 //   boundary edge, boundary off): along that unsplit mesh boundary edge, so
 //   the inset stays flush with the mesh boundary; even offset scales it by the
@@ -136,10 +138,10 @@ public:
 // origin + (thickness * inset_directions[i]) + (depth * depth_directions[i]),
 // where origin is its position with thickness and depth 0. inset_facets are the
 // moved facets, rim_facets the rim facets, both ascending. bent_vertices counts
-// the inset vertices whose fan has boundary edges in two planes and either no
-// rail taken (their facets leave their planes) or an outline that turns back
-// over the fold (the rim is narrower than the thickness there, and the facets
-// bend unless the tangents are opposite). thickness_limit is the least thickness
+// the inset vertices whose fan has boundary edges in two planes and no rail
+// taken: their facets leave their planes, and where the outline turns back
+// over the fold the rim is narrower than the thickness (there the facets bend
+// unless the tangents are opposite). thickness_limit is the least thickness
 // at which a moved facet degenerates at the depth asked for, whatever the
 // thickness asked for, with its cause as in Bevel_edges_result (limit_edge:
 // source vertices; limit_facet: a source facet), and thickness_used the

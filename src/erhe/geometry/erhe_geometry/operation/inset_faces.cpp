@@ -31,6 +31,10 @@ namespace {
 // cosine below this (a degenerate corner) is clamped to it.
 constexpr float c_min_cosine = 0.001f;
 
+// A rail whose dot product with the tangent of an outline edge is below minus this leaves the face of that edge. The
+// tangents and the rail are float unit vectors, so a dot product that is zero by geometry is within 1e-6 of zero.
+constexpr double c_rail_outside = 1.0e-5;
+
 // A depth direction is at distance 1 from the planes at its vertex within this.
 constexpr double c_depth_distance_tolerance = 1.0e-6;
 
@@ -677,8 +681,11 @@ private:
                     if (rail_count == 1) {
                         const GEO::index_t other = m_edit_mesh.get_edge_other_vertex(rail_edge, vertex);
                         const GEO::vec3f   along = safe_normalize(m_edit_mesh.get_position(other) - vertex_position, direction);
-                        const bool         leaves_a_face = (GEO::dot(along, fan_boundary[0]->tangent) < 0.0f) || (GEO::dot(along, fan_boundary[1]->tangent) < 0.0f);
-                        if (!turns_back || !leaves_a_face) {
+                        bool               leaves_a_face = false;
+                        for (const Boundary_edge* edge : fan_boundary) {
+                            leaves_a_face = leaves_a_face || (glm::dot(to_dvec3(along), to_dvec3(edge->tangent)) < -c_rail_outside);
+                        }
+                        if (!leaves_a_face) {
                             direction = along;
                             railed    = true;
                         }
@@ -691,7 +698,7 @@ private:
                 } else if (m_options.even_offset || railed) {
                     scale = m_options.even_offset ? reciprocal_cosine(mean_cosine(direction)) : 1.0f;
                 }
-                if (is_bent && (turns_back || !railed)) {
+                if (is_bent && !railed) {
                     ++m_bent_vertices;
                 }
             }

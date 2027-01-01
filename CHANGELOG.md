@@ -65,6 +65,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `operation::inset_faces()` with edge rail takes a rail only when it runs inside the faces of the outline
+  edges at its vertex (its dot product with each of their tangents is not below -1e-5), in one plane or two; otherwise the
+  vertex moves as without edge rail. `Inset_faces_result::bent_vertices` counts the vertices over a fold that take no rail.
 - `erhe::geometry`: `operation::inset_faces()` reports the least thickness at which a moved facet or a rim facet degenerates,
   and the edge or facet of the source that sets it (`Inset_faces_result::thickness_limit`, `limit_cause`, `limit_edge`,
   `limit_edge_length`, `limit_facet`, `thickness_used`). `Inset_faces_options::overlap` = `Inset_overlap::clamp` gives the result

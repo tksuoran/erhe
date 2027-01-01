@@ -1079,11 +1079,12 @@ TEST(InsetCases, F3_bent_vertices)
     EXPECT_EQ(inset(frustum, facets_of(frustum, "top"), Inset_faces_options{.thickness = 0.25f, .outset = true}).report.bent_vertices, 4u);
 }
 
-// F5 (found in step 3, open). A rail at a corner of the outline that is just over 180 degrees, where the side slopes: the
-// tangents of the two outline edges have a cosine above zero, so the turn-back rule does not apply and the rail is taken,
-// though it runs outside the top (its dot product with the tangent of the top's outline edge is -0.2). The rim of that edge
-// is turned over at any thickness. A prism of a square with a notch of 0.1, its top drawn toward the corner at the origin.
-TEST(InsetCases, DISABLED_F5_rail_outside_a_face)
+// F5 (found in step 3). A rail at a corner of the outline that is just over 180 degrees, where the side slopes: the
+// tangents of the two outline edges have a cosine above zero, so it is no turn back, but the rail runs outside the top
+// (its dot product with the tangent of the top's outline edge is -0.2), and the rim of that edge would be turned over at
+// any thickness. The rail is not taken, and the vertex is counted as bent. A prism of a square with a notch of 0.1, its
+// top drawn toward the corner at the origin.
+TEST(InsetCases, F5_rail_outside_a_face)
 {
     Shape shape = make_prism(Outline{{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {1.0, 1.9}, {0.0, 2.0}}, 0.5, Caps::ngon);
     for (int i = 5; i < 10; ++i) {
@@ -1092,7 +1093,40 @@ TEST(InsetCases, DISABLED_F5_rail_outside_a_face)
     }
     const Case_run run = inset(shape, both(facets_of(shape, "top"), facets_of(shape, "s2")), Inset_faces_options{.edge_rail = true, .thickness = 0.05f});
     EXPECT_NONE(check_facets(run.result, Planarity::not_required));
-    EXPECT_NONE(check_source_planes(run.result, run.source));
+    EXPECT_NONE(check_closed(run.result));
+    EXPECT_EQ(run.report.bent_vertices, 1u); // the other end of the fold takes its rail
+    for (const GEO::index_t rim : run.report.rim_facets) {
+        EXPECT_GT(GEO::dot(newell(run.result, run.result.facets[rim]), tag_planes(run.source).at(run.result.tags[rim].contains("top") ? "top" : "s2").normal), 0.0) << describe(run.result, rim);
+    }
+}
+
+// F6. The same in one plane: a sharp edge inside the top of an L, from its reflex corner to a corner of an arm. It is a
+// rail, and it runs outside the face of one of the two outline edges at the reflex corner (dot product -0.7 with its
+// tangent). It is not taken: the result is that without edge rail, and nothing is bent.
+TEST(InsetCases, F6_sharp_edge_at_a_reflex_corner)
+{
+    Shape shape = make_prism(l_outline(), 1.0, Caps::ngon);
+    shape.facets[6] = {6, 7, 8, 9, 11}; // the top, cut from its reflex corner 9 to the corner 11
+    shape.add({9, 10, 11}, "top");
+    const Facet_set top = facets_of(shape, "top");
+    std::vector<Shape> results;
+    for (const bool edge_rail : {false, true}) {
+        const std::unique_ptr<Geometry> source = to_geometry(shape);
+        source->set_edge_sharpness(9, 11, 1.0f);
+        Geometry           result{"inset"};
+        Inset_faces_result report;
+        erhe::geometry::operation::inset_faces(*source, result, top, Inset_faces_options{.edge_rail = edge_rail, .thickness = 0.1f}, &report);
+        results.push_back(to_shape(result));
+        EXPECT_EQ(report.bent_vertices, 0u);
+        EXPECT_EQ(report.rim_facets.size(), 6u);
+        EXPECT_NONE(check_facets(results.back()));
+        EXPECT_NONE(check_closed(results.back()));
+        EXPECT_NONE(check_source_planes(results.back(), to_shape(*source)));
+    }
+    EXPECT_EQ(results[0].facets, results[1].facets);
+    for (std::size_t i = 0; i < results[0].points.size(); ++i) {
+        EXPECT_LT(GEO::length(results[0].points[i] - results[1].points[i]), 1e-6);
+    }
 }
 
 // F2. Edge rail where the faces beside the fold are triangles: the flat edges are no rails, the fold is.
