@@ -1,0 +1,417 @@
+#include "geometry_graph/test/group_instance.hpp"
+
+#include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/math_node.hpp"
+#include "geometry_graph/nodes/selection_consumer_node.hpp"
+#include "geometry_graph/selection_input.hpp"
+
+#include "erhe_geometry/facet_tags.hpp"
+#include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/mesh_report.hpp"
+#include "erhe_geometry/operation/bevel_edges.hpp"
+#include "erhe_geometry/operation/dissolve.hpp"
+#include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/operation/inset_faces.hpp"
+#include "erhe_geometry/selection_rule.hpp"
+#include "erhe_graph/pin.hpp"
+
+#include <geogram/mesh/mesh.h>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+// doc/editor/geometry_nodes.md "Selections"
+namespace {
+
+using editor::Geometry_graph_node;
+using erhe::geometry::Geometry;
+using erhe::geometry::Selection_edge;
+using json  = nlohmann::json;
+using Texts = std::vector<std::string>;
+using Links = std::vector<std::pair<const char*, Geometry_graph_node*>>;
+
+class Selection_graph
+{
+public:
+    ~Selection_graph() noexcept
+    {
+        for (const std::shared_ptr<Geometry_graph_node>& node : m_nodes) {
+            graph.unregister_node(node.get());
+        }
+    }
+
+    auto add(const std::string& type, const json& parameters = json::object(), const Links& links = {}) -> Geometry_graph_node&
+    {
+        const std::shared_ptr<Geometry_graph_node> node = editor::make_geometry_graph_node(editor::test::get_empty_context(), type);
+        EXPECT_EQ(node->refuse_parameters(parameters), "") << type;
+        node->read_parameters(parameters);
+        m_nodes.push_back(node);
+        graph.register_node(node.get());
+        for (const auto& [pin_name, source] : links) {
+            const auto pin = std::ranges::find_if(node->get_input_pins(), [name = std::string_view{pin_name}](const erhe::graph::Pin& input) { return input.get_name() == name; });
+            EXPECT_NE(pin, node->get_input_pins().end()) << type << " " << pin_name;
+            EXPECT_NE(graph.connect(&source->get_output_pins().at(0), &*pin), nullptr) << type << " " << pin_name;
+        }
+        return *node;
+    }
+    auto get_rule(Geometry_graph_node& node) -> std::string
+    {
+        graph.evaluate();
+        const erhe::geometry::Selection_rule_ptr rule = node.get_output(0).get_selection();
+        return rule ? erhe::geometry::describe_selection_rule(*rule, 200) : std::string{};
+    }
+    auto get_warnings(Geometry_graph_node& node) -> Texts
+    {
+        graph.evaluate();
+        return node.get_warnings();
+    }
+    auto get_mesh(Geometry_graph_node& node) -> std::shared_ptr<Geometry>
+    {
+        graph.evaluate();
+        EXPECT_TRUE(node.get_output(0).get_geometry()) << node.get_name();
+        return node.get_output(0).get_geometry();
+    }
+    auto take(Geometry_graph_node& selection, const Geometry& mesh, const erhe::geometry::Selection_form form) -> editor::Taken_elements
+    {
+        graph.evaluate();
+        Texts                        warnings;
+        const editor::Taken_elements taken = editor::take_selected_elements(selection.get_output(0), mesh, form, warnings);
+        EXPECT_EQ(warnings, Texts{});
+        return taken;
+    }
+    auto get_edges(Geometry_graph_node& selection, const Geometry& mesh) -> std::vector<Selection_edge>
+    {
+        return take(selection, mesh, erhe::geometry::Selection_form::edges).edges;
+    }
+    auto get_facets(Geometry_graph_node& selection, const Geometry& mesh) -> std::vector<GEO::index_t>
+    {
+        return take(selection, mesh, erhe::geometry::Selection_form::facets).facets;
+    }
+    // A plate 2 x 1 x 0.5 that stands on y = 0, with a round hole.
+    auto add_plate() -> Geometry_graph_node&
+    {
+        Geometry_graph_node& outline = add("region_rectangle", {{"size_x", 2.0f}});
+        Geometry_graph_node& bore    = add("region_circle",    {{"radius", 0.25f}, {"chord_error", 0.01f}});
+        Geometry_graph_node& plate   = add("region_boolean",   {{"operation", "difference"}}, {{"a", &outline}, {"b", &bore}});
+        Geometry_graph_node& solid   = add("extrude_region",   {{"axis", "y"}, {"front", 0.5f}, {"back", 0.0f}}, {{"region", &plate}});
+        return add("part_to_geometry", json::object(), {{"part", &solid}});
+    }
+
+    editor::Geometry_graph graph;
+
+private:
+    std::vector<std::shared_ptr<Geometry_graph_node>> m_nodes;
+};
+
+[[nodiscard]] auto count_facets(const Geometry& geometry, const char* const name) -> std::size_t
+{
+    const uint64_t mask = geometry.get_facet_tag_names().get_mask(name);
+    return static_cast<std::size_t>(std::ranges::count_if(geometry.get_facet_tags(), [mask](const uint64_t tags) { return (tags & mask) != 0; }));
+}
+
+[[nodiscard]] auto is_closed(const Geometry& geometry) -> bool
+{
+    erhe::geometry::Mesh_report_scratch scratch;
+    erhe::geometry::Mesh_report         report;
+    erhe::geometry::compute_mesh_report(geometry, scratch, report);
+    return report.closed;
+}
+
+[[nodiscard]] auto bevel(const Geometry& source, const std::vector<Selection_edge>& edges) -> std::shared_ptr<Geometry>
+{
+    const std::shared_ptr<Geometry>               result = std::make_shared<Geometry>("bevel");
+    erhe::geometry::operation::Bevel_edges_result report;
+    erhe::geometry::operation::bevel_edges(source, *result, {edges.begin(), edges.end()}, {.amount = 0.02f}, &report);
+    EXPECT_EQ(report.beveled_edges, edges.size());
+    EXPECT_EQ(report.edge_facets.size(), edges.size());
+    EXPECT_TRUE(is_closed(*result));
+    return result;
+}
+
+} // anonymous namespace
+
+TEST(Selection_nodes, each_node_gives_its_rule)
+{
+    Selection_graph      test;
+    Geometry_graph_node& tag    = test.add("select_tag");
+    Geometry_graph_node& normal = test.add("select_normal",   {{"direction", {1.0f, 0.0f, 0.0f}}, {"tolerance", 5.0f}});
+    Geometry_graph_node& slope  = test.add("select_slope",    {{"least", 20.0f}, {"most", 45.0f}});
+    Geometry_graph_node& sharp  = test.add("select_sharp",    {{"bend", "convex"}});
+    Geometry_graph_node& open   = test.add("select_boundary");
+    EXPECT_EQ(test.get_rule(tag),    "tag top");
+    EXPECT_EQ(test.get_rule(normal), "normal (1, 0, 0) within 5");
+    EXPECT_EQ(test.get_rule(slope),  "slope 20 to 45 from (0, 1, 0)");
+    EXPECT_EQ(test.get_rule(sharp),  "sharp 30 convex");
+    EXPECT_EQ(test.get_rule(open),   "boundary");
+    EXPECT_EQ(test.get_rule(test.add("select_between", json::object(), {{"a", &tag}, {"b", &slope}})), "between(tag top, slope 20 to 45 from (0, 1, 0))");
+    EXPECT_EQ(test.get_rule(test.add("select_outline", json::object(), {{"a", &tag}})),                "outline(tag top)");
+    EXPECT_EQ(test.get_rule(test.add("select_all")), "all");
+    for (const auto& [operation, expected] : {std::pair{"and", "tag top and sharp 30 convex"}, std::pair{"or", "tag top or sharp 30 convex"}, std::pair{"without", "tag top without sharp 30 convex"}}) {
+        EXPECT_EQ(test.get_rule(test.add("select_combine", {{"operation", operation}}, {{"a", &tag}, {"b", &sharp}})), expected);
+    }
+    Geometry_graph_node& other = test.add("select_combine", {{"operation", "not"}}, {{"a", &tag}});
+    EXPECT_EQ(test.get_rule(other), "not tag top");
+    EXPECT_EQ(test.get_warnings(other), Texts{});
+    // Several links are united, in their order.
+    EXPECT_EQ(test.get_rule(test.add("select_combine", {{"operation", "and"}}, {{"a", &tag}, {"a", &open}, {"b", &sharp}})), "(tag top or boundary) and sharp 30 convex");
+    EXPECT_EQ(test.get_rule(test.add("switch_selection", {{"index", 1}}, {{"option 0", &tag}, {"option 1", &open}})), "boundary");
+    // A number of a link.
+    EXPECT_EQ(test.get_rule(test.add("select_sharp", json::object(), {{"angle", &test.add("float", {{"value", 12.5f}})}})), "sharp 12.5");
+}
+
+TEST(Selection_nodes, wrong_values_give_no_selection_and_a_reason)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box = test.add("mesh_box");
+    const auto           expect_refused = [&test, &box](Geometry_graph_node& node, const std::string& reason) {
+        EXPECT_EQ(test.get_rule(node), "") << reason;
+        EXPECT_EQ(test.get_warnings(node), Texts{"No output: " + reason});
+        EXPECT_EQ(node.get_evaluation_problem(), reason);
+        // The node that reads it refuses it too, and does not take the whole mesh in its place.
+        Geometry_graph_node& tag = test.add("tag_faces", json::object(), {{"geometry", &box}, {"selection", &node}});
+        EXPECT_EQ(test.get_warnings(tag), Texts{"The input selection is linked to " + std::string{node.get_name()} + ", which gives no selection"});
+        EXPECT_FALSE(tag.get_output(0).has_value());
+        EXPECT_NE(tag.get_evaluation_problem(), "");
+    };
+    expect_refused(test.add("select_tag",    {{"tag", ""}}), "A tag has a name");
+    expect_refused(test.add("select_normal", {{"direction", {0.0f, 0.0f, 0.0f}}}), "The direction is 0, 0, 0, which is no direction");
+    expect_refused(test.add("select_normal", {{"tolerance", -1.0f}}), "The tolerance is -1 degrees; it takes 0 to 180");
+    expect_refused(test.add("select_slope",  {{"least", 50.0f}, {"most", 40.0f}}), "The least angle 50 is more than the most 40");
+    expect_refused(test.add("select_sharp",  {{"angle", 181.0f}}), "The angle is 181 degrees; it takes 0 to 180");
+    // (-1) ^ 0.5, and an overflow.
+    for (const auto& [a, b] : {std::pair{-1.0f, 0.5f}, std::pair{1.0e30f, 2.0f}}) {
+        Geometry_graph_node& number = test.add("math", {{"operation", static_cast<int>(editor::Math_node::Math_operation::power)}, {"a", a}, {"b", b}});
+        Geometry_graph_node& vector = test.add("vector", json::object(), {{"x", &number}});
+        expect_refused(test.add("select_sharp",  json::object(), {{"angle",     &number}}), "The angle is not finite");
+        expect_refused(test.add("select_normal", json::object(), {{"tolerance", &number}}), "The tolerance is not finite");
+        expect_refused(test.add("select_slope",  json::object(), {{"most",      &number}}), "The most is not finite");
+        expect_refused(test.add("select_normal", json::object(), {{"direction", &vector}}), "The direction is not finite");
+        expect_refused(test.add("select_slope",  json::object(), {{"up",        &vector}}), "The up is not finite");
+    }
+    expect_refused(test.add("select_between"), "The input a has no link");
+    expect_refused(test.add("select_outline"), "The input a has no link");
+    expect_refused(test.add("select_combine"), "The input a has no link");
+    Geometry_graph_node& tag = test.add("select_tag");
+    expect_refused(test.add("select_between", json::object(), {{"a", &tag}}), "The input b has no link");
+    for (const char* const operation : {"and", "or", "without"}) {
+        expect_refused(test.add("select_combine", {{"operation", operation}}, {{"a", &tag}}), "The input b has no link");
+    }
+    EXPECT_EQ(test.get_warnings(test.add("select_combine", {{"operation", "not"}}, {{"a", &tag}, {"b", &tag}})), Texts{"The input b is not used: not takes a alone"});
+}
+
+TEST(Selection_nodes, tag_faces_tags_the_selected_faces)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box   = test.add("mesh_box");
+    Geometry_graph_node& walls = test.add("select_slope");
+    Geometry_graph_node& tag   = test.add("tag_faces", {{"tag", "wall"}}, {{"geometry", &box}, {"selection", &walls}});
+    const std::shared_ptr<Geometry> tagged = test.get_mesh(tag);
+    EXPECT_EQ(test.get_warnings(tag), Texts{});
+    EXPECT_EQ(count_facets(*tagged, "wall") * 6, tagged->get_mesh().facets.nb() * 4);
+    EXPECT_EQ(count_facets(*tagged, "wall"), count_facets(*tagged, "left") + count_facets(*tagged, "right") + count_facets(*tagged, "front") + count_facets(*tagged, "back"));
+    EXPECT_EQ(test.get_mesh(box)->get_facet_tag_names().get_mask("wall"), 0u); // the source stays
+
+    // A later selection reads the tag. One that takes nothing gives the mesh itself and tells why.
+    Geometry_graph_node& second = test.add("tag_faces", {{"tag", "again"}}, {{"geometry", &tag}, {"selection", &test.add("select_tag", {{"tag", "wall"}})}});
+    EXPECT_EQ(count_facets(*test.get_mesh(second), "again"), count_facets(*tagged, "wall"));
+    Geometry_graph_node& none = test.add("tag_faces", {{"tag", "again"}}, {{"geometry", &tag}, {"selection", &test.add("select_tag", {{"tag", "lid"}})}});
+    EXPECT_EQ(test.get_mesh(none), test.get_mesh(tag));
+    EXPECT_EQ(test.get_warnings(none), (Texts{"No face has the tag 'lid'", "The selection takes no face of the mesh"}));
+}
+
+namespace {
+
+// Stands for the nodes that derive from the base: gives a copy of the mesh and takes edges, which it needs to be told.
+class Edge_consumer final : public editor::Selection_consumer_node
+{
+public:
+    Edge_consumer()
+        : Selection_consumer_node{"Edge Consumer", erhe::geometry::Selection_form::edges}
+    {
+    }
+    void write_parameters(json&) const override {}
+    void read_parameters (const json&) override {}
+
+    std::string         refusal;
+    mutable std::size_t made_count{0};
+
+private:
+    auto get_unlinked_selection() const -> editor::Unlinked_selection override { return editor::Unlinked_selection::refused; }
+    auto make(const Geometry& source, const editor::Taken_elements& taken) const -> Made override
+    {
+        ++made_count;
+        EXPECT_FALSE(taken.is_empty());
+        EXPECT_TRUE(taken.facets.empty());
+        const std::shared_ptr<Geometry> copy = std::make_shared<Geometry>("copy");
+        GEO::mat4f                      identity;
+        identity.load_identity();
+        copy->copy_with_transform(source, identity);
+        return Made{.geometry = copy, .refusal = refusal, .warnings = {"made"}};
+    }
+    void parameters_imgui() override {}
+};
+
+} // anonymous namespace
+
+TEST(Selection_nodes, the_base_of_the_nodes_that_take_a_selection)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box   = test.add("mesh_box");
+    Geometry_graph_node& sharp = test.add("select_sharp");
+    Geometry_graph_node& none  = test.add("select_tag", {{"tag", "lid"}});
+    Edge_consumer        node;
+    test.graph.register_node(&node);
+    const auto connect = [&test, &node](Geometry_graph_node& source, const std::size_t slot) { return test.graph.connect(&source.get_output_pins().at(0), &node.get_input_pins().at(slot)); };
+    connect(box, 0);
+    EXPECT_EQ(test.get_warnings(node), Texts{"The input selection has no link"});
+    EXPECT_EQ(node.get_evaluation_problem(), "The input selection has no link");
+    EXPECT_FALSE(node.get_output(0).has_value());
+
+    connect(none, 1);
+    node.mark_dirty();
+    EXPECT_EQ(test.get_warnings(node), (Texts{"No face has the tag 'lid'", "The selection takes no edge of the mesh"}));
+    EXPECT_EQ(node.get_output(0), box.get_output(0)); // the same mesh
+    EXPECT_EQ(node.get_evaluation_problem(), "");
+    EXPECT_EQ(node.made_count, 0u);
+
+    connect(sharp, 1);
+    node.mark_dirty();
+    EXPECT_EQ(test.get_warnings(node), (Texts{"No face has the tag 'lid'", "made"}));
+    EXPECT_NE(node.get_output(0), box.get_output(0));
+    EXPECT_TRUE(node.get_output(0).get_geometry());
+    EXPECT_EQ(node.made_count, 1u);
+
+    // A run without previews keeps none of the elements. They go with the preview.
+    EXPECT_FALSE(node.get_preview_elements());
+    node.evaluate(test.graph);
+    ASSERT_TRUE(node.get_preview_elements());
+    EXPECT_EQ(node.get_preview_elements()->edges.size(), 24u);
+    EXPECT_EQ(node.get_preview_elements()->total_count, 24u); // without those inside the sides
+    node.release_intermediates();
+    EXPECT_FALSE(node.get_preview_elements());
+
+    node.refusal = "no room";
+    node.mark_dirty();
+    EXPECT_EQ(test.get_warnings(node), (Texts{"No face has the tag 'lid'", "no room"}));
+    EXPECT_EQ(node.get_evaluation_problem(), "no room");
+    EXPECT_FALSE(node.get_output(0).has_value());
+    test.graph.unregister_node(&node);
+}
+
+// The four examples of doc/editor/geometry_nodes.md "Selections", with the operations that will use them.
+
+TEST(Selection_nodes, bevel_the_top_rim)
+{
+    Selection_graph      test;
+    Geometry_graph_node& top  = test.add("select_tag");
+    Geometry_graph_node& side = test.add("select_tag", {{"tag", "side"}});
+
+    const std::shared_ptr<Geometry> plate = test.get_mesh(test.add_plate());
+    const std::size_t               bore  = count_facets(*plate, "hole");
+    ASSERT_GT(bore, 8u);
+    ASSERT_GT(count_facets(*plate, "top"), 1u); // in pieces, whose edges the bevel does not take
+    const std::vector<Selection_edge> rims = test.get_edges(top, *plate);
+    EXPECT_EQ(rims.size(), 4 + bore);
+    EXPECT_TRUE(std::ranges::all_of(rims, [&plate](const Selection_edge& edge) {
+        return (erhe::geometry::get_pointf(plate->get_mesh().vertices, edge.first).y == 0.5f) && (erhe::geometry::get_pointf(plate->get_mesh().vertices, edge.second).y == 0.5f);
+    }));
+    EXPECT_EQ(count_facets(*bevel(*plate, rims), "bevel"), 4 + bore);
+    // Without that of the hole.
+    const std::vector<Selection_edge> outer = test.get_edges(test.add("select_between", json::object(), {{"a", &top}, {"b", &side}}), *plate);
+    EXPECT_EQ(outer.size(), 4u);
+    EXPECT_EQ(count_facets(*bevel(*plate, outer), "bevel"), 4u);
+}
+
+TEST(Selection_nodes, inset_the_four_sides)
+{
+    Selection_graph                 test;
+    const std::shared_ptr<Geometry> box    = test.get_mesh(test.add("mesh_box"));
+    const std::vector<GEO::index_t> facets = test.get_facets(test.add("select_slope"), *box);
+    EXPECT_EQ(facets.size() * 6, std::size_t{box->get_mesh().facets.nb()} * 4);
+    const std::shared_ptr<Geometry> inset = std::make_shared<Geometry>("inset");
+    erhe::geometry::operation::inset_faces(*box, *inset, {facets.begin(), facets.end()}, {.thickness = 0.05f, .individual = true});
+    EXPECT_TRUE(is_closed(*inset));
+    EXPECT_EQ(count_facets(*inset, "rim"), 4 * facets.size());
+    // The sides of a solid of a region by their tag, without the hole.
+    const std::shared_ptr<Geometry> plate = test.get_mesh(test.add_plate());
+    EXPECT_EQ(test.get_facets(test.add("select_tag", {{"tag", "side"}}), *plate).size(), 4u);
+}
+
+TEST(Selection_nodes, delete_the_top)
+{
+    Selection_graph                                         test;
+    const std::shared_ptr<Geometry>                         plate  = test.get_mesh(test.add_plate());
+    const std::vector<GEO::index_t>                         facets = test.get_facets(test.add("select_tag"), *plate);
+    erhe::geometry::operation::Geometry_component_selection selection;
+    selection.facets = {facets.begin(), facets.end()};
+    const std::shared_ptr<Geometry> open = std::make_shared<Geometry>("open");
+    erhe::geometry::operation::delete_components(*plate, *open, selection, erhe::geometry::Delete_context::faces);
+    EXPECT_EQ(open->get_mesh().facets.nb() + facets.size(), plate->get_mesh().facets.nb());
+    EXPECT_EQ(count_facets(*open, "top"), 0u);
+    // The boundary that is left is the two rims.
+    EXPECT_EQ(test.get_edges(test.add("select_boundary"), *open).size(), 4 + count_facets(*plate, "hole"));
+}
+
+TEST(Selection_nodes, bevel_the_upright_outer_edges)
+{
+    Selection_graph                   test;
+    const std::shared_ptr<Geometry>   plate   = test.get_mesh(test.add_plate());
+    Geometry_graph_node&              side    = test.add("select_tag", {{"tag", "side"}});
+    Geometry_graph_node&              corners = test.add("select_between", json::object(), {{"a", &side}, {"b", &side}});
+    Geometry_graph_node&              sharp   = test.add("select_sharp");
+    Geometry_graph_node&              both    = test.add("select_combine", {{"operation", "and"}}, {{"a", &corners}, {"b", &sharp}});
+    const std::vector<Selection_edge> edges   = test.get_edges(both, *plate);
+    EXPECT_EQ(edges.size(), 4u);
+    EXPECT_GE(count_facets(*bevel(*plate, edges), "bevel"), 4u); // and corners, where the triangles of the ends meet
+    // By direction, for a mesh without tags.
+    Geometry_graph_node&            walls = test.add("select_slope");
+    const std::shared_ptr<Geometry> box   = test.get_mesh(test.add("mesh_box"));
+    EXPECT_EQ(test.get_edges(test.add("select_combine", {{"operation", "and"}}, {{"a", &test.add("select_between", json::object(), {{"a", &walls}, {"b", &walls}})}, {"b", &sharp}}), *box).size(), 8u); // two for each corner, as the box has two steps along each axis
+}
+
+// The rules go through a group, and each instance gives the same.
+TEST(Selection_nodes, a_group_holds_them)
+{
+    editor::test::Group_builder builder;
+    const std::size_t angle    = builder.add_input("angle", 80.0f);
+    const std::size_t box      = builder.add_node("mesh_box");
+    const std::size_t walls    = builder.add_node("select_slope");
+    const std::size_t front    = builder.add_node("select_normal",  {{"direction", {0.0f, 0.0f, 1.0f}}});
+    const std::size_t top      = builder.add_node("select_tag");
+    const std::size_t sharp    = builder.add_node("select_sharp");
+    const std::size_t open     = builder.add_node("select_boundary");
+    const std::size_t between  = builder.add_node("select_between");
+    const std::size_t combined = builder.add_node("select_combine", {{"operation", "or"}});
+    const std::size_t chosen   = builder.add_node("switch_selection", {{"index", 0}});
+    const std::size_t tagged   = builder.add_node("tag_faces", {{"tag", "found"}});
+    builder.add_link(angle,    walls,    1);
+    builder.add_link(front,    between,  0);
+    builder.add_link(top,      between,  1);
+    builder.add_link(between,  combined, 0);
+    builder.add_link(walls,    combined, 1);
+    builder.add_link(sharp,    combined, 1);
+    builder.add_link(open,     combined, 1);
+    builder.add_link(combined, chosen,   1);
+    const std::size_t all      = builder.add_node("select_all");
+    const std::size_t outline  = builder.add_node("select_outline");
+    builder.add_link(all,      chosen,   2);
+    builder.add_link(top,      outline,  0);
+    builder.add_link(outline,  combined, 0);
+    builder.add_link(box,      tagged,   0);
+    builder.add_link(chosen,   tagged,   1);
+    builder.add_output("mesh", "geometry",  tagged);
+    builder.add_output("rule", "selection", chosen);
+    const std::shared_ptr<const editor::Embedded_group> definition = builder.make("test_selections");
+    ASSERT_TRUE(definition);
+    editor::test::Group_instance instance{definition};
+    instance.evaluate();
+    EXPECT_EQ(instance.get_result().meshes.size(), 1u);
+}

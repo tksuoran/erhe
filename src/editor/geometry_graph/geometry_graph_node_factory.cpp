@@ -40,6 +40,7 @@
 #   include "geometry_graph/nodes/sdf_function_from_grid_node.hpp"
 #endif
 #include "geometry_graph/nodes/sdf_function_node.hpp"
+#include "geometry_graph/nodes/selection_nodes.hpp"
 #include "geometry_graph/nodes/shape_member_nodes.hpp"
 #include "geometry_graph/nodes/shape_output_node.hpp"
 #include "geometry_graph/nodes/shape_run_nodes.hpp"
@@ -195,6 +196,15 @@ constexpr Node_type c_node_types[] = {
     { c_point_at_node_type,     &make_node<Point_at_node> },
     { "compare",                &make_node<Compare_node> },
     { "tag_faces",              &make_node<Tag_faces_node> },
+    { "select_all",             &make_node<Select_all_node> },
+    { "select_tag",             &make_node<Select_tag_node> },
+    { "select_normal",          &make_node<Select_normal_node> },
+    { "select_slope",           &make_node<Select_slope_node> },
+    { "select_sharp",           &make_node<Select_sharp_node> },
+    { "select_boundary",        &make_node<Select_boundary_node> },
+    { "select_between",         &make_node<Select_between_node> },
+    { "select_outline",         &make_node<Select_outline_node> },
+    { "select_combine",         &make_node<Select_combine_node> },
     { "mesh_measure",           &make_node<Mesh_measure_node> },
     { "mesh_clearance",         &make_node<Mesh_clearance_node> },
     { "random",                 &make_node<Random_node> },
@@ -243,7 +253,7 @@ constexpr Node_type c_node_types[] = {
     return nullptr;
 }
 
-// Per-type switch types ("switch_float" ... "switch_region").
+// Per-type switch types ("switch_float" ... "switch_selection").
 [[nodiscard]] auto find_switch_type(const std::string_view type_name) -> const Switch_node::Type_info*
 {
     for (const Switch_node::Type_info& info : Switch_node::c_type_infos) {

@@ -37,6 +37,8 @@ erhe_target_sources_grouped(
     erhe_geometry/region_builder.hpp
     erhe_geometry/region_triangulate.cpp
     erhe_geometry/region_triangulate.hpp
+    erhe_geometry/selection_rule.cpp
+    erhe_geometry/selection_rule.hpp
     erhe_geometry/self_intersection.cpp
     erhe_geometry/self_intersection.hpp
     erhe_geometry/topology.cpp

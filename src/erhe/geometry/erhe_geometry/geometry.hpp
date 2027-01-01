@@ -988,6 +988,7 @@ public:
     [[nodiscard]] auto get_facet_tag_names() -> Facet_tag_names&;
     // Returns the bit, 0 when the name is left out.
     auto               add_facet_tag      (const Element_range& facets, std::string_view name) -> uint64_t;
+    auto               add_facet_tag      (std::span<const GEO::index_t> facets, std::string_view name) -> uint64_t;
     void               clear_facet_tags   ();
 
     [[nodiscard]] auto get_aabb          (const glm::mat4& transform) const -> erhe::math::Aabb;

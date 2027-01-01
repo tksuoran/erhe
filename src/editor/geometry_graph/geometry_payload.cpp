@@ -5,6 +5,7 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/region_2d.hpp"
+#include "erhe_geometry/selection_rule.hpp"
 #include "erhe_sdf/sdf_descriptor.hpp"
 #include "erhe_sdf/sdf_function.hpp"
 #include "erhe_verify/verify.hpp"
@@ -121,6 +122,12 @@ auto Geometry_payload::get_region() const -> std::shared_ptr<const erhe::geometr
 {
     const std::shared_ptr<const erhe::geometry::Region_2d>* region = std::get_if<std::shared_ptr<const erhe::geometry::Region_2d>>(&value);
     return (region != nullptr) ? *region : std::shared_ptr<const erhe::geometry::Region_2d>{};
+}
+
+auto Geometry_payload::get_selection() const -> std::shared_ptr<const erhe::geometry::Selection_rule>
+{
+    const erhe::geometry::Selection_rule_ptr* selection = std::get_if<erhe::geometry::Selection_rule_ptr>(&value);
+    return (selection != nullptr) ? *selection : erhe::geometry::Selection_rule_ptr{};
 }
 
 auto are_geometry_pin_keys_compatible(const std::size_t source_key, const std::size_t sink_key) -> bool
@@ -333,6 +340,13 @@ auto Geometry_payload::operator+=(const Geometry_payload& rhs) -> Geometry_paylo
         const std::shared_ptr<erhe::geometry::Region_2d> combined = std::make_shared<erhe::geometry::Region_2d>();
         region_status = erhe::geometry::region_boolean(erhe::geometry::Region_operation::union_, *lhs_region, *rhs_region, *combined);
         value = (region_status == erhe::geometry::Region_status::ok) ? std::shared_ptr<const erhe::geometry::Region_2d>{combined} : std::shared_ptr<const erhe::geometry::Region_2d>{};
+        return *this;
+    }
+
+    if (std::holds_alternative<erhe::geometry::Selection_rule_ptr>(value) && std::holds_alternative<erhe::geometry::Selection_rule_ptr>(rhs.value)) {
+        const erhe::geometry::Selection_rule_ptr lhs_rule = get_selection();
+        const erhe::geometry::Selection_rule_ptr rhs_rule = rhs.get_selection();
+        value = (lhs_rule && rhs_rule) ? erhe::geometry::select_either(lhs_rule, rhs_rule) : (lhs_rule ? lhs_rule : rhs_rule);
         return *this;
     }
 

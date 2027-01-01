@@ -67,6 +67,7 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/region_2d.hpp"
+#include "erhe_geometry/selection_rule.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 #include "erhe_graphics/image_writer.hpp"
@@ -316,6 +317,9 @@ public:
             result["bounds_max"] = {bounds_max.x, bounds_max.y};
         }
         return result;
+    }
+    if (const erhe::geometry::Selection_rule_ptr selection = payload.get_selection(); selection) {
+        return json{{"type", "selection"}, {"rule", erhe::geometry::describe_selection_rule(*selection, 1000)}};
     }
     if (!payload.has_value()) {
         return json{{"type", "empty"}};

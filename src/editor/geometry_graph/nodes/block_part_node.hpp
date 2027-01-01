@@ -24,6 +24,7 @@ enum class Block_input_type : unsigned int {
     arc,
     region,
     regions,  // several links, united
+    selections, // likewise
     number,   // from here on an input has a constant
     count,
     vector
@@ -80,6 +81,7 @@ public:
     const char* key;   // in the JSON
     const char* label;
     const char* tooltip;
+    const char* value{""}; // the default
 };
 
 // A material slot beside that of the node, for a part of its faces: c_kit_part_own_slot is the node's own.

@@ -1502,6 +1502,21 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "tag_faces",    .label = "Tag Faces"}
             }
         },
+        // Which faces or edges of a mesh a node works on.
+        Palette_category{
+            .name    = "Selection",
+            .entries = {
+                Palette_entry{.type_name = "select_all",      .label = "Select All"},
+                Palette_entry{.type_name = "select_tag",      .label = "Select Tag"},
+                Palette_entry{.type_name = "select_normal",   .label = "Select Normal"},
+                Palette_entry{.type_name = "select_slope",    .label = "Select Slope"},
+                Palette_entry{.type_name = "select_sharp",    .label = "Select Sharp"},
+                Palette_entry{.type_name = "select_boundary", .label = "Select Boundary"},
+                Palette_entry{.type_name = "select_between",  .label = "Select Between"},
+                Palette_entry{.type_name = "select_outline",  .label = "Select Outline"},
+                Palette_entry{.type_name = "select_combine",  .label = "Select Combine"}
+            }
+        },
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
         Palette_category{
             .name    = "Grid SDF",

@@ -78,6 +78,7 @@ auto get_geometry_pin_color(const std::size_t key) -> ImU32
         case Geometry_pin_key::kit_check:        return IM_COL32(232, 100,  96, 255); // coral
         case Geometry_pin_key::kit_light_frame:  return IM_COL32(255, 232, 140, 255); // candle
         case Geometry_pin_key::region:      return IM_COL32(226, 226, 232, 255); // chalk
+        case Geometry_pin_key::selection:   return IM_COL32(255, 112, 176, 255); // neon pink
         default:                            return IM_COL32( 68,  68,  68, 255);
     }
 }
@@ -606,7 +607,7 @@ void Geometry_graph_node::release_intermediates()
 {
     m_input_released  = release_payloads(m_input_payloads ) || m_input_released;
     m_output_released = release_payloads(m_output_payloads) || m_output_released;
-    if (has_preview()) {
+    if (has_preview() || m_preview_elements) {
         mark_preview_missing();
     }
 }
@@ -641,6 +642,7 @@ void Geometry_graph_node::mark_preview_missing()
 {
     m_preview_missing = true;
     m_preview_primitive.reset();
+    m_preview_elements.reset();
     m_preview_sdf = Sdf_raymarch_source{};
     m_preview_texture.reset();
     m_preview_needs_render     = false;
@@ -845,6 +847,7 @@ void Geometry_graph_node::take_preview(Geometry_graph_node& from)
     }
     from.m_preview_built = false;
     m_preview_primitive  = std::move(from.m_preview_primitive);
+    m_preview_elements   = std::move(from.m_preview_elements);
     m_preview_sdf        = std::move(from.m_preview_sdf);
     m_preview_sdf_status = Sdf_raymarch_status::pending;
     if (!m_preview_primitive && !m_preview_sdf.input) {
@@ -861,6 +864,11 @@ void Geometry_graph_node::take_preview(Geometry_graph_node& from)
 auto Geometry_graph_node::get_preview_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&
 {
     return m_preview_primitive;
+}
+
+auto Geometry_graph_node::get_preview_elements() const -> const std::shared_ptr<const Taken_elements>&
+{
+    return m_preview_elements;
 }
 
 auto Geometry_graph_node::get_preview_sdf() const -> const Sdf_raymarch_source&

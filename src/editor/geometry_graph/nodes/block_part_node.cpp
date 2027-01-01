@@ -1,5 +1,6 @@
 #include "geometry_graph/nodes/block_part_node.hpp"
 
+#include "geometry_graph/selection_input.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_field_reader.hpp"
 #include "level/kit_leaf_arc.hpp"
@@ -38,6 +39,7 @@ constexpr std::size_t c_part_output = 0;
         case Block_input_type::arc:     return Geometry_pin_key::leaf_arc;
         case Block_input_type::region:
         case Block_input_type::regions: return Geometry_pin_key::region;
+        case Block_input_type::selections: return Geometry_pin_key::selection;
         case Block_input_type::number:  return Geometry_pin_key::float_value;
         case Block_input_type::count:   return Geometry_pin_key::int_value;
         default:                        return Geometry_pin_key::vec3_value;
@@ -52,7 +54,7 @@ Block_part_node::Block_part_node(const char* const label, const Block_table& tab
     , m_table        {table}
 {
     for (const Block_input& input : m_table.inputs) {
-        make_input_pin(get_pin_key(input.type), input.name, (input.type == Block_input_type::part) || (input.type == Block_input_type::regions));
+        make_input_pin(get_pin_key(input.type), input.name, (input.type == Block_input_type::part) || (input.type == Block_input_type::regions) || (input.type == Block_input_type::selections));
         m_fields.values.push_back(input.value);
         m_fields.counts.push_back(static_cast<int>(input.value.x));
     }
@@ -63,7 +65,9 @@ Block_part_node::Block_part_node(const char* const label, const Block_table& tab
         make_output_pin(output.key, output.name);
     }
     m_fields.streams.resize(m_table.streams.size());
-    m_fields.texts  .resize(m_table.texts  .size());
+    for (const Block_text& text : m_table.texts) {
+        m_fields.texts.emplace_back(text.value);
+    }
     m_fields.part_slots.assign(m_table.part_slots.size(), c_kit_part_own_slot);
     if (makes_draws()) {
         make_input_pin (Geometry_pin_key::int_value, "seed");
@@ -180,6 +184,11 @@ auto Block_part_node::check_inputs() const -> std::string
                 return refusal;
             }
         }
+        if (input.type == Block_input_type::selections) {
+            if (std::string refusal = check_selection_input(get_input_pins()[row]); !refusal.empty()) {
+                return refusal;
+            }
+        }
     }
     if (makes_draws() && (get_count(m_table.inputs.size() + 1) < 0)) {
         return fmt::format("The first draw is {}, and draws count from 0", get_count(m_table.inputs.size() + 1));
@@ -190,7 +199,7 @@ auto Block_part_node::check_inputs() const -> std::string
 void Block_part_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    const bool takes_parts = m_table.inputs.front().type == Block_input_type::part;
+    const bool takes_parts = !m_table.inputs.empty() && (m_table.inputs.front().type == Block_input_type::part);
     m_warnings.clear();
     if (takes_parts && !get_input(0).get_part()) {
         set_output(c_part_output, Geometry_payload{});
@@ -258,6 +267,10 @@ void Block_part_node::make_shown(Shown& out) const
                 text = region ? fmt::format("{} points", region->get_points().size()) : std::string{"none"};
                 break;
             }
+            case Block_input_type::selections: {
+                text = describe_selection_input(get_input(row));
+                break;
+            }
             default: {
                 break; // the row shows the value
             }
@@ -269,6 +282,9 @@ void Block_part_node::make_shown(Shown& out) const
     out.warnings.insert(out.warnings.end(), m_warnings.begin(), m_warnings.end());
     if (const std::shared_ptr<const erhe::geometry::Region_2d> region = get_output(c_part_output).get_region(); region) {
         out.title = describe_region(*region);
+    }
+    if (get_output(c_part_output).get_selection()) {
+        out.title = fmt::format("= {}", describe_selection_input(get_output(c_part_output)));
     }
     add_part_refusal(get_output(c_part_output).get_part(), out.warnings);
 }
@@ -342,6 +358,7 @@ void Block_part_node::imgui()
     if (!shown.title.empty()) {
         graph_text_line();
         ImGui::TextUnformatted(shown.title.c_str());
+        ImGui::SetItemTooltip("%s", shown.title.c_str()); // the node may cut it off
     }
     graph_show_warnings(shown.warnings);
 }

@@ -1729,8 +1729,8 @@ def section_linked_inputs():
                 covered.setdefault((type_name, name), False)
             if not pins:
                 continue
-            if type_name in ("switch_geometry", "switch_part", "switch_profile", "switch_region"):  # the index reaches a linked option
-                option = add_node({"switch_geometry": "mesh_box", "switch_part": "box", "switch_profile": "profile", "switch_region": "region_circle"}[type_name])["id"]
+            if type_name in ("switch_geometry", "switch_part", "switch_profile", "switch_region", "switch_selection"):  # the index reaches a linked option
+                option = add_node({"switch_geometry": "mesh_box", "switch_part": "box", "switch_profile": "profile", "switch_region": "region_circle", "switch_selection": "select_tag"}[type_name])["id"]
                 connect(option, 0, node_id, 6)
             checked_types += 1
             settle()
@@ -2633,6 +2633,9 @@ def section_tags():
     get_graph()
     mesh_name = next(name for name in [node_name] + node_details(sn, node_name).get("children", []) if isinstance(node_details(sn, name).get("mesh"), dict))
 
+    # The transform tool follows the component selection only while a viewport is drawn, which a section before may have covered.
+    viewport = next(entry["title"] for entry in call("get_viewports")["viewports"] if entry["scene"] == sn)
+    mutate("set_window_visibility", {"title": viewport, "visible": True, "focus": True})
     def select_facet(facet):
         mutate("select_mesh_components", {"scene_name": sn, "node_name": mesh_name, "mode": "face", "facets": [facet]})
 
@@ -2671,6 +2674,129 @@ def section_tags():
     mutate("close_scene", {"scene_name": loaded})
     scene_path.unlink(missing_ok=True)
     mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": "", "scene_name": sn})
+
+
+def section_selections():
+    """The selection nodes: the rule of each, undo and redo of every parameter, links, refusals, what tag_faces takes, a group, save and load."""
+    S = "selections"
+    sn = scene_name_of_test()
+    types = ["select_all", "select_tag", "select_normal", "select_slope", "select_sharp", "select_boundary", "select_between", "select_outline", "select_combine"]
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    check(S, "the palette has each type", all(palette.get(name) == "Selection" for name in types) and palette.get("switch_selection") == "Switch", str({name: palette.get(name) for name in types}))
+    fresh_graph()
+    asset_name = _current_graph_name
+    node = {name: add_node(name)["id"] for name in types}
+    box, tag, choice, angle = [add_node(name)["id"] for name in ("mesh_box", "tag_faces", "switch_selection", "float")]
+
+    def rule(node_id):
+        payload = out_payload(node_id)
+        return payload.get("rule") if payload.get("type") == "selection" else str(payload)
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    def tagged():
+        payload = node_by_id(call("get_geometry_graph", {"facet_tags": True}), tag)["output_payloads"][0]
+        return {entry["name"]: entry["facet_count"] for entry in payload.get("facet_tags", [])}.get("found", 0)
+
+    edits = {
+        "select_tag":     [({"tag": "left wall"}, "tag 'left wall'")],
+        "select_normal":  [({"direction": [0.0, 0.0, 2.0]}, "normal (0, 0, 1) within 10"), ({"tolerance": 25.0}, "normal (0, 1, 0) within 25")],
+        "select_slope":   [({"up": [1.0, 0.0, 0.0]}, "slope 80 to 100 from (1, 0, 0)"), ({"least": 45.0}, "slope 45 to 100 from (0, 1, 0)"), ({"most": 95.0}, "slope 80 to 95 from (0, 1, 0)")],
+        "select_sharp":   [({"angle": 45.0}, "sharp 45"), ({"bend": "concave"}, "sharp 30 concave")],
+    }
+    for name, cases in edits.items():
+        wrong = []
+        before = rule(node[name])
+        for parameters, expected in cases:
+            set_param(node[name], parameters)
+            edited = rule(node[name])
+            undo()
+            undone = rule(node[name])
+            redo()
+            redone = rule(node[name])
+            undo()
+            if [edited, undone, redone] != [expected, before, expected]:
+                wrong.append((parameters, edited, undone, redone))
+        check(S, f"{name}: each parameter with undo and redo", not wrong and warnings(node[name]) == [], str(wrong))
+
+    check(S, "a combination without links tells what is missing", warnings(node["select_combine"]) == ["No output: The input a has no link"], str(warnings(node["select_combine"])))
+    connect(node["select_normal"], 0, node["select_outline"], 0)
+    check(S, "the outline of a selection", rule(node["select_outline"]) == "outline(normal (0, 1, 0) within 10)", rule(node["select_outline"]))
+    connect(node["select_normal"], 0, node["select_between"], 0)
+    check(S, "between takes both sides", warnings(node["select_between"]) == ["No output: The input b has no link"], str(warnings(node["select_between"])))
+    connect(node["select_slope"], 0, node["select_between"], 1)
+    connect(node["select_tag"], 0, node["select_combine"], 0)
+    connect(node["select_boundary"], 0, node["select_combine"], 0)
+    connect(node["select_sharp"], 0, node["select_combine"], 1)
+    connect(angle, 0, node["select_sharp"], 0)
+    set_param(angle, {"value": 60.0})
+    check(S, "several links are united, and a linked angle wins", rule(node["select_combine"]) == "(tag top or boundary) and sharp 60", rule(node["select_combine"]))
+    for operation, expected in (("or", "tag top or boundary or sharp 60"), ("without", "(tag top or boundary) without sharp 60"), ("not", "not (tag top or boundary)")):
+        set_param(node["select_combine"], {"operation": operation})
+        check(S, f"the operation {operation}", rule(node["select_combine"]) == expected, rule(node["select_combine"]))
+        undo()
+
+    # What a selection takes, as tag_faces shows it.
+    set_param(tag, {"tag": "found"})
+    connect(box, 0, tag, 0)
+    total = out_payload(box)["facet_count"]
+    each = total // 6
+    check(S, "without a selection every face gets the tag", tagged() == total, str(tagged()))
+    connect(choice, 0, tag, 1)
+    set_param(choice, {"index": 5})
+    for option, (name, count) in enumerate((("select_tag", each), ("select_slope", 4 * each), ("select_combine", each), ("select_between", None), ("select_all", total))):
+        connect(node[name], 0, choice, option + 1)
+        taken = tagged()
+        check(S, f"{name} takes its faces", taken == count if count is not None else each < taken <= total, f"{taken} of {total}")
+    connect(node["select_boundary"], 0, choice, 6)
+    check(S, "a closed mesh has no boundary: the mesh goes on without the tag, with a warning",
+          tagged() == 0 and out_payload(tag)["facet_count"] == total and warnings(tag) == ["The selection takes no face of the mesh"], f"{tagged()} {warnings(tag)}")
+    undo()
+    set_param(node["select_tag"], {"tag": "lid"})
+    set_param(choice, {"index": 0})
+    check(S, "a tag that no face has is told", warnings(tag) == ["No face has the tag 'lid'", "The selection takes no face of the mesh"], str(warnings(tag)))
+    undo(2)
+    set_param(node["select_tag"], {"tag": ""})
+    set_param(choice, {"index": 0})
+    check(S, "a wrong value gives no selection, and no mesh where it is used", warnings(node["select_tag"]) == ["No output: A tag has a name"] and out_payload(node["select_tag"]) == {"type": "empty"}
+          and out_payload(tag) == {"type": "empty"} and warnings(tag) == ["The input selection is linked to Switch Selection, which gives no selection"], f"{warnings(node['select_tag'])} {warnings(tag)}")
+    undo(2)
+    error = connect_expect_error(node["select_tag"], 0, tag, 0)
+    check(S, "a selection does not link to a geometry", error is not None, str(error))
+    error = call_expect_error("geometry_graph_set_parameter", {"node_id": node["select_combine"], "parameters": {"operation": "xor"}})
+    check(S, "an unknown operation is refused", error is not None and "without" in str(error), str(error))
+
+    for k, node_id in enumerate([*node.values(), box, tag, choice, angle]):
+        place(node_id, (k % 4) * 420, (k // 4) * 420)
+    mutate("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    wait_frames(5)
+    screenshot("logs/smoke_selections.png")
+
+    before, found = graph_shape(), tagged()
+    instance = group_selected([node["select_slope"], node["select_normal"], node["select_between"]])
+    pins = node_by_id(get_graph(), instance["id"])["group"]["interface"]
+    check(S, "a group gives selections on", tagged() == found and any(pin["type"] == "selection" for pin in pins["outputs"]), f"{tagged()} {pins}")
+    undo()
+    check(S, "undo gives the graph back", graph_shape() == before, first_difference(graph_shape(), before))
+
+    rules = {name: rule(node[name]) for name in types}
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_selections.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_selections"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
+    after = {name: rule(by_type[name]) for name in types}
+    tag = by_type["tag_faces"]
+    check(S, "the loaded nodes give the same rules and faces", after == rules and tagged() == found, f"{after} {tagged()} {found}")
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
+    # Behind another tab, as in the default layout: the sections after this one build no previews.
+    call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
 def section_region_nodes():
@@ -7328,6 +7454,7 @@ def main():
         section_mesh_report,
         section_mesh_measure,
         section_tags,
+        section_selections,
         section_region_nodes,
         section_region_solids,
         section_multilink_partial_disconnect,

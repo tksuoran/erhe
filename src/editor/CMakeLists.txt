@@ -333,6 +333,8 @@ erhe_target_sources_grouped(
     geometry_graph/mesh_reports.hpp
     geometry_graph/render_geometries.cpp
     geometry_graph/render_geometries.hpp
+    geometry_graph/selection_input.cpp
+    geometry_graph/selection_input.hpp
     geometry_graph/geometry_graph_level.cpp
     geometry_graph/geometry_graph_level.hpp
     geometry_graph/geometry_group_edit.cpp
@@ -368,6 +370,10 @@ erhe_target_sources_grouped(
     geometry_graph/geometry_payload.hpp
     geometry_graph/nodes/block_part_node.cpp
     geometry_graph/nodes/block_part_node.hpp
+    geometry_graph/nodes/selection_consumer_node.cpp
+    geometry_graph/nodes/selection_consumer_node.hpp
+    geometry_graph/nodes/selection_nodes.cpp
+    geometry_graph/nodes/selection_nodes.hpp
     geometry_graph/nodes/tag_faces_node.cpp
     geometry_graph/nodes/tag_faces_node.hpp
     geometry_graph/nodes/boolean_node.cpp

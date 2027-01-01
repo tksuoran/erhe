@@ -34,8 +34,8 @@ carrying `shared_ptr<erhe::geometry::Geometry>`, float, `glm::vec3`,
 `glm::vec4`, `glm::mat4`, int, bool, `shared_ptr<erhe::primitive::Material>`,
 `Point_cloud` (parallel position and normal arrays), `Geometry_instances`
 (entries of shared source geometry plus per-instance transforms), the arc of a leaf
-(`leaf_arc`), an SDF grid, an SDF function (see "SDF" below) and a 2D region
-("Regions" below). Each payload
+(`leaf_arc`), an SDF grid, an SDF function (see "SDF" below), a 2D region
+("Regions" below) and a selection ("Selections" below). Each payload
 type has its own pin key, and `erhe::graph::Graph::connect()` enforces key
 equality, so a geometry pin only connects to a geometry pin.
 
@@ -212,7 +212,7 @@ published output mesh. `Geometry_graph_residency` decides:
   the next edit finds its inputs, so a drag of a transform driver evaluates
   incrementally. The release drops the payloads that hold meshes, points,
   instances, grids or regions, the preview primitives and the preview textures; numbers,
-  materials and SDF function trees stay (a tree over a grid keeps that grid).
+  materials, selections and SDF function trees stay (a tree over a grid keeps that grid).
 - A run of a released graph evaluates the edited nodes and their dependents as
   always, and before them the clean nodes whose released output those read
   ("restoring node" in the `editor.graph_editor` trace). It builds no previews.
@@ -642,6 +642,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Regions**: outlines with holes in the xy plane, from `region_rectangle` and the other sources, with
   booleans, offsets, fillets and named edges ("Regions" below); `switch_region` picks one. `extrude_region` and the `region`
   pins of `extrusion`, `lathe` and `sweep` make parts of them, `region_to_sdf2d` a function ("Solids from regions" below).
+- **Selections**: rules for the faces or edges that a node takes, from `select_tag` and the other terms, put together by `select_between`,
+  `select_outline` and `select_combine` ("Selections" below); `switch_selection` picks one.
 - **Normal style**: a geometry payload says whether its corner normals fit its
   surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
   normals; transform, passthrough, realize and a join of like geometry keep
@@ -764,7 +766,7 @@ has the table of what each operation does with them). They come from:
 | `sweep` with a region | `side` or `hole`; ends `cap` with `start` or `end` |
 | `lathe` with a region | `side` or `hole`; it has no ends |
 | each of these solids | the edge name of the region on the facets that the edge makes |
-| `tag_faces` | the name `tag` on every facet of its mesh, beside those it has |
+| `tag_faces` | the name `tag` on every facet of its mesh, or on those of its `selection`, beside those it has |
 | operations | `bevel`, `rim`, `seam`, `cap`, `side`, on a mesh that has tags |
 
 Other parts and mesh sources have none. `tag_faces` gives a mesh a name before it
@@ -779,6 +781,73 @@ with the name, and so have the nodes after it.
 See them in the Facet tab of the Geometry Spreadsheet, or with
 `get_geometry_graph` and `facet_tags: true`: each geometry output then has
 `facet_tags`, a list of `name` and `facet_count`.
+
+### Selections
+
+A `selection` pin carries a rule, `std::shared_ptr<const erhe::geometry::Selection_rule>` (`doc/erhe/geometry.md` "Selection rules"), for
+example "the faces with the tag top". It holds no faces: the node that reads it applies it to its own mesh, as faces or as edges. So
+one selection serves several meshes, and follows a mesh that changes. The nodes are in the palette category "Selection", and a level kit shape
+can hold all of them. Each number and vector has an input pin; angles are in degrees.
+
+| Node | As faces | As edges | Parameters |
+|---|---|---|---|
+| `select_all` | all | all | |
+| `select_tag` | those with the tag | the edges of these faces | `tag` |
+| `select_normal` | those that look along the direction | the edges of these faces | `direction`, `tolerance` |
+| `select_slope` | those at an angle of `least` to `most` from `up`: 0 a floor, 90 a wall, 180 a ceiling | the edges of these faces | `up`, `least`, `most` |
+| `select_sharp` | those with such an edge | where the surface turns by more than `angle` | `angle`, `bend` (`both`, `convex`, `concave`) |
+| `select_boundary` | those with such an edge | where the mesh is open | |
+| `select_between` | those with such an edge | where a face of `a` meets one of `b` | |
+| `select_outline` | those with such an edge | where the faces of `a` end | |
+| `select_combine` | `a` and `b` combined, each as faces | `a` and `b` combined, each as edges | `operation`: `and`, `or`, `without`, `not` (of `a` alone) |
+
+- **The edges of faces** are all edges these faces have, also where two of them meet. For a round face, such as the side of a
+  cylinder, that includes the edges between its flat pieces: take `select_outline`, or `and` with `select_sharp`.
+- **An edge inside a flat face**, as triangulation leaves it, is no edge for any selection, also where two tags meet there.
+  A surface that turns by less than 0.1 degrees at each edge, such as a cylinder of 4000 sides, therefore has no edges between its pieces.
+- **Faces and edges of one `and` can differ.** Each side is evaluated as what the node asks for: `tag front and normal +X` takes no
+  face of a box, as no face is both, but as edges it takes the one where the two faces meet. So one wire into an inset and into a bevel can
+  give nothing in the first and an edge in the second.
+- **`not` and `without`** take edges away in the same way: `sharp without tag top` leaves the whole rim of the top out.
+- **A misspelt tag** takes no face, and the node that reads the selection warns. Under `not`, or as `b` of `without`, it takes
+  more and not less: `not tag tpo` is everything. The warning is the same.
+- **Several links** into one pin give what any of them takes.
+- **Refusals**: a wrong value, a number that is not finite or a missing link gives no selection and a reason, and the node that reads it is
+  refused with it, so that a mistake never stands for "all faces".
+- **The slack** of 0.1 degrees that every angle has (`doc/erhe/geometry.md` "Selection rules") is part of the program and not stored in files.
+
+Four selections:
+
+| To | Selection |
+|---|---|
+| bevel the top rim | `select_tag` `top`. In a solid of a region that takes the rims of its holes too; the outer rim alone is `select_between` with the tags `top` and `side` |
+| inset the four sides | `select_slope` at its defaults, 80 to 100; in a solid of a region also the tag `side` |
+| delete the top | `select_tag` `top` |
+| bevel the upright outer edges | `select_between` with the tag `side` as both `a` and `b`, `and` `select_sharp`, which leaves the edges of rounded corners out. The sides of holes have the tag `hole`. Without tags: `select_slope` in place of the tag |
+
+To see what a selection takes, link it to `tag_faces`: the node shows the count of its faces, and the tag is in the
+Geometry Spreadsheet. `get_geometry_graph` gives a selection as `rule`, its text, for example `tag top and not sharp 30`.
+
+#### A node with a selection input
+
+`Selection_consumer_node` is the base of a node that changes the faces or edges that a selection takes of its mesh, and `Tag_faces_node` the
+example. A derived class has:
+
+- a constructor that gives the base its label and `Selection_form::facets` or `edges`, whichever its operation takes. The base makes the pins
+  `geometry` (0) and `selection` (1, several links) and the output; the input pins of its own parameters follow from `c_first_own_input`;
+- its parameters, as every node, and `parameters_imgui()` for their rows;
+- `make(source, taken)`, which gives the new mesh, processed for the graph. `taken.facets` or `taken.edges` is never empty;
+  edges are pairs of vertices for a set such as that of `bevel_edges()`. It returns a refusal when there is no mesh, warnings beside one, and the
+  `normal_style` only if the corner normals fit the new surface. A mesh that Geogram cannot take (`Geogram_input_error`) the base refuses;
+- `get_unlinked_selection()`, if an input without links is to be refused and not to mean all.
+
+The base does the rest: it refuses an input whose source gives no selection, warns of each tag that no face has and of a selection that takes
+nothing, gives the payload of its input on in that case, the same mesh object, and shows `= 4 of 24 faces`.
+
+The taken elements are for a highlight of the preview: `get_preview_elements()` has them, as indices into the mesh of the input `geometry`, which a
+shown graph keeps. They belong to the preview. A run that builds no previews drops them at once, a release drops them with the preview, and
+when the previews of a graph that gets shown are built without an evaluation, `make_preview_payload()` takes them anew. So a hidden graph and the
+instance of a kit shape hold none.
 
 ### Mesh report
 
@@ -1517,7 +1586,7 @@ An entry in the graph JSON, and an instance of it:
 - **Interface.** Each `group_input` / `group_output` node of the definition is
   one pin of the group node: `name`, `type` (`geometry`, `float`, `int`,
   `bool`, `vec3`, `vec4`, `mat4`, `material`, `points`, `instances`, `sdf`,
-  `sdf_function`, `part`, `profile`, `leaf_arc`, `region`) and `order`. The pins sort by `order`,
+  `sdf_function`, `part`, `profile`, `leaf_arc`, `region`, `selection`) and `order`. The pins sort by `order`,
   equal orders by node index, at most 32 inputs and 32 outputs
   (`erhe::graph::max_pin_count`). The `shape_output` of a level kit shape gives
   the output `mesh` when no `group_output` gives a mesh or parts
@@ -1808,6 +1877,9 @@ saves pictures of them and their previews. `Region_solids.*` and the section
 `region_solids` cover what is made of regions. `Facet_tags.*`
 (`erhe_geometry_tests`), `Facet_tag_nodes.*` and the section `tags` cover the
 facet tags: each operation, each source, the spreadsheet and the extrude tool.
+`Selection_rule.*` (`erhe_geometry_tests`), `Selection_nodes.*` and the section
+`selections` cover the selections: each term in both forms, the laws of the
+combinations, the four examples with the operations they are for, and `tag_faces`.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
@@ -2055,6 +2127,7 @@ src/editor/geometry_graph/
     geometry_graph_operations.hpp         -- Undoable node / link / whole-graph-replace / parameter operations
     geometry_graph_residency.hpp / .cpp   -- Which graphs keep their previews and payloads ("Residency")
     render_geometries.hpp / .cpp          -- The render geometries of a run and the shared preview primitives ("Render geometry")
+    selection_input.hpp / .cpp            -- What a selection takes of a mesh ("A node with a selection input")
     geometry_graph_snapshot.hpp / .cpp    -- The copies an evaluation run works on ("Evaluation run")
     geometry_graph_level.hpp / .cpp       -- The graph or group subgraph the window edits ("Groups: reference")
     geometry_graph_window.hpp / .cpp      -- The graph window, node spawn grid, edit API
@@ -2085,6 +2158,8 @@ src/editor/geometry_graph/
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         mesh_measure_nodes                -- mesh_measure and mesh_clearance
+        selection_consumer_node           -- The base of the nodes with a selection input ("A node with a selection input")
+        selection_nodes                   -- select_tag and the other selections ("Selections")
         tag_faces_node                    -- tag_faces ("Facet tags")
         nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, stem, tube, rock piece, wind branch, leaf coordinate
         passthrough_node

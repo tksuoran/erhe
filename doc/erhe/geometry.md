@@ -400,7 +400,7 @@ A tag says where a facet comes from, and stays with it through the operations.
 - **Merge**: `merge_with_transform()` and the booleans merge the tables and move
   the bits. Of the second mesh only the names that a facet has are added.
 - **Access**: `get_facet_tags()` is the bits by facet, empty without tags;
-  `add_facet_tag(range, name)` adds one and `clear_facet_tags()` removes all.
+  `add_facet_tag(range, name)` and `add_facet_tag(facets, name)` add one and `clear_facet_tags()` removes all.
   `get_facet_tag_names().get_mask(name)` is the bit of a name, or 0. Reads are
   const and safe from several threads.
 - **Files**: `Geometry_flat_data::facet_tag_names` beside the attribute record;
@@ -452,6 +452,70 @@ attributes; `Coplanar_tag_carry` gives each new triangle the tags of every old
 one that it covers a part of. So at a flat joint of two meshes a triangle may
 have tags of both. A facet that is in both meshes has the tags of both and is no
 seam.
+
+## Selection rules
+
+A `Selection_rule` (`erhe_geometry/selection_rule.hpp`) describes which facets or
+edges of a mesh an operation takes: "the top", "the sharp edges", "where the sides
+meet". It names no index, so one rule serves every mesh. The `select_` functions
+make the rules; a rule never changes and is shared by pointer.
+
+`evaluate_facets()` and `evaluate_edges()` apply a rule to a `Geometry`. Each rule
+has both forms, and the caller asks for the one its operation takes:
+
+| Rule | As facets | As edges |
+|---|---|---|
+| `select_all()` | all | all |
+| `select_tag(name)` | those with the facet tag | the edges of these facets |
+| `select_normal(direction, tolerance)` | those whose normal is within `tolerance` of the direction | likewise |
+| `select_slope(up, least, most)` | those whose normal is `least` to `most` from `up`: 0 a floor, 90 a wall, 180 a ceiling | likewise |
+| `select_sharp(limit, bend)` | those with such an edge | those where the normals of the two facets are more than `limit` apart; `convex` or `concave` ones alone if asked |
+| `select_boundary()` | those with such an edge | those with one facet |
+| `select_between(a, b)` | those with such an edge | those with one facet of `a` and another one of `b` |
+| `select_outline(a)` | those with such an edge | those with a facet of `a` and one that is not, or with one facet alone, which is of `a` |
+| `select_both(a, b)`, `select_either(a, b)`, `select_without(a, b)` | what `a` and `b` take as facets, combined | what they take as edges, combined |
+| `select_none_of(a)` | the facets that `a` does not take | the edges that it does not take |
+
+- **No flat edges**: an edge between two facets with the same normal, within
+  `selection_angle_slack_degrees`, is no edge for any rule. It is inside a flat face,
+  where triangulation or a boolean left it, and a user does not see it. An edge at which
+  three facets meet, or a facet without area, is not flat. Tags do not count: where
+  two tags meet inside a flat face there is no edge, also for `select_between()` and
+  `select_outline()`, so that tagging a face never changes what `select_all()` takes. A term that
+  takes such borders can be added later.
+- **Combinations** ask both sides for the form they are asked for, down to the
+  terms. So they keep the rules of logic in both forms: grouping does not matter, `not (a or b)` is
+  `not a and not b`, `not not a` and `a and all` are `a`. `a` and `b` inside
+  `select_between()` and `select_outline()` are always facets.
+- **Both of two facet terms, as edges**, takes the edges that a facet of each has,
+  which can be two facets: `tag top and tag front` is the edge where they meet,
+  and takes no facet.
+- **Angles** are in degrees, between 0 and 180, from the vector area of a facet in double
+  precision, so an n-gon has one normal and the attribute `normal` is not read.
+  `selection_angle_slack_degrees` (0.1) is added to every stated limit: a tolerance
+  and the ends of a slope count themselves, and an edge that turns by the limit of
+  `select_sharp()` itself is not sharp.
+- **A facet without area** has no normal: no direction takes it, and its edges
+  are not sharp. That is one whose vector area (twice the area long) is at most
+  `selection_area_slack` (0.000001) times the sum of its squared edge lengths, as three
+  points of a line are after rounding to `float`. A triangle is over it when its height is
+  more than about 0.000002 of its length.
+- **Sharp** needs exactly two facets with area, whatever the limit, as the other rules of
+  sharpness do (Limited Dissolve, the hard edges of the level kit). Two facets that face opposite ways
+  have normals far apart, and their edge is sharp but neither convex nor concave.
+- **Edges** are pairs of vertex indices, as in the mesh report: vertices at one
+  place that are not welded make boundary edges.
+- **Result**: ascending indices; edges as pairs with the lower vertex first, which go
+  into the sets of `bevel_edges()`, `dissolve_edges()` and the others as they are.
+  The names of tags that no facet has are listed apart, each once. Equal inputs
+  give equal results. Angles use the `atan2` of the platform, whose last bit can only
+  matter 0.1 degrees past a stated limit, where the slack ends.
+- **Source**: it is read only and needs no connectivity. A part that several rules share is
+  evaluated once. `Selection_scratch` keeps the working memory.
+- `describe_selection_rule()` writes a rule as text: `tag top and not sharp 30`.
+
+A new term is a `Kind` with its two forms: one case in `fill_facets()` or
+`fill_edges()`, and one in the text.
 
 ## 2D regions
 

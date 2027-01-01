@@ -37,6 +37,7 @@ add_executable(${_target}
     test_selective_operation_normals.cpp
     test_remesh.cpp
     test_repair.cpp
+    test_selection_rule.cpp
     test_smooth_vertices.cpp
     test_shape_texcoords.cpp
     test_sphere.cpp

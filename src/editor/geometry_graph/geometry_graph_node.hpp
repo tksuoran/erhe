@@ -37,6 +37,7 @@ class IGeometry_graph_owner;
 class Operation;
 class Render_geometries;
 class Scene_root;
+class Taken_elements;
 
 // Applies the Geometry::process() flags every generator / operation node
 // needs on its output geometry, so downstream operation nodes find
@@ -118,7 +119,7 @@ public:
     virtual void evaluate(Geometry_graph& graph);
 
     // Residency (doc/editor/geometry_nodes.md "Residency"). Releasing drops the preview and the payloads
-    // that hold meshes, points, instances, grids or regions; numbers, materials and functions stay.
+    // that hold meshes, points, instances, grids or regions; numbers, materials, functions and selections stay.
     virtual void release_intermediates();
     virtual void start_with_released_intermediates();
     [[nodiscard]] auto has_released_input () const -> bool;
@@ -274,6 +275,8 @@ public:
     void build_preview_primitive(erhe::scene_renderer::Mesh_memory& mesh_memory, Render_geometries& render_geometries, Sdf_raymarch_renderer* renderer);
     void take_preview(Geometry_graph_node& from);
     [[nodiscard]] auto get_preview_primitive() const -> const std::shared_ptr<erhe::primitive::Primitive>&;
+    // What a node with a selection input took of its mesh, while it has a preview; null for the other nodes.
+    [[nodiscard]] auto get_preview_elements() const -> const std::shared_ptr<const Taken_elements>&;
     // The raymarched thumbnail of an sdf_function on output 0 (Sdf_raymarch_renderer);
     // the status is pending from take_preview() until finish_evaluation() looks its program up.
     [[nodiscard]] auto get_preview_sdf() const -> const Sdf_raymarch_source&;
@@ -376,6 +379,7 @@ protected:
     std::optional<double>         m_evaluate_ms; // shadow side until adopt_evaluation_state()
     std::optional<double>         m_preview_ms;
     std::shared_ptr<erhe::primitive::Primitive> m_preview_primitive;
+    std::shared_ptr<const Taken_elements>       m_preview_elements; // for a node with a selection input; kept and dropped as the preview is
     std::shared_ptr<erhe::graphics::Texture>    m_preview_texture;
     Sdf_raymarch_source                         m_preview_sdf;
     Sdf_raymarch_status                         m_preview_sdf_status{};

@@ -102,6 +102,7 @@ with one `shape_output` node.
   - A `lathe` of a region with a hole off the axis has a closed hollow, which the checks refuse too: it is for geometry, not for a shape.
   - A region whose loops touch in a point makes a closed mesh with two vertices at one place, which the checks of a kit mesh refuse: a shape keeps
     such loops apart.
+- `tag_faces` and the selection nodes may be used (`doc/editor/geometry_nodes.md` "Selections").
 - `formula_points` makes the points of a `loft` or a `sweep` by formulas
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
   index to the next, such as a length summed over stations, is a named row there or

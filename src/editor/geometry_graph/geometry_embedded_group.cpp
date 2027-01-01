@@ -138,10 +138,10 @@ auto get_geometry_pin_type_names() -> const std::vector<std::string>&
     static const std::vector<std::string> s_names{
         "geometry", "float", "int", "bool", "vec3", "vec4", "mat4", "material", "points", "instances", "sdf", "sdf_function", "part", "profile", "leaf_arc",
         "connector", "handle", "supply", "property", "detail_count", "seed", "check", "light_frame",
-        "region"
+        "region", "selection"
     };
     static_assert(Geometry_pin_key::geometry == 1);
-    static_assert(Geometry_pin_key::region == 24);
+    static_assert(Geometry_pin_key::selection == 25);
     return s_names;
 }
 
@@ -167,7 +167,7 @@ auto get_geometry_group_pin_type_names() -> const std::vector<std::string>&
 auto is_geometry_group_pin_type(const std::size_t key) -> bool
 {
     static_assert(Geometry_pin_key::kit_connector == (Geometry_pin_key::leaf_arc + 1)); // the first that no group has
-    return ((key >= Geometry_pin_key::geometry) && (key <= Geometry_pin_key::leaf_arc)) || (key == Geometry_pin_key::region);
+    return ((key >= Geometry_pin_key::geometry) && (key <= Geometry_pin_key::leaf_arc)) || (key == Geometry_pin_key::region) || (key == Geometry_pin_key::selection);
 }
 
 auto geometry_group_pin_key_from_type_name(const std::string_view name) -> std::optional<std::size_t>

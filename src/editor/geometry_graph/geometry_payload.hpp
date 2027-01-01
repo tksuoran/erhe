@@ -12,6 +12,7 @@
 namespace erhe::geometry {
     class Geometry;
     class Region_2d;
+    class Selection_rule;
     enum class Region_status : unsigned int;
 }
 namespace erhe::primitive { class Material; }
@@ -55,6 +56,7 @@ public:
     static constexpr std::size_t kit_check        = 22; // members of a kit shape, as 16 to 20
     static constexpr std::size_t kit_light_frame  = 23;
     static constexpr std::size_t region           = 24; // a value again, as 1 to 15
+    static constexpr std::size_t selection        = 25; // likewise
 };
 
 // Points on "points" pins, scattered on a surface or by formulas; normals are parallel to them, or empty.
@@ -107,7 +109,8 @@ public:
         std::shared_ptr<const Kit_part_list>,
         std::shared_ptr<const Kit_profile>,
         std::shared_ptr<const Kit_leaf_arc>,
-        std::shared_ptr<const erhe::geometry::Region_2d>
+        std::shared_ptr<const erhe::geometry::Region_2d>,
+        std::shared_ptr<const erhe::geometry::Selection_rule>
     >;
 
     [[nodiscard]] auto has_value    () const -> bool;
@@ -129,6 +132,7 @@ public:
     [[nodiscard]] auto get_profile  () const -> std::shared_ptr<const Kit_profile>;
     [[nodiscard]] auto get_leaf_arc () const -> std::shared_ptr<const Kit_leaf_arc>;
     [[nodiscard]] auto get_region   () const -> std::shared_ptr<const erhe::geometry::Region_2d>; // null too for a failed union
+    [[nodiscard]] auto get_selection() const -> std::shared_ptr<const erhe::geometry::Selection_rule>;
 
     // Accumulation used when multiple links feed one input pin:
     // - empty += x adopts x
@@ -139,10 +143,11 @@ public:
     // - SDF functions union into a new tree node referencing both trees
     // - part lists join in link order, sharing both lists
     // - regions union into a new region; a failed union leaves no region and its region_status, which later links keep
+    // - selections give a rule that takes what either of them takes
     // - materials, profiles and leaf arcs keep the first connected value
     auto operator+=(const Geometry_payload& rhs) -> Geometry_payload&;
 
-    // Meshes, points, instances, grids, functions, part lists, profiles, leaf arcs, regions and materials are equal when they are the same object.
+    // Meshes, points, instances, grids, functions, part lists, profiles, leaf arcs, regions, selections and materials are equal when they are the same object.
     [[nodiscard]] auto operator==(const Geometry_payload& rhs) const -> bool = default;
 
     Variant value{};

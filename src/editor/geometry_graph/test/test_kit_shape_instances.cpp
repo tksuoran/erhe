@@ -849,6 +849,21 @@ TEST(Kit_graph_shape, a_shape_holds_region_nodes_but_not_one_that_reads_the_scen
     EXPECT_NE(curve.refuse().find("which a kit shape cannot hold"), std::string::npos) << curve.refuse();
 }
 
+TEST(Kit_graph_shape, a_shape_holds_selections_and_tags_the_faces_they_take)
+{
+    Block_builder     block;
+    const std::size_t walls  = block.builder.add_node("select_slope");
+    const std::size_t sharp  = block.builder.add_node("select_sharp");
+    const std::size_t both   = block.builder.add_node("select_combine");
+    const std::size_t box    = block.builder.add_node("mesh_box");
+    const std::size_t tagged = block.builder.add_node("tag_faces", {{"tag", "wall"}});
+    block.builder.add_link(walls, both,   0);
+    block.builder.add_link(sharp, both,   1);
+    block.builder.add_link(box,   tagged, 0);
+    block.builder.add_link(both,  tagged, 1);
+    EXPECT_EQ(make_values(make_shape(block, 1), 1.0f, 2.5f, 1.0f).validate(), "");
+}
+
 TEST(Kit_graph_shape, a_point_that_is_not_in_its_list_refuses_the_values)
 {
     Block_builder     block;

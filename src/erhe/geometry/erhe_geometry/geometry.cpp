@@ -1579,6 +1579,18 @@ auto Geometry::add_facet_tag(const Element_range& facets, const std::string_view
     return mask;
 }
 
+auto Geometry::add_facet_tag(const std::span<const GEO::index_t> facets, const std::string_view name) -> uint64_t
+{
+    const uint64_t mask = m_facet_tag_names.add(name);
+    if (mask != 0) {
+        const std::span<uint64_t> tags = edit_facet_tags(m_mesh);
+        for (const GEO::index_t facet : facets) {
+            tags[facet] |= mask;
+        }
+    }
+    return mask;
+}
+
 void Geometry::clear_facet_tags()
 {
     if (has_facet_tags()) {
