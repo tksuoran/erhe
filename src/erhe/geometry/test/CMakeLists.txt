@@ -32,6 +32,7 @@ add_executable(${_target}
     test_geometry_operation.cpp
     test_geometry_serialization.cpp
     test_geometry_transform.cpp
+    test_inset_cases.cpp
     test_inset_faces.cpp
     test_knife_cut.cpp
     test_lattice_deform.cpp
