@@ -133,7 +133,7 @@ void Geometry_graph::set_mesh_reports(Mesh_reports* const mesh_reports)
 
 auto Geometry_graph::get_mesh_reports() const -> Mesh_reports*
 {
-    return m_mesh_reports;
+    return (m_mesh_reports != nullptr) ? m_mesh_reports : &m_own_mesh_reports;
 }
 
 void Geometry_graph::set_sdf_raymarch_renderer(Sdf_raymarch_renderer* renderer)
@@ -273,6 +273,7 @@ void Geometry_graph::evaluate()
             m_boolean_mode = erhe::geometry::operation::Boolean_mode::repeatable;
         }
     }
+    m_own_mesh_reports.remove_expired();
     sort();
     plan_evaluation();
     // The phases are recorded only when the trace line that lists them is written.

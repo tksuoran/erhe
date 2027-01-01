@@ -129,6 +129,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_count.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_cone_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_disc_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_measure_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_sphere_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_torus_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lathe_nodes.cpp
@@ -215,6 +216,7 @@ add_executable(${_target}
     test_group_threads.cpp
     test_kit_shape_files.cpp
     test_kit_shape_instances.cpp
+    test_mesh_measure_nodes.cpp
     test_mesh_report_nodes.cpp
     test_nature_nodes.cpp
     test_node_grouping.cpp

@@ -44,6 +44,7 @@ using json = nlohmann::json;
 // a callback of a shape: Kit_shape_instances::evaluate() keeps its inputs in a thread_local that a nested call would reuse.
 constexpr std::string_view c_node_types[] = {
     "float", "integer", "vector", "components", "bool", "math", "expression", "formulas", "compare", "random", "frame",
+    "mesh_measure", "mesh_clearance",
     "switch_float", "switch_int", "switch_vec3", "switch_geometry", "switch_part", "switch_profile",
     "passthrough", "group_input", "group_output", c_for_each_index_node_type,
     "mesh_box", "mesh_sphere", "mesh_torus", "mesh_cone", "mesh_disc",

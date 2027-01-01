@@ -353,6 +353,34 @@ connectivity or edge tables and is not changed. Equal meshes give equal reports.
 - `volume`, of a closed mesh alone, is signed (negative when the facets face
   inward): tetrahedra of the fanned facets against the middle of the bounds.
 
+## Mesh clearance
+
+`compute_mesh_clearance()` (`erhe_geometry/mesh_clearance.hpp`) gives the least
+distance between the surfaces of two meshes into a `Mesh_clearance`: `distance`,
+`overlap`, and the closest point on each. It works in double precision on its own
+copies of the triangles, kept with its trees in the caller's
+`Mesh_clearance_scratch`; the sources are read only and no Geogram algorithm
+runs (so `geogram_lock()` is not needed).
+
+- Facets are triangle fans from their first corner, as the renderer draws them.
+- The distance of two triangles is the least of the vertex - face and edge - edge
+  distances, or 0 when they share a point (`compute_triangle_clearance()`).
+  Whether they share one is decided with Geogram's exact orientation predicates.
+- `overlap` is true when the surfaces share a point - touching counts: faces,
+  edges or vertices in contact give distance 0 and overlap - and when a connected
+  part of one mesh lies inside the other, which has to be closed (`Mesh_report`
+  `closed`). The distance is then 0, and for a contained part both points are one
+  of its vertices. An open mesh encloses nothing: a mesh inside it is apart.
+- Contact is exact for the positions as stored; positions that rounding has left
+  a hair apart, for example after a rotation, give a tiny distance and no overlap.
+- Inside is the signed count of the crossings of a ray, with the same exact
+  predicates and a symbolic shift for rays through edges and vertices.
+- A tree over each triangle set culls the pairs, so the cost is far below the
+  product of the triangle counts; meshes that are equally far everywhere
+  (concentric spheres) cull worst.
+- The result is false when a mesh has no triangle. Equal inputs give equal
+  results to the bit, and swapped arguments the same distance.
+
 ## Notes
 - Operations that run a Geogram algorithm refuse a mesh it cannot take with `Geogram_input_error` (`doc/erhe/geogram.md` "Input check").
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.

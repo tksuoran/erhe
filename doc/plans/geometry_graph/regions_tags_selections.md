@@ -124,7 +124,8 @@ Each has slots, connectors and collision as the kit rules ask, and a seed-free m
 Each step ends with: its unit tests, its smoke section, its documents. Demo graphs and the shapes marked "kit" are separate units after the feature they need (fable): A3 the demo of A1 and A2, B4 the demos and kit shape of B, C4 those of C, D2 those of D.
 
 - **A1 Mesh report library and graph report**: Done, e1d97fa06. `Mesh_report.*` 12 of 12, `editor_geometry_graph_tests` 945 of 945, smoke `mesh_report` 15 of 15, `kit_shape_files_verify.py` 18 of 18 and 326 of 326. Of the 105 shipped kit shapes, all but `nature.water` (a surface by design) are closed.
-- **A2 `mesh_measure`, `mesh_clearance`** (R1.4). Check: two unit boxes 0.5 apart give 0.5; overlapping give overlap. (sonnet)
+- **A2 `mesh_measure`, `mesh_clearance`**: Done, in the commit that adds `mesh_clearance.hpp`. `erhe_geometry_tests` 405 (one skipped, it needs a dump variable), `editor_geometry_graph_tests` 950, smoke sections 1408 of 1408. Two unit boxes 0.5 apart give 0.5.
+- **A3 Demonstration graph of A1 and A2** (R5.3: `mesh_report.json`), and the author script the later demonstration graphs are added to. (fable)
 - **B1 Clipper2 and `Region_2d`** (D2). Check: unit tests of every function, the repeat test on 1 and 8 threads, area identities (area(a) + area(b) = area(union) + area(intersection)), the builds of all targets. Review point. (opus)
 - **B2 Region nodes and preview** (D3 first three bullets). Check: smoke section `region_nodes`; demo graphs. (opus)
 - **B3 Region solids** (D3 rest; R2.4, R2.5). Check: extruded region with holes is closed with genus = hole count (A1); every existing kit shape file gives the same mesh hash as before (`kit_shape_files_verify.py`). kit: `architecture.window_wall`. Review point. (opus)
@@ -164,3 +165,4 @@ Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 - `get_geometry_graph` gives the mesh report only with the argument `mesh_report: true`, because scripts call the tool as an evaluation barrier.
 - `closed` also asks for consistent orientation: an edge used twice in the same direction has its own count, `inconsistent_edge_count`.
 - `require_closed` does not check the ghost of the Output node, and overlapping closed parts of a kit shape count as closed.
+- Meshes that touch overlap (distance 0), and so does a mesh inside a closed one.

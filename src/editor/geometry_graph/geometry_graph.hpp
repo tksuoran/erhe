@@ -1,5 +1,7 @@
 #pragma once
 
+#include "geometry_graph/mesh_reports.hpp"
+
 #include "erhe_geometry/operation/csg/boolean_mode.hpp"
 #include "erhe_graph/graph.hpp"
 
@@ -10,7 +12,6 @@ namespace erhe::scene_renderer { class Mesh_memory; }
 namespace editor {
 
 class Geometry_graph_node;
-class Mesh_reports;
 class Render_geometries;
 class Sdf_raymarch_renderer;
 
@@ -97,7 +98,7 @@ public:
     // Set on background-evaluation shadow graphs: the render geometries the previews and the output of the run share.
     void set_render_geometries(Render_geometries* render_geometries);
     [[nodiscard]] auto get_render_geometries() const -> Render_geometries*;
-    void set_mesh_reports(Mesh_reports* mesh_reports); // set with the render geometries
+    void set_mesh_reports(Mesh_reports* mesh_reports); // set with the render geometries; unset: the graph has its own
     [[nodiscard]] auto get_mesh_reports() const -> Mesh_reports*;
 
     void set_evaluation_scope(Evaluation_scope scope);
@@ -135,6 +136,7 @@ private:
     Sdf_raymarch_renderer*             m_sdf_raymarch_renderer{nullptr};
     Render_geometries*                 m_render_geometries{nullptr};
     Mesh_reports*                      m_mesh_reports{nullptr};
+    mutable Mesh_reports               m_own_mesh_reports;
 };
 
 }

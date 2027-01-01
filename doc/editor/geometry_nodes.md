@@ -588,6 +588,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Combiners and values**: join, math, float / integer / vector / bool
   constants, passthrough, and `transform_from_node`
   (`doc/editor/geometry_graph_transform_from_node.md`).
+- **Values from meshes**: `mesh_measure` and `mesh_clearance` ("Mesh measure
+  and clearance" below).
 - **Choices, draws and frames**: `compare` (two floats to a bool);
   `switch_float`, `switch_int`, `switch_vec3` and `switch_geometry` (the
   option at `index`, clamped to the last linked one; an unlinked option gives
@@ -678,9 +680,10 @@ every node a `mesh_report`, the values of `erhe::geometry::Mesh_report`
 (`doc/erhe/geometry.md` "Mesh report"); `genus` and `volume` are absent for a
 mesh that is not closed, the bounds for one without facets. A report is made
 when first asked for and kept per payload geometry (`Mesh_reports`,
-`geometry_graph/mesh_reports.hpp`, a weak map of the window like that of the
-preview primitives, behind a mutex as the worker and the main thread both ask),
-so nodes that pass a geometry on share it.
+`geometry_graph/mesh_reports.hpp`, a weak map behind a mutex as the worker and
+the main thread both ask), so nodes that pass a geometry on share it. The map is
+that of the window, like that of the preview primitives; a graph the window does
+not run (a kit shape, a test) has its own.
 
 The Output node and `shape_output` have the option `require_closed` (default
 off). A mesh that is open, non-manifold or inconsistently oriented then gets a
@@ -696,6 +699,22 @@ non-manifold edges`, and nothing is published:
   kit, an instance's mesh output and the preview have no mesh. Parts share the
   vertices of their own block and are separate components, so overlapping
   closed parts are closed.
+
+### Mesh measure and clearance
+
+Both nodes have no parameters and are in the "Values" category; a kit shape can
+hold them.
+
+`mesh_measure` reads the mesh report of its geometry: `volume` (signed, negative
+for faces that look inward), `area`, `size x`, `size y`, `size z` (of the
+bounds) and `closed` (a bool). A mesh that is not closed has volume 0 and a
+warning; without an input or faces every output is zero and `closed` false.
+
+`mesh_clearance` gives the least `distance` between the surfaces of `a` and `b`
+and whether they `overlap` (`doc/erhe/geometry.md` "Mesh clearance": touching
+is overlap, and so is a mesh inside a closed one). With an input missing or
+without faces it gives 0 and false and warns. A mesh Geogram cannot take
+(`doc/erhe/geogram.md` "Input check") is an evaluation problem.
 
 ### Expression
 
@@ -1649,6 +1668,8 @@ not available in these tests.
 `erhe_geometry_tests` (`Mesh_report.*`) and `editor_geometry_graph_tests`
 (`Mesh_report_nodes.*`) cover the report and the refusals, and the smoke test
 section `mesh_report` the MCP argument and the Output node.
+`Mesh_clearance.*`, `Mesh_measure_nodes.*` and the smoke test section
+`mesh_measure` cover `mesh_measure` and `mesh_clearance`.
 
 `scripts/geometry_nodes_smoke_test.py` sweeps the whole feature over MCP, in
 one long session of a headless editor it launches (`--port` drives one that
@@ -1892,6 +1913,7 @@ src/editor/geometry_graph/
     geometry_graph_window.hpp / .cpp      -- The graph window, node spawn grid, edit API
     geometry_node_grouping.hpp / .cpp     -- Group Selected and Ungroup ("Group Selected and Ungroup")
     geometry_payload.hpp / .cpp           -- Variant payload type + typed pin keys
+    mesh_reports.hpp / .cpp               -- The mesh report of each payload geometry ("Mesh report")
     graph_mesh.hpp / .cpp                 -- The Graph_mesh asset (doc/editor/geometry_graph_mesh.md)
     graph_mesh_serialization.hpp / .cpp   -- Asset save / load / clear
     nodes/
@@ -1914,6 +1936,7 @@ src/editor/geometry_graph/
         lattice_node                      -- doc/editor/lattice_deform_geometry_node.md
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
+        mesh_measure_nodes                -- mesh_measure and mesh_clearance
         nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, stem, tube, rock piece, wind branch, leaf coordinate
         passthrough_node
         sdf_curve_profile_node            -- sdf2d_from_curve: a scene curve as a 2D profile

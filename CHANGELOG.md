@@ -14,6 +14,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - A geometry graph can require a closed mesh: turn on **Require closed** on the Output node or on Shape Output, and an open or non-manifold mesh is
   reported with its edge counts and not published.
+- Geometry graph nodes **Mesh Measure** (volume, area, size and closed) and **Mesh Clearance** (least distance of two meshes and whether they
+  overlap).
 - Read the manual, with a first session to follow step by step: **Help > Manual**.
 - Close and Exit ask before you lose something that a USD file cannot hold, for example a curve.
 - A scene file, glTF or USD, keeps the locks of all your items, also of materials, brushes and animations, and which plants move in the wind.
@@ -35,6 +37,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::geometry`: `compute_mesh_report()` (`mesh_report.hpp`) gives closedness, boundary and non-manifold edge counts, components with genus,
   signed volume, area and bounds of a mesh (`doc/erhe/geometry.md` "Mesh report").
+- `erhe::geometry`: `compute_mesh_clearance()` and `compute_triangle_clearance()` (`mesh_clearance.hpp`) give the least distance between two
+  meshes, whether they overlap, and the closest points (`doc/erhe/geometry.md` "Mesh clearance").
 - `erhe::property`: `Sealed_write_scope`, for a reader that finishes items which the file locks (`doc/erhe/item.md` "Locks of a loaded tree").
 - `erhe::usd`: a save writes the locks and the other flags of the user, and `load_usd()` reads them (`doc/erhe/usd.md` "Item flags").
   Version 0.1.0 opens such a file and takes the flags too, but an item with `lock_edit` misses the `erhe:` values that it

@@ -25,6 +25,7 @@
 #include "geometry_graph/nodes/mesh_box_node.hpp"
 #include "geometry_graph/nodes/mesh_cone_node.hpp"
 #include "geometry_graph/nodes/mesh_disc_node.hpp"
+#include "geometry_graph/nodes/mesh_measure_nodes.hpp"
 #include "geometry_graph/nodes/mesh_sphere_node.hpp"
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
 #include "geometry_graph/nodes/nature_nodes.hpp"
@@ -176,6 +177,8 @@ constexpr Node_type c_node_types[] = {
     { c_formulas_node_type,     &make_node<Formulas_node> },
     { c_point_at_node_type,     &make_node<Point_at_node> },
     { "compare",                &make_node<Compare_node> },
+    { "mesh_measure",           &make_node<Mesh_measure_node> },
+    { "mesh_clearance",         &make_node<Mesh_clearance_node> },
     { "random",                 &make_node<Random_node> },
     { "frame",                  &make_node<Frame_node> },
     { "passthrough",            &make_node<Passthrough_node> },

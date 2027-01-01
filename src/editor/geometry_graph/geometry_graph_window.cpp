@@ -1515,6 +1515,8 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "formulas", .label = "Formulas"},
                 Palette_entry{.type_name = "point_at", .label = "Point At"},
                 Palette_entry{.type_name = "compare", .label = "Compare"},
+                Palette_entry{.type_name = "mesh_measure",   .label = "Mesh Measure"},
+                Palette_entry{.type_name = "mesh_clearance", .label = "Mesh Clearance"},
                 Palette_entry{.type_name = "random",  .label = "Random"},
                 Palette_entry{.type_name = "frame",   .label = "Frame"},
                 Palette_entry{.type_name = "material", .label = "Material"}

@@ -416,6 +416,19 @@ def section_every_node_type():
     b = geometry_counts(boolean)
     check(S, "boolean produces geometry", b is not None and b[0] > 0, f"counts={b}")
 
+    # Mesh values: two boxes into the measure and the clearance nodes.
+    fresh_graph()
+    box = add_node("mesh_box")["id"]
+    measure = add_node("mesh_measure")["id"]
+    clearance = add_node("mesh_clearance")["id"]
+    connect(box, 0, measure, 0)
+    connect(box, 0, clearance, 0)
+    connect(box, 0, clearance, 1)
+    closed = (out_payload(measure, 5) or {}).get("value")
+    overlap = (out_payload(clearance, 1) or {}).get("value")
+    check(S, "mesh_measure reads a closed box", closed is True, f"closed={closed}")
+    check(S, "mesh_clearance of a box with itself overlaps", overlap is True, f"overlap={overlap}")
+
     # Groups: author the asset file directly, then use it.
     ensure_group_assets()
     fresh_graph()
@@ -2479,6 +2492,69 @@ def section_mesh_report():
     mutate("close_scene", {"scene_name": loaded})
     scene_path.unlink(missing_ok=True)
     mutate("set_node_graph_mesh", {"node_name": node_name, "graph_mesh": "", "scene_name": sn})
+
+
+def section_mesh_measure():
+    """The mesh_measure and mesh_clearance nodes: values, links to math, warnings, undo and redo, save and load."""
+    S = "mesh_measure"
+    sn = scene_name_of_test()
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    check(S, "the palette has both types", palette.get("mesh_measure") == "Values" and palette.get("mesh_clearance") == "Values", str(palette.get("mesh_measure")))
+    fresh_graph()
+    asset_name = _current_graph_name
+    a, b = add_node("mesh_box")["id"], add_node("mesh_box")["id"]
+    move, disc = add_node("transform")["id"], add_node("mesh_disc")["id"]
+    measure, clearance = add_node("mesh_measure")["id"], add_node("mesh_clearance")["id"]
+    doubled = add_node("math")["id"]
+    for box in (a, b):
+        set_param(box, {"size": [1.0, 1.0, 1.0]})
+    set_param(move, {"translation": [1.5, 0.0, 0.0]})
+    set_param(doubled, {"operation": 2, "b": 2.0})
+
+    def value(node_id, slot=0):
+        return (out_payload(node_id, slot) or {}).get("value")
+
+    def near(x, expected):
+        return x is not None and abs(x - expected) < 1.0e-5
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    check(S, "without inputs the clearance warns", value(clearance) == 0.0 and value(clearance, 1) is False and warnings(clearance) == ["input a has no mesh", "input b has no mesh"], str(warnings(clearance)))
+    check(S, "without input the measure is zero", [value(measure, slot) for slot in range(6)] == [0.0] * 5 + [False], str([value(measure, slot) for slot in range(6)]))
+    connect(a, 0, measure, 0)
+    connect(b, 0, move, 0)
+    connect(a, 0, clearance, 0)
+    connect(move, 0, clearance, 1)
+    connect(clearance, 0, doubled, 0)
+    values = [value(measure, slot) for slot in range(6)]
+    check(S, "a unit box is measured", all(near(x, e) for x, e in zip(values, (1.0, 6.0, 1.0, 1.0, 1.0))) and values[5] is True and warnings(measure) == [], str(values))
+    check(S, "boxes 0.5 apart give 0.5, into math", near(value(clearance), 0.5) and value(clearance, 1) is False and near(value(doubled), 1.0), f"{value(clearance)} {value(doubled)}")
+    set_param(move, {"translation": [0.5, 0.0, 0.0]})
+    check(S, "overlapping boxes give overlap", value(clearance) == 0.0 and value(clearance, 1) is True and warnings(clearance) == [], str(value(clearance)))
+    undo()
+    check(S, "undo moves them apart", near(value(clearance), 0.5) and value(clearance, 1) is False, str(value(clearance)))
+    redo()
+    check(S, "redo overlaps them", value(clearance, 1) is True)
+    undo()
+    disconnect(a, 0, measure, 0)
+    connect(disc, 0, measure, 0)
+    open_warning = "the mesh is not closed: it has no volume"
+    check(S, "an open mesh has no volume and warns", value(measure) == 0.0 and value(measure, 5) is False and value(measure, 1) > 0.0 and warnings(measure) == [open_warning], str(warnings(measure)))
+
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_mesh_measure.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_mesh_measure"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
+    check(S, "the loaded nodes give their values and warnings",
+          near(value(by_type["mesh_clearance"]), 0.5) and warnings(by_type["mesh_measure"]) == [open_warning], str(by_type))
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
 
 
 def subdivide_measurement(S):
@@ -6837,6 +6913,7 @@ def main():
         section_structural_churn,
         section_output_edge_cases,
         section_mesh_report,
+        section_mesh_measure,
         section_multilink_partial_disconnect,
         section_invalid_connects,
         section_link_types,
