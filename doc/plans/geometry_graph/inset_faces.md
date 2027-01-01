@@ -155,11 +155,11 @@ Before step 1, one commit without a change of the library: the shared header, `t
    has no room. `bevel_probe` is equal. Gate, 53760 insets of random outlines: right from both sides but for 20 of 2240 with depth and edge rail over a
    fold, where the limit is an estimate, and three outlines at the edge of float. For step 4: where vertices are bent the cause can name an edge as
    used up that still has length in space, so the warning of the bend comes with it.
-4. **Node, documents**: Done, 5ce7c65ef. `prop.crate_open` and `selection_bevel_inset` come out of their author scripts byte for byte. Left for step 5:
-   `bent_vertices` counts vertices that do not bend (the four sides of a box as a region without edge rail: 8, though each corner moves straight down its
-   upright), and the node runs a second inset to see what edge rail would take, which the result could count. No input was found that reaches the
-   refusal (6600 insets).
-5. **Findings of the review** of steps 1 to 3, and what step 4 left.
+4. **Node, documents**: Done, 5ce7c65ef. `prop.crate_open` and `selection_bevel_inset` come out of their author scripts byte for byte.
+5. **Findings of the review** of steps 1 to 3 (434 thousand insets), and what step 4 left: Done, 950c3aad3. Cases: `test_inset_review.cpp`. Attributes at the
+   limit, a limit near 0 on turned grids, rails along an outline edge, long moves with boundary off, turned rims, pieces of the weld. The weights and
+   the limit are shared with the bevel: seven false limits of it went too. Left: two pairs of vertices that meet within 1e-4 of one thickness leave an
+   edge of about 1e-5 of the size after a clamp (86 of 32 thousand); welding it would take a tolerance above the measure of the limit.
 
 Harness: every step by one Fable coder (the user's word), fresh context, this plan and `test_inset_cases.cpp` as the brief; the
 orchestrator reads each diff and runs section 7 before the commit. A Fable review at medium effort after step 3.
