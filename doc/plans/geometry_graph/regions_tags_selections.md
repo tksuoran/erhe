@@ -67,7 +67,7 @@ nothing of it is linked or ported) and the 2D work uses Clipper2
 - R5.6 Documents: `doc/editor/geometry_nodes.md`, `doc/erhe/geometry.md`, a new document `region_2d.md` in `doc/erhe/` (with its line in `doc/README.md`), `CHANGELOG.md`, the licence row.
 
 ### R6 Constraints
-- No lock-free code; no allocation rules broken (graph evaluation is off the frame path; the report and triangulation use caller-owned scratch).
+- No lock-free code; no allocation rules broken (graph evaluation is off the frame path; the report uses caller-owned scratch).
 - No band-aids: a Clipper2 or Geogram result that breaks R2.1 is a failed evaluation with a warning, never a silent repair.
 - No asset back compatibility work beyond R2.4; a changed kit shape file bumps its version.
 - Tests wait on reported state, never on time.
@@ -80,10 +80,10 @@ nothing of it is linked or ported) and the 2D work uses Clipper2
 - `mesh_clearance`: BVH of one mesh through the existing ray tracing / octree helpers, exact triangle-triangle distance on candidate pairs; overlap = any intersection (reuse `self_intersection.hpp` pair test).
 
 ### D2 Region library (R2.1 - R2.3, R2.6, R2.7)
-- Dependency: Clipper2 by CPM, upstream `PolyClipping/Clipper2` at a fixed commit, `CLIPPER2_UTILS / EXAMPLES / TESTS` off, `CLIPPER2_USINGZ ON` (the Z value carries the edge name index through booleans, for R3.2). Row in `cmake/third_party_licenses.json` (BSL-1.0).
+- Dependency: Clipper2 by CPM, upstream `PolyClipping/Clipper2` at a fixed commit, `CLIPPER2_UTILS / EXAMPLES / TESTS / USINGZ` off (edge names are found by position). Row in `cmake/third_party_licenses.json` (BSL-1.0).
 - `erhe_geometry/region_2d.{hpp,cpp}`: `class Region_2d` holds `Paths64` on a fixed scale (1 unit = 2^-20 m, stated in the document: range about +-4000 km, far beyond need) plus per-vertex edge name indices. No Clipper2 type in the public header (pimpl or own point type), so only `erhe_geometry` links it.
-- Functions: `region_boolean(op, a, b)`, `region_offset(region, delta, join, chord_error)`, `region_fillet(region, radius, chord_error)` = offset(-r) then offset(+r) round for convex corners and the reverse for concave, `region_chamfer`, `region_simplify`, `region_from_polyline`, `region_to_polylines`.
-- Triangulation: `region_triangulate(region, out_points, out_triangles)` through Geogram's constrained Delaunay in 2D with the loops as constraints, inside test by the hole tree. B1 first proves in a unit test that it is repeatable; if it is not, B1 stops and reports (fallback to decide with the user: ear clipping with bridges, written new).
+- Functions: as `doc/erhe/region_2d.md` describes them. For the solids: `region_offset()` gives the source edge of each result edge, `region_shared_points()` the points that loops share.
+- Triangulation: Geogram's constrained Delaunay in 2D, which is repeatable.
 
 ### D3 Region nodes and solids (R2.2 - R2.5)
 - Payload alternative `shared_ptr<const Region_2d>`, pin key `Geometry_pin_key::region`, own pin colour; multi-link accumulation is a union.
@@ -126,7 +126,7 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **A1 Mesh report library and graph report**: Done, e1d97fa06. `Mesh_report.*` 12 of 12, `editor_geometry_graph_tests` 945 of 945, smoke `mesh_report` 15 of 15, `kit_shape_files_verify.py` 18 of 18 and 326 of 326. Of the 105 shipped kit shapes, all but `nature.water` (a surface by design) are closed.
 - **A2 `mesh_measure`, `mesh_clearance`**: Done, 671cce2e3. `erhe_geometry_tests` 405 (one skipped, it needs a dump variable), `editor_geometry_graph_tests` 950, smoke sections 1408 of 1408. Two unit boxes 0.5 apart give 0.5.
 - **A3 Demonstration graph of A1 and A2**: Done, f929e2517. `res/editor/graphs/demo/mesh_report.json`, `scripts/graph_demo_author.py` (a later demo adds a module to `graph_demo_authors/`), `scripts/graph_demos_verify.py` 74 of 74.
-- **B1 Clipper2 and `Region_2d`** (D2). Check: unit tests of every function, the repeat test on 1 and 8 threads, area identities (area(a) + area(b) = area(union) + area(intersection)), the builds of all targets. Review point. (opus)
+- **B1 Clipper2 and `Region_2d`**: Done, 654c99b3b, reviewed by Fable. 35 region cases, `erhe_geometry_tests` 440, all targets build; refusals in random tests: 0 at 10 cm and above (`doc/erhe/region_2d.md` "Refusals").
 - **B2 Region nodes and preview** (D3 first three bullets). Check: smoke section `region_nodes`; demo graphs. (opus)
 - **B3 Region solids** (D3 rest; R2.4, R2.5). Check: extruded region with holes is closed with genus = hole count (A1); every existing kit shape file gives the same mesh hash as before (`kit_shape_files_verify.py`). kit: `architecture.window_wall`. Review point. (opus)
 - **C1 Tags** (D4). Starts with the Geogram attribute test and reports its finding before building. Check: tags after box -> subdivide -> boolean -> transform; Spreadsheet column. (opus)
@@ -167,3 +167,6 @@ Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 - `require_closed` does not check the ghost of the Output node, and overlapping closed parts of a kit shape count as closed.
 - Meshes that touch overlap (distance 0), and so does a mesh inside a closed one.
 - A demonstration graph is a group file with mesh and value outputs, as a file the graph editor loads cannot hold an Output node.
+- Regions snap: an input edge within 1 unit (about 0.001 mm) of an input point goes through it. Without the rule a graph that uses a region twice was refused in 1837 of 2000 random cases at 10 m.
+- Fillets and chamfers work on each corner, not by offsetting; a corner whose edges are too short stays sharp and is counted.
+- Regions with loops that touch at a point are valid; a solid of one has a non-manifold edge there.
