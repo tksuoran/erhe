@@ -391,10 +391,14 @@ command ends with a flush (section 3).
   `doc/editor/mesh_modeling.md` (one polyline, one undo entry).
 - `inset_mesh_faces` - `thickness`, `depth` and the option booleans: the
   numeric inset of `doc/editor/mesh_modeling.md` on the live face
-  selection (topology, placement, one undo entry).
+  selection (topology, placement, one undo entry); the thickness stops at
+  its limit, and the reply has `thickness_used`, `thickness_limit`, `limited`
+  and the cause.
 - `bevel_mesh_edges` - `amount`, `offset_type` (`offset` | `width`),
   `loop_slide`: the numeric bevel of `doc/editor/mesh_modeling.md` on the
-  live edge (vertex) selection (topology, placement, one undo entry).
+  live edge (vertex) selection (topology, placement, one undo entry); the
+  amount stops at its limit, and the reply has `amount_used`, `amount_limit`,
+  `limited` and the cause.
 - `split_mesh_components` - no options; needs a live selection in vertex,
   edge or face mode (`Split_components_operation`, `doc/editor/operations.md`).
 - `rip_mesh_vertices` - optional `direction` ([x, y, z] in the mesh's local

@@ -2803,6 +2803,25 @@ auto Mcp_server::action_knife_cut_mesh(const json& args) -> std::string
     return make_json_content(out).dump();
 }
 
+namespace {
+
+// The limit of the amount of a numeric inset or bevel and what sets it; infinity is no JSON number, so no limit is null.
+void add_amount_limit(json& out, const char* const limit_key, const Amount_limit& limit, const float used)
+{
+    using erhe::geometry::operation::Limit_cause;
+    out[limit_key]     = std::isfinite(limit.limit) ? json(limit.limit) : json(nullptr);
+    out["limited"]     = (used < limit.asked);
+    out["limit_cause"] = (limit.cause == Limit_cause::edge) ? "edge" : (limit.cause == Limit_cause::facet) ? "facet" : (limit.cause == Limit_cause::reach) ? "reach" : "none";
+    if (limit.cause == Limit_cause::edge) {
+        out["limit_edge_length"] = limit.edge_length;
+    }
+    if (limit.facet != GEO::NO_INDEX) {
+        out["limit_facet"] = limit.facet;
+    }
+}
+
+} // anonymous namespace
+
 auto Mcp_server::action_inset_mesh_faces(const json& args) -> std::string
 {
     // The numeric inset (doc/plans/mesh_modeling.md D6, section 4.8;
@@ -2842,6 +2861,8 @@ auto Mcp_server::action_inset_mesh_faces(const json& args) -> std::string
     out["inset_facets"]   = result.inset_facets;
     out["rim_facets"]     = result.rim_facets;
     out["queued"]         = result.changed;
+    out["thickness_used"] = result.thickness_used;
+    add_amount_limit(out, "thickness_limit", result.limit, result.thickness_used);
     // The counts of the live entry's mesh primitive (the result when changed).
     for (const Mesh_component_entry& entry : selection->get_entries()) {
         if (!selection->is_live(entry)) {
@@ -2913,6 +2934,8 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     out["edge_facets"]       = result.edge_facets;
     out["vertex_facets"]     = result.vertex_facets;
     out["queued"]            = result.changed;
+    out["amount_used"]       = result.amount_used;
+    add_amount_limit(out, "amount_limit", result.limit, result.amount_used);
     // The counts of the live entry's mesh primitive (the result when changed).
     for (const Mesh_component_entry& entry : selection->get_entries()) {
         if (!selection->is_live(entry)) {

@@ -66,7 +66,8 @@ meshes stay smooth and hand-set normals keep their angle.
   computes more than the step: a slide re-samples its corner texcoords only at
   the commit, the side faces of extruded faces get their texture coordinates
   there, and inset, bevel and the extrude along normals run their operation
-  again with the final values.
+  again with the final values: its texture coordinates come with the commit,
+  and so does the weld at a limit.
 - Extrude: the faces an extrude adds store a zero facet normal until they have
   an area, and show their facet normal. The moved faces keep their corner
   frames, turned with the drag. A vertex normal at the cut takes the smooth
@@ -133,7 +134,8 @@ facet of the geometry before the edit, and the count of turned walls, which
 stop nothing. `Component_edit_state` is what the edit tells:
 `Mesh_component_transform::get_edit_state()` and
 `Transform_tool::get_component_edit_state()` give it while the edit runs, null
-for an edit without a limit.
+for an edit without a limit. The edits with a limit are the extrude along
+normals, inset and bevel.
 
 - **The stop of an extrude along normals** is where the clamp of the commit
   ends a distance beyond the limit (`make_limit()` in
@@ -142,6 +144,17 @@ for an edit without a limit.
   0.999 of it at a reach and where it does not (`doc/erhe/geometry.md`
   "Extrude limit"). The limit above 0 comes with the first step, the one
   below 0 with the first step whose value is below 0.
+- **The stop of an inset or a bevel** is the limit the topology step reports
+  (`Inset_faces_result::thickness_limit`, `Bevel_edges_result::amount_limit`),
+  which is the amount the clamp of the commit ends at
+  (`Scalar_topology_step::limit`). `Mesh_component_transform::apply_scalar()`
+  stops the factor there, so the vertices, the value told and the input of the
+  rebuild are the stopped ones, while the mode keeps what the pointer asks
+  for. The depth of an inset changes the limit of a region over a fold:
+  `Scalar_topology_step::limit_at_depth`, set where the depth directions of
+  the step are not all one, is asked when the depth of a step is another than
+  that of the limit. Value and limit are in the units of the mesh. Between
+  0.99999 of the limit and the limit the commit is that of the limit.
 - **Several meshes** in one drag stop at the least stop in world units (the
   stop times the mean scale of the node). The state names that mesh, its value
   is in the units of that mesh, and with more than one mesh the texts name the
@@ -155,11 +168,14 @@ for an edit without a limit.
   `limit -1.998: face 3 is reached`, `face 12 has no room left`, and `4 side
   faces lie on the faces beside them or go through them`.
 - **Where it shows.** The drag readout of a translate handle has the limit and
-  the turned walls under the yellow travel. The status line
+  the turned walls under the yellow travel; an edit without a handle (inset,
+  bevel) has label and value (`Inset 0.5`, with `depth` where there is one)
+  and under it the limit beside the pointer. The status line
   (`windows/status_line.cpp`; in the headset at the top of Scene Control) has
   label, value and both texts: `Extrude (Group Normal) -1.998, limit -1.998:
-  face 3 is reached`. MCP `get_transform_state` gives `component_edit` (kind,
-  value, stopped, mesh, limit, stop, cause, edge_length, limit_facet,
+  face 3 is reached`, `Inset 0.5, depth -0.12, limit 0.5: an edge 1 long is
+  used up`. MCP `get_transform_state` gives `component_edit` (kind, value,
+  depth, stopped, mesh, limit, stop, cause, edge_length, limit_facet,
   turned_walls, text), and `transform_selection` gives the same for the edit
   of its call, read before `end_edit` commits it.
 
@@ -542,11 +558,20 @@ the first step that moves a vertex, as for a move.
   it through `Transform_tool::begin_scalar_edit()`, `apply_scalar_edit()`
   and `commit_scalar_edit()` (`cancel_component_edit()` cancels) rather
   than the pointer scalar drag, and its step's `rebuild` replaces the
-  edited geometry at commit.
+  edited geometry at commit, with the selection of its remap. The thickness
+  stops at the limit of the step ("Limit of a drag"). A vertex goes to its
+  start plus thickness times direction, plus depth times depth direction, in
+  the order of `inset_faces()`, so the places of a step are those of the
+  commit to the bit. The facets at an inset vertex start without area, so
+  nothing can turn the frames of its corners and of the vertex: they keep
+  those of the topology step, which are the operation's; facet normals and
+  smooth normals follow the positions. A commit at thickness and depth 0
+  cancels.
 - **Bevel** (`Scalar_edit_kind::bevel`) is the inset path with the bevel
   mode's topology step (`doc/editor/mesh_modeling.md`): the step carries the
   new vertices with their directions per unit amount (zero depth
-  directions), and `Scalar_input::factor` is the amount.
+  directions), and `Scalar_input::factor` is the amount. Limit, frames and
+  the commit are as for inset; an amount of 0 cancels.
 - MCP `slide_mesh_components` (`kind` edge | vertex, `factor`, `even`,
   `flipped`, `clamp`, `direction` for vertex slide) runs begin, one step and
   commit through `Transform_tool::run_scalar_edit()`.

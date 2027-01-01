@@ -3,6 +3,7 @@
 #include "tools/tool.hpp"
 
 #include "app_message.hpp"
+#include "operations/amount_limit.hpp"
 #include "tools/corner_mark.hpp"
 #include "tools/mesh_component_selection.hpp" // Mesh_component_mode
 #include "tools/dot_view.hpp"
@@ -504,6 +505,8 @@ public:
     std::size_t inset_vertices{0};
     std::size_t inset_facets  {0};
     std::size_t rim_facets    {0};
+    float        thickness_used{0.0f}; // below the thickness asked for where the limit stopped it
+    Amount_limit limit         {};     // infinite: none
 };
 
 // What a bevel did (Mesh_component_selection_tool::bevel()).
@@ -515,6 +518,8 @@ public:
     std::size_t boundary_vertices{0};
     std::size_t edge_facets      {0};
     std::size_t vertex_facets    {0};
+    float        amount_used     {0.0f}; // below the amount asked for where the limit stopped it
+    Amount_limit limit           {};     // infinite: none
 };
 
 // Whether an edit of corner normals in place kept the welded corners together.

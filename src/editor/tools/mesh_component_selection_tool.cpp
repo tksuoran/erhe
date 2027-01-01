@@ -3339,6 +3339,18 @@ namespace {
     return glm::vec3{v.x, v.y, v.z};
 }
 
+// Where a drag of the thickness stops: the limit is the thickness the clamp of the commit ends at.
+[[nodiscard]] auto make_inset_limit(const erhe::geometry::operation::Inset_faces_result& result) -> Component_edit_limit
+{
+    return Component_edit_limit{
+        .limit       = result.thickness_limit,
+        .stop        = result.thickness_limit,
+        .cause       = result.limit_cause,
+        .edge_length = result.limit_edge_length,
+        .facet       = result.limit_facet
+    };
+}
+
 } // anonymous namespace
 
 auto Mesh_component_selection_tool::find_inset_target(Mesh_component_target& out_target, std::set<GEO::index_t>& out_facets) const -> bool
@@ -3410,8 +3422,17 @@ auto Mesh_component_selection_tool::perform_inset(
     out_result.inset_facets   = inset_result.inset_facets.size();
     out_result.rim_facets     = inset_result.rim_facets.size();
     out_result.changed        = !inset_result.rim_facets.empty();
+    out_result.thickness_used = inset_result.thickness_used;
+    out_result.limit          = Amount_limit{
+        .name        = "thickness",
+        .asked       = options.thickness,
+        .limit       = inset_result.thickness_limit,
+        .cause       = inset_result.limit_cause,
+        .edge_length = inset_result.limit_edge_length,
+        .facet       = inset_result.limit_facet
+    };
     if (!out_result.changed) {
-        log_selection->info("Inset: the selected region of '{}' has no boundary edges; nothing to inset", mesh->get_name());
+        log_selection->info("Inset: the selected region of '{}' has no boundary edges, or thickness and depth are 0; nothing to inset", mesh->get_name());
         return true;
     }
 
@@ -3455,21 +3476,43 @@ auto Mesh_component_selection_tool::perform_inset(
         out_step.inset_directions      .push_back(to_glm(inset_result.inset_directions[i]));
         out_step.inset_depth_directions.push_back(to_glm(inset_result.depth_directions[i]));
     }
-    // The commit re-runs the inset from the before geometry with the final
-    // thickness and depth, so the committed result equals the numeric form's.
+    // The depth changes the limit where it moves vertices in other directions than one, a region over a fold:
+    // there one inset of thickness 0 per depth, for its report alone.
+    out_step.limit = make_inset_limit(inset_result);
+    const bool is_one_direction = std::all_of(
+        inset_result.depth_directions.begin(), inset_result.depth_directions.end(),
+        [&inset_result](const GEO::vec3f& direction) {
+            const GEO::vec3f& first = inset_result.depth_directions.front();
+            return (direction.x == first.x) && (direction.y == first.y) && (direction.z == first.z);
+        }
+    );
+    if (!is_one_direction) {
+        out_step.limit_at_depth = [before_geometry, facets, options, report = std::make_shared<erhe::geometry::operation::Inset_faces_result>()](const float depth) -> Component_edit_limit {
+            erhe::geometry::operation::Inset_faces_options at_depth = options;
+            at_depth.thickness = 0.0f;
+            at_depth.depth     = depth;
+            at_depth.overlap   = erhe::geometry::operation::Inset_overlap::allow;
+            erhe::geometry::Geometry unused{before_geometry->get_name()};
+            erhe::geometry::operation::inset_faces(*before_geometry, unused, facets, at_depth, report.get());
+            return make_inset_limit(*report);
+        };
+    }
+    // The commit re-runs the inset from the before geometry with the final thickness and depth and
+    // the clamp, so the committed result equals the numeric form's.
     const std::string mesh_name = mesh->get_name();
-    out_step.rebuild = [before_geometry, facets, options, mesh_name](const Scalar_input& input) -> std::shared_ptr<erhe::geometry::Geometry> {
+    out_step.rebuild = [before_geometry, facets, options, mesh_name](const Scalar_input& input) -> Scalar_rebuild {
         erhe::geometry::operation::Inset_faces_options final_options = options;
         final_options.thickness = input.factor;
         final_options.depth     = input.depth;
+        final_options.overlap   = erhe::geometry::operation::Inset_overlap::clamp;
         erhe::geometry::operation::Inset_faces_result result;
-        std::set<GEO::index_t>                        selected;
+        Scalar_rebuild                                made;
         std::string                                   rebuild_error;
-        std::shared_ptr<erhe::geometry::Geometry>     geometry = build_inset_geometry(*before_geometry, facets, final_options, result, selected, rebuild_error);
-        if (!geometry) {
+        made.geometry = build_inset_geometry(*before_geometry, facets, final_options, result, made.facets, rebuild_error);
+        if (!made.geometry) {
             log_selection->warn("Inset on '{}': {}", mesh_name, rebuild_error);
         }
-        return geometry;
+        return made;
     };
     log_selection->info(
         "Inset: '{}' {} facets (thickness {}, depth {}{}{}) -> {} vertices, {} facets, {} rim facets",
@@ -3658,9 +3701,11 @@ void Mesh_component_selection_tool::update_inset_drag()
         return; // nothing changed since the last step
     }
     if (depth_mode != m_inset.depth_mode) {
+        // The thickness goes on from where its limit left it.
+        const Component_edit_state* const edit_state = transform_tool->get_component_edit_state();
         m_inset.depth_mode    = depth_mode;
         m_inset.segment_start = position.value();
-        m_inset.segment_base  = depth_mode ? m_inset.options.depth : m_inset.options.thickness;
+        m_inset.segment_base  = depth_mode ? m_inset.options.depth : (edit_state != nullptr) ? edit_state->value : m_inset.options.thickness;
     }
     m_inset.applied       = true;
     m_inset.last_position = position.value();
@@ -3731,8 +3776,10 @@ auto Mesh_component_selection_tool::inset(
         error = "inset needs a live face selection";
         return false;
     }
+    erhe::geometry::operation::Inset_faces_options clamped = options;
+    clamped.overlap = erhe::geometry::operation::Inset_overlap::clamp;
     Scalar_topology_step step;
-    if (!perform_inset(target, facets, options, step, result, error)) {
+    if (!perform_inset(target, facets, clamped, step, result, error)) {
         return false;
     }
     if (!result.changed) {
@@ -3901,6 +3948,15 @@ auto Mesh_component_selection_tool::perform_bevel(
     out_result.edge_facets       = bevel_result.edge_facets.size();
     out_result.vertex_facets     = bevel_result.vertex_facets.size();
     out_result.changed           = !bevel_result.edge_facets.empty();
+    out_result.amount_used       = bevel_result.amount_used;
+    out_result.limit             = Amount_limit{
+        .name        = "amount",
+        .asked       = options.amount,
+        .limit       = bevel_result.amount_limit,
+        .cause       = bevel_result.limit_cause,
+        .edge_length = bevel_result.limit_edge_length,
+        .facet       = bevel_result.limit_facet
+    };
     if (!out_result.changed) {
         log_selection->info("Bevel: no selected edge of '{}' can be beveled (boundary or non-manifold)", mesh->get_name());
         return true;
@@ -3949,23 +4005,39 @@ auto Mesh_component_selection_tool::perform_bevel(
     for (const GEO::vec3f& direction : bevel_result.boundary_directions) {
         out_step.inset_directions.push_back(bevel_vec3(direction));
     }
+    // Where a drag of the amount stops: the limit is the amount the clamp of the commit ends at.
+    out_step.limit = Component_edit_limit{
+        .limit       = bevel_result.amount_limit,
+        .stop        = bevel_result.amount_limit,
+        .cause       = bevel_result.limit_cause,
+        .edge_length = bevel_result.limit_edge_length,
+        .facet       = bevel_result.limit_facet
+    };
     // The directions are exact for any segments and profile (every new
     // vertex is linear in the amount), so the drag moves the vertices along
     // them. The commit re-runs the bevel from the before geometry with the
-    // final amount, so the committed result (corner attributes included)
-    // equals the numeric form's.
+    // final amount and the clamp, so the committed result (corner attributes
+    // included) equals the numeric form's.
     const std::string mesh_name = mesh->get_name();
-    out_step.rebuild = [before_geometry, edges, options, mesh_name](const Scalar_input& input) -> std::shared_ptr<erhe::geometry::Geometry> {
+    out_step.rebuild = [before_geometry, edges, options, mesh_name](const Scalar_input& input) -> Scalar_rebuild {
         erhe::geometry::operation::Bevel_edges_options final_options = options;
-        final_options.amount = input.factor;
+        final_options.amount  = input.factor;
+        final_options.overlap = erhe::geometry::operation::Bevel_overlap::clamp;
         erhe::geometry::operation::Bevel_edges_result           result;
         erhe::geometry::operation::Geometry_component_selection rebuild_selection;
         std::string                                             rebuild_error;
-        std::shared_ptr<erhe::geometry::Geometry> geometry = build_bevel_geometry(*before_geometry, edges, final_options, result, rebuild_selection, rebuild_error);
-        if (!geometry) {
+        Scalar_rebuild                                          made;
+        made.geometry = build_bevel_geometry(*before_geometry, edges, final_options, result, rebuild_selection, rebuild_error);
+        if (!made.geometry) {
             log_selection->warn("Bevel on '{}': {}", mesh_name, rebuild_error);
+            return made;
         }
-        return geometry;
+        made.vertices = std::move(rebuild_selection.vertices);
+        made.facets   = std::move(rebuild_selection.facets);
+        for (const std::pair<GEO::index_t, GEO::index_t>& edge : rebuild_selection.edges) {
+            made.edges.insert(make_edge_key(edge.first, edge.second));
+        }
+        return made;
     };
     log_selection->info(
         "Bevel: '{}' {} edges (amount {}, {}, loop slide {}, segments {}, profile {}) -> {} vertices, {} facets, {} edge facets, {} vertex facets",
@@ -4271,8 +4343,10 @@ auto Mesh_component_selection_tool::bevel(
         error = "bevel needs a live edge selection (Point mode: selected points with an edge between them)";
         return false;
     }
+    erhe::geometry::operation::Bevel_edges_options clamped = options;
+    clamped.overlap = erhe::geometry::operation::Bevel_overlap::clamp;
     Scalar_topology_step step;
-    if (!perform_bevel(target, edges, options, step, result, error)) {
+    if (!perform_bevel(target, edges, clamped, step, result, error)) {
         return false;
     }
     if (!result.changed) {

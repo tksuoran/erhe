@@ -46,10 +46,13 @@ mesh, the primitive index, the before and after `Mesh_primitive`, the undo
 label and the mode to restore; with it, `Mesh_component_transform` edits only
 that mesh primitive and treats it as an extruded group for commit and cancel.
 For inset and bevel it also carries the vertices the edit moves with their
-thickness (bevel: amount) and depth directions, and a `rebuild` function: commit then re-runs the
-topology step from the before geometry with the final values and commits
-that geometry (every attribute interpolated by the operation, the selection
-entry carried onto it) in place of the edited one.
+thickness (bevel: amount) and depth directions, the limit of the thickness
+(amount) with a way to ask it for another depth, and a `rebuild` function:
+commit then re-runs the topology step from the before geometry with the final
+values and the clamp of the operation, and commits that geometry (every
+attribute interpolated by the operation) with the selection of its remap
+(`Scalar_rebuild`) in place of the edited one. The value stops at the limit
+and tells why (`doc/editor/transform.md` "Limit of a drag").
 
 ## Loop cut
 
@@ -140,21 +143,35 @@ is divided: the rim follows its outline, in individual mode too.
   unit along the camera's right axis, projected; divided by the node's mean
   scale), never below 0. With Ctrl held it drives the depth instead; a Ctrl
   press or release starts a new segment from the value reached, so neither
-  value jumps.
+  value jumps. Thickness and limit are in the units of the mesh, whatever the
+  scale of the node.
+- **Limit.** The thickness stops at `Inset_faces_result::thickness_limit`
+  of the topology step (`doc/erhe/geometry.md` "Inset limit"), where the
+  faces have no room left, and the readout beside the pointer and the status
+  line say why: `Inset 0.5`, `limit 0.5: an edge 1 long is used up`
+  (`doc/editor/transform.md` "Limit of a drag"). The pointer can go on; the
+  value follows it again when it comes back below the limit, or when an
+  option raises the limit. The thickness of a new segment starts from the
+  value shown. Where the depth moves the inset vertices in more than one
+  direction (a region over a fold) it changes the limit: each new depth runs
+  `inset_faces()` once more at thickness 0 for its report (about 85 ms in a
+  Debug build for 3362 of 10086 facets; a flat region asks nothing).
 - **Options.** The mode starts from the library defaults (boundary, even
   offset and interpolate on; relative offset, edge rail, outset and
   individual off). O, I, B, E and R toggle outset, individual, boundary,
   even offset and relative offset; each toggle cancels the running edit
   (the before primitive back) and re-runs the topology step with the new
-  options, keeping the thickness and depth.
+  options, keeping the thickness and depth the pointer asks for: the limit
+  is that of the new step, and the value obeys it at once.
 - **Confirm / cancel.** Enter or a left click commits one
   `Fork_geometry_operation` "Inset": the step's rebuild re-runs the inset
-  from the before geometry with the final thickness and depth, so the
-  result equals the numeric form's. The thickness has no limit here, as the
-  drag keeps the topology: past the room of the faces
-  (`doc/erhe/geometry.md` "Inset limit") the rim crosses itself. The
-  Inset Faces node of the geometry graph limits it
-  (`doc/editor/geometry_nodes.md` "Nodes that change a selection").
+  from the before geometry with the final thickness and depth and
+  `Inset_overlap::clamp`, so the result equals the numeric form's. Below the
+  limit it has the vertices and the shown normals of the drag to the bit. At
+  the limit the clamp welds the vertices that met and drops the facets
+  without area: the places are those of the drag, and the selection is the
+  inset facets that are left, none where a face is used up as a whole. A
+  thickness and depth of 0 (Enter without a move) cancel.
   Escape or a right click cancels: the before primitive and the selection
   come back and nothing is queued.
   Undo and redo decline while the mode runs.
@@ -180,17 +197,22 @@ down.
 ### Numeric form
 
 `Mesh_component_selection_tool::inset(options, result, error)` insets the
-live face selection with the options' thickness and depth and queues one
-`Fork_geometry_operation` "Inset" (D6); a region without boundary edges
-changes nothing (`Inset_result::changed` false, nothing queued). The
+live face selection with the options' thickness and depth and
+`Inset_overlap::clamp`, and queues one `Fork_geometry_operation` "Inset" (D6);
+a region without boundary edges, or a thickness and depth of 0, changes
+nothing (`Inset_result::changed` false, nothing queued). `Inset_result` has the
+thickness used and the limit with its cause (`Amount_limit`). The
 Operations window's "Inset" button (Components section) runs it with the
-window's thickness, depth and option checkboxes. MCP `inset_mesh_faces`
+window's thickness, depth and option checkboxes, and tells a thickness that
+the limit stopped in the status line, in the words of the drag (`Inset 0.5,
+limit 0.5: an edge 1 long is used up`). MCP `inset_mesh_faces`
 (`thickness`, `depth` default 0; `boundary`, `even_offset`, `interpolate`
 default true; `relative_offset`, `edge_rail`, `outset`, `individual`
 default false; schema in `config/editor/mcp_tools.json`) calls it and
 returns the selection plus `changed`, `inset_vertices`, `inset_facets`,
-`rim_facets` and the mesh's vertex, edge and facet counts. It needs face
-mode.
+`rim_facets`, `thickness_used`, `thickness_limit` (null without one),
+`limited`, `limit_cause`, `limit_edge_length`, `limit_facet` and the mesh's
+vertex, edge and facet counts. It needs face mode.
 
 ## Extrude
 
@@ -233,9 +255,10 @@ profile (0 a straight chamfer, 0.5 a quarter circle, 1 the square corner);
 at a vertex with three or more beveled edges the corner is filled by the
 cutoff patch (a centre facet at the profiles' middle samples, triangles and
 quads toward each corner). Blender's adjacent-pattern grid patch (ADJ),
-offset adjustment, vertex bevel and miters remain for M13b; the tool does
-not clamp the amount (`doc/erhe/geometry.md` "Bevel limit") and gives the
-edges between two beveled ones one common vertex (`Bevel_between::one_vertex`).
+offset adjustment, vertex bevel and miters remain for M13b; the tool stops
+the amount at its limit (`doc/erhe/geometry.md` "Bevel limit"), keeps loop
+slide on and gives the edges between two beveled ones one common vertex
+(`Bevel_between::one_vertex`), where the Bevel Edges node has its own defaults.
 An edge inside a flat face that is not selected is no edge for the bevel, so a
 triangulated mesh gets the bevel of the same mesh with whole faces ("Flat
 faces" there). A bevel runs through a vertex in the middle of a crease between
@@ -263,6 +286,11 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   step). The pointer drives the amount: the pointer's
   distance from the press position times the mesh units per pixel at the
   centroid of the new vertices, as for inset.
+- **Limit.** The amount stops at `Bevel_edges_result::amount_limit` of the
+  topology step, with readout and status line as for inset (`Bevel 1`,
+  `limit 1: an edge 2 long is used up`). No amount changes the limit; an
+  option does, and the value obeys the limit of the new step at once (the
+  width of a right angle has 1.41 times the room of its offset).
 - **Options.** The mode starts from the library defaults (offset type
   `offset`, loop slide on, one segment, profile 0.5). W cycles the offset
   type (offset, width), L toggles loop slide, PageUp / PageDown change the
@@ -273,8 +301,11 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   amount.
 - **Confirm / cancel.** Enter or a left click commits one
   `Fork_geometry_operation` "Bevel": the step's rebuild re-runs the bevel
-  from the before geometry with the final amount, so the result equals the
-  numeric form's. Escape or a right click cancels: the before primitive and
+  from the before geometry with the final amount and `Bevel_overlap::clamp`,
+  so the result equals the numeric form's: below the limit the vertices and
+  shown normals of the drag to the bit, at the limit its places with what
+  met welded, and the edge facets that are left selected with their edges
+  and vertices. An amount of 0 cancels. Escape or a right click cancels: the before primitive and
   the selection come back and nothing is queued. Undo and redo decline
   while the mode runs.
 
@@ -300,17 +331,21 @@ mode runs and declines a plain wheel before S, so the camera still zooms.
 ### Numeric form
 
 `Mesh_component_selection_tool::bevel(options, result, error)` bevels the
-live edge (vertex) selection with the options' amount and queues one
-`Fork_geometry_operation` "Bevel" (D6); a selection without a bevelable edge
-changes nothing (`Bevel_result::changed` false, nothing queued). The
-Operations window's "Bevel" button (Components section) runs it with the
-window's amount, offset type, loop slide, segments and profile. MCP
+live edge (vertex) selection with the options' amount and
+`Bevel_overlap::clamp`, and queues one `Fork_geometry_operation` "Bevel" (D6);
+a selection without a bevelable edge changes nothing (`Bevel_result::changed`
+false, nothing queued). `Bevel_result` has the amount used and the limit with
+its cause. The Operations window's "Bevel" button (Components section) runs it
+with the window's amount, offset type, loop slide, segments and profile, and
+tells an amount that the limit stopped in the status line. MCP
 `bevel_mesh_edges` (`amount` default 0, `offset_type` `offset` | `width`
 default `offset`, `loop_slide` default true, `segments` 1 .. 1000 default 1,
 `profile` 0 .. 1 default 0.5; schema in `config/editor/mcp_tools.json`) calls
 it and returns the selection plus `changed`, `beveled_edges`,
-`boundary_vertices`, `edge_facets`, `vertex_facets` and the mesh's vertex,
-edge and facet counts. It needs edge or vertex mode.
+`boundary_vertices`, `edge_facets`, `vertex_facets`, `amount_used`,
+`amount_limit` (null without one), `limited`, `limit_cause`,
+`limit_edge_length`, `limit_facet` and the mesh's vertex, edge and facet
+counts. It needs edge or vertex mode.
 
 ## Knife
 
@@ -453,12 +488,20 @@ the single edge case on an octahedron, and through Ctrl+R in a viewport
 inset through `inset_mesh_faces` on the box (one facet with an inset vertex
 position, two adjacent facets, every facet, individual on two facets, each
 with the selection and one undo step) and through I in a viewport (move +
-Enter, move + Escape, the I and E option keys); bevel through
+Enter, move + Escape, the I and E option keys), and its limit (the top of an
+L of arms 1 and 2 by I and by `inset_mesh_faces`: the stop at 0.5, the weld,
+the wide arm selected; a top of 2 x 1 used up, also under a node scale of -2,
+1, 1; Enter without a move; the limit after O, I, B, E and R and after a depth
+over a fold against that of `inset_mesh_faces`; the commit against the drag
+in vertices and shown normals); bevel through
 `bevel_mesh_edges` on the box (one edge with the edge quad selected at the
 offset, every edge, width on one edge, one edge with three segments, every
 edge with two segments, each with one undo step) and through Ctrl+B in a
 viewport (move + Enter: one "Bevel" entry; W, L, Escape: unchanged, no entry;
-S, two wheel steps, Enter: the three segment strip and one "Bevel" entry); the
+S, two wheel steps, Enter: the three segment strip and one "Bevel" entry), and
+its limit (the uprights of a box of 2 by Ctrl+B and by `bevel_mesh_edges` at
+3: the stop at 1, the weld, the four edge facets selected; the limit after
+segments, profile, width and loop slide; the commit against the drag); the
 knife through
 `knife_cut_mesh` on the box (two edge midpoints across the top face, a
 vertex to vertex diagonal, three points over two faces with and without cut

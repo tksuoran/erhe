@@ -478,10 +478,15 @@ auto Mesh_component_transform::begin_scalar(
     m_has_topology_step = (topology_step != nullptr);
     m_topology_description.clear();
     m_topology_rebuild = {};
+    m_scalar_limit          = Component_edit_limit{};
+    m_scalar_limit_depth    = 0.0f;
+    m_scalar_limit_at_depth = {};
     if (topology_step != nullptr) {
-        m_topology_description = topology_step->description;
-        m_topology_mode_before = topology_step->mode_before;
-        m_topology_rebuild     = topology_step->rebuild;
+        m_topology_description  = topology_step->description;
+        m_topology_mode_before  = topology_step->mode_before;
+        m_topology_rebuild      = topology_step->rebuild;
+        m_scalar_limit          = topology_step->limit;
+        m_scalar_limit_at_depth = topology_step->limit_at_depth;
         for (Group& group : m_groups) {
             group.extruded       = true;
             group.extrude_before = topology_step->before;
@@ -684,14 +689,20 @@ void Mesh_component_transform::commit(App_context& context)
         cancel(context);
         return;
     }
+    // An inset of thickness and depth 0 and a bevel of 0 change nothing.
+    if (m_has_topology_step && m_topology_rebuild && (m_last_scalar_input.factor == 0.0f) && (m_last_scalar_input.depth == 0.0f)) {
+        cancel(context);
+        return;
+    }
     m_active = false;
     const bool scalar = m_scalar;
     m_scalar = false;
     const bool        topology_step        = m_has_topology_step;
     const std::string topology_description = m_topology_description;
     m_has_topology_step = false;
-    const std::function<std::shared_ptr<erhe::geometry::Geometry>(const Scalar_input&)> topology_rebuild = std::move(m_topology_rebuild);
-    m_topology_rebuild = {};
+    const std::function<Scalar_rebuild(const Scalar_input&)> topology_rebuild = std::move(m_topology_rebuild);
+    m_topology_rebuild      = {};
+    m_scalar_limit_at_depth = {};
 
     // Release the optimization holds begin() took (transferred by fork /
     // extrude), one per group, before the commit operations run - their
@@ -721,23 +732,16 @@ void Mesh_component_transform::commit(App_context& context)
             continue;
         }
 
-        // A topology step with a rebuild (inset, bevel): the step re-run with the
-        // final values replaces the edited geometry, and the selection entry
-        // follows it.
+        // A topology step with a rebuild (inset, bevel): the step re-run with the final values and
+        // its clamp replaces the edited geometry, and the selection is what its remap leaves.
         bool rebuilt = false;
         if (group.extruded && topology_step && topology_rebuild) {
-            const std::shared_ptr<erhe::geometry::Geometry> rebuilt_geometry = topology_rebuild(m_last_scalar_input);
-            if (rebuilt_geometry) {
-                Mesh_component_selection* selection = context.mesh_component_selection;
-                if (selection != nullptr) {
-                    // Created first: find_or_create_entry() may reallocate the entries.
-                    Mesh_component_entry&       rebuilt_entry = selection->find_or_create_entry(mesh, group.primitive_index, rebuilt_geometry);
-                    const Mesh_component_entry* edited        = selection->find_entry(mesh, group.primitive_index, group.geometry);
-                    if (edited != nullptr) {
-                        rebuilt_entry.copy_components(*edited);
-                    }
+            const Scalar_rebuild made = topology_rebuild(m_last_scalar_input);
+            if (made.geometry) {
+                if (context.mesh_component_selection != nullptr) {
+                    context.mesh_component_selection->set_after_operation(mesh, group.primitive_index, made.geometry, made.vertices, made.facets, made.edges);
                 }
-                group.geometry = rebuilt_geometry;
+                group.geometry = made.geometry;
                 rebuilt        = true;
             } else {
                 log_trs_tool->warn("{}: the rebuild failed; committing the edited geometry", topology_description);
@@ -934,6 +938,27 @@ void Mesh_component_transform::write_frames(Geometry_edit& edit, const erhe::geo
 void Mesh_component_transform::write_frames_to(const Geometry_edit& edit, erhe::geometry::Mesh_attributes& attributes, const erhe::geometry::Frame_carry_state state) const
 {
     edit.frames.write(attributes, state);
+    // Inset and bevel: the facets at a new vertex start without area, so nothing turns the frames of its
+    // corners and of the vertex; they keep those of the operation (doc/editor/transform.md "Scalar edits").
+    if (m_scalar && m_has_topology_step && m_topology_rebuild && (state == erhe::geometry::Frame_carry_state::after)) {
+        const auto keep = [](const erhe::geometry::Frame_carry::Element& element, erhe::geometry::Attribute_present<GEO::vec3f>& normal, erhe::geometry::Attribute_present<GEO::vec4f>& tangent, erhe::geometry::Attribute_present<GEO::vec3f>& bitangent) {
+            if (element.before.normal.has_value()) {
+                normal.set(element.index, element.before.normal.value());
+            }
+            if (element.before.tangent.has_value()) {
+                tangent.set(element.index, element.before.tangent.value());
+            }
+            if (element.before.bitangent.has_value()) {
+                bitangent.set(element.index, element.before.bitangent.value());
+            }
+        };
+        for (const erhe::geometry::Frame_carry::Element& element : edit.frames.get_corners()) {
+            keep(element, attributes.corner_normal, attributes.corner_tangent, attributes.corner_bitangent);
+        }
+        for (const erhe::geometry::Frame_carry::Vertex_element& element : edit.frames.get_vertices()) {
+            keep(element, attributes.vertex_normal, attributes.vertex_tangent, attributes.vertex_bitangent);
+        }
+    }
     // Extrude cut the selected faces off the vertices around them: a turned vertex normal
     // would keep the cut-off faces' share, so the vertices take the smooth normal.
     if (m_extrude && edit.is_extruded && (state == erhe::geometry::Frame_carry_state::after)) {
@@ -1151,15 +1176,53 @@ auto Mesh_component_transform::limit_normal_extrude(const float amount) -> float
         m_edit_state.mesh_name = mesh ? mesh->get_name() : std::string{};
         describe(m_edit_state, (m_groups.size() > 1) ? (" of " + m_edit_state.mesh_name) : std::string{});
     }
-    m_edit_state.status_text.clear();
-    fmt::format_to(std::back_inserter(m_edit_state.status_text), "{} {:.4g}", m_edit_state.label, m_edit_state.value);
-    if (!m_edit_state.limit_text.empty()) {
-        fmt::format_to(std::back_inserter(m_edit_state.status_text), ", {}", m_edit_state.limit_text);
-    }
-    if (!m_edit_state.turned_walls_text.empty()) {
-        fmt::format_to(std::back_inserter(m_edit_state.status_text), ". {}", m_edit_state.turned_walls_text);
-    }
+    m_edit_state.depth = 0.0f;
+    describe_status(m_edit_state);
     return taken;
+}
+
+void Mesh_component_transform::limit_scalar(Scalar_input& input)
+{
+    bool is_told = m_has_edit_state;
+    if (m_scalar_limit_at_depth && (input.depth != m_scalar_limit_depth)) {
+        m_scalar_limit       = m_scalar_limit_at_depth(input.depth);
+        m_scalar_limit_depth = input.depth;
+        is_told              = false;
+    }
+    const bool is_stopped = !(input.factor < m_scalar_limit.stop);
+    if (is_stopped) {
+        input.factor = m_scalar_limit.stop;
+    }
+    m_has_edit_state        = true;
+    m_edit_state_group      = 0;
+    m_edit_state_below      = false;
+    m_edit_state.kind       = c_str(m_scalar_kind);
+    m_edit_state.label      = (m_scalar_kind == Scalar_edit_kind::inset) ? "Inset" : "Bevel";
+    m_edit_state.value      = input.factor;
+    m_edit_state.depth      = input.depth;
+    m_edit_state.is_stopped = is_stopped;
+    if (!is_told) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = m_groups.empty() ? std::shared_ptr<erhe::scene::Mesh>{} : m_groups.front().mesh.lock();
+        m_edit_state.limit     = m_scalar_limit;
+        m_edit_state.mesh_name = mesh ? mesh->get_name() : std::string{};
+        describe(m_edit_state, std::string{});
+    }
+    describe_status(m_edit_state);
+}
+
+void describe_status(Component_edit_state& state)
+{
+    state.status_text.clear();
+    fmt::format_to(std::back_inserter(state.status_text), "{} {:.4g}", state.label, state.value);
+    if (state.depth != 0.0f) {
+        fmt::format_to(std::back_inserter(state.status_text), ", depth {:.4g}", state.depth);
+    }
+    if (!state.limit_text.empty()) {
+        fmt::format_to(std::back_inserter(state.status_text), ", {}", state.limit_text);
+    }
+    if (!state.turned_walls_text.empty()) {
+        fmt::format_to(std::back_inserter(state.status_text), ". {}", state.turned_walls_text);
+    }
 }
 
 void describe(Component_edit_state& state, const std::string& of_what)
@@ -2102,7 +2165,8 @@ void Mesh_component_transform::apply_scalar(App_context& context, const Scalar_i
     }
     m_last_scalar_input = input;
     if ((m_scalar_kind == Scalar_edit_kind::inset) || (m_scalar_kind == Scalar_edit_kind::bevel)) {
-        apply_inset(context, input);
+        limit_scalar(m_last_scalar_input);
+        apply_inset(context, m_last_scalar_input);
         return;
     }
     const bool edge_slide = (m_scalar_kind == Scalar_edit_kind::edge_slide);
@@ -2219,7 +2283,8 @@ void Mesh_component_transform::apply_inset(App_context& context, const Scalar_in
             // Mesh-local; the exact start position when nothing moves.
             glm::vec3 local_after = group.before_local[i];
             if (moved) {
-                local_after += (input.factor * m_inset_directions[slide_index]) + (input.depth * m_inset_depth_directions[slide_index]);
+                // The order of inset_faces() and bevel_edges(), so that the place is theirs to the bit.
+                local_after = (local_after + (input.factor * m_inset_directions[slide_index])) + (input.depth * m_inset_depth_directions[slide_index]);
             }
             write_vertex(*group.geometry.get(), group.vertices[i], local_after);
         }
@@ -2235,8 +2300,9 @@ void Mesh_component_transform::cancel(App_context& context)
     m_active = false;
     m_scalar = false;
     const bool topology_step = m_has_topology_step;
-    m_has_topology_step = false;
-    m_topology_rebuild  = {};
+    m_has_topology_step     = false;
+    m_topology_rebuild      = {};
+    m_scalar_limit_at_depth = {};
 
     revert_live_writes(context);
     // An edit that ran on a copy never wrote the before primitive's vertices; with it back,

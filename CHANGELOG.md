@@ -72,6 +72,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   colours of that edge, and the tag `side` in a mesh with tags; a crease on an extruded edge goes along with it and stays on the edge left
   behind, and the new vertices keep the colours and bone weights of the ones they come from. An extrude dragged back to its start and released
   leaves the mesh as it was, with no undo entry.
+- **Inset** (I) and **Bevel** (Ctrl+B) stop where the faces have no room left and say why beside the pointer and in the status line
+  (`Inset 0.5`, `limit 0.5: an edge 1 long is used up`). The release gives what the drag showed, with the vertices that met joined and the
+  faces without area gone, and selects what is left of the inset faces or of the bevel. The normals no longer change at the release.
+  Enter without a move changes nothing. The **Inset** and **Bevel** buttons stop at the same limit and tell it in the status line.
 - **Extrude (Group Normal)** on faces is the **Extrude Faces** node in its mode region: every face keeps the distance, also over an edge
   (top and one side of a box both move by the distance; before, each by 0.71 of it). The drag stops where the faces have no room left or
   a face sunk into the solid gets to its far side, and the gizmo stops with it; the readout under the travel and the status line say why

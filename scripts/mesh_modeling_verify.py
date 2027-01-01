@@ -1588,10 +1588,302 @@ def run_inset(e):
         expect("I, I, E, Escape: no undo entry", undo_count(e), before_undo)
 
     e.call("clear_mesh_component_selection")
-    e.call("set_mesh_component_mode", {"mode": "object"})
     e.call("set_node_transform", {"scene_name": e.scene, "node_name": BOX,
                                   "translation": [0.0, 1.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
     e.advance(2)
+    run_inset_limit(e)
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
+UNEVEN_L = "mm_uneven_l"
+FLAT_2X1 = "mm_2x1"
+THIN_PRISM = "mm_thin"
+INSET_LIMIT_IMAGE = os.path.join("logs", "mesh_modeling_inset_limit.png")
+BEVEL_LIMIT_IMAGE = os.path.join("logs", "mesh_modeling_bevel_limit.png")
+
+
+def scene_has(e, node_name):
+    return any(node["name"] == node_name for node in e.call("get_scene_nodes", {"scene_name": e.scene})["nodes"])
+
+
+def ensure_prism(e, node_name, rows, pieces, translation):
+    """The outline of rows in the plane of x and y, from z = -1 to 1: the output of a geometry graph. Returns the facets
+    of the cap that looks along +z."""
+    if not scene_has(e, node_name):
+        e.call("create_graph_mesh", {"name": node_name + "_graph", "scene_name": e.scene})
+        outline = graph_node(e, "formula_profile", {"rows": rows})
+        extrusion = graph_node(e, "extrusion", {"back": -1.0, "front": 1.0, "pieces": pieces, "piece_count": 1})
+        mesh = graph_node(e, "part_to_geometry")
+        output = graph_node(e, "output")
+        graph_link(e, outline, extrusion, 1)
+        graph_link(e, extrusion, mesh, 0)
+        graph_link(e, mesh, output, 0)
+        bind_graph_mesh(e, node_name, node_name + "_graph", translation)
+    return [facet for facet, normal in enumerate(facet_normals(e, node_name)) if normal[2] > 0.9]
+
+
+def facet_normals(e, node_name):
+    """The unit normal of every facet, from the places of its vertices."""
+    vertex_count, _, facet_count = geometry_counts(e, node_name)
+    p = vertex_positions(e, node_name, range(vertex_count))
+    normals = []
+    for facet in elements_of(e, node_name, "facet", range(facet_count)):
+        q = [p[v] for v in facet["vertices"]]
+        normal = [sum((q[i][(a + 1) % 3] - q[(i + 1) % len(q)][(a + 1) % 3]) * (q[i][(a + 2) % 3] + q[(i + 1) % len(q)][(a + 2) % 3]) for i in range(len(q))) for a in range(3)]
+        normals.append(normalize3(normal))
+    return normals
+
+
+def unique_places(e, node_name):
+    """The places of the vertices, each once."""
+    return sorted({tuple(round(c, 4) for c in q) for q in vertex_positions(e, node_name, range(geometry_counts(e, node_name)[0])).values()})
+
+
+def limit_of(reply, key):
+    return None if reply.get(key) is None else round(reply[key], 5)
+
+
+def hold_control(e, pressed):
+    e.call("inject_input_events", {"events": [
+        {"type": "key", "keycode": "left_control", "pressed": pressed, "modifiers": ["ctrl"] if pressed else [], "frame": 0}]})
+    e.advance(3)
+
+
+def pointer_to(e, x, y):
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
+    e.advance(3)
+
+
+def run_inset_limit(e):
+    """The inset stops at the limit of inset_faces() and commits with its clamp (doc/editor/transform.md "Limit of a
+    drag", doc/editor/mesh_modeling.md "Inset")."""
+    top = ensure_prism(e, UNEVEN_L, ["0; 0", "3; 0", "3; 2", "1; 2", "1; 3", "0; 3"], [["0", "1", "2", "3"], ["0", "3", "4", "5"]], [0.0, -380.0, 0.0])
+    flat = ensure_prism(e, FLAT_2X1, ["0; 0", "2; 0", "2; 1", "0; 1"], [["0", "1", "2", "3"]], [0.0, -400.0, 0.0])
+    e.call("set_mesh_component_mode", {"mode": "face"})
+
+    def numeric(node_name, facets, **kwargs):
+        select_on(e, node_name, mode="face", facets=facets)
+        reply = e.call("inset_mesh_faces", kwargs)
+        wait_idle(e)
+        return reply
+
+    def start(node_name, facets, distance=9.0):
+        viewport = place_in_front_of_camera(e, node_name, distance)
+        x, y = left_of_centre(viewport)
+        pointer_to(e, x, y)
+        select_on(e, node_name, mode="face", facets=facets)
+        before = undo_count(e)
+        e.key("i", [])
+        return x, y, min(300.0, viewport["width"] * 0.4), before
+
+    def put_back(node_name, translation):
+        e.call("set_node_transform", {"scene_name": e.scene, "node_name": node_name, "translation": translation, "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
+        e.advance(2)
+
+    # I1. The top of an L of arms 1 and 2: the thin arm is used up at 0.5, the wide one is left.
+    label = "inset at its limit, I"
+    base = geometry_counts(e, UNEVEN_L)
+    x, y, far, before = start(UNEVEN_L, top)
+    expect(f"{label}: at the start the value is 0 and the limit is told",
+           [(edit["kind"], edit["value"], round(edit["limit"], 5), edit["cause"], edit["edge_length"], edit["stopped"]) for edit in [component_edit(e)]],
+           [("inset", 0.0, 0.5, "edge", 1.0, False)])
+    pointer_to(e, x + 10.0, y)
+    edit = component_edit(e)
+    check_true(f"{label}: below the limit the value follows the pointer", (0.0 < edit["value"] < 0.5) and not edit["stopped"], str(edit))
+    pointer_to(e, x + far, y)
+    edit = component_edit(e)
+    check_true(f"{label}: moved far, the value stops at 0.5", edit["stopped"] and (edit["value"] == edit["limit"] == edit["stop"]) and near([edit["value"]], [0.5], 1e-6)
+               and (edit["text"] == "Inset 0.5, limit 0.5: an edge 1 long is used up"), str(edit))
+    e.advance(2)
+    e.call("capture_screenshot", {"path": os.path.join(run_extrude_along_normals.cwd, INSET_LIMIT_IMAGE)})
+    held = unique_places(e, UNEVEN_L)
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}: no component_edit after the commit", component_edit(e), None)
+    committed = geometry_counts(e, UNEVEN_L)
+    expect(f"{label}: the commit has the places of the drag", unique_places(e, UNEVEN_L), held)
+    check_true(f"{label}: the commit welded what met", (committed[0] == len(held)) and is_closed(e, UNEVEN_L), f"{committed}, {len(held)} places")
+    stack = e.call("get_undo_redo_stack")["undo"]
+    expect(f"{label}: one undo entry Inset", (len(stack), stack[-1]["description"]), (before + 1, "Inset"))
+    selected = live_entry(e, UNEVEN_L + " Mesh")["facets"]
+    p = vertex_positions(e, UNEVEN_L, range(committed[0]))
+    corners = [p[v] for facet in elements_of(e, UNEVEN_L, "facet", selected) for v in facet["vertices"]]
+    check_true(f"{label}: the wide arm is selected", (len(selected) > 0) and (len(corners) > 0)
+               and near([min(q[0] for q in corners), max(q[0] for q in corners), min(q[1] for q in corners), max(q[1] for q in corners)], [0.5, 2.5, 0.5, 1.5], 1e-5)
+               and all(near([q[2]], [1.0], 1e-5) for q in corners), f"{selected}: {corners}")
+    e.call("undo")
+    wait_idle(e)
+    expect(f"{label}: undo -> the L and its selection", (geometry_counts(e, UNEVEN_L), live_entry(e, UNEVEN_L + " Mesh")["facets"]), (base, sorted(top)))
+    e.call("redo")
+    wait_idle(e)
+    expect(f"{label}: redo -> the inset and its selection", (geometry_counts(e, UNEVEN_L), live_entry(e, UNEVEN_L + " Mesh")["facets"]), (committed, selected))
+    e.call("undo")
+    wait_idle(e)
+
+    label = "inset at its limit, inset_mesh_faces"
+    before = undo_count(e)
+    reply = numeric(UNEVEN_L, top, thickness=2.0)
+    expect(f"{label}: the reply tells the thickness used, the limit and its cause",
+           (limit_of(reply, "thickness_used"), limit_of(reply, "thickness_limit"), reply.get("limited"), reply.get("limit_cause"), reply.get("limit_edge_length")), (0.5, 0.5, True, "edge", 1.0))
+    expect(f"{label}: the thickness used is the value at which the drag stopped", reply.get("thickness_used"), edit["value"])
+    expect(f"{label}: the mesh of the drag", (geometry_counts(e, UNEVEN_L), unique_places(e, UNEVEN_L), live_entry(e, UNEVEN_L + " Mesh")["facets"]), (committed, held, selected))
+    check_true(f"{label}: closed, one undo entry", is_closed(e, UNEVEN_L) and (undo_count(e) == before + 1), "")
+    undo_and_check(e, label, UNEVEN_L, base)
+    reply = numeric(UNEVEN_L, top, thickness=0.2)
+    expect(f"{label}: below the limit nothing is limited", (limit_of(reply, "thickness_used"), limit_of(reply, "thickness_limit"), reply.get("limited")), (0.2, 0.5, False))
+    undo_and_check(e, f"{label}, 0.2", UNEVEN_L, base)
+    reply = numeric(UNEVEN_L, top, thickness=0.0)
+    expect(f"{label}: thickness and depth 0 change nothing", (reply.get("changed"), geometry_counts(e, UNEVEN_L), undo_count(e)), (False, base, before))
+
+    # I4. The option keys: each reads the limit of its options, and the value obeys it at once.
+    label = "inset option keys"
+    names = {"o": "outset", "i": "individual", "b": "boundary", "e": "even_offset", "r": "relative_offset"}
+    options = {"outset": False, "individual": False, "boundary": True, "even_offset": True, "relative_offset": False}
+    side = next(facet for facet, normal in enumerate(facet_normals(e, UNEVEN_L)) if normal[1] < -0.9)
+    taken = top + [side]
+    limits = []
+    for key in "oiber":
+        options[names[key]] = not options[names[key]]
+        reply = numeric(UNEVEN_L, taken, thickness=0.01, **options)
+        limits.append(limit_of(reply, "thickness_limit"))
+        if reply.get("changed"):
+            undo_and_check(e, f"{label}, numeric {key}", UNEVEN_L, base)
+    x, y, far, before = start(UNEVEN_L, taken)
+    pointer_to(e, x + far, y)
+    shown = []
+    for key in "oiber":
+        e.key(key, [])
+        edit = component_edit(e)
+        shown.append(limit_of(edit, "limit"))
+        check_true(f"{label}: after {key.upper()} the value is at the limit or where the pointer asks",
+                   (edit["stopped"] and (edit["value"] == edit["limit"])) if edit["stopped"] else ((edit["limit"] is None) or (edit["value"] < edit["limit"])), str(edit))
+    expect(f"{label}: the limit after O, I, B, E, R is that of inset_mesh_faces with the same options", shown, limits)
+    check_true(f"{label}: the options change the limit", len(set(limits)) > 1, str(limits))
+    e.key("escape", [])
+    wait_idle(e)
+    expect(f"{label}: Escape -> the L, its selection, no undo entry", (geometry_counts(e, UNEVEN_L), live_entry(e, UNEVEN_L + " Mesh")["facets"], undo_count(e)), (base, sorted(taken), before))
+
+    # An option that raises the limit gives the value back to the pointer: O (outset) and back.
+    label = "inset, a limit that an option raises"
+    x, y, far, before = start(UNEVEN_L, top)
+    pointer_to(e, x + far, y)
+    stopped = component_edit(e)
+    e.key("o", [])
+    outset = component_edit(e)
+    e.key("o", [])
+    again = component_edit(e)
+    check_true(f"{label}: stopped at 0.5, then what the pointer asks, then 0.5 again",
+               stopped["stopped"] and near([stopped["value"]], [0.5], 1e-6) and (outset["value"] > 0.6) and not outset["stopped"]
+               and again["stopped"] and (again["value"] == stopped["value"]), f"{stopped} / {outset} / {again}")
+    e.key("escape", [])
+    wait_idle(e)
+    put_back(UNEVEN_L, [0.0, -380.0, 0.0])
+
+    # I2. A top of 2 x 1 is used up as a whole: nothing is left to select.
+    label = "inset of a face that is used up"
+    base = geometry_counts(e, FLAT_2X1)
+    x, y, far, before = start(FLAT_2X1, flat)
+    pointer_to(e, x + far, y)
+    edit = component_edit(e)
+    check_true(f"{label}: the value stops at 0.5", edit["stopped"] and near([edit["value"]], [0.5], 1e-6), str(edit))
+    held = unique_places(e, FLAT_2X1)
+    e.key("enter", [])
+    wait_idle(e)
+    committed = geometry_counts(e, FLAT_2X1)
+    expect(f"{label}: the commit has the places of the drag, each once", (unique_places(e, FLAT_2X1), committed[0]), (held, len(held)))
+    check_true(f"{label}: closed, no facet selected, one undo entry",
+               is_closed(e, FLAT_2X1) and (live_entry(e, FLAT_2X1 + " Mesh")["facets"] == []) and (undo_count(e) == before + 1), str(live_entry(e, FLAT_2X1 + " Mesh")))
+    e.call("undo")
+    wait_idle(e)
+    expect(f"{label}: undo -> the prism and its selection", (geometry_counts(e, FLAT_2X1), live_entry(e, FLAT_2X1 + " Mesh")["facets"]), (base, sorted(flat)))
+    reply = numeric(FLAT_2X1, flat, thickness=2.0)
+    expect(f"{label}: inset_mesh_faces leaves the same mesh and no inset facet",
+           (reply.get("thickness_used"), reply.get("inset_facets"), geometry_counts(e, FLAT_2X1), live_entry(e, FLAT_2X1 + " Mesh")["facets"]), (edit["value"], 0, committed, []))
+    undo_and_check(e, label, FLAT_2X1, base)
+
+    # A node scale that is not uniform and mirrors: value and limit are in the units of the mesh.
+    label = "inset under a node scale of -2, 1, 1"
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": FLAT_2X1, "scale": [-2.0, 1.0, 1.0]})
+    e.advance(2)
+    x, y, far, before = start(FLAT_2X1, flat)
+    pointer_to(e, x + far, y)
+    scaled = component_edit(e)
+    check_true(f"{label}: the value stops at 0.5", scaled["stopped"] and (scaled["value"] == edit["value"]) and (scaled["limit"] == edit["limit"]), str(scaled))
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}: the commit is that of the node without a scale", (geometry_counts(e, FLAT_2X1), unique_places(e, FLAT_2X1), undo_count(e)), (committed, held, before + 1))
+    undo_and_check(e, label, FLAT_2X1, base)
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": FLAT_2X1, "scale": [1.0, 1.0, 1.0]})
+    e.advance(2)
+
+    # The Inset button of the Operations window (thickness 0.1) on a top of 2 x 0.1 tells the limit in the status line.
+    label = "Inset button at its limit"
+    thin = ensure_prism(e, THIN_PRISM, ["0; 0", "2; 0", "2; 0.1", "0; 0.1"], [["0", "1", "2", "3"]], [0.0, -440.0, 0.0])
+    thin_base = geometry_counts(e, THIN_PRISM)
+    select_on(e, THIN_PRISM, mode="face", facets=thin)
+    before = undo_count(e)
+    e.call("imgui_click", {"window": "Operations", "label": "Inset"})
+    wait_idle(e)
+    expect(f"{label}: the status line tells the thickness used and why", e.call("get_async_status").get("refusal_notice"), "Inset 0.05, limit 0.05: an edge 0.1 long is used up")
+    check_true(f"{label}: one undo entry, closed", (undo_count(e) == before + 1) and is_closed(e, THIN_PRISM), "")
+    undo_and_check(e, label, THIN_PRISM, thin_base)
+    hover_viewport(e)
+
+    # I3. Enter without a move: nothing to commit.
+    label = "inset, Enter without a move"
+    x, y, far, before = start(FLAT_2X1, flat)
+    check_true(f"{label}: the topology is in place", geometry_counts(e, FLAT_2X1) != base, "")
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}: the prism, its selection, no undo entry", (geometry_counts(e, FLAT_2X1), live_entry(e, FLAT_2X1 + " Mesh")["facets"], undo_count(e)), (base, sorted(flat), before))
+    x, y, far, before = start(FLAT_2X1, flat)
+    pointer_to(e, x + 10.0, y)
+    pointer_to(e, x, y)
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}, moved out and back: no undo entry", (geometry_counts(e, FLAT_2X1), undo_count(e)), (base, before))
+    # I5. The cap and the long side with a depth: the depth moves the fold into the cap, and the limit is read again.
+    label = "inset with a depth over a fold"
+    side = next(facet for facet, normal in enumerate(facet_normals(e, FLAT_2X1)) if normal[1] < -0.9)
+    taken = flat + [side]
+    x, y, far, before = start(FLAT_2X1, taken)
+    pointer_to(e, x + 40.0, y)
+    flat_limit = component_edit(e)
+    hold_control(e, True)
+    pointer_to(e, x + 10.0, y)
+    deep = component_edit(e)
+    check_true(f"{label}: Ctrl moves the depth and keeps the thickness", (deep["depth"] < 0.0) and (deep["value"] == flat_limit["value"]) and (flat_limit["depth"] == 0.0), f"{flat_limit} / {deep}")
+    check_true(f"{label}: the depth changes the limit", near([flat_limit["limit"]], [1.0], 1e-5) and (deep["limit"] < 0.99), f"{flat_limit['limit']} / {deep['limit']}")
+    hold_control(e, False)
+    held = vertex_positions(e, FLAT_2X1, range(geometry_counts(e, FLAT_2X1)[0]))
+    held_normals = shown_normals(e, FLAT_2X1)
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}: below the limit one undo entry", undo_count(e), before + 1)
+    check_true(f"{label}: below the limit the commit has the vertices of the drag to the bit", vertex_positions(e, FLAT_2X1, range(geometry_counts(e, FLAT_2X1)[0])) == held, "")
+    differing = differing_normals(held_normals, shown_normals(e, FLAT_2X1))
+    check_true(f"{label}: below the limit the commit shows the normals of the drag", differing == "", differing)
+    undo_and_check(e, f"{label}, below the limit", FLAT_2X1, base)
+    x, y, far, before = start(FLAT_2X1, taken)
+    pointer_to(e, x + 40.0, y)
+    hold_control(e, True)
+    pointer_to(e, x + 10.0, y)
+    check_true(f"{label}: the same pointer moves give the same values", component_edit(e) == deep, f"{component_edit(e)} / {deep}")
+    hold_control(e, False)
+    pointer_to(e, x + far, y)
+    stopped = component_edit(e)
+    check_true(f"{label}: without Ctrl the thickness goes on and stops at the limit of the depth",
+               stopped["stopped"] and (stopped["value"] == stopped["limit"] == deep["limit"]) and (stopped["depth"] == deep["depth"]), str(stopped))
+    held = unique_places(e, FLAT_2X1)
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}: the commit has the places of the drag, and one undo entry", (unique_places(e, FLAT_2X1), undo_count(e)), (held, before + 1))
+    undo_and_check(e, label, FLAT_2X1, base)
+    reply = numeric(FLAT_2X1, taken, thickness=0.01, depth=deep["depth"])
+    expect(f"{label}: the limit at the depth is that of inset_mesh_faces at that depth", deep["limit"], reply.get("thickness_limit"))
+    undo_and_check(e, f"{label}, numeric", FLAT_2X1, base)
+    put_back(FLAT_2X1, [0.0, -400.0, 0.0])
 
 
 def distance_to_line(p, a, b):
@@ -1766,9 +2058,157 @@ def run_bevel(e):
     undo_and_check(e, "Ctrl+B, S, wheel x2, Enter", BOX, base)
 
     e.call("clear_mesh_component_selection")
-    e.call("set_mesh_component_mode", {"mode": "object"})
     e.call("set_node_transform", {"scene_name": e.scene, "node_name": BOX,
                                   "translation": [0.0, 1.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
+    e.advance(2)
+    run_bevel_limit(e)
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
+BEVEL_BOX = "mm_bevel_box"
+
+
+def run_bevel_limit(e):
+    """The bevel stops at the limit of bevel_edges() and commits with its clamp (doc/editor/transform.md "Limit of a
+    drag", doc/editor/mesh_modeling.md "Bevel")."""
+    if not scene_has(e, BEVEL_BOX):
+        e.call("create_graph_mesh", {"name": BEVEL_BOX + "_graph", "scene_name": e.scene})
+        box = graph_node(e, "mesh_box", {"size": [2.0, 2.0, 2.0], "subdivisions": [0, 0, 0]})
+        output = graph_node(e, "output")
+        graph_link(e, box, output, 0)
+        bind_graph_mesh(e, BEVEL_BOX, BEVEL_BOX + "_graph", [0.0, -420.0, 0.0])
+    base = geometry_counts(e, BEVEL_BOX)
+    p = vertex_positions(e, BEVEL_BOX, range(base[0]))
+    uprights = [edge["vertices"] for edge in elements_of(e, BEVEL_BOX, "edge", range(base[1]))
+                if near([p[edge["vertices"][0]][0], p[edge["vertices"][0]][2]], [p[edge["vertices"][1]][0], p[edge["vertices"][1]][2]])]
+    expect("bevel at its limit: the box has four uprights", (base, len(uprights)), ((8, 12, 6), 4))
+    e.call("set_mesh_component_mode", {"mode": "edge"})
+
+    def numeric(**kwargs):
+        select_on(e, BEVEL_BOX, mode="edge", edges=uprights)
+        reply = e.call("bevel_mesh_edges", kwargs)
+        wait_idle(e)
+        return reply
+
+    def start():
+        viewport = place_in_front_of_camera(e, BEVEL_BOX, 9.0)
+        x, y = left_of_centre(viewport)
+        pointer_to(e, x, y)
+        select_on(e, BEVEL_BOX, mode="edge", edges=uprights)
+        before = undo_count(e)
+        e.key("b", ["ctrl"])
+        return x, y, min(300.0, viewport["width"] * 0.4), before
+
+    def selected_are_edge_facets(label, count):
+        entry = live_entry(e, BEVEL_BOX + " Mesh")
+        q = vertex_positions(e, BEVEL_BOX, range(geometry_counts(e, BEVEL_BOX)[0]))
+        facets = elements_of(e, BEVEL_BOX, "facet", entry["facets"])
+        # An edge facet of an upright at the limit runs from the middle of one side to the middle of the next.
+        check_true(f"{label}: the selected facets are the {count} edge facets left", (len(facets) == count)
+                   and all((len(facet["vertices"]) == 4) and all(near([min(abs(q[v][0]), abs(q[v][2])), max(abs(q[v][0]), abs(q[v][2]))], [0.0, 1.0], 1e-5) for v in facet["vertices"]) for facet in facets),
+                   f"{entry['facets']}: {[[q[v] for v in facet['vertices']] for facet in facets]}")
+
+    # B1. The uprights of a box of 2: at 1 the sides between them are used up.
+    label = "bevel at its limit, Ctrl+B"
+    x, y, far, before = start()
+    expect(f"{label}: at the start the value is 0 and the limit is told",
+           [(edit["kind"], edit["value"], round(edit["limit"], 5), edit["cause"], edit["edge_length"], edit["stopped"]) for edit in [component_edit(e)]],
+           [("bevel", 0.0, 1.0, "edge", 2.0, False)])
+    pointer_to(e, x + 10.0, y)
+    edit = component_edit(e)
+    check_true(f"{label}: below the limit the value follows the pointer", (0.0 < edit["value"] < 1.0) and not edit["stopped"], str(edit))
+    pointer_to(e, x + far, y)
+    edit = component_edit(e)
+    check_true(f"{label}: moved far, the value stops at 1", edit["stopped"] and (edit["value"] == edit["limit"] == edit["stop"]) and near([edit["value"]], [1.0], 1e-6)
+               and (edit["text"] == "Bevel 1, limit 1: an edge 2 long is used up"), str(edit))
+    e.advance(2)
+    e.call("capture_screenshot", {"path": os.path.join(run_extrude_along_normals.cwd, BEVEL_LIMIT_IMAGE)})
+    held = unique_places(e, BEVEL_BOX)
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}: no component_edit after the commit", component_edit(e), None)
+    committed = geometry_counts(e, BEVEL_BOX)
+    expect(f"{label}: the commit has the places of the drag", unique_places(e, BEVEL_BOX), held)
+    check_true(f"{label}: the commit welded what met", (committed[0] == len(held)) and is_closed(e, BEVEL_BOX), f"{committed}, {len(held)} places")
+    stack = e.call("get_undo_redo_stack")["undo"]
+    expect(f"{label}: one undo entry Bevel", (len(stack), stack[-1]["description"]), (before + 1, "Bevel"))
+    selected_are_edge_facets(label, 4)
+    selected = live_entry(e, BEVEL_BOX + " Mesh")
+    e.call("undo")
+    wait_idle(e)
+    expect(f"{label}: undo -> the box and its selection", (geometry_counts(e, BEVEL_BOX), sorted(sorted(edge) for edge in live_entry(e, BEVEL_BOX + " Mesh")["edges"])), (base, sorted(sorted(edge) for edge in uprights)))
+    e.call("redo")
+    wait_idle(e)
+    expect(f"{label}: redo -> the bevel and its selection", (geometry_counts(e, BEVEL_BOX), live_entry(e, BEVEL_BOX + " Mesh")), (committed, selected))
+    e.call("undo")
+    wait_idle(e)
+
+    label = "bevel at its limit, bevel_mesh_edges"
+    before = undo_count(e)
+    reply = numeric(amount=3.0)
+    expect(f"{label}: the reply tells the amount used, the limit and its cause",
+           (reply.get("amount_used"), limit_of(reply, "amount_limit"), reply.get("limited"), reply.get("limit_cause"), reply.get("limit_edge_length")), (edit["value"], 1.0, True, "edge", 2.0))
+    expect(f"{label}: the mesh of the drag", (geometry_counts(e, BEVEL_BOX), unique_places(e, BEVEL_BOX)), (committed, held))
+    selected_are_edge_facets(label, 4)
+    check_true(f"{label}: closed, one undo entry", is_closed(e, BEVEL_BOX) and (undo_count(e) == before + 1), "")
+    undo_and_check(e, label, BEVEL_BOX, base)
+    reply = numeric(amount=0.3)
+    expect(f"{label}: below the limit nothing is limited", (limit_of(reply, "amount_used"), limit_of(reply, "amount_limit"), reply.get("limited")), (0.3, 1.0, False))
+    undo_and_check(e, f"{label}, 0.3", BEVEL_BOX, base)
+
+    # B2. Segments and profile run the topology step again: the value stays at the limit of the new step.
+    label = "bevel options at the limit"
+    limits = {}
+    for name, options in (("3 segments", {"segments": 3}), ("profile 0.55", {"segments": 3, "profile": 0.55}), ("width", {"segments": 3, "profile": 0.55, "offset_type": "width"}),
+                          ("no loop slide", {"segments": 3, "profile": 0.55, "offset_type": "width", "loop_slide": False})):
+        reply = numeric(amount=0.01, **options)
+        limits[name] = reply.get("amount_limit")
+        undo_and_check(e, f"{label}, numeric {name}", BEVEL_BOX, base)
+    x, y, far, before = start()
+    pointer_to(e, x + far, y)
+    e.key("s", [])
+    for _ in range(2):
+        e.call("mouse_wheel", {"x": x + far, "y": y, "dy": 1.0})
+        e.advance(2)
+    shown = {"3 segments": component_edit(e)}
+    e.key("right bracket", [])
+    shown["profile 0.55"] = component_edit(e)
+    e.key("w", [])
+    shown["width"] = component_edit(e)
+    e.key("l", [])
+    shown["no loop slide"] = component_edit(e)
+    expect(f"{label}: the limit after each is that of bevel_mesh_edges with the same options", {name: edit["limit"] for name, edit in shown.items()}, limits)
+    check_true(f"{label}: the value is at the limit, and where the pointer asks once the width has raised the limit",
+               all(shown[name]["stopped"] and (shown[name]["value"] == shown[name]["limit"]) for name in ("3 segments", "profile 0.55"))
+               and all((not shown[name]["stopped"]) and (1.0 < shown[name]["value"] < shown[name]["limit"]) for name in ("width", "no loop slide")), str(shown))
+    check_true(f"{label}: the width has another limit than the offset", limits["width"] != limits["profile 0.55"], str(limits))
+    e.key("left bracket", [])
+    held = vertex_positions(e, BEVEL_BOX, range(geometry_counts(e, BEVEL_BOX)[0]))
+    held_normals = shown_normals(e, BEVEL_BOX)
+    e.key("enter", [])
+    wait_idle(e)
+    check_true(f"{label}: below the limit the commit has the vertices of the drag to the bit", vertex_positions(e, BEVEL_BOX, range(geometry_counts(e, BEVEL_BOX)[0])) == held, "")
+    differing = differing_normals(held_normals, shown_normals(e, BEVEL_BOX))
+    check_true(f"{label}: below the limit the commit shows the normals of the drag", differing == "", differing)
+    check_true(f"{label}: the commit is closed, one undo entry", is_closed(e, BEVEL_BOX) and (undo_count(e) == before + 1), "")
+    undo_and_check(e, label, BEVEL_BOX, base)
+
+    # Enter without a move, and Escape at the limit: nothing to commit.
+    label = "bevel, Enter without a move"
+    x, y, far, before = start()
+    check_true(f"{label}: the topology is in place", geometry_counts(e, BEVEL_BOX) != base, "")
+    e.key("enter", [])
+    wait_idle(e)
+    expect(f"{label}: the box, its selection, no undo entry",
+           (geometry_counts(e, BEVEL_BOX), len(live_entry(e, BEVEL_BOX + " Mesh")["edges"]), undo_count(e)), (base, 4, before))
+    x, y, far, before = start()
+    pointer_to(e, x + far, y)
+    e.key("escape", [])
+    wait_idle(e)
+    expect("bevel, Escape at the limit: the box, its selection, no undo entry",
+           (geometry_counts(e, BEVEL_BOX), len(live_entry(e, BEVEL_BOX + " Mesh")["edges"]), undo_count(e), component_edit(e)), (base, 4, before, None))
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": BEVEL_BOX, "translation": [0.0, -420.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
     e.advance(2)
 
 

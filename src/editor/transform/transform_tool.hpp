@@ -605,6 +605,7 @@ private:
     // initial/current anchor scale under the gizmo. Rotation feedback is drawn
     // by Rotate_tool::render() (angle readout at the protractor ring).
     void render_drag_readout(const Render_context& context);
+    std::string m_edit_readout; // scratch of render_drag_readout(), empty between uses
     // When the gizmo anchor is outside the view frustum of the scene view's
     // whole-view camera (Scene_view::get_camera(): the viewport camera on
     // desktop, in XR the union of both eye frusta), draws a yellow x-ray

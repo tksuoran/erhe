@@ -60,7 +60,7 @@ class Scalar_input
 public:
     // Edge slide: [-1, 1] when clamped, positive toward the first rail side,
     // negative toward the second. Vertex slide: [0, 1] when clamped, 1 lands
-    // on the chosen neighbour. Inset: the thickness (mesh units, unclamped). Bevel: the amount (mesh units).
+    // on the chosen neighbour. Inset: the thickness, bevel: the amount (mesh units); both stop at the limit of the topology step.
     float     factor {0.0f};
     // Inset only: the depth (mesh units).
     float     depth  {0.0f};
@@ -90,6 +90,16 @@ public:
     glm::vec2 side_b{0.0f};
 };
 
+// The topology step run again from the `before` geometry with the final values and its clamp, and what is selected on it.
+class Scalar_rebuild
+{
+public:
+    std::shared_ptr<erhe::geometry::Geometry> geometry;
+    std::set<GEO::index_t>                    vertices;
+    std::set<GEO::index_t>                    facets;
+    std::set<Mesh_edge_key>                   edges;
+};
+
 // A topology step a caller built and swapped in before a scalar edit (loop cut,
 // inset, doc/editor/mesh_modeling.md): begin_scalar() then edits only this mesh
 // primitive, commit() queues one Fork_geometry_operation from `before` to the
@@ -114,14 +124,14 @@ public:
     std::vector<glm::vec3>             inset_directions      {};
     std::vector<glm::vec3>             inset_depth_directions{};
 
-    // Optional. commit() calls it with the last Scalar_input and commits the
-    // Geometry it returns - the topology step re-run from the `before`
-    // geometry with the final values, so the same topology as `after` with
-    // every attribute interpolated by the operation - instead of the edited
-    // geometry with its re-sampled corner texcoords; the selection entry of
-    // the edited geometry is carried onto it. A null result falls back to the
-    // edited geometry.
-    std::function<std::shared_ptr<erhe::geometry::Geometry>(const Scalar_input&)> rebuild{};
+    // Inset and bevel: the limit of the factor at depth 0, and for an inset, whose depth changes it, a way to
+    // ask it for another depth (doc/editor/transform.md "Limit of a drag").
+    Component_edit_limit                               limit         {};
+    std::function<Component_edit_limit(float depth)>   limit_at_depth{};
+
+    // Optional. commit() calls it with the last Scalar_input and commits what it returns instead of the
+    // edited geometry (doc/editor/transform.md "Scalar edits"). A null geometry falls back to the edited one.
+    std::function<Scalar_rebuild(const Scalar_input&)> rebuild{};
 };
 
 // Drives the transform gizmo when a mesh component selection (vertex/edge/face) is
@@ -311,6 +321,8 @@ private:
     auto build_scalar      (App_context& context, Scalar_edit_kind kind, const Scalar_topology_step* topology_step) -> bool;
     // Inset: each inset vertex at start + thickness * direction + depth * depth direction.
     void apply_inset       (App_context& context, const Scalar_input& input);
+    // Inset and bevel: stops the factor at the limit of the depth and tells it.
+    void limit_scalar      (Scalar_input& input);
     // World-space orientation of the loops against the active vertex's rails.
     void align_slide_loops_world();
     // The factor a gizmo translation maps to (slide transform modes).
@@ -369,8 +381,11 @@ private:
     std::string         m_topology_description{};
     bool                m_has_topology_step{false};
     Mesh_component_mode m_topology_mode_before{};
-    std::function<std::shared_ptr<erhe::geometry::Geometry>(const Scalar_input&)> m_topology_rebuild{};
-    Scalar_input        m_last_scalar_input{};  // the last apply_scalar() input (the rebuild's argument)
+    std::function<Scalar_rebuild(const Scalar_input&)> m_topology_rebuild{};
+    Scalar_input        m_last_scalar_input{};  // of the last apply_scalar(), stopped at the limit (the rebuild's argument)
+    Component_edit_limit                             m_scalar_limit{};       // inset and bevel, of m_scalar_limit_depth
+    float                                            m_scalar_limit_depth{0.0f};
+    std::function<Component_edit_limit(float depth)> m_scalar_limit_at_depth{};
     Component_edit_state m_edit_state;          // strings keep their capacity
     bool                 m_has_edit_state{false};
     std::size_t          m_edit_state_group{0}; // whose limit the texts tell

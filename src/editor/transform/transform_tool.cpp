@@ -3238,9 +3238,6 @@ void Transform_tool::render_translate_drag_guides(const Render_context& context)
 
 void Transform_tool::render_drag_readout(const Render_context& context)
 {
-    if (m_active_handle == Handle::e_handle_none) {
-        return;
-    }
     erhe::renderer::Text_renderer* text_renderer = m_context.text_renderer;
     if ((text_renderer == nullptr) || !text_renderer->config.enabled || (context.camera == nullptr)) {
         return;
@@ -3248,6 +3245,27 @@ void Transform_tool::render_drag_readout(const Render_context& context)
     // Text readouts are window-space; the headset render context has no
     // viewport scene view. No text in XR (for now).
     if (context.viewport_scene_view == nullptr) {
+        return;
+    }
+    if (m_active_handle == Handle::e_handle_none) {
+        // An edit without a handle (inset, bevel): value and limit beside the pointer, above the hover text.
+        const Component_edit_state* const edit_state = m_component_transform.is_scalar_active() ? get_component_edit_state() : nullptr;
+        const std::optional<glm::vec2>    pointer    = context.viewport_scene_view->get_position_in_viewport();
+        if ((edit_state == nullptr) || !pointer.has_value()) {
+            return;
+        }
+        const bool  top_left = context.scene_view.get_framebuffer_origin() == erhe::math::Framebuffer_origin::top_left;
+        const float step     = (top_left ? 1.0f : -1.0f) * 1.5f * text_renderer->font_size();
+        const float x        = pointer.value().x + (3.5f * text_renderer->font_size());
+        fmt::format_to(std::back_inserter(m_edit_readout), "{} {:.4g}", edit_state->label, edit_state->value);
+        if (edit_state->depth != 0.0f) {
+            fmt::format_to(std::back_inserter(m_edit_readout), ", depth {:.4g}", edit_state->depth);
+        }
+        text_renderer->print(vec3{x, pointer.value().y - (2.0f * step), -0.5f}, 0xffffffffu, m_edit_readout);
+        m_edit_readout.clear();
+        if (!edit_state->limit_text.empty()) {
+            text_renderer->print(vec3{x, pointer.value().y - step, -0.5f}, 0xff00ffffu, edit_state->limit_text);
+        }
         return;
     }
 

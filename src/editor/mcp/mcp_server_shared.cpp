@@ -453,6 +453,7 @@ auto component_edit_state_to_json(const Component_edit_state* const state) -> nl
     nlohmann::json result{
         {"kind",         state->kind},
         {"value",        state->value},
+        {"depth",        state->depth},
         {"stopped",      state->is_stopped},
         {"mesh",         state->mesh_name},
         {"cause",        (limit.cause == Limit_cause::edge) ? "edge" : (limit.cause == Limit_cause::facet) ? "facet" : (limit.cause == Limit_cause::reach) ? "reach" : "none"},

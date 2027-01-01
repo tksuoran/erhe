@@ -29,6 +29,7 @@ public:
     const char*          kind      {""};    // the transform mode or the scalar edit
     const char*          label     {""};    // of the undo entry
     float                value     {0.0f};  // in units of the mesh that sets the limit
+    float                depth     {0.0f};  // of an inset, in the same units
     bool                 is_stopped{false}; // the value is at the stop
     Component_edit_limit limit;             // of the sign of the value; of several meshes the least in world units
     std::string          mesh_name;         // of that mesh
@@ -37,7 +38,10 @@ public:
     std::string          status_text;       // label, value and both texts
 };
 
-// Fills the texts; of_what (" of Box", or empty) follows a face number. Keeps the capacity of the strings.
+// Fills the texts of the limit; of_what (" of Box", or empty) follows a face number.
 void describe(Component_edit_state& state, const std::string& of_what);
+
+// Fills status_text from label, value, depth and the texts of the limit. Keeps the capacity of the string.
+void describe_status(Component_edit_state& state);
 
 } // namespace editor

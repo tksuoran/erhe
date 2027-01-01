@@ -3500,6 +3500,31 @@ auto Operations::merge_by_distance(const erhe::geometry::operation::Merge_by_dis
     return true;
 }
 
+namespace {
+
+// An amount that its limit stopped, in the words of a drag at its limit: logged and shown as the notice.
+void note_limited_amount(App_context& context, const char* const label, const float used, const Amount_limit& limit)
+{
+    if (!(used < limit.asked) || (context.operation_stack == nullptr)) {
+        return;
+    }
+    Component_edit_state state;
+    state.label       = label;
+    state.value       = used;
+    state.is_stopped  = true;
+    state.limit.limit       = limit.limit;
+    state.limit.stop        = limit.limit;
+    state.limit.cause       = limit.cause;
+    state.limit.edge_length = limit.edge_length;
+    state.limit.facet       = limit.facet;
+    describe(state, std::string{});
+    describe_status(state);
+    log_operations->info("{} {:.4g} asked: {}", label, limit.asked, state.status_text);
+    context.operation_stack->set_notice(state.status_text);
+}
+
+} // anonymous namespace
+
 auto Operations::inset_faces() -> bool
 {
     Mesh_component_selection_tool* const tool = m_context.mesh_component_selection_tool;
@@ -3511,6 +3536,9 @@ auto Operations::inset_faces() -> bool
     if (!tool->inset(m_inset_options, result, error)) {
         log_operations->info("Inset: {}", error);
         return false;
+    }
+    if (result.changed) {
+        note_limited_amount(m_context, "Inset", result.thickness_used, result.limit);
     }
     return result.changed;
 }
@@ -3526,6 +3554,9 @@ auto Operations::bevel_edges() -> bool
     if (!tool->bevel(m_bevel_options, result, error)) {
         log_operations->info("Bevel: {}", error);
         return false;
+    }
+    if (result.changed) {
+        note_limited_amount(m_context, "Bevel", result.amount_used, result.limit);
     }
     return result.changed;
 }
