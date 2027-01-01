@@ -136,7 +136,7 @@ Each step ends with: its unit tests, its smoke section, its documents. Demo grap
 - **B2 Region nodes and preview**: Done, 1eb46707c. `editor_geometry_graph_tests` 968, smoke `region_nodes` 36 of 36, `kit_shape_files_verify.py` 18 and 326. A profile holds at most 256 points, which limits a gear outline made by one formula.
 - **B3 Region solids**: Done, f427de241, reviewed by Fable. `erhe_geometry_tests` 448, `editor_geometry_graph_tests` 992, `editor_level_tests` 1341, `kit_shape_files_verify.py` 18 and 326; `--compare-editor` against the editor of 671cce2e3: 0 of 1818 kit meshes differ.
 - **B4 Region demonstrations and `architecture.window_wall`** (fable). Built in a worktree beside C1.
-- **C1 Tags** (D4). Starts with the Geogram attribute test and reports its finding before building. Check: tags after box -> subdivide -> boolean -> transform; Spreadsheet column. (opus)
+- **C1 Tags**: Done, a2b65e3fa. `erhe_geometry_tests` 463, `editor_geometry_graph_tests` 998, `editor_level_tests` 1341, gltf 165, kit meshes against the earlier editor 0 of 1818 differ. Geogram's boolean keeps no facet attribute, so a cut with tags makes the same calls and carries them (`doc/erhe/geometry.md` "Facet tags").
 - **C2 Selection values and nodes** (D5 first two bullets, without consumers). Check: unit tests per leaf on known meshes. Review point. (opus)
 - **C3 Selection consumers** (D5 consumers and highlight), one node per coder run. kit: `prop.gear`, `prop.bracket`. (sonnet)
 - **D1 Modifiers** (D6), one operation per coder run. kit: `architecture.gutter`, `prop.crate_open`. (sonnet)
@@ -179,3 +179,5 @@ Asked on 2027-01-01; the user chose the defaults for now and reviews later.
 - Regions with loops that touch at a point are valid, and a solid of one is closed and manifold, with two vertices at the same place. The kit's mesh check refuses that, so the loops of a kit shape keep apart.
 - The taper of `extrude_region` is a length in meters, made by shrinking the wider end.
 - `region_to_sdf2d` takes up to 64 points per outline, the limit of the function node.
+- An operation adds its own tag (`bevel`, `seam`, `cap`) only to a mesh that has tags already; `mesh_box` and region solids have them, `tag_faces` gives them to any other mesh.
+- Where a cut joins flat faces of two meshes, a triangle can have the tags of both.
