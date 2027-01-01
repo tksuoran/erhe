@@ -76,6 +76,7 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
     m_preview_elements.reset();
     m_taken_count = 0;
     m_total_count = 0;
+    m_taken_facets.reset();
     for (std::string refusal : {check_selection(), check_values()}) {
         if (!refusal.empty()) {
             refuse(std::move(refusal));
@@ -111,6 +112,7 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
         set_output(0, get_input(c_geometry_input));
         return;
     }
+    m_taken_facets = std::move(made.taken_facets);
     set_output(0, Geometry_payload{.value = made.geometry, .normal_style = made.normal_style});
 }
 
@@ -147,7 +149,7 @@ auto Selection_consumer_node::make_preview_highlight() const -> Preview_highligh
     } else if (get_taken_faces() == Taken_faces::removed) {
         highlight.edges = get_outline_edges(*source, m_preview_elements->facets);
     } else {
-        highlight.facets = m_preview_elements->facets;
+        highlight.facets = m_taken_facets.has_value() ? m_taken_facets.value() : m_preview_elements->facets;
     }
     return highlight;
 }
@@ -156,8 +158,9 @@ void Selection_consumer_node::take_evaluation_state(const Geometry_graph_node& f
 {
     Mesh_value_node::take_evaluation_state(from);
     const Selection_consumer_node& node = static_cast<const Selection_consumer_node&>(from);
-    m_taken_count = node.m_taken_count;
-    m_total_count = node.m_total_count;
+    m_taken_count  = node.m_taken_count;
+    m_total_count  = node.m_total_count;
+    m_taken_facets = node.m_taken_facets;
 }
 
 void Selection_consumer_node::imgui()

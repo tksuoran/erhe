@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,7 @@ protected:
         erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::point_normals};
         std::string                               refusal;  // why there is no mesh
         std::vector<std::string>                  warnings; // of a mesh that is there
+        std::optional<std::vector<GEO::index_t>>  taken_facets; // of the geometry, ascending, where Taken_faces::keep_index does not hold
     };
 
     [[nodiscard]] virtual auto get_unlinked_selection() const -> Unlinked_selection { return Unlinked_selection::all; }
@@ -82,6 +84,7 @@ private:
     erhe::geometry::Selection_form m_form;
     std::size_t                    m_taken_count{0}; // of the last evaluation
     std::size_t                    m_total_count{0};
+    std::optional<std::vector<GEO::index_t>> m_taken_facets; // Made::taken_facets of the last evaluation
 };
 
 } // namespace editor

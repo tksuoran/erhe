@@ -192,6 +192,19 @@ returns the selection plus `changed`, `inset_vertices`, `inset_facets`,
 `rim_facets` and the mesh's vertex, edge and facet counts. It needs face
 mode.
 
+## Extrude
+
+The extrude modes of the transform tool are no modal tool of this page
+(`doc/editor/transform.md` "Live vertex writes",
+`doc/editor/mesh_component_selection.md`): they build the side faces once
+with `detach_facets_with_walls()` and move the new vertices with the gizmo
+(`doc/erhe/geometry.md` "Extruding facets"). The drag keeps the topology, so
+the distance has no limit here: past the room of the faces
+(`doc/erhe/geometry.md` "Extrude limit") they fold, and a face moved into
+the mesh goes through its far side. The Extrude Faces node of the geometry
+graph limits the distance and warns of side faces that lie on their
+neighbours (`doc/editor/geometry_nodes.md` "Nodes that change a selection").
+
 ## Bevel
 
 Blender's bevel (`doc/plans/mesh_modeling.md` section 4.9, M13a and part of

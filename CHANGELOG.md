@@ -27,6 +27,12 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   Material** gives faces a material slot of a level kit shape, and **Set Crease** keeps edges sharp in a Catmull-Clark subdivision. The preview
   of each shows what its selection takes. **Bevel Edges** gives a triangulated solid the bevel of one with whole faces, keeps every face flat, and
   limits a width that has no room, with a warning that names the largest that has. The **Bevel** tool takes triangulated meshes in the same way.
+- **Extrude Faces** takes a flat face as one face however it is divided: in the mode individual its side faces stand at the outline of the face
+  alone. A region keeps the distance around an edge of any angle, textures keep their size, and in the mode vector a face that lies along the
+  direction stays. A distance that has no room is limited, with a warning that names the largest that has: faces that move together stop where
+  they use each other up, and a face sunk into a solid stops just short of its far side. The node warns of side faces that lie on the faces
+  beside them or go through them, and says what helps. New demonstration graph `res/editor/graphs/demo/selection_extrude.json`: a sunk panel and
+  a raised top.
 - **Inset Faces** and the **Inset** tool take a flat face as one face however it is divided: the rim follows its outline, and a triangulated
   side no longer gets a rim in every triangle. The rim has the thickness at corners of any angle, a depth moves every face by the depth
   where two or three faces meet, and outset with a depth moves the faces taken. The node limits a thickness that has no room, with a

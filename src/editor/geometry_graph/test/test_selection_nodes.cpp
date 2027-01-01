@@ -20,6 +20,7 @@
 #include "erhe_geometry/selection_rule.hpp"
 #include "erhe_graph/pin.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -809,7 +810,8 @@ TEST(Selection_consumers, extrude_faces)
     for (const float distance : {0.25f, -0.25f}) {
         Geometry_graph_node& node = test.add("extrude_faces", {{"distance", distance}}, {{"geometry", &box}, {"selection", &top}});
         const std::shared_ptr<Geometry> mesh = test.get_mesh(node);
-        EXPECT_EQ(test.get_warnings(node), Texts{});
+        // Sunk, the side faces lie on the sides of the box.
+        EXPECT_EQ(test.get_warnings(node), (distance > 0.0f) ? Texts{} : Texts{fmt::format("{} side faces lie on the faces beside them or go through them. Inset the faces first", rim)});
         EXPECT_TRUE(get_report(*mesh).closed);
         EXPECT_EQ(get_report(*mesh).inconsistent_edge_count, 0u);
         EXPECT_NEAR(get_report(*mesh).volume.value_or(0.0), volume + distance, 1.0e-5); // a box of 1 x 1 x 1
@@ -845,6 +847,216 @@ TEST(Selection_consumers, extrude_faces)
     Geometry_graph_node& shell = test.add("extrude_faces", {{"distance", 0.1f}}, {{"geometry", &open}});
     EXPECT_EQ(get_report(*test.get_mesh(shell)).boundary_edge_count, get_report(*test.get_mesh(open)).boundary_edge_count);
     EXPECT_EQ(get_report(*test.get_mesh(shell)).non_manifold_edge_count, 0u);
+}
+
+namespace {
+
+class Preview_access : public Geometry_graph_node
+{
+public:
+    static auto make(Geometry_graph_node& node) -> editor::Preview_highlight
+    {
+        const auto payload = &Preview_access::make_preview_payload;
+        static_cast<void>((node.*payload)());
+        const auto highlight = &Preview_access::make_preview_highlight;
+        return (node.*highlight)();
+    }
+};
+
+[[nodiscard]] auto get_facets_with(const Geometry& geometry, const char* const name) -> std::vector<GEO::index_t>
+{
+    std::vector<GEO::index_t> facets;
+    const uint64_t            mask = geometry.get_facet_tag_names().get_mask(name);
+    for (const GEO::index_t facet : geometry.get_mesh().facets) {
+        if ((geometry.get_facet_tags()[facet] & mask) != 0) {
+            facets.push_back(facet);
+        }
+    }
+    return facets;
+}
+
+// An L of 2 x 2 with arms 1 wide, 0.5 high. The two sides of its inner corner have the tag notch.
+[[nodiscard]] auto add_l(Selection_graph& test) -> Geometry_graph_node&
+{
+    Geometry_graph_node& square  = test.add("region_rectangle", {{"size_x", 2.0f}, {"size_y", 2.0f}});
+    Geometry_graph_node& corner  = test.add("region_rectangle", {{"size_x", 1.0f}, {"size_y", 1.0f}, {"edge_name", "notch"}});
+    Geometry_graph_node& moved   = test.add("region_transform", {{"x", 0.5f}, {"y", 0.5f}}, {{"region", &corner}});
+    Geometry_graph_node& outline = test.add("region_boolean",   {{"operation", "difference"}}, {{"a", &square}, {"b", &moved}});
+    Geometry_graph_node& solid   = test.add("extrude_region",   {{"axis", "y"}, {"front", 0.5f}, {"back", 0.0f}}, {{"region", &outline}});
+    return test.add("part_to_geometry", json::object(), {{"part", &solid}});
+}
+
+} // anonymous namespace
+
+// The room of faces that move together: the two sides of the inner corner of an L, out, fill it at 1 (doc/erhe/geometry.md "Extrude limit").
+TEST(Selection_consumers, distance_of_an_extrude_is_limited_by_its_room)
+{
+    Selection_graph      test;
+    Geometry_graph_node& solid = add_l(test);
+    Geometry_graph_node& notch = test.add("select_tag", {{"tag", "notch"}});
+    const Links          links = {{"geometry", &solid}, {"selection", &notch}};
+    const std::shared_ptr<Geometry> source = test.get_mesh(solid);
+    ASSERT_EQ(test.get_facets(notch, *source).size(), 2u);
+    EXPECT_NEAR(get_report(*source).volume.value_or(0.0), 1.5, 1.0e-5);
+
+    Geometry_graph_node& below = test.add("extrude_faces", {{"distance", 0.9f}}, links);
+    EXPECT_EQ(test.get_warnings(below), Texts{});
+    EXPECT_NEAR(get_report(*test.get_mesh(below)).volume.value_or(0.0), 1.5 + (0.5 * (1.0 - (0.1 * 0.1))), 1.0e-5);
+    EXPECT_EQ(Preview_access::make(below).facets, test.get_facets(notch, *source)); // at their old index
+    Geometry_graph_node& at    = test.add("extrude_faces", {{"distance", 1.0f}}, links);
+    EXPECT_EQ(test.get_warnings(at), Texts{});
+    Geometry_graph_node& above = test.add("extrude_faces", {{"distance", 1.5f}}, links);
+    EXPECT_EQ(test.get_warnings(above), (Texts{"The distance 1.5 is limited to 1, where an edge 1 long is used up"}));
+    EXPECT_EQ(above.get_evaluation_problem(), "");
+    // At the limit and above it the result is the same box, welded: the two sides are used up, and their side faces are its sides.
+    for (Geometry_graph_node* const node : {&at, &above}) {
+        const std::shared_ptr<Geometry>   mesh   = test.get_mesh(*node);
+        const erhe::geometry::Mesh_report report = get_report(*mesh);
+        EXPECT_TRUE(report.closed);
+        EXPECT_EQ(report.non_manifold_edge_count, 0u);
+        EXPECT_EQ(report.facet_without_area_count, 0u);
+        EXPECT_NEAR(report.volume.value_or(0.0), 2.0, 1.0e-5);
+        EXPECT_EQ(mesh->get_mesh().facets.nb(), test.get_mesh(at)->get_mesh().facets.nb());
+        EXPECT_EQ(get_facets_with(*mesh, "notch"), std::vector<GEO::index_t>{});
+        const editor::Preview_highlight highlight = Preview_access::make(*node);
+        EXPECT_EQ(highlight.facets, std::vector<GEO::index_t>{}); // and no facet that took their index
+        EXPECT_EQ(highlight.taken_count, 2u);
+    }
+
+    // With the top, which is left: the faces taken, their tags and the normals shown are where the weld put them.
+    Geometry_graph_node& top    = test.add("select_tag");
+    Geometry_graph_node& lifted = test.add("extrude_faces", {{"distance", 1.5f}}, {{"geometry", &solid}, {"selection", &notch}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(lifted), (Texts{"The distance 1.5 is limited to 1, where an edge 1 long is used up"}));
+    const std::shared_ptr<Geometry> mesh  = test.get_mesh(lifted);
+    const std::vector<GEO::index_t> moved = get_facets_with(*mesh, "top");
+    EXPECT_TRUE(get_report(*mesh).closed);
+    EXPECT_NEAR(get_report(*mesh).volume.value_or(0.0), 6.0, 1.0e-5); // 2 x 2 x 1.5
+    EXPECT_EQ(moved.size(), get_facets_with(*source, "top").size());
+    EXPECT_NE(moved, get_facets_with(*source, "top")); // the weld took facets before them
+    EXPECT_EQ(Preview_access::make(lifted).facets, moved);
+    EXPECT_EQ(test.get_facets(top, *mesh), moved); // the next selection
+    EXPECT_FALSE(mesh->get_mesh().facets.attributes().is_defined("extrude_node_source_facet"));
+    for (const GEO::index_t facet : mesh->get_mesh().facets) {
+        const bool is_top = std::ranges::find(moved, facet) != moved.end();
+        for (const GEO::index_t corner : mesh->get_mesh().facets.corners(facet)) {
+            const GEO::vec3f normal = mesh->get_attributes().corner_normal.get(corner);
+            EXPECT_NEAR(std::max({std::abs(normal.x), std::abs(normal.y), std::abs(normal.z)}), 1.0f, 1.0e-5f) << facet; // flat faces
+            EXPECT_EQ(normal.y > 0.5f, is_top) << facet;
+        }
+    }
+
+    // The signed distance, as the author gave it. Sunk, the two sides go through the arms, which are 1 wide.
+    Geometry_graph_node& sunk = test.add("extrude_faces", {{"distance", -3.0f}}, links);
+    ASSERT_EQ(test.get_warnings(sunk).size(), 2u);
+    EXPECT_TRUE(test.get_warnings(sunk)[0].starts_with("The distance -3 is limited to -0.999, where face ")) << test.get_warnings(sunk)[0];
+    EXPECT_EQ(test.get_warnings(sunk)[1], "6 side faces lie on the faces beside them or go through them. Inset the faces first");
+}
+
+// The reach of faces that move into the solid, and the side faces that no distance makes right.
+TEST(Selection_consumers, distance_of_an_extrude_is_limited_by_its_reach)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box", {{"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& top    = test.add("select_tag");
+    const std::shared_ptr<Geometry> source = test.get_mesh(box);
+    ASSERT_EQ(test.get_facets(top, *source).size(), 1u);
+    const std::string    turned = "4 side faces lie on the faces beside them or go through them. Inset the faces first";
+
+    // The whole top sunk: its side faces lie on the sides of the box, and it stops just short of the bottom.
+    Geometry_graph_node& below = test.add("extrude_faces", {{"distance", -0.5f}}, {{"geometry", &box}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(below), Texts{turned});
+    EXPECT_NEAR(get_report(*test.get_mesh(below)).volume.value_or(0.0), 0.5, 1.0e-5);
+    Geometry_graph_node& above = test.add("extrude_faces", {{"distance", -2.0f}}, {{"geometry", &box}, {"selection", &top}});
+    ASSERT_EQ(test.get_warnings(above).size(), 2u);
+    EXPECT_EQ(test.get_warnings(above)[0], fmt::format(
+        "The distance -2 is limited to -0.999, where face {} of the input is reached: the faces stop just short of it. A hole through the solid takes a Boolean",
+        get_facets_with(*source, "bottom").at(0)
+    ));
+    EXPECT_EQ(test.get_warnings(above)[1], turned);
+    EXPECT_TRUE(get_report(*test.get_mesh(above)).closed);
+    EXPECT_NEAR(get_report(*test.get_mesh(above)).volume.value_or(0.0), 0.001, 1.0e-5);
+    EXPECT_EQ(Preview_access::make(above).facets, test.get_facets(top, *source)); // nothing is welded at a reach
+    // The distance named has room; out there is no reach.
+    Geometry_graph_node& named = test.add("extrude_faces", {{"distance", -0.999f}}, {{"geometry", &box}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(named), Texts{turned});
+    Geometry_graph_node& out   = test.add("extrude_faces", {{"distance", 100.0f}}, {{"geometry", &box}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(out), Texts{});
+
+    // A panel inside the top has its side faces inside the top: no warning until the bottom.
+    Geometry_graph_node& rim    = test.add("inset_faces", {{"thickness", 0.25f}}, {{"geometry", &box}, {"selection", &top}});
+    Geometry_graph_node& panel  = test.add("select_combine", {{"operation", "without"}}, {{"a", &top}, {"b", &test.add("select_tag", {{"tag", "rim"}})}});
+    Geometry_graph_node& pit    = test.add("extrude_faces", {{"distance", -0.5f}}, {{"geometry", &rim}, {"selection", &panel}});
+    EXPECT_EQ(test.get_warnings(pit), Texts{});
+    EXPECT_NEAR(get_report(*test.get_mesh(pit)).volume.value_or(0.0), 1.0 - (0.5 * 0.5 * 0.5), 1.0e-5);
+    Geometry_graph_node& deep   = test.add("extrude_faces", {{"distance", -1.5f}}, {{"geometry", &rim}, {"selection", &panel}});
+    ASSERT_EQ(test.get_warnings(deep).size(), 1u);
+    EXPECT_TRUE(test.get_warnings(deep).front().starts_with("The distance -1.5 is limited to -0.999, where face ")) << test.get_warnings(deep).front();
+    EXPECT_TRUE(get_report(*test.get_mesh(deep)).closed);
+    EXPECT_EQ(get_report(*test.get_mesh(deep)).genus.value_or(-1), 0); // no hole through the box
+}
+
+TEST(Selection_consumers, extrude_warns_of_turned_side_faces_and_faces_along_the_direction)
+{
+    Selection_graph      test;
+    Geometry_graph_node& solid = add_l(test);
+    Geometry_graph_node& notch = test.add("select_tag", {{"tag", "notch"}});
+    // Each side of the inner corner by itself: the two prisms go through each other, and as a region they do not.
+    Geometry_graph_node& each  = test.add("extrude_faces", {{"distance", 0.25f}, {"mode", "individual"}}, {{"geometry", &solid}, {"selection", &notch}});
+    EXPECT_EQ(test.get_warnings(each), (Texts{"2 side faces lie on the faces beside them or go through them. Set the mode to region, or inset the faces first"}));
+    EXPECT_TRUE(test.get_mesh(each));
+    Geometry_graph_node& both  = test.add("extrude_faces", {{"distance", 0.25f}}, {{"geometry", &solid}, {"selection", &notch}});
+    EXPECT_EQ(test.get_warnings(both), Texts{});
+
+    // The top and the sides of a box along y: the sides lie along it and stay, and the box is higher.
+    Geometry_graph_node& box   = test.add("mesh_box", {{"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& top   = test.add("select_tag");
+    Geometry_graph_node& sides = test.add("select_slope");
+    Geometry_graph_node& up    = test.add("extrude_faces", {{"distance", 0.5f}, {"mode", "vector"}}, {{"geometry", &box}, {"selection", &top}, {"selection", &sides}});
+    EXPECT_EQ(test.get_warnings(up), (Texts{"4 of the 5 faces taken lie along the direction and stay where they are"}));
+    EXPECT_NEAR(get_report(*test.get_mesh(up)).volume.value_or(0.0), 1.5, 1.0e-5);
+    EXPECT_EQ(count_facets(*test.get_mesh(up), "side"), 4u);
+    // The sides alone: nothing can move.
+    Geometry_graph_node& none  = test.add("extrude_faces", {{"distance", 0.5f}, {"mode", "vector"}}, {{"geometry", &box}, {"selection", &sides}});
+    const std::string    along = "Every face taken lies along the direction, so none of them can move. Take another direction";
+    EXPECT_EQ(test.get_warnings(none), Texts{along});
+    EXPECT_EQ(none.get_evaluation_problem(), along);
+    EXPECT_FALSE(none.get_output(0).has_value());
+    // In the individual mode the top and the sides sunk go through each other, and the region has its side faces on the bottom's rim.
+    Geometry_graph_node& five  = test.add("extrude_faces", {{"distance", -0.1f}, {"mode", "individual"}}, {{"geometry", &box}, {"selection", &top}, {"selection", &sides}});
+    ASSERT_EQ(test.get_warnings(five).size(), 1u);
+    EXPECT_TRUE(test.get_warnings(five).front().ends_with("Inset the faces first; the mode region leaves 4 of them")) << test.get_warnings(five).front();
+}
+
+// A wedge with an edge of 0.066 degrees: its two sides meet 1736 distances away, and the vertices stop at 1000.
+TEST(Selection_consumers, extrude_warns_of_vertices_held_short)
+{
+    Selection_graph      test;
+    Geometry_graph_node& triangle = test.add("region_polygon", {{"sides", 3}, {"circumradius", 1.0f}});
+    Geometry_graph_node& thin     = test.add("region_transform", {{"scale_y", 0.001f}}, {{"region", &triangle}});
+    Geometry_graph_node& solid    = test.add("extrude_region", {{"axis", "y"}, {"front", 0.5f}, {"back", 0.0f}}, {{"region", &thin}});
+    Geometry_graph_node& wedge    = test.add("part_to_geometry", json::object(), {{"part", &solid}});
+    Geometry_graph_node& sides    = test.add("select_tag", {{"tag", "side"}});
+    Geometry_graph_node& wider    = test.add("extrude_faces", {{"distance", 0.0001f}}, {{"geometry", &wedge}, {"selection", &sides}});
+    EXPECT_EQ(test.get_warnings(wider), Texts{"2 vertices are held at 1000 distances at a fold of under 0.12 degrees, short of the planes of the faces there"});
+    EXPECT_TRUE(get_report(*test.get_mesh(wider)).closed);
+}
+
+TEST(Selection_consumers, extrude_that_uses_up_a_solid_is_refused)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box  = test.add("mesh_box");
+    // Every face of a box of 1 sunk: at 0.5 they meet in its center.
+    Geometry_graph_node& some = test.add("extrude_faces", {{"distance", -0.25f}}, {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(some), Texts{});
+    EXPECT_NEAR(get_report(*test.get_mesh(some)).volume.value_or(0.0), 0.125, 1.0e-5);
+    Geometry_graph_node& at   = test.add("extrude_faces", {{"distance", -0.5f}}, {{"geometry", &box}});
+    EXPECT_EQ(at.get_evaluation_problem(), "");
+    EXPECT_EQ(test.get_warnings(at), Texts{"The distance -0.5 leaves nothing of the mesh: the faces taken meet there. Take less"});
+    EXPECT_EQ(at.get_evaluation_problem(), "The distance -0.5 leaves nothing of the mesh: the faces taken meet there. Take less");
+    EXPECT_FALSE(at.get_output(0).has_value());
+    Geometry_graph_node& over = test.add("extrude_faces", {{"distance", -2.0f}}, {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(over), Texts{"The distance -2 is too much: at -0.5, the most there is room for, nothing is left of the mesh. Take less"});
+    EXPECT_FALSE(over.get_output(0).has_value());
 }
 
 TEST(Selection_consumers, set_material)
@@ -934,17 +1146,6 @@ TEST(Selection_consumers, set_crease)
 // What the preview of each node highlights. The faces a node keeps have their old index in its result.
 TEST(Selection_consumers, highlight_of_the_preview)
 {
-    class Preview_access : public Geometry_graph_node
-    {
-    public:
-        static auto make(Geometry_graph_node& node) -> editor::Preview_highlight
-        {
-            const auto payload = &Preview_access::make_preview_payload;
-            static_cast<void>((node.*payload)());
-            const auto highlight = &Preview_access::make_preview_highlight;
-            return (node.*highlight)();
-        }
-    };
     Selection_graph      test;
     Geometry_graph_node& box    = test.add("mesh_box");
     Geometry_graph_node& top    = test.add("select_tag");

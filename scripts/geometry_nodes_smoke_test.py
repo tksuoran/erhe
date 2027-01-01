@@ -2839,6 +2839,21 @@ def section_selection_consumers():
     report = closed(extrude)
     volume = closed(box)["volume"]
     check(S, "an extrusion gives a closed mesh that is larger", report.get("closed") is True and report["volume"] > volume and warnings(extrude) == [], str(report))
+    # The whole top sunk: its side faces lie on the sides of the box, and the floor stops just short of the bottom.
+    walls = geometry_counts(extrude)[1] - plain[1]
+    turned = f"{walls} side faces lie on the faces beside them or go through them. Inset the faces first"
+    set_param(extrude, {"distance": -0.5})
+    check(S, "a sunk top warns of side faces on its neighbours", warnings(extrude) == [turned] and abs(closed(extrude)["volume"] - (volume - 0.5)) < 1.0e-4, f"{warnings(extrude)} {closed(extrude).get('volume')}")
+    set_param(extrude, {"distance": -3.0})
+    told, report = warnings(extrude), closed(extrude)
+    check(S, "a distance through the box is limited to its reach",
+          len(told) == 2 and told[0].startswith("The distance -3 is limited to -0.999, where face ") and told[1] == turned and report.get("closed") is True and 0.0 < report["volume"] < 0.002,
+          f"{told} {report.get('volume')}")
+    set_param(extrude, {"distance": 0.25, "mode": "individual"})
+    check(S, "individual moves the divided top as one face", geometry_counts(extrude)[1] == plain[1] + walls and warnings(extrude) == [] and abs(closed(extrude)["volume"] - (volume + 0.25)) < 1.0e-4,
+          f"{geometry_counts(extrude)} {warnings(extrude)} {closed(extrude).get('volume')}")
+    for _ in range(3):
+        undo()
     check(S, "a material and a crease keep the mesh", counts()[4:] == [plain, plain] and warnings(material) == [] and warnings(crease) == [], str(counts()))
     round_mesh = add_node("subdivide")["id"]
     connect(crease, 0, round_mesh, 0)

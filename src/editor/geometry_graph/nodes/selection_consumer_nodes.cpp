@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -37,6 +38,7 @@ using erhe::geometry::operation::Bevel_between;
 using erhe::geometry::operation::Bevel_offset_type;
 using erhe::geometry::operation::Bevel_overlap;
 using erhe::geometry::operation::Extrude_mode;
+using erhe::geometry::operation::Extrude_overlap;
 using erhe::geometry::operation::Inset_overlap;
 using erhe::geometry::operation::Limit_cause;
 
@@ -114,17 +116,23 @@ namespace {
     return fmt::format("{:.4g}", std::floor(static_cast<double>(limit) / step) * step);
 }
 
-// The limit of an amount ("width", "thickness") and the edge or face that sets it.
+// The limit of an amount ("width", "thickness", "distance") and the edge or face that sets it.
 class Amount_limit
 {
 public:
     const char*  name       {""};
-    float        asked      {0.0f};
-    float        limit      {0.0f};
+    float        asked      {0.0f}; // with its sign
+    float        limit      {0.0f}; // a size
     Limit_cause  cause      {Limit_cause::none};
     float        edge_length{0.0f};
     GEO::index_t facet      {GEO::NO_INDEX};
 };
+
+// The amount with room, with the sign of the amount asked.
+[[nodiscard]] auto describe_room(const Amount_limit& limit) -> std::string
+{
+    return ((limit.asked < 0.0f) ? "-" : "") + describe_room(limit.limit);
+}
 
 [[nodiscard]] auto describe_limit(const Amount_limit& limit) -> std::string
 {
@@ -133,14 +141,14 @@ public:
         : (limit.cause == Limit_cause::reach)
             ? fmt::format("face {} of the input is reached", limit.facet)
             : fmt::format("face {} of the input has no room left", limit.facet);
-    return fmt::format("The {} {:.4g} is limited to {}, where {}", limit.name, limit.asked, describe_room(limit.limit), place);
+    return fmt::format("The {} {:.4g} is limited to {}, where {}", limit.name, limit.asked, describe_room(limit), place);
 }
 
 // Why a closed input gives no mesh.
 [[nodiscard]] auto describe_not_closed(const Amount_limit& limit, const bool is_limited) -> std::string
 {
     return is_limited
-        ? fmt::format("The {} {:.4g} is too much: at {}, the most there is room for, no closed mesh is left. Take less", limit.name, limit.asked, describe_room(limit.limit))
+        ? fmt::format("The {} {:.4g} is too much: at {}, the most there is room for, no closed mesh is left. Take less", limit.name, limit.asked, describe_room(limit))
         : fmt::format("The {} {:.4g} leaves a mesh that is not closed, and the input is closed", limit.name, limit.asked);
 }
 
@@ -567,22 +575,134 @@ auto Extrude_faces_node::check_values() const -> std::string
     return check_fields(get_used());
 }
 
+namespace {
+
+constexpr const char* c_source_facet_attribute = "extrude_node_source_facet"; // until make() ends
+
+[[nodiscard]] auto describe_nothing_left(const Amount_limit& limit, const bool is_limited) -> std::string
+{
+    return is_limited
+        ? fmt::format("The {} {:.4g} is too much: at {}, the most there is room for, nothing is left of the mesh. Take less", limit.name, limit.asked, describe_room(limit))
+        : fmt::format("The {} {:.4g} leaves nothing of the mesh: the faces taken meet there. Take less", limit.name, limit.asked);
+}
+
+// The walls that no distance makes right; region_count is what the mode region would leave of them, where the mode is individual.
+[[nodiscard]] auto describe_turned_walls(const std::size_t count, const std::optional<std::size_t> region_count) -> std::string
+{
+    const std::string what = (count == 1)
+        ? std::string{"1 side face lies on the face beside it or goes through it"}
+        : fmt::format("{} side faces lie on the faces beside them or go through them", count);
+    if (!region_count.has_value() || (region_count.value() >= count)) {
+        return what + ". Inset the faces first";
+    }
+    if (region_count.value() == 0) {
+        return what + ". Set the mode to region, or inset the faces first";
+    }
+    return fmt::format("{}. Inset the faces first; the mode region leaves {} of them", what, region_count.value());
+}
+
+[[nodiscard]] auto count_turned_walls_of_region(const Geometry& source, const std::set<GEO::index_t>& facets, const float distance) -> std::size_t
+{
+    Geometry                                        scratch{"extrude_faces"};
+    erhe::geometry::operation::Extrude_faces_result report;
+    erhe::geometry::operation::extrude_faces(source, scratch, facets, {.mode = Extrude_mode::region, .distance = distance}, &report);
+    return report.turned_wall_count;
+}
+
+// The facets of the result that the facets taken are now, and its facets without the attribute that told it.
+[[nodiscard]] auto take_source_facets(Geometry& result, const std::set<GEO::index_t>& taken, const std::vector<GEO::index_t>& wall_facets) -> std::vector<GEO::index_t>
+{
+    GEO::Mesh&                mesh = result.get_mesh();
+    std::vector<GEO::index_t> now;
+    {
+        const GEO::Attribute<GEO::index_t> source_facets{mesh.facets.attributes(), c_source_facet_attribute};
+        for (const GEO::index_t facet : mesh.facets) {
+            if (!std::ranges::binary_search(wall_facets, facet) && taken.contains(source_facets[facet])) {
+                now.push_back(facet);
+            }
+        }
+    }
+    mesh.facets.attributes().delete_attribute_store(c_source_facet_attribute);
+    return now;
+}
+
+} // anonymous namespace
+
 auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
 {
-    const Fields                                    used      = get_used();
-    const glm::vec3                                 direction = (used.mode == Extrude_mode::vector) ? glm::normalize(used.direction) : glm::vec3{0.0f};
-    const std::shared_ptr<Geometry>                 result    = std::make_shared<Geometry>("extrude_faces");
+    const Fields                    used      = get_used();
+    const glm::vec3                 direction = (used.mode == Extrude_mode::vector) ? glm::normalize(used.direction) : glm::vec3{0.0f};
+    const std::set<GEO::index_t>    facets{taken.facets.begin(), taken.facets.end()};
+    const std::shared_ptr<Geometry> result    = std::make_shared<Geometry>("extrude_faces");
+
+    // A weld at the limit renumbers facets and corners: the normals shown and the facet numbers go through it as attributes.
+    const std::shared_ptr<Geometry> numbered = make_mesh_copy(source, "extrude_faces");
+    keep_shown_normals(source, get_input(c_geometry_input).normal_style, *numbered);
+    {
+        GEO::Attribute<GEO::index_t> source_facets{numbered->get_mesh().facets.attributes(), c_source_facet_attribute};
+        for (const GEO::index_t facet : numbered->get_mesh().facets) {
+            source_facets[facet] = facet;
+        }
+    }
     erhe::geometry::operation::Extrude_faces_result report;
     erhe::geometry::operation::extrude_faces(
-        source, *result, {taken.facets.begin(), taken.facets.end()},
-        {.mode = used.mode, .distance = used.distance, .direction = GEO::vec3f{direction.x, direction.y, direction.z}},
+        *numbered, *result, facets,
+        {.mode = used.mode, .distance = used.distance, .direction = GEO::vec3f{direction.x, direction.y, direction.z}, .overlap = Extrude_overlap::clamp},
         &report
     );
-    keep_shown_normals(source, get_input(c_geometry_input).normal_style, *result);
+    Made made;
+    if (report.along_facet_count == facets.size()) {
+        made.refusal = "Every face taken lies along the direction, so none of them can move. Take another direction";
+        return made;
+    }
+    const bool         is_reach   = report.limit_cause == Limit_cause::reach;
+    const bool         is_limited = std::abs(report.distance_used) < std::abs(used.distance);
+    const Amount_limit limit{
+        .name        = "distance",
+        .asked       = used.distance,
+        .limit       = is_reach ? std::abs(report.distance_used) : report.distance_limit, // a reach is stopped short of
+        .cause       = report.limit_cause,
+        .edge_length = report.limit_edge_length,
+        .facet       = report.limit_facet
+    };
+    if (result->get_mesh().facets.nb() == 0) {
+        made.refusal = describe_nothing_left(limit, is_limited);
+        return made;
+    }
+    if (!is_closed(*result) && is_closed(source)) {
+        made.refusal = describe_not_closed(limit, is_limited);
+        return made;
+    }
+    std::vector<GEO::index_t> taken_now = take_source_facets(*result, facets, report.wall_facets);
     finish_operation_geometry(*result);
-    Made made{.geometry = result, .normal_style = erhe::primitive::Normal_style::corner_normals};
+    if (is_limited) {
+        made.warnings.push_back(describe_limit(limit) + (is_reach ? ": the faces stop just short of it. A hole through the solid takes a Boolean" : ""));
+    }
+    if (report.turned_wall_count > 0) {
+        made.warnings.push_back(describe_turned_walls(
+            report.turned_wall_count,
+            (used.mode == Extrude_mode::individual) ? std::optional<std::size_t>{count_turned_walls_of_region(source, facets, used.distance)} : std::nullopt
+        ));
+    }
+    if (report.along_facet_count > 0) {
+        made.warnings.push_back(fmt::format("{} of the {} faces taken lie along the direction and stay where they are", report.along_facet_count, facets.size()));
+    }
+    if (report.limited_vertex_count > 0) {
+        made.warnings.push_back(fmt::format(
+            "{} {} held at 1000 distances at a fold of under 0.12 degrees, short of the planes of the faces there",
+            report.limited_vertex_count, (report.limited_vertex_count == 1) ? "vertex is" : "vertices are"
+        ));
+    }
     if (report.unmoved_vertex_count > 0) {
-        made.warnings.push_back(fmt::format("{} vertices stay in place: the normals of the faces taken there cancel each other or are none", report.unmoved_vertex_count));
+        made.warnings.push_back(fmt::format(
+            "{} in place: the normals of the faces taken there cancel each other or are none",
+            (report.unmoved_vertex_count == 1) ? std::string{"1 vertex stays"} : fmt::format("{} vertices stay", report.unmoved_vertex_count)
+        ));
+    }
+    made.geometry     = result;
+    made.normal_style = erhe::primitive::Normal_style::corner_normals;
+    if (!std::ranges::equal(taken_now, facets)) {
+        made.taken_facets = std::move(taken_now);
     }
     return made;
 }
@@ -591,17 +711,17 @@ void Extrude_faces_node::parameters_imgui()
 {
     const Fields used = get_used();
     bool is_changed = graph_input_row(get_input_pins()[c_first_own_input], "Distance", m_fields.distance, used.distance, Graph_drag{.speed = c_length_drag_speed, .min_value = -1000.0f, .max_value = 1000.0f});
-    ImGui::SetItemTooltip("%s", "How far the faces move; negative sinks them");
+    ImGui::SetItemTooltip("%s", "How far the faces move: above 0 out of the solid, below 0 into it.\nMore than there is room for is limited, with a warning that names the most there is room for:\nfaces that move together use each other up, and a sunk face stops just short of the far side");
     graph_parameter_row("Mode");
     int mode = static_cast<int>(m_fields.mode);
     if (imgui_enum_combo("mode", mode, c_extrude_modes, IM_ARRAYSIZE(c_extrude_modes), content_scale())) {
         m_fields.mode = static_cast<Extrude_mode>(mode);
         is_changed = true;
     }
-    ImGui::SetItemTooltip("%s", "region: along the normals, the faces taken stay together\nindividual: each face by itself along its normal\nvector: along the direction, the faces taken stay together");
+    ImGui::SetItemTooltip("%s", "region: along the normals; the faces taken stay joined, and each keeps the distance from where it was\nindividual: each flat face by itself along its normal.\nA flat face is one face, however it is divided into triangles or quads\nvector: all along the direction, joined as in region; a face that lies along the direction stays");
     const erhe::graph::Pin& direction = get_input_pins()[c_first_own_input + 1];
     is_changed = graph_input_row(direction, &m_fields.direction.x, direction.get_links().empty() ? nullptr : &used.direction.x, 3) || is_changed;
-    ImGui::SetItemTooltip("%s", "Where the faces go in the mode vector, of any length; the other modes do not use it");
+    ImGui::SetItemTooltip("%s", "Where the faces go in the mode vector. Its length does not matter: the distance is how far they move.\nThe other modes do not use it");
     if (is_changed) {
         mark_dirty();
     }

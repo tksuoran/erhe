@@ -1,0 +1,549 @@
+{
+    "label": "Selections: extrude",
+    "links": [
+        {
+            "sink_node": 4,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 6,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "thickness",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "sink",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "distance",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "down",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "selection",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "selection",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "distance",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 12,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 15,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 11,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 18,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "geometry",
+            "sink_slot": 0,
+            "source_node": 11,
+            "source_pin": "geometry",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 14,
+            "source_pin": "volume",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 17,
+            "source_pin": "volume",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "float",
+            "sink_slot": 0,
+            "source_node": 20,
+            "source_pin": "volume",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "power": 1.0,
+                "size": [
+                    1.0,
+                    0.5,
+                    1.0
+                ],
+                "subdivisions": [
+                    2,
+                    0,
+                    2
+                ]
+            },
+            "type": "mesh_box",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.15,
+                "description": "Width of the rim that the inset leaves around the panel",
+                "max": 0.3,
+                "min": 0.05,
+                "name": "rim",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 520.0
+        },
+        {
+            "parameters": {
+                "default": 0.25,
+                "description": "How far the panel is sunk; more than the block is high stops just short of its bottom",
+                "max": 1.5,
+                "min": 0.05,
+                "name": "sink",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 690.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "description": "How far the top is raised",
+                "max": 1.0,
+                "min": 0.05,
+                "name": "rise",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    0.0,
+                    0.25,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "tag": "top"
+            },
+            "type": "select_tag",
+            "x": 680.0,
+            "y": 950.0
+        },
+        {
+            "parameters": {
+                "tag": "rim"
+            },
+            "type": "select_tag",
+            "x": 680.0,
+            "y": 780.0
+        },
+        {
+            "parameters": {
+                "operation": "without"
+            },
+            "type": "select_combine",
+            "x": 1020.0,
+            "y": 780.0
+        },
+        {
+            "parameters": {
+                "boundary": true,
+                "depth": 0.0,
+                "edge_rail": true,
+                "even_offset": true,
+                "mode": "region",
+                "outset": false,
+                "relative_offset": false,
+                "thickness": 0.10000000149011612
+            },
+            "type": "inset_faces",
+            "x": 1020.0,
+            "y": 260.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "sink",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "down = -sink"
+                ]
+            },
+            "type": "formulas",
+            "width": 260.0,
+            "x": 1020.0,
+            "y": 1040.0
+        },
+        {
+            "parameters": {
+                "direction": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "distance": 0.10000000149011612,
+                "mode": "region"
+            },
+            "type": "extrude_faces",
+            "x": 1360.0,
+            "y": 520.0
+        },
+        {
+            "parameters": {
+                "direction": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "distance": 0.10000000149011612,
+                "mode": "individual"
+            },
+            "type": "extrude_faces",
+            "x": 1360.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    -1.399999976158142,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 1700.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "block",
+                "order": 0,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2440.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {},
+            "type": "mesh_measure",
+            "x": 2040.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 1700.0,
+            "y": 520.0
+        },
+        {
+            "parameters": {
+                "name": "sunk panel",
+                "order": 1,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2440.0,
+            "y": 520.0
+        },
+        {
+            "parameters": {},
+            "type": "mesh_measure",
+            "x": 2040.0,
+            "y": 640.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    1.399999976158142,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform",
+            "x": 1700.0,
+            "y": 1040.0
+        },
+        {
+            "parameters": {
+                "name": "raised top",
+                "order": 2,
+                "type": "geometry"
+            },
+            "type": "group_output",
+            "x": 2440.0,
+            "y": 1040.0
+        },
+        {
+            "parameters": {},
+            "type": "mesh_measure",
+            "x": 2040.0,
+            "y": 1160.0
+        },
+        {
+            "parameters": {
+                "name": "block volume",
+                "order": 3,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2440.0,
+            "y": 170.0
+        },
+        {
+            "parameters": {
+                "name": "sunk panel volume",
+                "order": 4,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2440.0,
+            "y": 690.0
+        },
+        {
+            "parameters": {
+                "name": "raised top volume",
+                "order": 5,
+                "type": "float"
+            },
+            "type": "group_output",
+            "x": 2440.0,
+            "y": 1210.0
+        }
+    ],
+    "version": 1
+}
