@@ -9,11 +9,7 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- **Next: repair Extrude Faces the way bevel and inset were** (the user, 2027-01-01: "We want still to apply similar fixes to
-  Extrude Faces as well"). Known: `individual` takes each facet of a divided flat face for itself (`Extrude_sharing::none`), and no mode
-  has a limit or a warning. The way: a plan with the problem cases and simple tests first, then steps, an independent review with random
-  solids, and its findings as a last step; all by Fable. Models: `inset_faces.md`, `test_inset_cases.cpp`, `solid_case_tools.hpp`;
-  `Flat_edges` and `polygon_limit.hpp` are there to use.
+- Repair of Extrude Faces, as bevel and inset were: `doc/plans/geometry_graph/extrude_faces.md`, steps in its order, all by Fable.
 - Bevel and inset stop where an edge is used up, so a rim cannot be wider than about the rounding of its panel. Letting
   edges vanish as the amount grows (events, for the nodes only): `inset_faces.md` and `bevel_edges.md` "Out of scope".
 - `mean_value_weights()` of `mesh_component_transform.cpp` (the drag of mesh components) has thresholds of its own in float;
