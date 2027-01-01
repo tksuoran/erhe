@@ -1050,6 +1050,8 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"extrude_faces",    {{"distance", -0.25f}, {"mode", "vector"}, {"direction", {1.0f, 2.0f, 3.0f}}}},
         {"set_material",     {{"slot", 3}}},
         {"set_crease",       {{"sharpness", 2.5f}}},
+        {"shell",            {{"thickness", 0.25f}, {"side", "both"}, {"miter_limit", 2.0f}}},
+        {"mirror",           {{"point", {1.0f, 2.0f, 3.0f}}, {"normal", {0.0f, 1.0f, 0.0f}}, {"keep_original", false}, {"weld_distance", 0.5f}}},
         {"select_tag",       {{"tag", "left wall"}}},
         {"select_normal",    {{"direction", {1.0f, 2.0f, 3.0f}}, {"tolerance", 5.0f}}},
         {"select_slope",     {{"up", {1.0f, 2.0f, 3.0f}}, {"least", 5.0f}, {"most", 25.0f}}},

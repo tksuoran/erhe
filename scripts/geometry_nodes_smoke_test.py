@@ -2934,6 +2934,104 @@ def section_selection_consumers():
     call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
 
 
+def section_modifiers():
+    """Shell and mirror: what each does to a box, undo and redo of every parameter, warnings, refusals, the previews, save and load."""
+    S = "modifiers"
+    sn = scene_name_of_test()
+    types = ["shell", "mirror"]
+    palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
+    check(S, "the palette has each type", all(palette.get(name) == "Mesh Operations" for name in types), str({name: palette.get(name) for name in types}))
+    fresh_graph()
+    asset_name = _current_graph_name
+    box, top, shell, move, cut, mirror = [add_node(name)["id"] for name in ("mesh_box", "select_tag", "shell", "transform", "delete_faces", "mirror")]
+    open_side = add_node("select_normal")["id"]
+    set_param(box, {"size": [2.0, 2.0, 2.0], "subdivisions": [0, 0, 0]})
+    set_param(move, {"translation": [1.0, 0.0, 0.0]})
+    set_param(open_side, {"direction": [-1.0, 0.0, 0.0]})
+    for src, dst, slot in ((box, shell, 0), (box, move, 0), (move, cut, 0), (open_side, cut, 1), (cut, mirror, 0)):
+        connect(src, 0, dst, slot)
+
+    def warnings(node_id):
+        return node_by_id(get_graph(), node_id).get("warnings", [])
+
+    def report(node_id):
+        payload = node_by_id(call("get_geometry_graph", {"mesh_report": True}), node_id)["output_payloads"][0]
+        return payload.get("mesh_report", {})
+
+    def near(x, expected):
+        return x is not None and abs(x - expected) <= 1.0e-4
+
+    hollow = report(shell)
+    check(S, "a shell of a closed box is hollow", hollow.get("closed") is True and near(hollow.get("volume"), 8.0 - 1.8 ** 3) and warnings(shell) == [], f"{hollow} {warnings(shell)}")
+    connect(top, 0, shell, 1)
+    crate = report(shell)
+    check(S, "an opened shell is closed, of the volume of a crate", crate.get("closed") is True and near(crate.get("volume"), 8.0 - 1.8 * 1.9 * 1.8) and geometry_counts(shell)[1] == 14, f"{crate} {geometry_counts(shell)}")
+    mirrored = report(mirror)
+    check(S, "a mirror of a box cut at the plane is closed", mirrored.get("closed") is True and near(mirrored.get("volume"), 16.0) and warnings(mirror) == [], f"{mirrored} {warnings(mirror)}")
+
+    edits = {
+        shell:  [{"thickness": 0.2}, {"side": "outward"}, {"side": "both"}, {"miter_limit": 1.0}],
+        mirror: [{"point": [0.5, 0.0, 0.0]}, {"normal": [0.0, 1.0, 0.0]}, {"keep_original": False}, {"weld_distance": 2.5}],
+    }
+    for node_id, cases in edits.items():
+        wrong = []
+        for parameters in cases:
+            before = node_by_id(get_graph(), node_id)["parameters"]
+            volume = report(node_id).get("volume")
+            set_param(node_id, parameters)
+            edited = node_by_id(get_graph(), node_id)["parameters"]
+            shape = geometry_counts(node_id)
+            undo()
+            undone = node_by_id(get_graph(), node_id)["parameters"]
+            restored = report(node_id).get("volume")
+            redo()
+            redone = node_by_id(get_graph(), node_id)["parameters"]
+            key = next(iter(parameters))
+            if edited[key] == before[key] or undone != before or redone != edited or restored != volume or geometry_counts(node_id) != shape:
+                wrong.append((parameters, edited, undone, redone, shape))
+            undo()
+        check(S, f"{node_by_id(get_graph(), node_id)['type']}: each parameter with undo and redo", not wrong, str(wrong))
+
+    for node_id, parameters in ((shell, {"thickness": 0.0}), (shell, {"side": "in"}), (shell, {"miter_limit": 0.5}),
+                                (mirror, {"normal": [0.0, 0.0, 0.0]}), (mirror, {"weld_distance": -1.0})):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
+        check(S, f"refused: {parameters}", error is not None, str(error))
+
+    set_param(shell, {"thickness": 1.5})
+    check(S, "a thickness over half the box is told", len(warnings(shell)) == 1 and "point backwards" in warnings(shell)[0], str(warnings(shell)))
+    undo()
+    set_param(mirror, {"point": [1.5, 0.0, 0.0]})
+    check(S, "a mesh across the plane is told", any("both sides" in warning for warning in warnings(mirror)), str(warnings(mirror)))
+    undo()
+
+    expected = [geometry_counts(shell), geometry_counts(mirror)]
+    parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in (shell, mirror)]
+    for k, node_id in enumerate((box, top, shell, move, open_side, cut, mirror)):
+        place(node_id, (k % 4) * 420, (k // 4) * 420)
+    mutate("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})
+    wait_frames(5)
+    previews = preview_settle()[2]
+    highlighted = [previews.get(node_id, {}).get("highlighted_count") for node_id in (shell, mirror)]
+    check(S, "the preview of a shell highlights the opened face", highlighted == [1, 0], str(highlighted))
+    screenshot("logs/smoke_modifiers.png")
+    scene_path = pathlib.Path("logs/geometry_smoke/smoke_modifiers.glb")
+    scene_path.parent.mkdir(parents=True, exist_ok=True)
+    wait_for_save(call, mutate("save_scene", {"scene_name": sn, "path": str(scene_path)}))
+    mutate("load_scene", {"path": str(scene_path)})
+    loaded = "smoke_modifiers"
+    check(S, "the saved scene loads", wait_for_scene(loaded))
+    mutate("set_geometry_graph_target", {"graph_mesh": asset_name, "scene_name": loaded})
+    by_type = {n["type"]: n["id"] for n in get_graph()["nodes"]}
+    nodes = [by_type[name] for name in types]
+    loaded_parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in nodes]
+    counts = [geometry_counts(node_id) for node_id in nodes]
+    check(S, "the loaded nodes give the same meshes", counts == expected and loaded_parameters == parameters, f"{counts} {expected}")
+    mutate("set_geometry_graph_target", {"graph_mesh": ""})
+    mutate("close_scene", {"scene_name": loaded})
+    scene_path.unlink(missing_ok=True)
+    call("set_window_visibility", {"title": "Texture Graph", "visible": True, "focus": True})
+
+
 def section_region_nodes():
     """The region nodes: what each gives, undo and redo of every parameter, several links, edge names, warnings, the previews, a
     group, a scene curve that an edit changes, save and load."""
@@ -7591,6 +7689,7 @@ def main():
         section_tags,
         section_selections,
         section_selection_consumers,
+        section_modifiers,
         section_region_nodes,
         section_region_solids,
         section_multilink_partial_disconnect,

@@ -1,0 +1,206 @@
+#include "geometry_graph/test/group_instance.hpp"
+
+#include "geometry_graph/geometry_graph.hpp"
+#include "geometry_graph/geometry_graph_node.hpp"
+#include "geometry_graph/geometry_graph_node_factory.hpp"
+#include "geometry_graph/nodes/selection_consumer_node.hpp"
+#include "geometry_graph/selection_input.hpp"
+
+#include "erhe_geometry/facet_tags.hpp"
+#include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/mesh_report.hpp"
+#include "erhe_geometry/selection_rule.hpp"
+#include "erhe_graph/pin.hpp"
+
+#include <geogram/mesh/mesh.h>
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+// doc/editor/geometry_nodes.md "Modifiers"
+namespace {
+
+using editor::Geometry_graph_node;
+using erhe::geometry::Geometry;
+using erhe::geometry::Selection_edge;
+using json  = nlohmann::json;
+using Texts = std::vector<std::string>;
+using Links = std::vector<std::pair<const char*, Geometry_graph_node*>>;
+
+class Selection_graph
+{
+public:
+    ~Selection_graph() noexcept
+    {
+        for (const std::shared_ptr<Geometry_graph_node>& node : m_nodes) {
+            graph.unregister_node(node.get());
+        }
+    }
+
+    auto add(const std::string& type, const json& parameters = json::object(), const Links& links = {}) -> Geometry_graph_node&
+    {
+        const std::shared_ptr<Geometry_graph_node> node = editor::make_geometry_graph_node(editor::test::get_empty_context(), type);
+        EXPECT_EQ(node->refuse_parameters(parameters), "") << type;
+        node->read_parameters(parameters);
+        m_nodes.push_back(node);
+        graph.register_node(node.get());
+        for (const auto& [pin_name, source] : links) {
+            const auto pin = std::ranges::find_if(node->get_input_pins(), [name = std::string_view{pin_name}](const erhe::graph::Pin& input) { return input.get_name() == name; });
+            EXPECT_NE(pin, node->get_input_pins().end()) << type << " " << pin_name;
+            EXPECT_NE(graph.connect(&source->get_output_pins().at(0), &*pin), nullptr) << type << " " << pin_name;
+        }
+        return *node;
+    }
+    auto get_rule(Geometry_graph_node& node) -> std::string
+    {
+        graph.evaluate();
+        const erhe::geometry::Selection_rule_ptr rule = node.get_output(0).get_selection();
+        return rule ? erhe::geometry::describe_selection_rule(*rule, 200) : std::string{};
+    }
+    auto get_warnings(Geometry_graph_node& node) -> Texts
+    {
+        graph.evaluate();
+        return node.get_warnings();
+    }
+    auto get_mesh(Geometry_graph_node& node) -> std::shared_ptr<Geometry>
+    {
+        graph.evaluate();
+        EXPECT_TRUE(node.get_output(0).get_geometry()) << node.get_name();
+        return node.get_output(0).get_geometry();
+    }
+    auto take(Geometry_graph_node& selection, const Geometry& mesh, const erhe::geometry::Selection_form form) -> editor::Taken_elements
+    {
+        graph.evaluate();
+        Texts                        warnings;
+        const editor::Taken_elements taken = editor::take_selected_elements(selection.get_output(0), mesh, form, warnings);
+        EXPECT_EQ(warnings, Texts{});
+        return taken;
+    }
+    auto get_edges(Geometry_graph_node& selection, const Geometry& mesh) -> std::vector<Selection_edge>
+    {
+        return take(selection, mesh, erhe::geometry::Selection_form::edges).edges;
+    }
+    auto get_facets(Geometry_graph_node& selection, const Geometry& mesh) -> std::vector<GEO::index_t>
+    {
+        return take(selection, mesh, erhe::geometry::Selection_form::facets).facets;
+    }
+    // A plate 2 x 1 x 0.5 that stands on y = 0, with a round hole.
+    auto add_plate() -> Geometry_graph_node&
+    {
+        Geometry_graph_node& outline = add("region_rectangle", {{"size_x", 2.0f}});
+        Geometry_graph_node& bore    = add("region_circle",    {{"radius", 0.25f}, {"chord_error", 0.01f}});
+        Geometry_graph_node& plate   = add("region_boolean",   {{"operation", "difference"}}, {{"a", &outline}, {"b", &bore}});
+        Geometry_graph_node& solid   = add("extrude_region",   {{"axis", "y"}, {"front", 0.5f}, {"back", 0.0f}}, {{"region", &plate}});
+        return add("part_to_geometry", json::object(), {{"part", &solid}});
+    }
+
+    editor::Geometry_graph graph;
+
+private:
+    std::vector<std::shared_ptr<Geometry_graph_node>> m_nodes;
+};
+
+[[nodiscard]] auto count_facets(const Geometry& geometry, const char* const name) -> std::size_t
+{
+    const uint64_t mask = geometry.get_facet_tag_names().get_mask(name);
+    return static_cast<std::size_t>(std::ranges::count_if(geometry.get_facet_tags(), [mask](const uint64_t tags) { return (tags & mask) != 0; }));
+}
+
+[[nodiscard]] auto get_report(const Geometry& geometry) -> erhe::geometry::Mesh_report
+{
+    erhe::geometry::Mesh_report_scratch scratch;
+    erhe::geometry::Mesh_report         report;
+    erhe::geometry::compute_mesh_report(geometry, scratch, report);
+    return report;
+}
+
+[[nodiscard]] auto count_with_without(const Geometry& geometry, const char* const with, const char* const without) -> std::size_t
+{
+    const uint64_t with_mask    = geometry.get_facet_tag_names().get_mask(with);
+    const uint64_t without_mask = geometry.get_facet_tag_names().get_mask(without);
+    return static_cast<std::size_t>(std::ranges::count_if(geometry.get_facet_tags(), [=](const uint64_t tags) { return ((tags & with_mask) != 0) && ((tags & without_mask) == 0); }));
+}
+
+} // anonymous namespace
+
+TEST(Modifier_nodes, shell_of_a_closed_and_of_an_open_box)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box", {{"size", {2.0f, 2.0f, 2.0f}}, {"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& hollow = test.add("shell", {{"thickness", 0.1f}}, {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(hollow), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(hollow)).closed);
+    EXPECT_EQ(get_report(*test.get_mesh(hollow)).components.size(), 2u);
+    EXPECT_NEAR(get_report(*test.get_mesh(hollow)).volume.value_or(0.0), 8.0 - (1.8 * 1.8 * 1.8), 1.0e-4);
+
+    // The open crate: the top away, a thickness, and the outer sides by their tags.
+    Geometry_graph_node& outline = test.add("region_rectangle", {{"size_x", 2.0f}, {"size_y", 2.0f}});
+    Geometry_graph_node& solid   = test.add("extrude_region", {{"axis", "y"}, {"front", 2.0f}, {"back", 0.0f}}, {{"region", &outline}});
+    Geometry_graph_node& block   = test.add("part_to_geometry", json::object(), {{"part", &solid}});
+    Geometry_graph_node& top     = test.add("select_tag");
+    Geometry_graph_node& crate   = test.add("shell", {{"thickness", 0.1f}}, {{"geometry", &block}, {"selection", &top}});
+    EXPECT_EQ(test.get_warnings(crate), Texts{});
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(crate);
+    EXPECT_TRUE(get_report(*mesh).closed);
+    EXPECT_EQ(get_report(*mesh).components.size(), 1u);
+    EXPECT_NEAR(get_report(*mesh).volume.value_or(0.0), 8.0 - (1.8 * 1.9 * 1.8), 1.0e-4);
+    EXPECT_EQ(count_facets(*mesh, "rim"), 4u);
+    EXPECT_EQ(count_with_without(*mesh, "side", "inner"), 4u);
+    EXPECT_EQ(count_with_without(*mesh, "side", "rim"), 8u);
+
+    Geometry_graph_node& sides  = test.add("select_tag", {{"tag", "side"}});
+    Geometry_graph_node& inner  = test.add("select_tag", {{"tag", "inner"}});
+    Geometry_graph_node& outer  = test.add("select_combine", {{"operation", "without"}}, {{"a", &sides}, {"b", &inner}});
+    Geometry_graph_node& panels = test.add("inset_faces", {{"mode", "individual"}, {"thickness", 0.2f}, {"depth", -0.05f}}, {{"geometry", &crate}, {"selection", &outer}});
+    EXPECT_EQ(test.get_warnings(panels), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(panels)).closed);
+    EXPECT_EQ(count_facets(*test.get_mesh(panels), "rim"), 4u + 16u);
+    EXPECT_LT(get_report(*test.get_mesh(panels)).volume.value_or(8.0), get_report(*mesh).volume.value_or(0.0));
+}
+
+TEST(Modifier_nodes, shell_tells_what_is_wrong)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box   = test.add("mesh_box", {{"size", {2.0f, 2.0f, 2.0f}}, {"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& thick = test.add("shell", {{"thickness", 1.5f}}, {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(thick), Texts{"The thickness is more than the mesh has in places: 12 edges of a moved surface point backwards and the surfaces cross"});
+    // A selection that takes nothing still gives the thickness, and says why nothing is open.
+    Geometry_graph_node& none = test.add("shell", json::object(), {{"geometry", &box}, {"selection", &test.add("select_tag", {{"tag", "lid"}})}});
+    EXPECT_EQ(test.get_warnings(none), (Texts{"No face has the tag 'lid'", "The selection takes no face of the mesh"}));
+    EXPECT_EQ(get_report(*test.get_mesh(none)).components.size(), 2u);
+    Geometry_graph_node& negative = test.add("shell", json::object(), {{"geometry", &box}, {"thickness", &test.add("float", {{"value", -1.0f}})}});
+    EXPECT_EQ(test.get_warnings(negative), Texts{"The thickness is -1; it takes more than 0"});
+    EXPECT_FALSE(negative.get_output(0).has_value());
+}
+
+TEST(Modifier_nodes, mirror_closes_a_cut_box)
+{
+    Selection_graph      test;
+    Geometry_graph_node& box    = test.add("mesh_box", {{"size", {2.0f, 2.0f, 2.0f}}, {"subdivisions", {0, 0, 0}}});
+    Geometry_graph_node& moved  = test.add("transform", {{"translation", {1.0f, 0.0f, 0.0f}}}, {{"in", &box}});
+    Geometry_graph_node& open   = test.add("delete_faces", json::object(), {{"geometry", &moved}, {"selection", &test.add("select_normal", {{"direction", {-1.0f, 0.0f, 0.0f}}})}});
+    ASSERT_EQ(get_report(*test.get_mesh(open)).boundary_edge_count, 4u);
+    Geometry_graph_node& mirrored = test.add("mirror", json::object(), {{"geometry", &open}});
+    EXPECT_EQ(test.get_warnings(mirrored), Texts{});
+    const std::shared_ptr<Geometry> mesh = test.get_mesh(mirrored);
+    EXPECT_TRUE(get_report(*mesh).closed);
+    EXPECT_NEAR(get_report(*mesh).volume.value_or(0.0), 16.0, 1.0e-4);
+    EXPECT_EQ(count_facets(*mesh, "mirrored"), 5u);
+    EXPECT_EQ(count_facets(*mesh, "top"), 2u);
+
+    Geometry_graph_node& across = test.add("mirror", json::object(), {{"geometry", &box}});
+    EXPECT_EQ(test.get_warnings(across), Texts{"The mesh is on both sides of the plane, so it and its mirror image overlap; cut it at the plane first"});
+    Geometry_graph_node& zero = test.add("mirror", json::object(), {{"geometry", &box}, {"normal", &test.add("vector", {{"value", {0.0f, 0.0f, 0.0f}}})}});
+    EXPECT_EQ(test.get_warnings(zero), Texts{"The normal is 0, 0, 0 or not finite, which is no direction"});
+    EXPECT_FALSE(zero.get_output(0).has_value());
+}

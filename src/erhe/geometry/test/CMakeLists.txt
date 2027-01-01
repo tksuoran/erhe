@@ -30,6 +30,8 @@ add_executable(${_target}
     test_knife_cut.cpp
     test_lattice_deform.cpp
     test_merge_vertices.cpp
+    test_mirror.cpp
+    test_shell.cpp
     test_mesh_clearance.cpp
     test_mesh_report.cpp
     test_plane_intersection.cpp

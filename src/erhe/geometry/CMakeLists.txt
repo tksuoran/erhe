@@ -122,6 +122,12 @@ erhe_target_sources_grouped(
     erhe_geometry/operation/smooth_vertices.hpp
     erhe_geometry/operation/split_components.cpp
     erhe_geometry/operation/split_components.hpp
+    erhe_geometry/operation/mirror.cpp
+    erhe_geometry/operation/mirror.hpp
+    erhe_geometry/operation/shell.cpp
+    erhe_geometry/operation/shell.hpp
+    erhe_geometry/operation/surface_tools.cpp
+    erhe_geometry/operation/surface_tools.hpp
     erhe_geometry/operation/normalize.cpp
     erhe_geometry/operation/normalize.hpp
     erhe_geometry/operation/smooth_normals.cpp

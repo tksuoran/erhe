@@ -55,32 +55,6 @@ void read_choice(Kit_field_reader& reader, const char* const key, const char* co
     reader.refuse(key, fmt::format("{} or {}", fmt::join(names, names + N - 1, ", "), names[N - 1]));
 }
 
-[[nodiscard]] auto make_copy(const Geometry& source, const char* const name) -> std::shared_ptr<Geometry>
-{
-    const std::shared_ptr<Geometry> copy = std::make_shared<Geometry>(name);
-    copy->copy_with_transform(source, GEO::create_scaling_matrix(1.0f));
-    return copy;
-}
-
-// The facets of the source, which are the first of the result, get the normals they show as corner normals.
-void keep_shown_normals(const Geometry& source, const erhe::primitive::Normal_style normal_style, Geometry& result)
-{
-    for (const GEO::index_t facet : source.get_mesh().facets) {
-        for (const GEO::index_t corner : source.get_mesh().facets.corners(facet)) {
-            const GEO::vec3f normal = erhe::geometry::resolve_raw_corner_frame(source.get_mesh(), source.get_attributes(), facet, corner, normal_style).normal;
-            if (GEO::length(normal) > 0.0f) {
-                result.get_attributes().corner_normal.set(corner, normal);
-            }
-        }
-    }
-}
-
-// The new mesh of an operation keeps corner normals only where the surface stays.
-void finish_geometry(Geometry& geometry)
-{
-    geometry.process({.flags = Geometry::process_flag_compute_smooth_vertex_normals});
-}
-
 } // anonymous namespace
 
 Bevel_edges_node::Bevel_edges_node()
@@ -141,7 +115,7 @@ auto Bevel_edges_node::make(const Geometry& source, const Taken_elements& taken)
         ));
     }
     if (report.beveled_edges > 0) {
-        finish_geometry(*result);
+        finish_operation_geometry(*result);
         made.geometry = result;
     }
     return made;
@@ -270,7 +244,7 @@ auto Inset_faces_node::make(const Geometry& source, const Taken_elements& taken)
         made.warnings.emplace_back("The faces taken have no outline to inset, so nothing changes; take fewer faces or set the mode to individual");
         return made;
     }
-    finish_geometry(*result);
+    finish_operation_geometry(*result);
     made.geometry = result;
     if (used.depth == 0.0f) {
         made.normal_style = get_input(c_geometry_input).normal_style; // the surface is the same
@@ -372,7 +346,7 @@ auto Delete_faces_node::make(const Geometry& source, const Taken_elements& taken
     selection.facets = {taken.facets.begin(), taken.facets.end()};
     const std::shared_ptr<Geometry> result = std::make_shared<Geometry>("delete_faces");
     erhe::geometry::operation::delete_components(source, *result, selection, erhe::geometry::Delete_context::faces);
-    finish_geometry(*result);
+    finish_operation_geometry(*result);
     Made made{.geometry = result, .normal_style = get_input(c_geometry_input).normal_style}; // what is left has not moved
     if (result->get_mesh().facets.nb() == 0) {
         made.warnings.emplace_back("Every face is deleted: the mesh is empty");
@@ -449,7 +423,7 @@ auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& take
         &report
     );
     keep_shown_normals(source, get_input(c_geometry_input).normal_style, *result);
-    finish_geometry(*result);
+    finish_operation_geometry(*result);
     Made made{.geometry = result, .normal_style = erhe::primitive::Normal_style::corner_normals};
     if (report.unmoved_vertex_count > 0) {
         made.warnings.push_back(fmt::format("{} vertices stay in place: the normals of the faces taken there cancel each other or are none", report.unmoved_vertex_count));
@@ -535,7 +509,7 @@ auto Set_material_node::check_values() const -> std::string
 
 auto Set_material_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
 {
-    const std::shared_ptr<Geometry> result = make_copy(source, "set_material");
+    const std::shared_ptr<Geometry> result = make_mesh_copy(source, "set_material");
     set_kit_facet_slots(result->get_mesh(), taken.facets, static_cast<uint32_t>(get_used()));
     process_for_graph(*result);
     return Made{.geometry = result, .normal_style = get_input(c_geometry_input).normal_style}; // the surface is the same
@@ -611,7 +585,7 @@ auto Set_crease_node::check_values() const -> std::string
 auto Set_crease_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
 {
     const float                     sharpness = get_used();
-    const std::shared_ptr<Geometry> result    = make_copy(source, "set_crease");
+    const std::shared_ptr<Geometry> result    = make_mesh_copy(source, "set_crease");
     process_for_graph(*result);
     for (const auto& [a, b] : taken.edges) {
         if (sharpness > 0.0f) {

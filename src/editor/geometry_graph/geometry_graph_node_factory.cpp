@@ -2,6 +2,7 @@
 #include "app_context.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_graph_services.hpp"
+#include "geometry_graph/nodes/modifier_nodes.hpp"
 #include "geometry_graph/nodes/boolean_node.hpp"
 #include "geometry_graph/nodes/compare_node.hpp"
 #include "geometry_graph/nodes/conway_node.hpp"
@@ -203,6 +204,8 @@ constexpr Node_type c_node_types[] = {
     { "extrude_faces",          &make_node<Extrude_faces_node> },
     { "set_material",           &make_node<Set_material_node> },
     { "set_crease",             &make_node<Set_crease_node> },
+    { "shell",                  &make_node<Shell_node> },
+    { "mirror",                 &make_node<Mirror_node> },
     { "select_all",             &make_node<Select_all_node> },
     { "select_tag",             &make_node<Select_tag_node> },
     { "select_normal",          &make_node<Select_normal_node> },

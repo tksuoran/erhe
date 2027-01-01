@@ -1397,7 +1397,9 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "delete_faces", .label = "Delete Faces"},
                 Palette_entry{.type_name = "extrude_faces", .label = "Extrude Faces"},
                 Palette_entry{.type_name = "set_material", .label = "Set Material"},
-                Palette_entry{.type_name = "set_crease",   .label = "Set Crease"}
+                Palette_entry{.type_name = "set_crease",   .label = "Set Crease"},
+                Palette_entry{.type_name = "shell",        .label = "Shell"},
+                Palette_entry{.type_name = "mirror",       .label = "Mirror"}
             }
         },
         // The "Conway" category is inserted below, built from the operator

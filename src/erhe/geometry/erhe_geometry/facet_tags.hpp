@@ -25,6 +25,9 @@ inline constexpr const char* c_tag_seam  = "seam";
 inline constexpr const char* c_tag_cap   = "cap";
 inline constexpr const char* c_tag_side  = "side";
 inline constexpr const char* c_tag_hole  = "hole";
+inline constexpr const char* c_tag_inner = "inner";
+
+inline constexpr const char* c_tag_mirrored = "mirrored";
 
 // Whether a new facet of an operation also has the tags of its source facets.
 enum class Facet_tag_carry : unsigned int {

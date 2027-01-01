@@ -376,6 +376,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/selection_consumer_node.hpp
     geometry_graph/nodes/selection_nodes.cpp
     geometry_graph/nodes/selection_nodes.hpp
+    geometry_graph/nodes/modifier_nodes.cpp
+    geometry_graph/nodes/modifier_nodes.hpp
     geometry_graph/nodes/selection_consumer_nodes.cpp
     geometry_graph/nodes/selection_consumer_nodes.hpp
     geometry_graph/nodes/tag_faces_node.cpp

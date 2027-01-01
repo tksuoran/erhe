@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/extrude_faces.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/operation/surface_tools.hpp"
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/geometry.hpp"
 
@@ -18,20 +19,17 @@
 
 namespace erhe::geometry::operation {
 
+using surface::get_corner_angle;
+using surface::get_next_corner;
+using surface::get_position;
+using surface::get_texture_outward;
+using surface::get_unit_normal;
+using surface::Group_of_facet;
+using surface::Weighted_normal;
+
 namespace {
 
-constexpr double c_max_miter          = 10.0;   // times the distance, as the clamp of inset_faces()
-constexpr double c_normal_solve_slack = 1.0e-6; // below it normals are one direction
-
-[[nodiscard]] auto get_next_corner(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t corner) -> GEO::index_t
-{
-    return ((corner + 1) == mesh.facets.corners_end(facet)) ? mesh.facets.corners_begin(facet) : (corner + 1);
-}
-
-[[nodiscard]] auto get_previous_corner(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t corner) -> GEO::index_t
-{
-    return ((corner == mesh.facets.corners_begin(facet)) ? mesh.facets.corners_end(facet) : corner) - 1;
-}
+constexpr double c_max_miter = 10.0; // times the distance, as the clamp of inset_faces()
 
 // The edge has no second facet of the set.
 [[nodiscard]] auto is_region_boundary(const Geometry& source, const GEO::index_t edge, const std::set<GEO::index_t>& facets) -> bool
@@ -41,135 +39,6 @@ constexpr double c_normal_solve_slack = 1.0e-6; // below it normals are one dire
     }
     const std::span<const GEO::index_t> edge_facets = source.get_edge_facets(edge);
     return std::ranges::count_if(edge_facets, [&facets](const GEO::index_t facet) { return facets.contains(facet); }) < 2;
-}
-
-using Group_of_facet = std::map<GEO::index_t, GEO::index_t>;
-
-// The facets of the set at the vertex, each with the lowest facet of those it shares a copy of the vertex with.
-void group_facets_at_vertex(
-    const Geometry&               source,
-    const GEO::index_t            vertex,
-    const std::set<GEO::index_t>& facets,
-    const Extrude_sharing         sharing,
-    Group_of_facet&               out_groups
-)
-{
-    out_groups.clear();
-    for (const GEO::index_t corner : source.get_vertex_corners(vertex)) {
-        if (const GEO::index_t facet = source.get_corner_facet(corner); facets.contains(facet)) {
-            out_groups.emplace(facet, facet);
-        }
-    }
-    if (sharing == Extrude_sharing::none) {
-        return;
-    }
-    const auto join = [&out_groups](const GEO::index_t lhs, const GEO::index_t rhs) {
-        const GEO::index_t lower  = std::min(out_groups.at(lhs), out_groups.at(rhs));
-        const GEO::index_t higher = std::max(out_groups.at(lhs), out_groups.at(rhs));
-        for (auto& [facet, group] : out_groups) {
-            group = (group == higher) ? lower : group;
-        }
-    };
-    if (sharing == Extrude_sharing::vertex) {
-        for (const auto& [facet, group] : out_groups) {
-            join(out_groups.begin()->first, facet);
-        }
-        return;
-    }
-    for (const GEO::index_t edge : source.get_vertex_edges(vertex)) {
-        std::optional<GEO::index_t> first;
-        for (const GEO::index_t facet : source.get_edge_facets(edge)) {
-            if (!out_groups.contains(facet)) {
-                continue;
-            }
-            if (first.has_value()) {
-                join(first.value(), facet);
-            } else {
-                first = facet;
-            }
-        }
-    }
-}
-
-[[nodiscard]] auto get_position(const GEO::Mesh& mesh, const GEO::index_t vertex) -> glm::dvec3
-{
-    const GEO::vec3f p = get_pointf(mesh.vertices, vertex);
-    return glm::dvec3{p.x, p.y, p.z};
-}
-
-// Of length 1; 0 for a facet without area.
-[[nodiscard]] auto get_unit_normal(const GEO::Mesh& mesh, const GEO::index_t facet) -> glm::dvec3
-{
-    const GEO::index_t first  = mesh.facets.corners_begin(facet);
-    const glm::dvec3   origin = get_position(mesh, mesh.facet_corners.vertex(first));
-    glm::dvec3         sum{0.0};
-    for (GEO::index_t corner = first + 1, end = mesh.facets.corners_end(facet); (corner + 1) < end; ++corner) {
-        sum += glm::cross(get_position(mesh, mesh.facet_corners.vertex(corner)) - origin, get_position(mesh, mesh.facet_corners.vertex(corner + 1)) - origin);
-    }
-    const double length = glm::length(sum);
-    return (length > 0.0) ? (sum / length) : glm::dvec3{0.0};
-}
-
-[[nodiscard]] auto get_corner_angle(const GEO::Mesh& mesh, const GEO::index_t facet, const GEO::index_t corner) -> double
-{
-    const glm::dvec3 p      = get_position(mesh, mesh.facet_corners.vertex(corner));
-    const glm::dvec3 before = get_position(mesh, mesh.facet_corners.vertex(get_previous_corner(mesh, facet, corner))) - p;
-    const glm::dvec3 after  = get_position(mesh, mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner))) - p;
-    return std::atan2(glm::length(glm::cross(before, after)), glm::dot(before, after));
-}
-
-class Weighted_normal
-{
-public:
-    glm::dvec3 normal{0.0};
-    double     weight{0.0};
-};
-
-// Where a vertex goes when the plane of each facet moves by 1: exact where such a point is, else the best fit; 0 without one.
-[[nodiscard]] auto get_offset_direction(const std::span<const Weighted_normal> normals) -> glm::dvec3
-{
-    glm::dvec3 sum{0.0};
-    double     weight_sum = 0.0;
-    for (const Weighted_normal& entry : normals) {
-        sum        += entry.weight * entry.normal;
-        weight_sum += entry.weight;
-    }
-    const double length = glm::length(sum);
-    if (!(length > (c_normal_solve_slack * weight_sum))) {
-        return glm::dvec3{0.0};
-    }
-    // The mean direction, long enough on average; then the least change that meets the planes.
-    const glm::dvec3 mean  = sum / length;
-    glm::dvec3       guess = mean * std::min(weight_sum / length, c_max_miter);
-    glm::dmat3       matrix{c_normal_solve_slack};
-    glm::dvec3       rest{0.0};
-    for (const Weighted_normal& entry : normals) {
-        const double share = entry.weight / weight_sum;
-        matrix += share * glm::outerProduct(entry.normal, entry.normal);
-        rest   += (share * (1.0 - glm::dot(entry.normal, guess))) * entry.normal;
-    }
-    const glm::dvec3 direction        = guess + (glm::inverse(matrix) * rest);
-    const double     direction_length = glm::length(direction);
-    return (direction_length > c_max_miter) ? (direction * (c_max_miter / direction_length)) : direction;
-}
-
-// The side of (a, b) where the facet is not, in texture space; of the length of (a, b).
-[[nodiscard]] auto get_texture_outward(const GEO::Mesh& mesh, const Attribute_present<GEO::vec2f>& texcoords, const GEO::index_t facet, const GEO::vec2f& edge) -> std::optional<GEO::vec2f>
-{
-    float              doubled_area = 0.0f;
-    const GEO::index_t first        = mesh.facets.corners_begin(facet);
-    for (const GEO::index_t corner : mesh.facets.corners(facet)) {
-        if (!texcoords.has(corner)) {
-            return {};
-        }
-    }
-    const GEO::vec2f origin = texcoords.get(first);
-    for (GEO::index_t corner = first + 1, end = mesh.facets.corners_end(facet); (corner + 1) < end; ++corner) {
-        const GEO::vec2f p = texcoords.get(corner)     - origin;
-        const GEO::vec2f q = texcoords.get(corner + 1) - origin;
-        doubled_area += (p.x * q.y) - (p.y * q.x);
-    }
-    return (doubled_area < 0.0f) ? GEO::vec2f{-edge.y, edge.x} : GEO::vec2f{edge.y, -edge.x};
 }
 
 // A wall with the attributes of the edge it stands on, as if the facet were folded over that edge.
@@ -248,7 +117,7 @@ auto detach_facets_with_walls(
     Group_of_facet                                                groups;
     const GEO::index_t                                            first_copy = source_mesh.vertices.nb();
     for (const GEO::index_t vertex : boundary_vertices) {
-        group_facets_at_vertex(source, vertex, facets, sharing, groups);
+        surface::group_facets_at_vertex(source, vertex, facets, sharing, groups);
         for (const auto& [facet, group] : groups) { // the lowest facet of a group comes first
             if (facet == group) {
                 copy_of.emplace(std::pair{vertex, facet}, first_copy + static_cast<GEO::index_t>(result.origins.size()));
@@ -325,7 +194,7 @@ void extrude_faces(
     for (std::size_t i = 0, end = detached.moved_vertices.size(); i < end; ++i) {
         const GEO::index_t vertex    = detached.moved_vertices[i];
         const glm::dvec3   position  = get_position(mesh, vertex);
-        const glm::dvec3   direction = (options.mode == Extrude_mode::vector) ? given_direction : get_offset_direction(normals[vertex]);
+        const glm::dvec3   direction = (options.mode == Extrude_mode::vector) ? given_direction : surface::get_offset_direction(normals[vertex], c_max_miter);
         if (direction == glm::dvec3{0.0}) {
             ++unmoved_vertex_count;
         }

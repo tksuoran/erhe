@@ -7,6 +7,8 @@
 
 #include "erhe_geometry/geogram_input.hpp"
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/corner_frame.hpp"
+#include <geogram/mesh/mesh.h>
 #include "erhe_graph/pin.hpp"
 
 #include <imgui/imgui.h>
@@ -16,6 +18,30 @@
 namespace editor {
 
 using erhe::geometry::Selection_form;
+
+auto make_mesh_copy(const erhe::geometry::Geometry& source, const char* const name) -> std::shared_ptr<erhe::geometry::Geometry>
+{
+    const std::shared_ptr<erhe::geometry::Geometry> copy = std::make_shared<erhe::geometry::Geometry>(name);
+    copy->copy_with_transform(source, GEO::create_scaling_matrix(1.0f));
+    return copy;
+}
+
+void keep_shown_normals(const erhe::geometry::Geometry& source, const erhe::primitive::Normal_style normal_style, erhe::geometry::Geometry& result)
+{
+    for (const GEO::index_t facet : source.get_mesh().facets) {
+        for (const GEO::index_t corner : source.get_mesh().facets.corners(facet)) {
+            const GEO::vec3f normal = erhe::geometry::resolve_raw_corner_frame(source.get_mesh(), source.get_attributes(), facet, corner, normal_style).normal;
+            if (GEO::length(normal) > 0.0f) {
+                result.get_attributes().corner_normal.set(corner, normal);
+            }
+        }
+    }
+}
+
+void finish_operation_geometry(erhe::geometry::Geometry& geometry)
+{
+    geometry.process({.flags = erhe::geometry::Geometry::process_flag_compute_smooth_vertex_normals});
+}
 
 Selection_consumer_node::Selection_consumer_node(const char* const label, const Selection_form form)
     : Mesh_value_node{label}
@@ -61,11 +87,11 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
         set_output(0, Geometry_payload{});
         return;
     }
-    const std::shared_ptr<const Taken_elements> taken = std::make_shared<Taken_elements>(take_selected_elements(get_input(c_selection_input), *source, m_form, m_warnings));
+    const std::shared_ptr<const Taken_elements> taken = std::make_shared<Taken_elements>(take_elements(*source, m_warnings));
     m_taken_count      = taken->get_count();
     m_total_count      = taken->total_count;
     m_preview_elements = taken; // a run that builds no previews drops it right after this
-    if (taken->is_empty()) {
+    if (taken->is_empty() && (get_empty_selection() == Empty_selection::passes_input)) {
         set_output(0, get_input(c_geometry_input));
         return;
     }
@@ -88,13 +114,22 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
     set_output(0, Geometry_payload{.value = made.geometry, .normal_style = made.normal_style});
 }
 
+auto Selection_consumer_node::take_elements(const erhe::geometry::Geometry& source, std::vector<std::string>& out_warnings) const -> Taken_elements
+{
+    if (!is_linked(get_input_pins()[c_selection_input]) && (get_unlinked_selection() == Unlinked_selection::none)) {
+        const bool is_facets = m_form == erhe::geometry::Selection_form::facets;
+        return Taken_elements{.form = m_form, .facets = {}, .edges = {}, .total_count = is_facets ? source.get_mesh().facets.nb() : source.get_mesh().edges.nb()};
+    }
+    return take_selected_elements(get_input(c_selection_input), source, m_form, out_warnings);
+}
+
 // Also in a run that builds the preview alone, of a graph that was hidden when the node was evaluated.
 auto Selection_consumer_node::make_preview_payload() -> Geometry_payload
 {
     const std::shared_ptr<erhe::geometry::Geometry> source = get_input(c_geometry_input).get_geometry();
     if (!m_preview_elements && source && check_selection().empty()) {
         std::vector<std::string> told_already;
-        m_preview_elements = std::make_shared<Taken_elements>(take_selected_elements(get_input(c_selection_input), *source, m_form, told_already));
+        m_preview_elements = std::make_shared<Taken_elements>(take_elements(*source, told_already));
     }
     return Mesh_value_node::make_preview_payload();
 }

@@ -113,6 +113,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/selection_consumer_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/selection_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/selection_consumer_nodes.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/modifier_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/tag_faces_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/compare_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/conway_node.cpp
@@ -238,6 +239,7 @@ add_executable(${_target}
     test_region_nodes.cpp
     test_region_solids.cpp
     test_schematic.cpp
+    test_modifier_nodes.cpp
     test_selection_nodes.cpp
     test_timing.cpp
     test_wrong_values.cpp

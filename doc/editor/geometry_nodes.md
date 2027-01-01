@@ -495,7 +495,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   intersection / difference), transform and lattice deform
   (`doc/editor/lattice_deform_geometry_node.md`), and `bevel_edges`, `inset_faces`,
   `delete_faces`, `extrude_faces`, `set_material` and `set_crease` on the edges or faces
-  of a selection ("Nodes that change a selection").
+  of a selection ("Nodes that change a selection"), and `shell` and `mirror` ("Modifiers").
 - **Values**: `material` (no inputs, one `material` output on pin key
   `Geometry_pin_key::material`). Its parameter is a material of the owning
   scene's content library, picked and saved by name as the output node's
@@ -843,7 +843,8 @@ example. A derived class has:
   `normal_style` only if the corner normals fit the new surface. No mesh and no refusal means that the input mesh goes on, with the warnings.
   A mesh that Geogram cannot take (`Geogram_input_error`) the base refuses;
 - `check_values()`, if a value of its own can be wrong: its reason refuses the node, also with a selection that takes nothing;
-- `get_unlinked_selection()`, if an input without links is to be refused and not to mean all;
+- `get_unlinked_selection()`, if an input without links is to be refused, or to take nothing, and not to mean all;
+- `get_empty_selection()`, if `make()` is to run for a selection that takes nothing (`shell`);
 - `get_taken_faces()`, for a node of faces whose result does not begin with the facets of the source in their order: the highlight needs to know.
 
 The base does the rest: it refuses an input whose source gives no selection, warns of each tag that no face has and of a selection that takes
@@ -857,7 +858,7 @@ setting, `Mesh_component_style`). `Selection_consumer_node::make_preview_highlig
 | Node | Highlight |
 |---|---|
 | takes faces and keeps them (`tag_faces`, `inset_faces`, `extrude_faces`, `set_material`) | these faces of the result, where they are now |
-| takes faces away (`delete_faces`) | the outline they had, as bars along its edges |
+| takes faces away (`delete_faces`, `shell`) | the outline they had, as bars along its edges |
 | takes edges (`bevel_edges`, `set_crease`) | bars along the edges of the input mesh |
 
 - The mesh shown stays the result. The input mesh in its place would show the selection as well and hide what the node does. The bars of a
@@ -900,11 +901,28 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
 - **Material**: a face has a material slot of a level kit shape, the facet attribute `kit_slot`. `geometry_part` with `slots` `of_facets` takes it; its
   default `of_part` gives all faces the slot of that node. The faces not taken keep the slot they have, or have 0. The Output node publishes the
   mesh with its one material and does not read the slots, so a scene mesh of a graph has one material for each Output node.
-  `extrude_faces`, `tag_faces`, `set_crease`, `transform`, `join`, `kit_map` and `realize` keep the slots, and the operations that build a new
+  `extrude_faces`, `tag_faces`, `set_crease`, `shell`, `mirror`, `transform`, `join`, `kit_map` and `realize` keep the slots, and the operations that build a new
   mesh, such as bevel, inset, subdivide and boolean, drop them. The tags stay through these: set the materials last, by tag.
 - **Crease**: how many steps of a Catmull-Clark `subdivide` keep the edge sharp, a fraction blends (`doc/erhe/subdivision_crease_edges.md`). Edges not
   taken keep their sharpness. Sqrt3 does not read it, and at the boundary of a mesh it changes nothing.
 - A width, thickness or distance too large for the faces makes them cross each other. The nodes do not clamp it.
+
+### Modifiers
+
+`shell` and `mirror` of the category "Mesh Operations" (`geometry_graph/nodes/modifier_nodes.hpp`) change a whole mesh
+(`doc/erhe/geometry.md` "Shell" and "Mirror"); a level kit shape can hold them, and both keep the material slots.
+
+| Node | Inputs | Parameters |
+|---|---|---|
+| `shell` | geometry, selection of the faces to open (no link: none), `thickness` | `thickness` (0.1, over 0), `side` (`inward`, `outward`, `both`), `miter_limit` (4, 1 to 100) |
+| `mirror` | geometry, `point`, `normal` | `point` (0, 0, 0), `normal` (1, 0, 0, of any length), `keep_original` (true), `weld_distance` (0.0001, 0 or more) |
+
+- **Shell** is a node with a selection input. A selection that takes no face opens nothing, with the warnings of such a
+  selection, and the node still gives the thickness. The result shows the normals the input shows. It warns when the
+  thickness is more than the mesh has in places, when the miter limit holds vertices short, and when every face is open.
+  The preview highlights the outline of the opened faces.
+- **Mirror** keeps the normal style of its input. It warns when the mesh is on both sides of the plane, when edges have more
+  than two faces, and when every face lay in the plane.
 
 ### Mesh report
 
@@ -2228,6 +2246,7 @@ src/editor/geometry_graph/
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
         mesh_measure_nodes                -- mesh_measure and mesh_clearance
         selection_consumer_node           -- The base of the nodes with a selection input ("A node with a selection input")
+        modifier_nodes                    -- shell and mirror ("Modifiers")
         selection_consumer_nodes          -- bevel_edges, inset_faces, delete_faces, extrude_faces, set_material, set_crease ("Nodes that change a selection")
         selection_nodes                   -- select_tag and the other selections ("Selections")
         tag_faces_node                    -- tag_faces ("Facet tags")

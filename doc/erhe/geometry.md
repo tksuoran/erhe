@@ -432,6 +432,8 @@ any stays so. Give a mesh a tag first to have the seam of its cut tagged.
 | `bevel_edges` | keep | `bevel` for edge and vertex facets |
 | `inset_faces` | keep | `rim` and the tags of the inset facet, in which the rim lies |
 | `bridge_loops` | keep; the two ends are removed | `side` |
+| `shell` | keep; the opened ones are removed; those of the inner surface also `inner` | `rim` alone |
+| `mirror` | keep; those in the plane are removed; the reflections also `mirrored` | none |
 | `extrude_faces` | keep | `side` |
 | `fill_selection` | keep | `cap`; facets joined into one have the tags of all |
 | `merge_faces`, `dissolve_faces`, `dissolve_edges`, `dissolve_vertices`, `dissolve_limited` | keep | a joined facet has the tags of all it joins |
@@ -476,6 +478,44 @@ copies of vertices follow them.
 `operation::detach_facets_with_walls()` is the step that changes the topology alone. The extrude modes of the transform
 tool (`src/editor/transform/mesh_component_extrude.hpp`) use it for faces and move the vertices with the gizmo; facets that touch in
 a point share its copy there (`Extrude_sharing::vertex`).
+
+## Shell
+
+`operation::shell()` (`erhe_geometry/operation/shell.hpp`) gives a surface a thickness: an outer surface, an inner one with
+its facets reversed, and rim quads along the boundary of the surface. The facets of `open_facets` are left out of both
+surfaces, and their outline gets a rim. Destination facets are the outer surface, the inner one, then the rim.
+
+- **Result**: a closed mesh of a closed surface, in two components (a hollow); of an open one, or one with opened faces, a
+  closed mesh of one component. The thickness of a box is exact: its volume is the difference of the two boxes.
+- **Move**: a vertex goes to where the planes of its faces meet after they move by the thickness (the direction of
+  `extrude_faces`, `surface_tools.hpp`), at most `miter_limit` (default 4, 1 or more) thicknesses far; the result counts the
+  vertices that the limit holds short.
+- **Side**: `inward` keeps the source as the outer surface, `outward` as the inner one, `both` moves each by half. The facets
+  of the inner surface have the tag `inner` in every case, so the outer sides are "tag `side` without tag `inner`".
+- **Touching faces**: facets that share a vertex but no edge there get a vertex each, so that no edge has four facets.
+- **Attributes**: both surfaces keep the attributes of their facets, corner normals negated on the inner one. A rim facet
+  has the attributes of the facet at its edge, a flat corner normal, texture coordinate 0 unfolded over the edge, and the tag
+  `rim` alone. An edge sharpness is on both surfaces.
+- **Refused**: a thickness of 0 or less, a miter limit below 1, a point that is not finite, an edge of more than two facets
+  and two facets that disagree about the side. `destination` stays empty and the result says why.
+- **Crossing surfaces**: a thickness above what the mesh has makes edges of a moved surface point against the edges they
+  come from; the result counts them (`turned_edge_count`), and nothing is repaired. This local test costs one pass over the
+  edges. `has_self_intersections()` compares all pairs of triangles and sees nothing in a box shelled over half its size,
+  whose inner box comes out inverted without crossing, so shell does not call it. A surface that meets a distant part of
+  itself, such as two walls of separate parts of a mesh, is not detected.
+
+## Mirror
+
+`operation::mirror()` (`erhe_geometry/operation/mirror.hpp`) reflects a mesh over the plane of a point and a normal, with the
+facets turned so that they look outward. Destination facets are those of the source that stay, then their reflections.
+
+- **Kept original**: vertices within `weld_distance` (default 0.0001) of the plane are moved onto it and shared by both halves,
+  so a mesh cut at the plane comes out closed. Facets that lie in the plane are removed, as they would be walls inside.
+  Vertices off the plane are never merged.
+- **Removed original**: the reflection alone; nothing moves onto the plane.
+- **Crossing the plane**: the mesh is not cut. A source on both sides overlaps its reflection, and the result says so
+  (`halves_overlap`). An edge at which the mesh only touches the plane has four facets after the weld; the result counts them.
+- **Attributes**: kept, corner and vertex normals reflected; the reflections have the tag `mirrored` beside their tags.
 
 ## Selection rules
 
