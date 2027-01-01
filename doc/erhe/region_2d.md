@@ -5,9 +5,10 @@ Stability: experimental
 `erhe::geometry::Region_2d` (`src/erhe/geometry/erhe_geometry/region_2d.hpp`) is
 a set of outlines with holes in the xy plane, with booleans, offsets, fillets,
 named edges and a triangulation. Equal inputs give equal regions to the bit, on
-every platform and thread. The booleans are those of
-[Clipper2](https://github.com/PolyClipping/Clipper2), which only
-`region_builder.cpp` includes; no Clipper2 type is in a header.
+every thread, and but for offsets on every platform ("Repeatability"). The booleans are those of
+[Clipper2](https://github.com/PolyClipping/Clipper2), and so are the offsets.
+Only `region_builder.cpp` and `region_2d.cpp` include it; no Clipper2 type is in a
+header.
 
 The steps that use regions in the geometry graph are in
 `doc/plans/geometry_graph/regions_tags_selections.md`.
@@ -94,23 +95,39 @@ with `Int128` (`int128.hpp`), which is the same code on every compiler. `region_
 ### Chord error
 
 Curved edges take their number of points from `chord_error`, in meters: the largest distance between an edge and the arc it stands for. The
-smallest one is 1 unit. Points lie on the arc, and an arc is halved until the error is met, so a quarter turn has 1, 2, 4, ... edges. An arc
-may have 2^16 edges; more are refused with `too_many_points`.
+smallest one is 1 unit. Points lie on the arc. In sources and fillets an arc is halved until the error is met, so a quarter turn has 1, 2, 4, ... edges; the round
+joins of an offset take equal steps of the largest angle that meets it, and a shorter last one. An arc may have 2^16 edges; more are refused
+with `too_many_points`, and a round offset is refused when half a turn of its radius would need more.
 
 ### Offset
 
-Each edge moves by `delta` to the outside, or to the inside when it is negative. The corners that open get a join: `miter` (the edges are made
-longer; where that is more than `miter_limit` times `delta` from the corner, a bevel), `round` (an arc) or `bevel` (a straight edge between the
-ends). A corner where the miter is within `chord_error` of the arc is a miter with every join, so an arc in the input keeps its number of
-points. At the other corners the edges get shorter and meet in one point. Where an edge is too short for what its two corners take, they get a
-small loop through the corner instead, which winds the other way. The region is what the curves together wind around a positive number of times:
-what shrinks to nothing disappears, and parts that grow into each other join.
+Each edge moves by `delta` to the outside, or to the inside when it is negative, by Clipper2's `ClipperOffset` for closed polygons; the result then
+goes through the same steps as that of a boolean. What shrinks to nothing disappears, and parts that grow into each other join. Holes shrink where
+outers grow. Loops that touch are handled as what they enclose together. A `delta` of less than half a unit moves nothing.
 
-`out_source_edges` gives for each edge of the result the index of the edge it is the offset of, and `region_no_source` for a join, so that a
-taper can pair the two outlines: the first point of a loop can be another corner after the offset. Where edges became one line, it is the first
-of them that has a source.
+The corners that open get a join:
 
-The joins are made here and not by Clipper2's `ClipperOffset`, whose arcs use `std::sin`, `std::cos`, `std::acos` and `std::atan2`.
+- `miter`: the edges are made longer. Where the corner would be more than `miter_limit` times `delta` away, it is cut at the distance `delta` instead,
+  square to its middle; the ends of that cut are up to 1.42 times `delta` from the corner, also with a smaller limit.
+- `round`: an arc, within `chord_error`. Every corner gets one, so an outline of many points gets about twice as many: a circle of 128 points has 256.
+- `bevel`: a straight edge between the ends. A corner that turns by less than 2.5 degrees is a miter.
+
+Clipper2's `ArcTolerance` is `chord_error`. `PreserveCollinear` is on, since a name can end at a point on a straight line, and `NonNegativeInput`, which a
+region fulfils.
+
+`out_source_edges` gives for each edge of the result the index of the edge it is the offset of, and `region_no_source` for a join. The first point of a
+loop can be another corner after the offset, so this is how two outlines are paired. Where edges became one line, it is the first of them that
+has a source.
+
+**What a taper can rely on**, with `miter` and a limit that no corner exceeds:
+
+- Shrinking (`delta` negative): each edge that is left has one edge in the result, in the same order, and nothing else is there, so the loops have
+  equal numbers of points. Of 4500 outlines with and without holes 10 differed: a hole reached the outer, or two edges of a fine curve came to
+  lie on one line.
+- Growing: the same for outlines whose concave corners turn much. At a shallow concave corner, as of a round hole that gets smaller, Clipper2 can leave
+  extra short edges, which have the source of a neighbour or none; most are 1 or 2 units long, the longest of 10953 was 161 units (0.15 mm). 363 of
+  1500 plates with an elliptic hole had some. A taper between two outlines is therefore best made by shrinking the larger one.
+- With `round` and `bevel` the corners that open have more points.
 
 ### Fillet and chamfer
 
@@ -146,8 +163,16 @@ name:
 An offset edge has the name of its edge. A join, the arc of a fillet and the cut of a chamfer have the name of the two edges they are between
 when it is the same one, and else none.
 
+`ClipperOffset` does not tell where an edge of its result came from. It is found by position here too: both ends of the edge lie within 4 units of a
+shifted source edge that runs the same way, or else of a join, which is the band of distances from the corner that the kind of join has, between the
+normals of its two edges. The closest one counts, shifted edges before joins. A shifted edge is taken longer by what a miter adds, and at a shallow
+corner by what rounding can move a crossing along it. An edge of a few units at a corner can thus count as its neighbour, or have no name.
+
 ## Repeatability
 
+- **Offsets** are equal for every call and on every thread of one platform. Between platforms a point can differ by a unit, and an arc in its number
+  of points, as `ClipperOffset` uses `std::sin`, `std::cos`, `std::acos` and `std::atan2`, whose last bit is the platform's. This is accepted until a
+  fork of Clipper2 changes it. What is made from an offset inherits it. The rest of this section is about everything else.
 - Only `+ - * /` and `sqrt` are used on floating point numbers, which IEEE 754 rounds in one way, and erhe builds without fused multiply-add
   (`doc/cmake_conventions.md` "CMake"). `std::sin` and the like differ in the last bit between platforms.
 - Arcs are made by halving the angle between two directions, which needs a square root only.
@@ -155,8 +180,8 @@ when it is the same one, and else none.
   `region_ellipse_points()`. A caller that computes points with the standard library brings that platform's last bits in; they show only
   when a coordinate lies within them of the middle between two units.
 - Clipper2 sorts with stable sorts where the order of equals shows in the result, and its `double` arithmetic is of the same kind.
-- `Region_2d.equal_bits_on_every_platform_and_thread` compares a chain of operations with a stored hash, and so does
-  `Region_triangulate.repeatable`.
+- `Region_2d.equal_bits_on_every_platform_and_thread` compares a chain of operations without offsets with a stored hash, and so does
+  `Region_triangulate.repeatable`. `Region_2d.offsets_are_equal_on_every_thread_and_call` compares offsets among themselves.
 
 ## Triangulation
 

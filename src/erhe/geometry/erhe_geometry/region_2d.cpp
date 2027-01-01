@@ -2,6 +2,8 @@
 
 #include "erhe_geometry/region_builder.hpp"
 
+#include <clipper2/clipper.offset.h>
+
 #include <glm/gtc/constants.hpp>
 
 #include <algorithm>
@@ -227,6 +229,204 @@ public:
 {
     const std::vector<std::string> names{source.get_names().begin(), source.get_names().end()};
     return Region_builder::build(Region_operation::union_, Region_builder::Winding::positive, curves, {}, names, out_region, out_edge_sources);
+}
+
+// Largest distance of an edge of an offset from the shifted edge or the join it is a part of, in units.
+constexpr double offset_tolerance = 4.0;
+
+// Where the offset of an edge, or the join at a corner, is to be found.
+class Offset_mark
+{
+public:
+    enum class Kind : unsigned int {
+        edge = 0,
+        join
+    };
+
+    Kind       kind      {Kind::edge};
+    glm::dvec2 a         {0.0}; // the shifted edge; the corner of a join
+    glm::dvec2 b         {0.0};
+    glm::dvec2 in        {0.0}; // unit directions of the edges of a join
+    glm::dvec2 out       {0.0};
+    double     min_radius{0.0}; // distances from the corner that a join has
+    double     max_radius{0.0};
+    int32_t    name      {region_no_name};
+    int32_t    source    {region_no_source};
+    double     min_x     {0.0};
+    double     max_x     {0.0};
+};
+
+// How far an edge is from a mark, in units. Infinite for an edge that runs against a shifted edge.
+[[nodiscard]] auto get_mark_distance(const Offset_mark& mark, const glm::dvec2& p, const glm::dvec2& q) -> double
+{
+    const auto get_point_distance = [&mark](const glm::dvec2& point) -> double {
+        const glm::dvec2 offset = point - mark.a;
+        if (mark.kind == Offset_mark::Kind::join) {
+            const double radius = std::sqrt(dot_product(offset, offset));
+            const double band   = std::max(mark.min_radius - radius, radius - mark.max_radius);
+            const double wedge  = std::max(-dot_product(offset, mark.in), dot_product(offset, mark.out));
+            return std::max(0.0, std::max(band, wedge));
+        }
+        const glm::dvec2 along   = mark.b - mark.a;
+        const double     squared = dot_product(along, along);
+        const double     t       = (squared > 0.0) ? std::clamp(dot_product(offset, along) / squared, 0.0, 1.0) : 0.0;
+        const glm::dvec2 rest    = offset - (t * along);
+        return std::sqrt(dot_product(rest, rest));
+    };
+    if ((mark.kind == Offset_mark::Kind::edge) && (dot_product(q - p, mark.b - mark.a) <= 0.0)) {
+        return std::numeric_limits<double>::infinity();
+    }
+    return std::max(get_point_distance(p), get_point_distance(q));
+}
+
+[[nodiscard]] auto make_offset_marks(const Region_2d& region, const Region_offset_parameters& parameters) -> std::vector<Offset_mark>
+{
+    const double delta       = parameters.delta       * region_units_per_meter;
+    const double chord_error = parameters.chord_error * region_units_per_meter;
+    const double radius      = std::abs(delta);
+    const double side        = (delta > 0.0) ? 1.0 : -1.0;
+
+    std::vector<Offset_mark> marks;
+    std::vector<double>      extensions; // of both edges beyond their shifted ends, by a join
+    for (const Region_loop& loop : region.get_loops()) {
+        const std::span<const Region_point> points     = get_loop_points(region, loop);
+        const std::span<const int32_t>      edge_names = get_loop_edge_names(region, loop);
+        const std::size_t                   count      = points.size();
+        extensions.assign(count, 0.0);
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::size_t previous = (i + count - 1) % count;
+            const Corner      corner   = make_corner(points[previous], points[i], points[(i + 1) % count]);
+            if (corner.side == 0) {
+                continue;
+            }
+            if ((side * static_cast<double>(corner.side)) < 0.0) {
+                // The edges get shorter. Where they turn little, rounding moves their crossing far along them.
+                const double     sine          = 2.0 * std::sqrt(corner.versine * (2.0 - corner.versine)) * (1.0 - corner.versine);
+                const glm::dvec2 previous_edge = to_units(points[i]) - to_units(points[previous]);
+                const glm::dvec2 next_edge     = to_units(points[(i + 1) % count]) - to_units(points[i]);
+                const double     shorter       = std::sqrt(std::min(dot_product(previous_edge, previous_edge), dot_product(next_edge, next_edge)));
+                extensions[i] = std::min(0.5 * shorter, offset_tolerance / sine);
+                continue;
+            }
+            // The cases of ClipperOffset::OffsetPoint()
+            const double half_cosine = 1.0 - corner.versine;
+            const bool   is_straight = corner.cosine > 0.999;
+            const bool   is_short    = (1.0 + corner.cosine) > (2.0 / (parameters.miter_limit * parameters.miter_limit));
+            double       min_radius  = radius;
+            double       max_radius  = radius;
+            switch (parameters.join) {
+                case Region_join::round: {
+                    min_radius = radius - std::min(radius, chord_error);
+                    break;
+                }
+                case Region_join::bevel: {
+                    min_radius = radius * half_cosine;
+                    if (is_straight) {
+                        extensions[i] = radius * std::sqrt((1.0 - corner.cosine) / (1.0 + corner.cosine));
+                    }
+                    break;
+                }
+                case Region_join::miter: {
+                    if (is_straight || is_short) {
+                        extensions[i] = radius * std::sqrt((1.0 - corner.cosine) / (1.0 + corner.cosine));
+                    } else { // cut at the distance of the offset
+                        extensions[i] = radius * std::sqrt((1.0 - half_cosine) / (1.0 + half_cosine));
+                        max_radius    = radius / std::sqrt(0.5 * (1.0 + half_cosine));
+                    }
+                    break;
+                }
+            }
+            const glm::dvec2 point = to_units(points[i]);
+            marks.push_back(Offset_mark{
+                .kind       = Offset_mark::Kind::join,
+                .a          = point,
+                .in         = corner.in,
+                .out        = corner.out,
+                .min_radius = min_radius,
+                .max_radius = max_radius,
+                .name       = get_join_name(edge_names[previous], edge_names[i]),
+                .min_x      = point.x - max_radius,
+                .max_x      = point.x + max_radius
+            });
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::size_t next      = (i + 1) % count;
+            const glm::dvec2  direction = get_unit_vector(to_units(points[next]) - to_units(points[i]));
+            const glm::dvec2  shift     = delta * get_right_normal(direction);
+            const glm::dvec2  a         = (to_units(points[i])    + shift) - (extensions[i]    * direction);
+            const glm::dvec2  b         = (to_units(points[next]) + shift) + (extensions[next] * direction);
+            marks.push_back(Offset_mark{
+                .kind   = Offset_mark::Kind::edge,
+                .a      = a,
+                .b      = b,
+                .name   = edge_names[i],
+                .source = static_cast<int32_t>(loop.first_point + i),
+                .min_x  = std::min(a.x, b.x),
+                .max_x  = std::max(a.x, b.x)
+            });
+        }
+    }
+    std::stable_sort(marks.begin(), marks.end(), [](const Offset_mark& lhs, const Offset_mark& rhs) { return lhs.min_x < rhs.min_x; });
+    return marks;
+}
+
+// Gives each edge the name and the source of the closest shifted edge, or else the name of the closest join.
+void label_offset_edges(const std::vector<Offset_mark>& marks, std::vector<Region_curve>& curves)
+{
+    class Query
+    {
+    public:
+        glm::dvec2 p;
+        glm::dvec2 q;
+        int32_t*   name;
+        int32_t*   source;
+    };
+    std::vector<Query> queries;
+    for (Region_curve& curve : curves) {
+        for (std::size_t i = 0, end = curve.points.size(); i < end; ++i) {
+            queries.push_back(Query{
+                .p      = to_units(curve.points[i]),
+                .q      = to_units(curve.points[((i + 1) == end) ? 0 : (i + 1)]),
+                .name   = &curve.edge_names[i],
+                .source = &curve.edge_sources[i]
+            });
+        }
+    }
+    std::stable_sort(queries.begin(), queries.end(), [](const Query& lhs, const Query& rhs) { return std::min(lhs.p.x, lhs.q.x) < std::min(rhs.p.x, rhs.q.x); });
+
+    std::vector<std::size_t> active; // marks whose x range reaches the current edge
+    std::size_t              next_mark = 0;
+    for (const Query& query : queries) {
+        const double min_x = std::min(query.p.x, query.q.x) - offset_tolerance;
+        const double max_x = std::max(query.p.x, query.q.x) + offset_tolerance;
+        for (; (next_mark < marks.size()) && (marks[next_mark].min_x <= max_x); ++next_mark) {
+            active.push_back(next_mark);
+        }
+        const Offset_mark* best          = nullptr;
+        double             best_distance = offset_tolerance;
+        std::size_t        kept          = 0;
+        for (const std::size_t i : active) {
+            const Offset_mark& mark = marks[i];
+            if (mark.max_x < min_x) {
+                continue;
+            }
+            active[kept++] = i;
+            const double distance = get_mark_distance(mark, query.p, query.q);
+            if (distance > offset_tolerance) {
+                continue;
+            }
+            const bool is_better = (best == nullptr) || ((mark.kind != best->kind) ? (mark.kind == Offset_mark::Kind::edge) : (distance < best_distance));
+            if (is_better) {
+                best          = &mark;
+                best_distance = distance;
+            }
+        }
+        active.resize(kept);
+        if (best != nullptr) {
+            *query.name   = best->name;
+            *query.source = best->source;
+        }
+    }
 }
 
 enum class Corner_shape : unsigned int {
@@ -476,72 +676,45 @@ auto region_offset(
     }
     const double delta       = parameters.delta       * region_units_per_meter;
     const double chord_error = parameters.chord_error * region_units_per_meter;
-    const double radius      = std::abs(delta);
-    const double side        = (delta > 0.0) ? 1.0 : -1.0;
+    if (std::abs(delta) > (2.0 * static_cast<double>(region_coordinate_limit))) {
+        return Region_status::out_of_range;
+    }
+    if ((parameters.join == Region_join::round) && (get_arc_depth(std::abs(delta), 1.0, chord_error) > c_max_arc_depth)) {
+        return Region_status::too_many_points;
+    }
+
+    Clipper2Lib::Paths64 paths;
+    for (const Region_loop& loop : region.get_loops()) {
+        Clipper2Lib::Path64& path = paths.emplace_back();
+        for (const Region_point& point : get_loop_points(region, loop)) {
+            path.emplace_back(point.x, point.y);
+        }
+    }
+    Clipper2Lib::JoinType join = Clipper2Lib::JoinType::Miter;
+    switch (parameters.join) {
+        case Region_join::miter: join = Clipper2Lib::JoinType::Miter; break;
+        case Region_join::round: join = Clipper2Lib::JoinType::Round; break;
+        case Region_join::bevel: join = Clipper2Lib::JoinType::Bevel; break;
+    }
+    Clipper2Lib::ClipperOffset offset{parameters.miter_limit, chord_error};
+    offset.PreserveCollinear(true); // names end at such points
+    offset.NonNegativeInput(true);  // a region winds 0 or 1 times around each point
+    offset.AddPaths(paths, join, Clipper2Lib::EndType::Polygon);
+    Clipper2Lib::Paths64 offset_paths;
+    offset.Execute(delta, offset_paths);
+    if (offset.ErrorCode() != 0) {
+        return ((offset.ErrorCode() & Clipper2Lib::range_error_i) != 0) ? Region_status::out_of_range : Region_status::clip_failed;
+    }
 
     std::vector<Region_curve> curves;
-    std::vector<Corner>       corners;
-    std::vector<double>       takes; // what a corner takes of both of its edges where they get shorter
-    for (const Region_loop& loop : region.get_loops()) {
-        const std::span<const Region_point> points     = get_loop_points(region, loop);
-        const std::span<const int32_t>      edge_names = get_loop_edge_names(region, loop);
-        const std::size_t                   count      = points.size();
-        Curve_writer                        writer;
-        corners.clear();
-        takes  .clear();
-        for (std::size_t i = 0; i < count; ++i) {
-            const Corner corner  = make_corner(points[(i + count - 1) % count], points[i], points[(i + 1) % count]);
-            const bool   shrinks = (side * static_cast<double>(corner.side)) < 0.0;
-            corners.push_back(corner);
-            takes  .push_back(shrinks ? (radius * std::sqrt((1.0 - corner.cosine) / (1.0 + corner.cosine))) : 0.0);
+    for (const Clipper2Lib::Path64& path : offset_paths) {
+        Region_curve& curve = curves.emplace_back();
+        for (const Clipper2Lib::Point64& point : path) {
+            curve.add(Region_point{.x = point.x, .y = point.y}, region_no_name);
         }
-        const auto keeps_direction = [&](const std::size_t edge) -> bool { // with two units for rounding
-            const std::size_t next   = (edge + 1) % count;
-            const glm::dvec2  along  = to_units(points[next]) - to_units(points[edge]);
-            return ((takes[edge] + takes[next]) + 2.0) <= std::sqrt(dot_product(along, along));
-        };
-        for (std::size_t i = 0; i < count; ++i) {
-            const std::size_t previous = (i + count - 1) % count;
-            const Corner&     corner   = corners[i];
-            const glm::dvec2  point    = to_units(points[i]);
-            const glm::dvec2  u        = side * get_right_normal(corner.in);
-            const glm::dvec2  v        = side * get_right_normal(corner.out);
-            const int32_t     name     = get_join_name(edge_names[previous], edge_names[i]);
-            const int32_t     source   = static_cast<int32_t>(loop.first_point + i);
-            const auto        add_miter = [&]() {
-                writer.add(point + ((radius / (1.0 + corner.cosine)) * (u + v)), edge_names[i], source);
-            };
-            if (takes[i] > 0.0) {
-                if (keeps_direction(previous) && keeps_direction(i)) {
-                    add_miter();
-                } else { // through the corner: the extra loop winds the other way
-                    writer.add(point + (radius * u), name);
-                    writer.add(point, name);
-                    writer.add(point + (radius * v), edge_names[i], source);
-                }
-                continue;
-            }
-            const bool is_smooth = (radius * corner.versine) <= (chord_error * (1.0 - corner.versine));
-            const bool is_miter  = (1.0 + corner.cosine) >= (2.0 / (parameters.miter_limit * parameters.miter_limit));
-            if (is_smooth || ((parameters.join == Region_join::miter) && is_miter)) {
-                add_miter();
-                continue;
-            }
-            writer.add(point + (radius * u), name);
-            if (parameters.join == Region_join::round) {
-                const Region_status status = add_arc(writer, point, radius, corner, u, v, chord_error, name);
-                if (status != Region_status::ok) {
-                    return status;
-                }
-            }
-            writer.add(point + (radius * v), edge_names[i], source);
-        }
-        if (writer.status != Region_status::ok) {
-            return writer.status;
-        }
-        writer.curve.close();
-        curves.push_back(std::move(writer.curve));
+        curve.close();
     }
+    label_offset_edges(make_offset_marks(region, parameters), curves);
     return build_from_curves(region, curves, out_region, out_source_edges);
 }
 

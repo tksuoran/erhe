@@ -1146,7 +1146,7 @@ CPMAddPackage(
 
 erhe_optimize_target_in_debug(meshoptimizer)
 
-# Polygon booleans of erhe::geometry (doc/erhe/region_2d.md).
+# Polygon booleans and offsets of erhe::geometry (doc/erhe/region_2d.md).
 CPMAddPackage(
     NAME              clipper2
     GIT_TAG           f7b9c8b0fa665fbe07f71b1ea02d5caa77712274 # main 2026-12-30: 3.0.0 and 15 fixes, several of them for rounded crossings

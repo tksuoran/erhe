@@ -123,7 +123,7 @@ public:
     double      delta      {0.0}; // meters, negative shrinks
     Region_join join       {Region_join::miter};
     double      chord_error{0.001}; // meters
-    double      miter_limit{4.0}; // longest miter as a multiple of delta; a longer one is a bevel
+    double      miter_limit{4.0}; // longest miter as a multiple of delta; a longer one is cut at the distance delta
 };
 
 class Region_corner_parameters

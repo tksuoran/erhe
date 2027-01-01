@@ -472,14 +472,16 @@ TEST(Region_2d, offset_miter_limit_and_smooth_curves)
     const Region_2d spike = make_region({{0.0, 0.0}, {10.0, 0.0}, {0.0, 1.0}});
     Region_2d       result;
     ASSERT_EQ(region_offset(spike, {.delta = 0.1, .miter_limit = 4.0}, result), Region_status::ok);
-    EXPECT_EQ(result.get_points().size(), 4u); // the sharp corner is a bevel
+    EXPECT_EQ(result.get_points().size(), 4u); // the sharp corner is cut
     ASSERT_EQ(region_offset(spike, {.delta = 0.1, .miter_limit = 100.0}, result), Region_status::ok);
     EXPECT_EQ(result.get_points().size(), 3u);
 
     const Region_2d circle = make_circle({0.0, 0.0}, 1.0, 0.001, "rim");
     for (const Region_join join : {Region_join::miter, Region_join::round, Region_join::bevel}) {
         const Region_2d grown = offset(circle, 0.25, join, 0.001);
-        EXPECT_EQ(grown.get_points().size(), circle.get_points().size());
+        if (join == Region_join::miter) {
+            EXPECT_EQ(grown.get_points().size(), circle.get_points().size());
+        }
         EXPECT_FALSE(get_name_lengths(grown).contains(""));
     }
 
@@ -508,6 +510,9 @@ TEST(Region_2d, random_offsets_stay_valid)
             }
             ASSERT_EQ(status, Region_status::ok) << round;
             expect_valid(result);
+            if (std::abs(delta) < (0.5 * unit)) {
+                continue; // no edge moves
+            }
             if (delta > 0.0) {
                 EXPECT_GT(region_area(result), region_area(region));
             } else {
@@ -795,7 +800,7 @@ TEST(Region_2d, corner_on_an_edge_beside_a_rounded_crossing)
     }
 }
 
-// Where edges get shorter a corner stays one point, so a curve keeps its points and names.
+// A curve that shrinks keeps its points and names; a bore that shrinks can get extra edges of a unit or so.
 TEST(Region_2d, offset_of_concave_curves)
 {
     for (const double chord_error : {0.001, 0.0001}) {
@@ -806,10 +811,23 @@ TEST(Region_2d, offset_of_concave_curves)
                 const Region_2d shrunk_disc = offset(disc, -delta, join, chord_error);
                 EXPECT_EQ(shrunk_disc.get_points().size(), disc.get_points().size());
                 EXPECT_FALSE(get_name_lengths(shrunk_disc).contains(""));
-                const Region_2d shrunk_bore = offset(plate, delta, join, chord_error);
-                EXPECT_EQ(shrunk_bore.get_loops().size(), 2u);
-                EXPECT_EQ(shrunk_bore.get_loops()[1].point_count, disc.get_points().size());
-                EXPECT_FALSE(get_name_lengths(shrunk_bore).contains(""));
+                Region_2d            shrunk_bore;
+                std::vector<int32_t> sources;
+                ASSERT_EQ(region_offset(plate, {.delta = delta, .join = join, .chord_error = chord_error}, shrunk_bore, &sources), Region_status::ok);
+                expect_valid(shrunk_bore);
+                ASSERT_EQ(shrunk_bore.get_loops().size(), 2u);
+                const Region_loop&     bore = shrunk_bore.get_loops()[1];
+                std::map<int32_t, int> long_edges;
+                for (uint32_t i = 0; i < bore.point_count; ++i) {
+                    const glm::dvec2 p = region_to_meters(shrunk_bore.get_points()[bore.first_point + i]);
+                    const glm::dvec2 q = region_to_meters(shrunk_bore.get_points()[bore.first_point + ((i + 1) % bore.point_count)]);
+                    if (glm::length(q - p) > (2.0 * unit)) {
+                        ++long_edges[sources[bore.first_point + i]];
+                        EXPECT_EQ(shrunk_bore.get_edge_name(bore.first_point + i), "bore");
+                    }
+                }
+                EXPECT_EQ(long_edges.size(), disc.get_points().size());
+                EXPECT_FALSE(long_edges.contains(region_no_source));
             }
         }
     }
@@ -827,6 +845,47 @@ TEST(Region_2d, offset_of_concave_curves)
     EXPECT_EQ(grown.get_points().size(), 9u);
     EXPECT_EQ(get_name_lengths(grown).size(), 9u);
     EXPECT_FALSE(get_name_lengths(grown).contains(""));
+}
+
+// What a taper relies on: shrinking with miters pairs the outlines edge by edge.
+TEST(Region_2d, shrunk_outline_has_equal_loops)
+{
+    const Region_2d plate = combine(
+        Region_operation::difference,
+        make_region({{-3.0, -2.5}, {3.0, -2.5}, {3.0, 0.0}, {2.0, 0.5}, {3.0, 2.5}, {-3.0, 2.0}}),
+        make_circle({-0.3, 0.1}, 1.1, 0.0005)
+    );
+    for (const double delta : {-0.0001, -0.003, -0.05, -0.3}) {
+        Region_2d            result;
+        std::vector<int32_t> sources;
+        ASSERT_EQ(region_offset(plate, {.delta = delta, .miter_limit = 20.0}, result, &sources), Region_status::ok);
+        expect_valid(result);
+        ASSERT_EQ(result.get_loops().size(), plate.get_loops().size());
+        ASSERT_EQ(result.get_points().size(), plate.get_points().size());
+        for (std::size_t loop_index = 0; loop_index < plate.get_loops().size(); ++loop_index) {
+            const Region_loop& loop  = result.get_loops()[loop_index];
+            const uint32_t     first = plate.get_loops()[loop_index].first_point;
+            for (uint32_t i = 0; i < loop.point_count; ++i) {
+                const int32_t source = sources[loop.first_point + i];
+                ASSERT_NE(source, region_no_source);
+                const uint32_t position = static_cast<uint32_t>(source) - first;
+                EXPECT_EQ(sources[loop.first_point + ((i + 1) % loop.point_count)], static_cast<int32_t>(first + ((position + 1) % loop.point_count)));
+            }
+        }
+    }
+}
+
+// A point that only ends a name stays, and both parts keep theirs.
+TEST(Region_2d, offset_keeps_points_between_names)
+{
+    const Region_2d shape = make_region({{0.0, 0.0}, {1.0, 0.3}, {3.0, 0.9}, {3.0, 2.0}, {0.0, 2.0}}, {"a", "b", "", "", ""});
+    for (const Region_join join : {Region_join::miter, Region_join::round, Region_join::bevel}) {
+        for (const double delta : {0.1, -0.1}) {
+            const std::map<std::string, double> lengths = get_name_lengths(offset(shape, delta, join));
+            EXPECT_NEAR(lengths.at("a"), std::sqrt(1.09), 0.14);
+            EXPECT_NEAR(lengths.at("b"), std::sqrt(4.36), 0.16);
+        }
+    }
 }
 
 TEST(Region_2d, joins_between_equal_names)
@@ -1001,44 +1060,53 @@ TEST(Region_2d, result_is_combined_with_its_operand_again)
     }
 }
 
-// The bits of a chain of operations, as first computed; another platform has to give the same.
-TEST(Region_2d, equal_bits_on_every_platform_and_thread)
+namespace {
+
+enum class Hash_content : unsigned int {
+    without_offsets = 0,
+    with_offsets
+};
+
+// The bits of a chain of operations
+auto get_chain_hash(const Hash_content content) -> uint64_t
 {
-    const auto get_hash = []() -> uint64_t {
-        uint64_t   hash = 14695981039346656037u;
-        const auto add  = [&hash](const Region_2d& region) {
-            for (const Region_point& point : region.get_points()) {
-                for (const int64_t value : {point.x, point.y}) {
-                    hash = (hash ^ static_cast<uint64_t>(value)) * 1099511628211u;
-                }
+    uint64_t   hash = 14695981039346656037u;
+    const auto add  = [&hash](const Region_2d& region) {
+        for (const Region_point& point : region.get_points()) {
+            for (const int64_t value : {point.x, point.y}) {
+                hash = (hash ^ static_cast<uint64_t>(value)) * 1099511628211u;
             }
-            for (const int32_t name : region.get_edge_names()) {
-                hash = (hash ^ static_cast<uint64_t>(static_cast<uint32_t>(name))) * 1099511628211u;
-            }
-        };
-        std::mt19937 random{5};
-        for (int round = 0; round < 12; ++round) {
-            const std::vector<glm::dvec2> points = make_random_points(random, 15, 10.0);
-            Region_2d region = combine(Region_operation::xor_, make_region(points, std::vector<std::string>(15, "a")), make_circle({0.3, 0.7}, 3.1, 0.002, "b"));
-            add(region);
-            Region_corner_report report;
+        }
+        for (const int32_t name : region.get_edge_names()) {
+            hash = (hash ^ static_cast<uint64_t>(static_cast<uint32_t>(name))) * 1099511628211u;
+        }
+    };
+    std::mt19937 random{5};
+    for (int round = 0; round < 12; ++round) {
+        const std::vector<glm::dvec2> points = make_random_points(random, 15, 10.0);
+        Region_2d region = combine(Region_operation::xor_, make_region(points, std::vector<std::string>(15, "a")), make_circle({0.3, 0.7}, 3.1, 0.002, "b"));
+        add(region);
+        Region_corner_report report;
+        if (content == Hash_content::with_offsets) {
             EXPECT_EQ(region_offset(region, {.delta = 0.137, .join = Region_join::round}, region), Region_status::ok);
             add(region);
-            EXPECT_EQ(region_fillet(region, {.size = 0.071}, region, report), Region_status::ok);
-            add(region);
-            const glm::dvec2 direction = 1.1 * region_direction(0.123);
-            EXPECT_EQ(region_transform(region, {.x_axis = direction, .y_axis = {direction.y, -direction.x}}, region), Region_status::ok);
-            EXPECT_EQ(region_simplify(region, 0.0123, region), Region_status::ok);
-            add(region);
         }
-        return hash;
-    };
-    const uint64_t expected = get_hash();
-    EXPECT_EQ(expected, 13517600620405360390u);
+        EXPECT_EQ(region_fillet(region, {.size = 0.071}, region, report), Region_status::ok);
+        add(region);
+        const glm::dvec2 direction = 1.1 * region_direction(0.123);
+        EXPECT_EQ(region_transform(region, {.x_axis = direction, .y_axis = {direction.y, -direction.x}}, region), Region_status::ok);
+        EXPECT_EQ(region_simplify(region, 0.0123, region), Region_status::ok);
+        add(region);
+    }
+    return hash;
+}
+
+void expect_equal_chain_hash_on_threads(const Hash_content content, const uint64_t expected)
+{
     std::vector<uint64_t>    hashes(8, 0);
     std::vector<std::thread> threads;
     for (uint64_t& hash : hashes) {
-        threads.emplace_back([&hash, &get_hash]() { hash = get_hash(); });
+        threads.emplace_back([&hash, content]() { hash = get_chain_hash(content); });
     }
     for (std::thread& thread : threads) {
         thread.join();
@@ -1046,4 +1114,22 @@ TEST(Region_2d, equal_bits_on_every_platform_and_thread)
     for (const uint64_t hash : hashes) {
         EXPECT_EQ(hash, expected);
     }
+}
+
+} // anonymous namespace
+
+// As first computed; another platform has to give the same.
+TEST(Region_2d, equal_bits_on_every_platform_and_thread)
+{
+    const uint64_t expected = get_chain_hash(Hash_content::without_offsets);
+    EXPECT_EQ(expected, 11991524851248726356u);
+    expect_equal_chain_hash_on_threads(Hash_content::without_offsets, expected);
+}
+
+// Offsets may differ between platforms (doc/erhe/region_2d.md "Repeatability").
+TEST(Region_2d, offsets_are_equal_on_every_thread_and_call)
+{
+    const uint64_t expected = get_chain_hash(Hash_content::with_offsets);
+    EXPECT_EQ(get_chain_hash(Hash_content::with_offsets), expected);
+    expect_equal_chain_hash_on_threads(Hash_content::with_offsets, expected);
 }
