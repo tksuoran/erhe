@@ -3,6 +3,7 @@
 #include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/bevel_edges.hpp"
+#include "erhe_geometry/operation/geometry_operation.hpp"
 
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
@@ -501,6 +502,32 @@ TEST(BevelRoundCorner, R7_Profiles)
             EXPECT_EQ(describe_directions(*cube, get_all_edges(4), options, *result, report), std::string{});
             if (profile < 1.0f) {
                 EXPECT_EQ(bevel_limit_test::describe_open_or_flat(*result, Closed::required), std::string{});
+            }
+        }
+    }
+}
+
+// The facets at the corners are selected with those of the edges, round or not, and where a clamp welds too.
+TEST(BevelRoundCorner, SelectionHoldsTheCorners)
+{
+    using erhe::geometry::operation::Component_remap;
+    using erhe::geometry::operation::Geometry_component_selection;
+    const Geometry_ptr cube = make_prism(c_square);
+    for (const Bevel_corner corner : {Bevel_corner::sharp, Bevel_corner::round}) {
+        for (const Edge_set& edges : {Edge_set{{4, 5}, {5, 6}}, get_rim(4), get_all_edges(4)}) {
+            for (const float amount : {0.2f, 5.0f}) {
+                const Geometry_component_selection source_selection;
+                Geometry_component_selection       selection;
+                Component_remap                    remap{&source_selection, &selection};
+                Bevel_edges_result                 report;
+                Geometry                           result{"bevel"};
+                erhe::geometry::operation::bevel_edges(
+                    *cube, result, edges, {.amount = amount, .segments = 4, .overlap = Bevel_overlap::clamp, .corner = corner}, &report, &remap
+                );
+                std::set<GEO::index_t> facets{report.edge_facets.begin(), report.edge_facets.end()};
+                facets.insert(report.vertex_facets.begin(), report.vertex_facets.end());
+                EXPECT_EQ(selection.facets, facets);
+                EXPECT_EQ((corner == Bevel_corner::round) || (edges.size() == 12), !report.vertex_facets.empty());
             }
         }
     }

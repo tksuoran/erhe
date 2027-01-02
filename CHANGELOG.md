@@ -84,6 +84,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   they are, also on a flat shaded mesh. **H** during Ctrl+B, or **Smooth** under the **Bevel** button, makes each new face flat.
 - **Bevel**, **Inset**, slides and **Loop cut** have one window in the viewport with the scale, every setting with its keys, and **Commit** and
   **Cancel**. The operation goes on while settings are changed in it; the amount can be dragged on the scale or typed.
+- **Bevel** selects all its new faces, those at the corners too.
 - **Bevel** has round corners: two bevelled edges that meet at a corner join round in place of in a crease, and three in a part of a sphere.
   **R** during Ctrl+B changes between sharp and round and Ctrl+wheel how wide the join is; **Round Corners** and **Spread** are under the
   **Bevel** button, and **Corner** and **Spread** in the **Bevel Edges** node. Sharp stays the default.
@@ -121,6 +122,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: the destination selection of `operation::bevel_edges()` holds the vertex facets beside the edge facets.
 - `erhe::geometry`: `Bevel_edges_options::corner` = `Bevel_corner::round` of `operation::bevel_edges()` joins two beveled edges
   that share a corner of a face without a crease, `spread` amounts wide, and three in a part of a sphere
   (`doc/erhe/geometry.md` "Round corners"); `Bevel_edges_result::round_corners` counts the joins. The default `sharp` is the

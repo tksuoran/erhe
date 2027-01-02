@@ -3939,7 +3939,7 @@ constexpr float c_bevel_spread_step  = 0.25f;
 
 // The bevel of doc/plans/mesh_modeling.md section 4.9 (M13a, M13b) into a new
 // Geometry, processed like an inset result; out_selection receives the
-// remapped selection (the edge facets with their edges and vertices). Null
+// remapped selection (the new facets with their edges and vertices). Null
 // (error set) when the result fails validation.
 [[nodiscard]] auto build_bevel_geometry(
     const erhe::geometry::Geometry&                          before,
@@ -4172,7 +4172,7 @@ auto Mesh_component_selection_tool::perform_bevel(
 
     // Swap the bevel in place (D3: the topology step of the gesture). The
     // pre-bevel selection entry goes dormant with the before geometry; the
-    // edge facets (with their edges and vertices) become the selection.
+    // new facets (with their edges and vertices) become the selection.
     {
         erhe::Item_host* const item_host = mesh->get_item_host();
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};

@@ -303,7 +303,7 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   once.
 - **Topology step.** `erhe::geometry::operation::bevel_edges()` of the edges
   with amount 0 builds the result Geometry (valid topology, the new vertices
-  at their original vertices), swapped in as above; the edge facets with
+  at their original vertices), swapped in as above; the new facets with
   their edges and vertices become the selection (the mode stays). A
   selection with only boundary or non-manifold edges ends the mode with
   nothing changed, and the status line says so.
@@ -353,7 +353,7 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   from the before geometry with the final amount and `Bevel_overlap::clamp`,
   so the result equals the numeric form's: below the limit the vertices and
   shown normals of the drag to the bit, at the limit its places with what
-  met welded, and the edge facets that are left selected with their edges
+  met welded, and the new facets that are left selected with their edges
   and vertices. An amount of 0 cancels. Escape or a right click cancels: the before primitive and
   the selection come back and nothing is queued. Undo and redo decline
   while the mode runs.

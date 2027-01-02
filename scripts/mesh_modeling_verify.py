@@ -2297,11 +2297,15 @@ def run_bevel_corner(e):
         else:
             select_on(e, cube, edges=[[top[0], top[1]], [top[1], top[2]]])
 
+    def selected_facet_count():
+        return sum(len(entry["facets"]) for entry in e.call("get_mesh_component_selection")["entries"] if entry.get("live", False))
+
     def numeric(edges, **kwargs):
         select(edges)
         reply = e.call("bevel_mesh_edges", dict({"amount": size * 0.1, "segments": 3}, **kwargs))
         wait_idle(e)
         counts = geometry_counts(e, cube)
+        expect(f"bevel {edges} {kwargs}: the faces at the corners are selected too", selected_facet_count(), reply["edge_facets"] + reply["vertex_facets"])
         undo_and_check(e, f"bevel {edges} {kwargs}", cube, (8, 12, 6))
         return reply, counts
 
@@ -2337,6 +2341,7 @@ def run_bevel_corner(e):
     end_sharp = e.call("get_transform_state")["component_edit"]["limit"]
     e.key("r", [])
     expect("Ctrl+B, R: round", geometry_counts(e, cube), round_one)
+    expect("Ctrl+B, R: the corner is selected", selected_facet_count(), 6 + 9)
     end_round = e.call("get_transform_state")["component_edit"]["limit"]
     e.key("r", [])
     expect("Ctrl+B, R, R: sharp", geometry_counts(e, cube), sharp)
@@ -2359,6 +2364,7 @@ def run_bevel_corner(e):
     normals = shown_frames(e, cube)[1]
     turn = max(angle_between(shown[facet][vertex], normal) for facet, by_vertex in normals.items() for vertex, normal in by_vertex.items())
     check_true("Ctrl+B, R, Enter: the normals of the drag", turn < 0.01, f"turned by {turn} degrees")
+    expect("Ctrl+B, R, Enter: the corner is selected", selected_facet_count(), 6 + 9)
     expect("Ctrl+B, R, Enter: one undo entry", undo_count(e), before_undo + 1)
     undo_and_check(e, "Ctrl+B, R, Enter", cube, (8, 12, 6))
     e.key("escape", [])

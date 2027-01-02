@@ -1042,7 +1042,7 @@ and "Bevel limit" below continue this section.
   direction of `boundary_vertices[i]` per unit amount: the vertex is at the original position of its bevel vertex plus amount
   times the direction. Every placement rule is linear in the amount, so the directions are exact for both offset types, any
   segments and profile, at fixed topology: a caller drives the amount by moving the vertices along them without running the
-  operation again. With a `Component_remap` the destination selection is the edge facets with their edges and vertices; the
+  operation again. With a `Component_remap` the destination selection is the edge and vertex facets with their edges and vertices; the
   source selection is not carried.
 
 ### Bevel shading

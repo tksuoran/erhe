@@ -1110,7 +1110,7 @@ private:
         glm::vec2                                       last_position  {0.0f};
     };
     // Builds the bevel of `edges` with `options` into a new Geometry, swaps
-    // its primitive in and installs the edge facets as the selection; fills
+    // its primitive in and installs the new facets as the selection; fills
     // out_step (with the boundary directions and the rebuild) and out_result.
     // Nothing is swapped when no edge could be beveled (out_result.changed
     // false).

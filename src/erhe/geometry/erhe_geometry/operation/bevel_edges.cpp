@@ -524,6 +524,11 @@ public:
             m_dst_edge_facets.push_back(facet_to_dst[facet]);
         }
         std::sort(m_dst_edge_facets.begin(), m_dst_edge_facets.end());
+        m_dst_vertex_facets.clear();
+        for (const GEO::index_t facet : m_vertex_facets) {
+            m_dst_vertex_facets.push_back(facet_to_dst[facet]);
+        }
+        std::sort(m_dst_vertex_facets.begin(), m_dst_vertex_facets.end());
         if (result == nullptr) {
             return;
         }
@@ -541,6 +546,7 @@ public:
             result->boundary_directions.push_back(boundary.direction);
         }
         result->edge_facets       = m_dst_edge_facets;
+        result->vertex_facets     = m_dst_vertex_facets;
         result->beveled_edges     = m_edge_facet_sides.size();
         result->round_corners     = m_round_corners.size() + m_octant_corners.size();
         result->amount_limit      = static_cast<float>(m_limit.amount);
@@ -553,10 +559,6 @@ public:
         result->skipped_crowded_edges  = m_skipped_crowded_edges;
         result->skipped_opposed_edges  = m_skipped_opposed_edges;
         result->skipped_fan_edges      = m_skipped_fan_edges;
-        for (const GEO::index_t facet : m_vertex_facets) {
-            result->vertex_facets.push_back(facet_to_dst[facet]);
-        }
-        std::sort(result->vertex_facets.begin(), result->vertex_facets.end());
     }
 
     [[nodiscard]] auto is_at_limit() const -> bool
@@ -564,16 +566,16 @@ public:
         return m_is_at_limit;
     }
 
-    // The edge facets with their edges and vertices.
+    // The new facets with their edges and vertices.
     void remap(Geometry_component_selection& dst) const
     {
         dst.vertices.clear();
         dst.facets  .clear();
         dst.edges   .clear();
         const GEO::Mesh& mesh = destination.get_mesh();
-        for (const GEO::index_t facet : m_dst_edge_facets) {
+        const auto add_facet = [&dst, &mesh](const GEO::index_t facet) {
             if (facet >= mesh.facets.nb()) {
-                continue;
+                return;
             }
             dst.facets.insert(facet);
             const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
@@ -583,7 +585,9 @@ public:
                 dst.vertices.insert(a);
                 dst.edges.insert(make_key(a, b));
             }
-        }
+        };
+        std::for_each(m_dst_edge_facets  .begin(), m_dst_edge_facets  .end(), add_facet);
+        std::for_each(m_dst_vertex_facets.begin(), m_dst_vertex_facets.end(), add_facet);
     }
 
 private:
@@ -2563,6 +2567,7 @@ private:
     std::vector<GEO::index_t>                                                    m_edge_facets;   // scratch facets
     std::vector<GEO::index_t>                                                    m_vertex_facets; // scratch facets
     std::vector<GEO::index_t>                                                    m_dst_edge_facets;
+    std::vector<GEO::index_t>                                                    m_dst_vertex_facets;
     std::vector<GEO::index_t>                                                    m_facet_to_dst;
     std::vector<GEO::vec3f>                                                      m_face_normals;  // sums by boundary vertex, of the rebuilt facets
     std::vector<GEO::vec3f>                                                      m_strip_normals; // and of the edge facets

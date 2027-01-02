@@ -103,8 +103,8 @@ public:
 // selected_edges are source vertex pairs (either order); a pair that is not
 // an edge of the source is ignored. result (optional) is cleared and filled.
 // With a non-null remap (both pointers set) the destination selection is the
-// edge facets with their edges and vertices (Blender selects the new bevel
-// facets); the source selection is not carried.
+// new facets, of the edges and of the vertices, with their edges and vertices;
+// the source selection is not carried.
 void bevel_edges(
     const Geometry&                                        source,
     Geometry&                                              destination,
