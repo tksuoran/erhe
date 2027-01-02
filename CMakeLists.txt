@@ -444,12 +444,10 @@ endif ()
 CPMAddPackage(
     NAME              geogram
     # The tksuoran fork carries a stable tag plus erhe's local patches.
-    # erhe-2026-12-24 is upstream main 1be32a4f (2026-12-20, 1.10.3-rc) plus
-    # three commits, each with its own branch in the fork, for upstreaming:
+    # erhe-2027-01-02 is upstream main 0b60962e (2027-01-02, 1.10.3-rc) plus
+    # two commits, each with its own branch in the fork, for upstreaming:
     # - warnings/tbb-thread-manager: TBBThreadManager overrides
     # - warnings/tbb-system-includes (#400): TBB headers as system headers
-    # - fixes/thread-current (#420): Thread::current() left pointing to a
-    #   deleted thread with TBB, a use after free in Repair, Boolean and hulls
     # When upstream has them, an upstream tag can replace the fork.
     #
     # Pin a TAG, not a raw commit SHA. GIT_SHALLOW clones with
@@ -458,7 +456,7 @@ CPMAddPackage(
     # It stopped being the tip on 2026-08-16 and every cold-cache CI job failed
     # with "fatal: unable to read tree". Upstream cannot be tagged by us, hence
     # the fork.
-    GIT_TAG           erhe-2026-12-24
+    GIT_TAG           erhe-2027-01-02
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY tksuoran/geogram
     EXCLUDE_FROM_ALL  ${ERHE_EXCLUDE_GEOMETRY_FROM_ALL}

@@ -117,9 +117,6 @@ one support carrying 1,000 items.
 - 10 of 128 smooth scallops of nature.shell (ribs 7 - 12, seeds 8, 9 and 12)
   fail check K6 at 1 - 3 corners near the umbo; no test pins them. The ears
   had the same fault and end in a hard edge now.
-- geogram fork: after a parallel loop the calling thread keeps a pointer to a
-  freed `Thread` (TBB manager, `basic/process.cpp`), found under `repair` with
-  ThreadSanitizer. Reset it after the loop.
 - Auto-connect grows with the square of the pieces that change together: the
   pair loop of `Level_kits::build_auto_connections()` takes 24 ms for 100 walls
   and 89 ms for 200 (Debug) at each step of a drag that changes them all. Find
