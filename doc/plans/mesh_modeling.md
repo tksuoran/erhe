@@ -88,7 +88,8 @@ default for three or more beveled edges); offset adjustment (solve the
 offset chains and cycles so widths match at both ends of every edge; skipped
 for percent / absolute types); vertex bevel (affect vertices: a polygon
 replacing each selected vertex, the edges shortened, with segments); the
-outer miters sharp / patch / arc and inner sharp / arc with spread; the
+outer miters sharp / patch / arc (the inner ones and the patch of three bevels:
+`doc/plans/bevel_round_corner.md`); the
 offset types depth, percent and absolute; harden normals and face strength.
 
 ### 3.3 Knife project and bisect (R3)

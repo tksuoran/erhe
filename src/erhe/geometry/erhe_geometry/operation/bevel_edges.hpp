@@ -50,6 +50,13 @@ enum class Bevel_shading : unsigned int
     flat    = 2  // each facet its own
 };
 
+// How two beveled edges that share a corner of a face join (doc/erhe/geometry.md "Round corners").
+enum class Bevel_corner : unsigned int
+{
+    sharp = 0, // in a crease
+    round = 1  // round in that face, down to a point on the edge between; three edges join in a part of a sphere
+};
+
 class Bevel_edges_options
 {
 public:
@@ -61,6 +68,8 @@ public:
     Bevel_overlap     overlap    {Bevel_overlap::allow};
     Bevel_between     between    {Bevel_between::one_vertex};
     Bevel_shading     shading    {Bevel_shading::carried};
+    Bevel_corner      corner     {Bevel_corner::sharp};
+    float             spread     {1.0f}; // of a round corner, in amounts: how far along each edge it begins; 0 is sharp
 };
 
 // What sets Bevel_edges_result::amount_limit.
@@ -78,6 +87,7 @@ public:
     std::vector<GEO::index_t>             edge_facets;
     std::vector<GEO::index_t>             vertex_facets;
     std::size_t                           beveled_edges    {0};
+    std::size_t                           round_corners    {0}; // vertices with a round join
     float                                 amount_limit     {std::numeric_limits<float>::infinity()};
     float                                 amount_used      {0.0f};
     Bevel_limit_cause                     limit_cause      {Bevel_limit_cause::none};

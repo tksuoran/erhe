@@ -570,6 +570,25 @@ TEST(Selection_consumers, bevel_slides_only_when_told)
     EXPECT_EQ(stored.at("loop_slide"), true);
 }
 
+// A graph that names no corner keeps its crease.
+TEST(Selection_consumers, bevel_joins_round_when_told)
+{
+    Selection_graph      test;
+    json                 fresh;
+    test.add("bevel_edges").write_parameters(fresh);
+    EXPECT_EQ(fresh.at("corner"), "sharp");
+    Geometry_graph_node& box   = test.add("mesh_box", json::object());
+    Geometry_graph_node& top   = test.add("select_normal", {{"direction", {0.0f, 1.0f, 0.0f}}, {"tolerance", 1.0f}});
+    const Links          links = {{"geometry", &box}, {"selection", &top}};
+    Geometry_graph_node& sharp = test.add("bevel_edges", {{"width", 0.1f}, {"segments", 4}}, links);
+    Geometry_graph_node& round = test.add("bevel_edges", {{"width", 0.1f}, {"segments", 4}, {"corner", "round"}, {"spread", 0.5f}}, links);
+    EXPECT_EQ(test.get_warnings(round), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(round)).closed);
+    EXPECT_EQ(get_report(*test.get_mesh(round)).facet_count, get_report(*test.get_mesh(sharp)).facet_count + (4u * 16u)); // four corners of 4 x 4
+    EXPECT_NE(test.add("bevel_edges").refuse_parameters({{"spread", -1.0f}}), "");
+    EXPECT_NE(test.add("bevel_edges").refuse_parameters({{"corner", "soft"}}), "");
+}
+
 // Three edges in a row use up a tetrahedron: one face would be left at the limit, so the bevel stops just short of it.
 TEST(Selection_consumers, bevel_that_uses_up_a_solid_stops_short)
 {

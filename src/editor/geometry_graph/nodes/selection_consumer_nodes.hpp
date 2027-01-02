@@ -29,6 +29,8 @@ private:
         float                                        profile    {0.5f};
         erhe::geometry::operation::Bevel_offset_type offset_type{erhe::geometry::operation::Bevel_offset_type::offset};
         bool                                         loop_slide {false}; // doc/editor/geometry_nodes.md "Nodes that change a selection"
+        erhe::geometry::operation::Bevel_corner      corner     {erhe::geometry::operation::Bevel_corner::sharp};
+        float                                        spread     {1.0f};
     };
 
     [[nodiscard]] auto check_values() const -> std::string override;

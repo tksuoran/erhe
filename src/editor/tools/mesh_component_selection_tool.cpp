@@ -697,6 +697,9 @@ auto c_str(const Bevel_action action) -> const char*
         case Bevel_action::cycle_offset_type: return "cycle_offset_type";
         case Bevel_action::toggle_loop_slide: return "toggle_loop_slide";
         case Bevel_action::toggle_shading:    return "toggle_shading";
+        case Bevel_action::toggle_corner:     return "toggle_corner";
+        case Bevel_action::more_spread:       return "more_spread";
+        case Bevel_action::less_spread:       return "less_spread";
         case Bevel_action::segments_wheel:    return "segments_wheel";
         case Bevel_action::more_segments:     return "more_segments";
         case Bevel_action::fewer_segments:    return "fewer_segments";
@@ -839,6 +842,7 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     , m_bevel_cycle_offset_type_command     {commands, context, "Mesh_component_selection.bevel_cycle_offset_type", Bevel_action::cycle_offset_type}
     , m_bevel_toggle_loop_slide_command     {commands, context, "Mesh_component_selection.bevel_toggle_loop_slide", Bevel_action::toggle_loop_slide}
     , m_bevel_toggle_shading_command        {commands, context, "Mesh_component_selection.bevel_toggle_shading",    Bevel_action::toggle_shading}
+    , m_bevel_toggle_corner_command         {commands, context, "Mesh_component_selection.bevel_toggle_corner",     Bevel_action::toggle_corner}
     , m_bevel_segments_wheel_command        {commands, context, "Mesh_component_selection.bevel_segments_wheel",    Bevel_action::segments_wheel}
     , m_bevel_more_segments_command         {commands, context, "Mesh_component_selection.bevel_more_segments",     Bevel_action::more_segments}
     , m_bevel_fewer_segments_command        {commands, context, "Mesh_component_selection.bevel_fewer_segments",    Bevel_action::fewer_segments}
@@ -912,8 +916,8 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     commands.bind_command_to_key(&m_shrink_selection_command, erhe::window::Key_minus,       erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
 
     // Bevel (doc/editor/mesh_modeling.md): Ctrl+B starts it in vertex, edge
-    // or face mode; while it runs W cycles the offset type, L toggles loop slide, H smooth and flat, S
-    // hands the wheel to the segment count, PageUp / PageDown change the
+    // or face mode; while it runs W cycles the offset type, L toggles loop slide, H smooth and flat, R round and
+    // sharp corners (Ctrl+wheel: their spread), S hands the wheel to the segment count, PageUp / PageDown change the
     // segment count and ] / [ the profile; Shift+wheel changes the profile.
     // The exact masks dispatch them before the mask-less bindings of the same
     // keys (fly camera W, S, PageUp, PageDown), which they fall through to
@@ -926,6 +930,7 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
             {&m_bevel_cycle_offset_type_command, {erhe::window::Key_w,             0u}},
             {&m_bevel_toggle_loop_slide_command, {erhe::window::Key_l,             0u}},
             {&m_bevel_toggle_shading_command,    {erhe::window::Key_h,             0u}},
+            {&m_bevel_toggle_corner_command,     {erhe::window::Key_r,             0u}},
             {&m_bevel_segments_wheel_command,    {erhe::window::Key_s,             0u}},
             {&m_bevel_more_segments_command,     {erhe::window::Key_page_up,       0u}},
             {&m_bevel_fewer_segments_command,    {erhe::window::Key_page_down,     0u}},
@@ -3908,6 +3913,7 @@ namespace {
 constexpr int   c_bevel_min_segments = 1;
 constexpr int   c_bevel_max_segments = 32;
 constexpr float c_bevel_profile_step = 0.05f;
+constexpr float c_bevel_spread_step  = 0.25f;
 
 // The bevel of doc/plans/mesh_modeling.md section 4.9 (M13a, M13b) into a new
 // Geometry, processed like an inset result; out_selection receives the
@@ -4010,6 +4016,11 @@ public:
     }
 }
 
+[[nodiscard]] auto c_str(const erhe::geometry::operation::Bevel_corner corner) -> const char*
+{
+    return (corner == erhe::geometry::operation::Bevel_corner::round) ? "round" : "sharp";
+}
+
 } // anonymous namespace
 
 auto make_bevel_options() -> erhe::geometry::operation::Bevel_edges_options
@@ -4108,6 +4119,7 @@ auto Mesh_component_selection_tool::perform_bevel(
     out_result.boundary_vertices = bevel_result.boundary_vertices.size();
     out_result.edge_facets       = bevel_result.edge_facets.size();
     out_result.vertex_facets     = bevel_result.vertex_facets.size();
+    out_result.round_corners     = bevel_result.round_corners;
     out_result.changed           = (bevel_result.beveled_edges > 0); // at the limit the weld can use up every edge facet
     out_result.amount_used       = bevel_result.amount_used;
     out_result.limit             = Amount_limit{
@@ -4337,6 +4349,22 @@ auto Mesh_component_selection_tool::run_bevel_action(const Bevel_action action) 
                 : erhe::geometry::operation::Bevel_shading::smooth;
             break;
         }
+        case Bevel_action::toggle_corner: {
+            options.corner = (options.corner == erhe::geometry::operation::Bevel_corner::round)
+                ? erhe::geometry::operation::Bevel_corner::sharp
+                : erhe::geometry::operation::Bevel_corner::round;
+            break;
+        }
+        case Bevel_action::more_spread:
+        case Bevel_action::less_spread: {
+            const float step   = (action == Bevel_action::more_spread) ? c_bevel_spread_step : -c_bevel_spread_step;
+            const float spread = std::clamp(options.spread + step, c_bevel_spread_step, c_bevel_max_spread);
+            if ((spread == options.spread) || (options.corner != erhe::geometry::operation::Bevel_corner::round)) {
+                return true; // no round corner: the wheel does nothing
+            }
+            options.spread = spread;
+            break;
+        }
         case Bevel_action::segments_wheel: {
             m_bevel.segments_wheel = true;
             log_selection->info("Bevel: the wheel changes the segment count ({})", options.segments);
@@ -4357,7 +4385,10 @@ auto Mesh_component_selection_tool::run_bevel_action(const Bevel_action action) 
             return false;
         }
     }
-    log_selection->info("Bevel: {} (offset type {}, loop slide {}, {})", c_str(action), c_str(options.offset_type), options.loop_slide ? "on" : "off", c_str(options.shading));
+    log_selection->info(
+        "Bevel: {} (offset type {}, loop slide {}, {}, {} corners, spread {})",
+        c_str(action), c_str(options.offset_type), options.loop_slide ? "on" : "off", c_str(options.shading), c_str(options.corner), options.spread
+    );
     // The option changes the directions: the step is re-run from the before
     // primitive.
     if (!start_bevel_step()) {
@@ -4372,13 +4403,17 @@ auto Mesh_component_selection_tool::adjust_bevel_wheel(const float wheel_delta, 
         return false;
     }
     const bool shift = (modifier_mask & erhe::window::Key_modifier_bit_shift) != 0;
-    if (!shift && !m_bevel.segments_wheel) {
+    const bool ctrl  = (modifier_mask & erhe::window::Key_modifier_bit_ctrl)  != 0;
+    if (!shift && !ctrl && !m_bevel.segments_wheel) {
         return false; // the camera zooms
     }
     if (wheel_delta == 0.0f) {
         return true;
     }
     const bool up = (wheel_delta > 0.0f);
+    if (ctrl) {
+        return run_bevel_action(up ? Bevel_action::more_spread : Bevel_action::less_spread);
+    }
     if (shift) {
         return run_bevel_action(up ? Bevel_action::more_profile : Bevel_action::less_profile);
     }

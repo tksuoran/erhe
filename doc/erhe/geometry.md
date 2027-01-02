@@ -1019,14 +1019,14 @@ and "Bevel limit" below continue this section.
   - A rebuilt facet whose chain holds both ends of a profile (a single beveled edge at a vertex of three edges: the facet
     across the vertex) gets the samples between them.
   - At a vertex with exactly two beveled edges on a closed fan the two edges share one profile: the strips run through, and
-    there is no vertex facet.
+    there is no vertex facet. They meet in a crease along that profile; "Round corners" joins them without one.
   - A vertex facet of a vertex with fewer than three beveled edges, or of an open fan, gets the samples of the profiles along
     its sides.
   - At a vertex with three or more beveled edges on a closed fan the vertex facet is the cutoff patch. Side i of the one
     segment vertex facet is now the profile Q_i[0 .. n], with Q_i[n] = Q_i+1[0] the shared boundary vertex. With h = n / 2
     rounded down, the centre facet takes Q_i[h] and, for odd n, Q_i[n - h] of every side in ring order; each boundary vertex
     Q_i[n] is filled up to the centre facet by a triangle (Q_i[n - 1], Q_i[n], Q_i+1[1]) and h - 1 quads
-    (Q_i[n - j - 1], Q_i[n - j], Q_i+1[j], Q_i+1[j + 1]), j = 1 .. h - 1. Blender's adjacent-pattern grid (ADJ) is not built.
+    (Q_i[n - j - 1], Q_i[n - j], Q_i+1[j], Q_i+1[j + 1]), j = 1 .. h - 1. "Round corners" puts a smooth grid in its place.
 
   Profile vertices copy the provenance of their bevel vertex. Their corners in a rebuilt facet interpolate like a boundary
   vertex off the edges of the facet; in a strip quad they blend the corners of the right and the left facet at that end by the
@@ -1064,6 +1064,45 @@ The facets beside them keep the normals that interpolation gives them under ever
 
 Stored tangents are made square to a normal that is replaced (`replace_corner_normal()`). Inside the operation a normal
 is part of its scratch corner (`Edit_corner::normal`), so it stays with the corner through the weld at the limit.
+
+### Round corners
+
+`Bevel_edges_options::corner` = `Bevel_corner::round` joins two beveled edges that share a corner of a face without a crease,
+and three in a part of a sphere. `sharp` (the default) leaves every rule of "Bevel edges" as it is. `spread` is the width of
+the join in amounts (1; 0 is sharp).
+
+- **Two beveled edges.** V is the bevel vertex, M the meet of their offset lines in the face that they share, T the new vertex
+  on the other side, u_a and u_b the unit directions of the edges, d the angle by which they turn, (x, y) the samples of the
+  profile. The crease of a sharp corner is C_k = V + (1 - y_k)(M - V) + (1 - x_k)(T - V). The join is a fillet of it that
+  narrows from `spread` times the amount at M to nothing at T: row k, column j (0 .. n) is
+  C_k + (1 - y_k) spread amount (sin^2((d - p) / 2) u_a + sin^2(p / 2) u_b) / sin^2(d / 2), p = j d / n.
+  - Row 0 is an arc of a circle in the shared face that touches both offset lines; that face takes it in the place of M.
+    Columns 0 and n are the ends of the two strips, on the same lines as without the join. The patch is tangent to the
+    strips and to the face, at a convex corner and at a concave one.
+  - The patch has n x n facets, which are vertex facets: flat quads, as the rows are parallel, and triangles at T. T is one
+    vertex, where the edge between the two bevels, which stays sharp, begins. A row narrower than 0.0001 of the first is one
+    vertex on that edge (a profile near 1, many segments), and the patch ends there.
+  - With one segment the corner is the triangle of the two ends of the arc and T.
+  - `Bevel_between::planar` can give the other side two vertices ("Bevel corners"). The crease then runs from that of the one
+    to that of the other with a step that has no slope at either strip, the patch ends at the edge between them, and its
+    facets are triangles.
+- **Three beveled edges, no other edge at the vertex, more than one segment, profile below 1.** With B_i the three new
+  vertices, E_i = (B_0 + B_1 + B_2) / 2 - B_i is the image of an axis of a unit cube corner, and the corner is the image of
+  the octant of |X|^r + |Y|^r + |Z|^r = 1 in it: a sphere at a right corner. The profile at the end of a strip has its
+  corner at the part of E_i along the edge, in place of V, so that the strip ends where the octant begins. Where E_i is not
+  along its edge, a term that is nothing at the two other sides turns the patch to the strip there. Where an E_i is more than
+  45 degrees off its edge (the edges do not all turn one way) the corner is the cutoff patch. The grid has h x h quads
+  at each corner (h = n / 2 rounded down), and for odd n a strip between each two of them and a triangle in the middle.
+- **Sharp all the same.** Two edges that turn by less than 30 degrees (a rim of many sides: the crease there is the one
+  between the sides); two that share no face; an open fan; two or more edges on the other side with `Bevel_between::planar`;
+  more than three beveled edges; profile 1, which is the shape of the source.
+- **Amount.** Every new vertex is V plus the amount times a direction, so the limit, the clamp and a live move work as without
+  ("Bevel limit"). The arc takes room along its edges: a right corner at both ends of an edge needs 2 (1 + `spread`) amounts
+  of it, where a sharp one needs 2.
+- **Normals.** With `Bevel_shading::smooth` row k, column j has x^(r - 1) times the normal of the shared face plus y^(r - 1)
+  times a normal that turns from the one face beside to the other. At T, where the surface has none, each facet takes that of
+  its column. The octant weighs the normals of its three faces by X^(r - 1), Y^(r - 1), Z^(r - 1).
+- `Bevel_edges_result::round_corners` counts the vertices with a join.
 
 ## Flat faces
 

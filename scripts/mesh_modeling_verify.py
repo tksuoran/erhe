@@ -2279,6 +2279,95 @@ def check_bevel_shading(e, cube, base_style):
     e.advance(2)
 
 
+def run_bevel_corner(e):
+    """Round corners (doc/erhe/geometry.md "Round corners") of the cube of the default scene: the numeric form, and R and
+    Ctrl+wheel during the Ctrl+B drag."""
+    cube = "cube"
+    place_in_front_of_camera(e, cube, 1.0)
+    viewport = e.call("get_viewports")["viewports"][0]
+    e.call("set_mesh_component_mode", {"mode": "edge"})
+    top = e.call("get_mesh_attribute_values", {"scene_name": e.scene, "node_name": cube, "domain": "facet", "indices": [0]})["elements"][0]["vertices"]
+    corners = vertex_positions(e, cube, top)
+    size = distance(corners[top[0]], corners[top[1]])
+
+    def select(edges):
+        e.call("clear_mesh_component_selection")
+        if edges == "all":
+            e.call("select_all_mesh_components", {"scene_name": e.scene, "node_name": cube})
+        else:
+            select_on(e, cube, edges=[[top[0], top[1]], [top[1], top[2]]])
+
+    def numeric(edges, **kwargs):
+        select(edges)
+        reply = e.call("bevel_mesh_edges", dict({"amount": size * 0.1, "segments": 3}, **kwargs))
+        wait_idle(e)
+        counts = geometry_counts(e, cube)
+        undo_and_check(e, f"bevel {edges} {kwargs}", cube, (8, 12, 6))
+        return reply, counts
+
+    reply, sharp = numeric("two")
+    expect("bevel: corners are sharp by default", (reply["corner"], reply["round_corners"], reply["vertex_facets"]), ("sharp", 0, 0))
+    check_true("bevel: sharp, two corners of an edge take its whole length", near([reply["amount_limit"]], [size], 1e-4 * size), str(reply["amount_limit"]))
+    reply, round_one = numeric("two", corner="round")
+    expect("bevel: a round corner of two edges is a patch of 3 x 3", (reply["round_corners"], reply["vertex_facets"], round_one[2]), (1, 9, sharp[2] + 9))
+    check_true("bevel: round, the corner takes its spread too", near([reply["amount_limit"]], [size * 0.5], 1e-4 * size), str(reply["amount_limit"]))
+    reply, _ = numeric("two", corner="round", spread=3.0)
+    check_true("bevel: a wider spread takes more", near([reply["amount_limit"]], [size * 0.25], 1e-4 * size), str(reply["amount_limit"]))
+    expect("bevel: a spread of 0 is sharp", numeric("two", corner="round", spread=0.0)[1], sharp)
+    reply, _ = numeric("all", corner="round")
+    expect("bevel: round corners of three edges", (reply["round_corners"], reply["vertex_facets"]), (8, 8 * 7))
+    for wrong, text in (({"corner": "soft"}, "corner must be"), ({"spread": -1.0}, "spread must be")):
+        select("two")
+        try:
+            e.call("bevel_mesh_edges", dict({"amount": size * 0.1}, **wrong))
+            check_true(f"bevel: {wrong} is refused", False, "no error")
+        except RuntimeError as error:
+            check_true(f"bevel: {wrong} is refused", text in str(error), str(error))
+
+    x = viewport["x"] + (viewport["width"] * 0.5)
+    y = viewport["y"] + (viewport["height"] * 0.5)
+    select("two")
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
+    e.advance(3)
+    before_undo = undo_count(e)
+    e.key("b", ["ctrl"])
+    for _ in range(2):
+        e.key("page_up", [])
+    expect("Ctrl+B: sharp", geometry_counts(e, cube), sharp)
+    end_sharp = e.call("get_transform_state")["component_edit"]["limit"]
+    e.key("r", [])
+    expect("Ctrl+B, R: round", geometry_counts(e, cube), round_one)
+    end_round = e.call("get_transform_state")["component_edit"]["limit"]
+    e.key("r", [])
+    expect("Ctrl+B, R, R: sharp", geometry_counts(e, cube), sharp)
+    e.call("mouse_wheel", {"x": x, "y": y, "dy": 1.0, "modifiers": ["ctrl"]})
+    e.advance(2)
+    expect("Ctrl+B, Ctrl+wheel: nothing while the corners are sharp", e.call("get_transform_state")["component_edit"]["limit"], end_sharp)
+    e.key("r", [])
+    e.call("mouse_wheel", {"x": x, "y": y, "dy": 1.0, "modifiers": ["ctrl"]})
+    e.advance(2)
+    end_wide = e.call("get_transform_state")["component_edit"]["limit"]
+    check_true("Ctrl+B, R, Ctrl+wheel: a wider spread", near([end_round, end_wide], [end_sharp / 2.0, end_sharp / 2.25], 1e-4 * end_sharp), str((end_sharp, end_round, end_wide)))
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": place_on_scale(e, viewport, 0.3), "y": y, "frame": 0}]})
+    e.advance(3)
+    places = vertex_positions(e, cube, range(round_one[0]))
+    shown = shown_frames(e, cube)[1]
+    e.key("enter", [])
+    wait_idle(e)
+    committed = vertex_positions(e, cube, range(round_one[0]))
+    check_true("Ctrl+B, R, Enter: the places of the drag", max(distance(places[v], committed[v]) for v in places) < 1e-6 * size, "moved")
+    normals = shown_frames(e, cube)[1]
+    turn = max(angle_between(shown[facet][vertex], normal) for facet, by_vertex in normals.items() for vertex, normal in by_vertex.items())
+    check_true("Ctrl+B, R, Enter: the normals of the drag", turn < 0.01, f"turned by {turn} degrees")
+    expect("Ctrl+B, R, Enter: one undo entry", undo_count(e), before_undo + 1)
+    undo_and_check(e, "Ctrl+B, R, Enter", cube, (8, 12, 6))
+    e.key("escape", [])
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": cube, "translation": [0.0, -420.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
+    e.advance(2)
+
+
 def new_facets_of(e, node_name, half):
     """The facets of a bevelled cube about its origin that lie in none of its six planes."""
     facet_count = geometry_counts(e, node_name)[2]
@@ -4331,6 +4420,7 @@ SECTIONS = {
     "inset":           run_inset,
     "bevel":           run_bevel,
     "bevel_shading":   run_bevel_shading,
+    "bevel_corner":    run_bevel_corner,
     "split":           run_split_rip_separate,
     "knife":           run_knife,
     "fill_connect":    run_fill_connect,

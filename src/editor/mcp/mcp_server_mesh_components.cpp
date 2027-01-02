@@ -2950,6 +2950,18 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     } else {
         return make_error_content("bevel_mesh_edges: shading must be 'smooth' or 'flat'");
     }
+    const std::string corner = args.value("corner", std::string{"sharp"});
+    if (corner == "sharp") {
+        options.corner = erhe::geometry::operation::Bevel_corner::sharp;
+    } else if (corner == "round") {
+        options.corner = erhe::geometry::operation::Bevel_corner::round;
+    } else {
+        return make_error_content("bevel_mesh_edges: corner must be 'sharp' or 'round'");
+    }
+    options.spread = args.value("spread", options.spread);
+    if (!(options.spread >= 0.0f) || !(options.spread <= c_bevel_max_spread)) {
+        return make_error_content(fmt::format("bevel_mesh_edges: spread must be 0 .. {}", c_bevel_max_spread));
+    }
 
     Bevel_result result{};
     std::string  error;
@@ -2960,6 +2972,9 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     out["amount"]            = options.amount;
     out["offset_type"]       = offset_type;
     out["shading"]           = shading;
+    out["corner"]            = corner;
+    out["spread"]            = options.spread;
+    out["round_corners"]     = result.round_corners;
     out["loop_slide"]        = options.loop_slide;
     out["segments"]          = options.segments;
     out["profile"]           = options.profile;

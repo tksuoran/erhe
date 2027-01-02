@@ -72,6 +72,15 @@ constexpr double c_limit_start = 1e-9;
 // A plane and a line whose sine is below this do not meet.
 constexpr float c_least_crossing_sine = 1e-4f;
 
+// Two beveled edges that turn by less than this have no round corner: its cosine.
+constexpr float c_least_corner_turn_cosine = 0.8660254f; // 30 degrees
+
+// Where a row of a round corner is narrower than this share of the first one, the corner has ended in one vertex.
+constexpr float c_least_row = 1e-4f;
+
+// The axes of a round corner of three bevels are this close to its edges: the cosine.
+constexpr float c_least_octant_cosine = 0.70710678f; // 45 degrees
+
 constexpr std::size_t c_no_boundary = std::numeric_limits<std::size_t>::max();
 
 // Segments are clamped to this.
@@ -376,6 +385,32 @@ public:
     std::vector<std::size_t> chain;
 };
 
+// The round join of two bevels (doc/erhe/geometry.md "Round corners"). Rows go from the arc in the face that the two edges
+// share to the tips, columns from edge a to edge b.
+class Round_corner
+{
+public:
+    std::size_t              rim_a {0}; // boundary vertices: the ends of the arc
+    std::size_t              rim_b {0};
+    std::size_t              tip_a {0}; // and of the strips on the other side; one vertex as a rule
+    std::size_t              tip_b {0};
+    GEO::vec3f               miter {0.0f, 0.0f, 0.0f}; // where the offset lines meet, per unit amount
+    GEO::vec3f               axis_a{0.0f, 0.0f, 0.0f};
+    GEO::vec3f               axis_b{0.0f, 0.0f, 0.0f};
+    std::vector<std::size_t> grid;
+};
+
+// The round join of three bevels: the image of an octant of a superellipsoid. Side i goes from corner i to i + 1 and is the
+// end of the strip along axis i + 2.
+class Octant_corner
+{
+public:
+    std::array<std::size_t, 3> corners{};
+    std::array<GEO::vec3f, 3>  axes   {}; // the image of the axes of the octant
+    std::array<GEO::vec3f, 3>  along  {}; // the part of each along its edge
+    std::vector<std::size_t>   grid;      // (corner, steps toward the next corner, steps toward the previous one)
+};
+
 enum class Weight_precision : unsigned int
 {
     single_precision = 0,
@@ -425,6 +460,7 @@ public:
     {
         m_options.segments = std::clamp(m_options.segments, 1, c_max_segments);
         m_options.profile  = std::clamp(m_options.profile, 0.0f, 1.0f);
+        m_options.spread   = std::max(m_options.spread, 0.0f);
         compute_profile_samples(m_options.segments, m_options.profile, m_profile_samples);
         const GEO::index_t vertex_count = m_edit_mesh.get_vertex_slot_count();
         for (const std::pair<GEO::index_t, GEO::index_t>& pair : selected_edges) {
@@ -506,6 +542,7 @@ public:
         }
         result->edge_facets       = m_dst_edge_facets;
         result->beveled_edges     = m_edge_facet_sides.size();
+        result->round_corners     = m_round_corners.size() + m_octant_corners.size();
         result->amount_limit      = static_cast<float>(m_limit.amount);
         result->amount_used       = m_amount_used;
         result->limit_cause       = m_limit_cause;
@@ -1062,6 +1099,60 @@ private:
         return true;
     }
 
+    // The two ends of the arc of a round corner, where the offset lines of edges a and b meet at `miter`, and its samples.
+    void add_round_corner(
+        const GEO::index_t        vertex,
+        const GEO::vec3f&         miter,
+        const GEO::vec3f&         axis_a,
+        const GEO::vec3f&         axis_b,
+        std::vector<std::size_t>& chain,
+        std::vector<std::size_t>& polygon
+    )
+    {
+        Round_corner round{.miter = miter, .axis_a = axis_a, .axis_b = axis_b, .grid = {}};
+        round.rim_a = add_boundary_vertex(vertex, miter + (m_options.spread * axis_a), GEO::NO_INDEX);
+        round.rim_b = add_boundary_vertex(vertex, miter + (m_options.spread * axis_b), GEO::NO_INDEX);
+        const std::size_t n = m_profile_samples.size() - 1;
+        if (n >= 2) {
+            Profile arc{.first = round.rim_a, .interior = {}};
+            for (std::size_t j = 1; j < n; ++j) {
+                arc.interior.push_back(add_boundary_vertex(vertex, miter + (m_options.spread * get_arc_point(round, j)), GEO::NO_INDEX));
+            }
+            m_profiles.emplace(Profile_key{vertex, round.rim_a, round.rim_b}, std::move(arc));
+        }
+        chain = {round.rim_b, round.rim_a};
+        polygon.push_back(round.rim_a);
+        polygon.push_back(round.rim_b);
+        m_round_corners.emplace(vertex, std::move(round));
+    }
+
+    // Column j of the arc from axis a to axis b with a corner at zero and legs of one: a circle that touches both.
+    [[nodiscard]] auto get_arc_point(const Round_corner& round, const std::size_t j) const -> GEO::vec3f
+    {
+        const float turn   = std::numbers::pi_v<float> - std::acos(std::clamp(GEO::dot(round.axis_a, round.axis_b), -1.0f, 1.0f));
+        const float angle  = turn * (static_cast<float>(j) / static_cast<float>(m_profile_samples.size() - 1));
+        const float whole  = std::sin(0.5f * turn);
+        const float from_a = std::sin(0.5f * (turn - angle)) / whole;
+        const float from_b = std::sin(0.5f * angle) / whole;
+        return (from_a * from_a * round.axis_a) + (from_b * from_b * round.axis_b);
+    }
+
+    // A vertex of three beveled edges that all turn one way gets the part of a sphere (doc/erhe/geometry.md "Round corners").
+    void add_octant_corner(const GEO::index_t vertex, const std::array<std::size_t, 3>& corners, const std::array<GEO::vec3f, 3>& edge_axes)
+    {
+        Octant_corner    octant{.corners = corners, .grid = {}};
+        const GEO::vec3f half = 0.5f * (m_boundary[corners[0]].direction + m_boundary[corners[1]].direction + m_boundary[corners[2]].direction);
+        for (std::size_t i = 0; i < 3; ++i) {
+            octant.axes[i] = half - m_boundary[corners[i]].direction;
+            const float along = GEO::dot(octant.axes[i], edge_axes[i]);
+            if (!(along > (c_least_octant_cosine * GEO::length(octant.axes[i])))) {
+                return;
+            }
+            octant.along[i] = along * edge_axes[i];
+        }
+        m_octant_corners.emplace(vertex, std::move(octant));
+    }
+
     // The boundary vertices of one bevel vertex (doc/erhe/geometry.md "Bevel edges"), the chain
     // of every wedge and the vertex facet's vertices.
     void place_boundary_vertices(const GEO::index_t vertex, const Ring& ring)
@@ -1092,6 +1183,7 @@ private:
         std::vector<std::vector<std::size_t>> chains(wedge_count);
         std::vector<std::size_t>              polygon;
         const bool                            is_planar = (m_options.between == Bevel_between::planar);
+        const bool                            is_square = (m_options.segments >= 2) && (m_options.profile >= c_square_profile); // the source's own shape
         // Where the plane of the bevel of ring edge `edge` (of its two offset lines) cuts ring edge j, in amounts from the
         // vertex; nothing where it does not cut the edge itself.
         const auto get_plane_cut = [&](const std::size_t edge, const std::size_t j) -> std::optional<float> {
@@ -1215,7 +1307,16 @@ private:
                 }
                 if (!placed) {
                     const bool is_one_face = (middle == 0) && (face_ring.sectors[start].wedge_count > 1);
-                    boundary = add_boundary_vertex(vertex, is_one_face ? meet_in_plane(line_a, line_b) : meet(line_a, line_b), GEO::NO_INDEX);
+                    const GEO::vec3f  place       = is_one_face ? meet_in_plane(line_a, line_b) : meet(line_a, line_b);
+                    const bool        is_round    =
+                        (m_options.corner == Bevel_corner::round) && (m_options.spread > 0.0f) && !is_square &&
+                        ring.closed && (q == 2) && (middle == 0) && (edge_count >= 3) && (!is_planar || (edge_count == 3)) &&
+                        (GEO::dot(line_a.direction, line_b.direction) > -c_least_corner_turn_cosine);
+                    if (is_round) {
+                        add_round_corner(vertex, place, line_a.direction, line_b.direction, chains[start], polygon);
+                        continue;
+                    }
+                    boundary = add_boundary_vertex(vertex, place, GEO::NO_INDEX);
                 }
                 assign_span(start, end, boundary);
                 polygon.push_back(boundary);
@@ -1233,11 +1334,148 @@ private:
         for (std::size_t j = 0; j < wedge_count; ++j) {
             assign_sector_chain(vertex, ring, face_ring.sectors[j], std::move(chains[j]));
         }
+        const std::map<GEO::index_t, Round_corner>::iterator round = m_round_corners.find(vertex);
+        if (round != m_round_corners.end()) {
+            std::rotate(polygon.begin(), std::find(polygon.begin(), polygon.end(), round->second.rim_a), polygon.end());
+            round->second.tip_a = polygon.back();
+            round->second.tip_b = polygon[2];
+        }
+        const bool is_octant =
+            (m_options.corner == Bevel_corner::round) && (m_options.segments >= 2) && !is_square &&
+            ring.closed && (edge_count == 3) && (beveled.size() == 3);
+        if (is_octant) {
+            // Span i lies between edges i and i + 1, so the axis that is no side of corner i is edge i + 2.
+            add_octant_corner(
+                vertex,
+                {polygon[0], polygon[1], polygon[2]},
+                {get_axis(vertex, far_of(2)), get_axis(vertex, far_of(0)), get_axis(vertex, far_of(1))}
+            );
+        }
         if (polygon.size() >= 3) {
             if (ring.closed && (beveled.size() >= 3)) {
                 m_cutoff_vertices.insert(vertex);
             }
             m_polygons.emplace(vertex, std::move(polygon));
+        }
+    }
+
+    // Where the legs of the profile meet, from the bevel vertex: there, or on the beveled edge at a round corner of three.
+    [[nodiscard]] auto get_profile_corner(const GEO::index_t vertex, const std::size_t a, const std::size_t b) const -> GEO::vec3f
+    {
+        const std::map<GEO::index_t, Octant_corner>::const_iterator octant = m_octant_corners.find(vertex);
+        if (octant != m_octant_corners.end()) {
+            for (std::size_t i = 0; i < 3; ++i) {
+                if ((octant->second.corners[i] != a) && (octant->second.corners[i] != b)) {
+                    return octant->second.along[i];
+                }
+            }
+        }
+        return GEO::vec3f{0.0f, 0.0f, 0.0f};
+    }
+
+    // The new vertices inside a round corner of two bevels.
+    void make_round_grid(const GEO::index_t vertex, Round_corner& round)
+    {
+        const std::size_t        n          = m_profile_samples.size() - 1;
+        const std::size_t        stride     = n + 1;
+        const bool               is_one_tip = (round.tip_a == round.tip_b);
+        const GEO::vec3f         tip_a      = m_boundary[round.tip_a].direction;
+        const GEO::vec3f         tip_b      = m_boundary[round.tip_b].direction;
+        std::vector<std::size_t> line;
+        round.grid.resize(stride * stride);
+        get_profile(vertex, round.rim_a, round.rim_b, line);
+        std::copy(line.begin(), line.end(), round.grid.begin());
+        get_profile(vertex, round.rim_a, round.tip_a, line);
+        for (std::size_t k = 1; k <= n; ++k) {
+            round.grid[k * stride] = line[k];
+        }
+        get_profile(vertex, round.rim_b, round.tip_b, line);
+        for (std::size_t k = 1; k <= n; ++k) {
+            round.grid[(k * stride) + n] = line[k];
+        }
+        for (std::size_t j = 1; j < n; ++j) {
+            const GEO::vec3f rim  = round.miter + (m_options.spread * get_arc_point(round, j));
+            const float      t    = static_cast<float>(j) / static_cast<float>(n);
+            const float      step = t * t * (3.0f - (2.0f * t)); // no slope at the strips
+            const GEO::vec3f tip  = is_one_tip ? tip_a : (((1.0f - step) * tip_a) + (step * tip_b));
+            for (std::size_t k = 1; k < n; ++k) {
+                const GEO::vec2f& sample = m_profile_samples[k];
+                if (round.grid[k * stride] == round.grid[(k * stride) + n]) {
+                    round.grid[(k * stride) + j] = round.grid[k * stride];
+                    continue;
+                }
+                round.grid[(k * stride) + j] = add_boundary_vertex(vertex, ((1.0f - sample.y) * rim) + ((1.0f - sample.x) * tip), GEO::NO_INDEX);
+            }
+            round.grid[(n * stride) + j] = ((2 * j) < stride) ? round.tip_a : round.tip_b;
+        }
+    }
+
+    // The point of the octant at steps s and t from corner i: its coordinates along the axes i, i + 1 and i + 2.
+    [[nodiscard]] auto get_octant_point(const std::size_t i, const std::size_t s, const std::size_t t) const -> std::array<float, 3>
+    {
+        const float          exponent = 1.0f / (1.0f - m_options.profile);
+        const float          at_s     = m_profile_samples[s].y / m_profile_samples[s].x;
+        const float          at_t     = m_profile_samples[t].y / m_profile_samples[t].x;
+        const float          norm     = std::pow(1.0f + std::pow(at_s, exponent) + std::pow(at_t, exponent), 1.0f / exponent);
+        std::array<float, 3> point{};
+        point[i]           = 1.0f / norm;
+        point[(i + 1) % 3] = at_s / norm;
+        point[(i + 2) % 3] = at_t / norm;
+        return point;
+    }
+
+    [[nodiscard]] auto get_octant_index(const std::size_t i, const std::size_t s, const std::size_t t) const -> std::size_t
+    {
+        const std::size_t stride = (m_profile_samples.size() - 1) / 2 + 1;
+        return (((i % 3) * stride) + s) * stride + t;
+    }
+
+    // The new vertices inside a round corner of three bevels: a grid at each corner, halfway to the two others.
+    void make_octant_grid(const GEO::index_t vertex, Octant_corner& octant)
+    {
+        const std::size_t        n       = m_profile_samples.size() - 1;
+        const std::size_t        h       = n / 2;
+        const bool               is_even = ((2 * h) == n);
+        const float              bend    = std::min(1.0f, 2.0f * m_options.profile); // a chamfer has a flat corner
+        std::vector<std::size_t> line;
+        octant.grid.assign(3 * (h + 1) * (h + 1), c_no_boundary);
+        for (std::size_t i = 0; i < 3; ++i) {
+            get_profile(vertex, octant.corners[i], octant.corners[(i + 1) % 3], line);
+            for (std::size_t s = 0; s <= h; ++s) {
+                octant.grid[get_octant_index(i, s, 0)]     = line[s];
+                octant.grid[get_octant_index(i + 1, 0, s)] = line[n - s];
+            }
+        }
+        for (std::size_t i = 0; i < 3; ++i) {
+            for (std::size_t s = 1; s <= h; ++s) {
+                for (std::size_t t = 1; t <= h; ++t) {
+                    std::size_t& index = octant.grid[get_octant_index(i, s, t)];
+                    if (index != c_no_boundary) {
+                        continue;
+                    }
+                    const std::array<float, 3> point = get_octant_point(i, s, t);
+                    GEO::vec3f direction{0.0f, 0.0f, 0.0f};
+                    for (std::size_t m = 0; m < 3; ++m) {
+                        // The second term turns the patch at side m to the strip there, and is nothing at the other two.
+                        const float x     = point[m];
+                        const float a     = point[(m + 1) % 3];
+                        const float b     = point[(m + 2) % 3];
+                        const float share = (a * a * b * b) / ((a * a * b * b) + (x * x * ((a * a) + (b * b))));
+                        direction += ((1.0f - x) * octant.axes[m]) + ((bend * share * (a + b - x - 1.0f)) * (octant.along[m] - octant.axes[m]));
+                    }
+                    index = add_boundary_vertex(vertex, direction, GEO::NO_INDEX);
+                    if (!is_even) {
+                        continue;
+                    }
+                    // Two corners share the line between their grids, all three the middle.
+                    if (s == h) {
+                        octant.grid[get_octant_index(i + 1, t, h)] = index;
+                    }
+                    if (t == h) {
+                        octant.grid[get_octant_index(i + 2, h, s)] = index;
+                    }
+                }
+            }
         }
     }
 
@@ -1256,10 +1494,27 @@ private:
         }
         const GEO::vec3f direction_a = m_boundary[a].direction;
         const GEO::vec3f direction_b = m_boundary[b].direction;
+        const GEO::vec3f corner      = get_profile_corner(vertex, a, b);
         Profile profile{.first = a, .interior = {}};
+        const std::map<GEO::index_t, Round_corner>::const_iterator round = m_round_corners.find(vertex);
+        const bool is_at_tip = (round != m_round_corners.end()) && (round->second.tip_a == round->second.tip_b) && ((a == round->second.tip_a) || (b == round->second.tip_a));
+        std::vector<std::size_t> twin; // the other strip's profile, from the tip
+        if (is_at_tip) {
+            const bool is_rim_a = (a == round->second.rim_a) || (b == round->second.rim_a);
+            get_profile(vertex, round->second.tip_a, is_rim_a ? round->second.rim_b : round->second.rim_a, twin);
+        }
         for (std::size_t k = 1; k < n; ++k) {
             const GEO::vec2f& sample = m_profile_samples[k];
-            profile.interior.push_back(add_boundary_vertex(vertex, ((1.0f - sample.y) * direction_a) + ((1.0f - sample.x) * direction_b), GEO::NO_INDEX));
+            if (is_at_tip && ((1.0f - ((b == round->second.tip_a) ? sample.y : sample.x)) < c_least_row)) {
+                // Both strips end at one vertex of the crease.
+                const bool        is_twin_made = (twin.size() == (n + 1));
+                const std::size_t from_tip     = (b == round->second.tip_a) ? (n - k) : k;
+                const float       along        = 1.0f - ((b == round->second.tip_a) ? sample.x : sample.y);
+                profile.interior.push_back(is_twin_made ? twin[from_tip] : add_boundary_vertex(vertex, along * m_boundary[round->second.tip_a].direction, GEO::NO_INDEX));
+                continue;
+            }
+            const GEO::vec3f  place  = ((1.0f - sample.y) * direction_a) + ((1.0f - sample.x) * direction_b) + (((sample.x + sample.y) - 1.0f) * corner);
+            profile.interior.push_back(add_boundary_vertex(vertex, place, GEO::NO_INDEX));
         }
         m_profiles.emplace(key, std::move(profile));
     }
@@ -1373,6 +1628,8 @@ private:
         out_triangles.clear();
         const glm::vec3   direction{middle};
         const std::size_t center = add_boundary_vertex(vertex, GEO::vec3f{direction.x, direction.y, direction.z}, GEO::NO_INDEX);
+        m_face_normals .resize(m_boundary.size(), GEO::vec3f{0.0f, 0.0f, 0.0f});
+        m_strip_normals.resize(m_boundary.size(), GEO::vec3f{0.0f, 0.0f, 0.0f});
         for (std::size_t i = 0; i < count; ++i) {
             out_triangles.push_back({center, polygon[i], polygon[(i + 1) % count]});
         }
@@ -1516,6 +1773,14 @@ private:
         for (const Edge_facet_sides& sides : m_edge_facet_sides) {
             make_profile(sides.v, m_chains.at({sides.facet_r, sides.v}).back (), m_chains.at({sides.facet_l, sides.v}).front());
             make_profile(sides.w, m_chains.at({sides.facet_r, sides.w}).front(), m_chains.at({sides.facet_l, sides.w}).back ());
+        }
+        if (m_options.segments >= 2) {
+            for (std::pair<const GEO::index_t, Round_corner>& entry : m_round_corners) {
+                make_round_grid(entry.first, entry.second);
+            }
+            for (std::pair<const GEO::index_t, Octant_corner>& entry : m_octant_corners) {
+                make_octant_grid(entry.first, entry.second);
+            }
         }
     }
 
@@ -1730,6 +1995,7 @@ private:
         const bool                  is_smooth = (m_options.shading == Bevel_shading::smooth);
         m_face_normals .assign(m_boundary.size(), GEO::vec3f{0.0f, 0.0f, 0.0f});
         m_strip_normals.assign(m_boundary.size(), GEO::vec3f{0.0f, 0.0f, 0.0f});
+        m_across_normals.assign(m_boundary.size(), GEO::vec3f{0.0f, 0.0f, 0.0f});
         for (const std::pair<const GEO::index_t, Facet_record>& entry : records) {
             const GEO::index_t  facet  = entry.first;
             const Facet_record& record = entry.second;
@@ -1786,6 +2052,9 @@ private:
                 const Boundary_vertex& boundary = m_boundary[rebuilt_corner.boundary];
                 sample_corner(records, fan.facet, rebuilt_corner.corner, boundary, sources);
                 fan_corners.push_back(Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources});
+                if (is_smooth) {
+                    m_face_normals[rebuilt_corner.boundary] += get_source_normal(sources);
+                }
             }
             for (std::size_t c = 0; (c + 1) < fan_corners.size(); ++c) {
                 const Edit_corner  triangle[3] = {apex, fan_corners[c], fan_corners[c + 1]};
@@ -1919,6 +2188,16 @@ private:
                     add_vertex_facet(triangle);
                 }
             };
+            const std::map<GEO::index_t, Round_corner>::const_iterator round = m_round_corners.find(vertex);
+            if ((round != m_round_corners.end()) && !round->second.grid.empty()) {
+                add_round_facets(round->second, add_vertex_facet);
+                continue;
+            }
+            const std::map<GEO::index_t, Octant_corner>::const_iterator octant = m_octant_corners.find(vertex);
+            if (octant != m_octant_corners.end()) {
+                add_octant_facets(octant->second, add_vertex_patch);
+                continue;
+            }
             const std::vector<std::size_t>& ring_polygon = entry.second;
             const std::size_t               k            = ring_polygon.size();
             const std::size_t               n            = m_profile_samples.size() - 1;
@@ -2033,6 +2312,114 @@ private:
         m_edit_mesh.delete_elements(bevel_vertices, Delete_context::vertices);
     }
 
+    // The facets of a round corner of two bevels, from the arc to the tips.
+    template <typename Add_facet>
+    void add_round_facets(const Round_corner& round, const Add_facet& add_facet)
+    {
+        const std::size_t n          = m_profile_samples.size() - 1;
+        const std::size_t stride     = n + 1;
+        const bool        is_smooth  = (m_options.shading == Bevel_shading::smooth);
+        const bool        is_one_tip = (round.tip_a == round.tip_b);
+        const GEO::vec3f  across_a   = m_across_normals[round.rim_a];
+        const GEO::vec3f  across_b   = m_across_normals[round.rim_b];
+        const auto get_across = [&across_a, &across_b](const float t) -> GEO::vec3f { // turns evenly from a to b
+            const float angle = std::acos(std::clamp(GEO::dot(across_a, across_b), -1.0f, 1.0f));
+            const float sine  = std::sin(angle);
+            return (sine > 1e-4f)
+                ? (((std::sin((1.0f - t) * angle) / sine) * across_a) + ((std::sin(t * angle) / sine) * across_b))
+                : (((1.0f - t) * across_a) + (t * across_b));
+        };
+        if (is_smooth) {
+            for (std::size_t j = 1; j < n; ++j) {
+                const GEO::vec3f face   = normalize_or_zero(m_face_normals[round.grid[j]]);
+                const GEO::vec3f across = get_across(static_cast<float>(j) / static_cast<float>(n));
+                for (std::size_t k = 1; k < n; ++k) {
+                    const GEO::vec2f& sample = m_profile_samples[k];
+                    m_strip_normals[round.grid[(k * stride) + j]] = normalize_or_zero((get_normal_weight(sample.x) * face) + (get_normal_weight(sample.y) * across));
+                }
+            }
+        }
+        std::vector<std::size_t> corners;
+        for (std::size_t k = 0; k < n; ++k) {
+            for (std::size_t j = 0; j < n; ++j) {
+                const std::size_t at      = (k * stride) + j;
+                const std::size_t quad[4] = {round.grid[at], round.grid[at + 1], round.grid[at + stride + 1], round.grid[at + stride]};
+                if (quad[0] == quad[1]) {
+                    break; // the corner has ended
+                }
+                if (is_smooth && (((k + 1) == n) || (quad[2] == quad[3]))) {
+                    // The surface has no normal at a tip: each facet there takes the one of its column.
+                    m_strip_normals[quad[2]] = get_across((static_cast<float>(j) + 0.5f) / static_cast<float>(n));
+                    m_strip_normals[quad[3]] = m_strip_normals[quad[2]];
+                }
+                corners.assign(quad, quad + ((quad[2] == quad[3]) ? 3 : 4));
+                if (is_one_tip || (corners.size() == 3)) {
+                    add_facet(corners); // flat: the rows are parallel
+                    continue;
+                }
+                const std::size_t first [3] = {quad[0], quad[1], quad[2]};
+                const std::size_t second[3] = {quad[0], quad[2], quad[3]};
+                add_facet(first);
+                add_facet(second);
+            }
+        }
+    }
+
+    // The facets of a round corner of three bevels.
+    template <typename Add_facet>
+    void add_octant_facets(const Octant_corner& octant, const Add_facet& add_facet)
+    {
+        const std::size_t n       = m_profile_samples.size() - 1;
+        const std::size_t h       = n / 2;
+        const auto        get_at  = [this, &octant](const std::size_t i, const std::size_t s, const std::size_t t) -> std::size_t {
+            return octant.grid[get_octant_index(i, s, t)];
+        };
+        if (m_options.shading == Bevel_shading::smooth) {
+            std::array<GEO::vec3f, 3> faces{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                faces[i] = normalize_or_zero(m_face_normals[octant.corners[i]]);
+            }
+            for (std::size_t i = 0; i < 3; ++i) {
+                for (std::size_t s = 1; s <= h; ++s) {
+                    for (std::size_t t = 1; t <= h; ++t) {
+                        const std::array<float, 3> point = get_octant_point(i, s, t);
+                        m_strip_normals[get_at(i, s, t)] = normalize_or_zero(
+                            (get_normal_weight(point[0]) * faces[0]) + (get_normal_weight(point[1]) * faces[1]) + (get_normal_weight(point[2]) * faces[2])
+                        );
+                    }
+                }
+            }
+        }
+        for (std::size_t i = 0; i < 3; ++i) {
+            for (std::size_t s = 0; s < h; ++s) {
+                for (std::size_t t = 0; t < h; ++t) {
+                    const std::size_t quad[4] = {get_at(i, s, t), get_at(i, s + 1, t), get_at(i, s + 1, t + 1), get_at(i, s, t + 1)};
+                    add_facet(quad);
+                }
+            }
+        }
+        if ((2 * h) == n) {
+            return;
+        }
+        for (std::size_t i = 0; i < 3; ++i) {
+            for (std::size_t t = 0; t < h; ++t) {
+                const std::size_t quad[4] = {get_at(i, h, t), get_at(i + 1, t, h), get_at(i + 1, t + 1, h), get_at(i, h, t + 1)};
+                add_facet(quad);
+            }
+        }
+        const std::size_t middle[3] = {get_at(0, h, h), get_at(1, h, h), get_at(2, h, h)};
+        add_facet(middle);
+    }
+
+    // The share of a face's normal at a coordinate of the unit profile (doc/erhe/geometry.md "Bevel shading").
+    [[nodiscard]] auto get_normal_weight(const float coordinate) const -> float
+    {
+        if (m_options.profile >= c_square_profile) {
+            return (coordinate >= 1.0f) ? 1.0f : 0.0f;
+        }
+        return std::pow(coordinate, (1.0f / (1.0f - m_options.profile)) - 1.0f);
+    }
+
     class Edge_facet_sides
     {
     public:
@@ -2074,20 +2461,17 @@ private:
         };
         const GEO::vec3f right    = get_face_normal_at(sides.facet_r, profile.front());
         const GEO::vec3f left     = get_face_normal_at(sides.facet_l, profile.back());
-        const bool       square   = (m_options.profile >= c_square_profile);
-        const float      exponent = square ? 0.0f : ((1.0f / (1.0f - m_options.profile)) - 1.0f);
-        const auto       weight   = [square, exponent](const float coordinate) -> float {
-            return square ? ((coordinate >= 1.0f) ? 1.0f : 0.0f) : std::pow(coordinate, exponent);
-        };
         out_normals.assign(profile.size(), right);
         out_normals.back() = left;
         for (std::size_t k = 1; (k + 1) < profile.size(); ++k) {
             const GEO::vec2f& sample = m_profile_samples[k];
-            out_normals[k] = normalize_or_zero((weight(sample.x) * right) + (weight(sample.y) * left));
+            out_normals[k] = normalize_or_zero((get_normal_weight(sample.x) * right) + (get_normal_weight(sample.y) * left));
         }
         for (std::size_t k = 0; k < profile.size(); ++k) {
             m_strip_normals[profile[k]] += out_normals[k];
         }
+        m_across_normals[profile.front()] = left;
+        m_across_normals[profile.back()]  = right;
     }
 
     // Bevel_shading::flat. A facet without area yet, as all are at amount 0, stores a zero facet normal, which follows
@@ -2160,6 +2544,8 @@ private:
     std::map<Profile_key, Profile>                                               m_profiles;
     std::set<GEO::index_t>                                                       m_cutoff_vertices; // closed fans with three or more beveled edges
     std::set<GEO::index_t>                                                       m_hip_vertices;    // a single beveled edge ends in a crease
+    std::map<GEO::index_t, Round_corner>                                         m_round_corners;
+    std::map<GEO::index_t, Octant_corner>                                        m_octant_corners;
     std::set<Edge_key>                                                           m_beveled;       // canonical scratch vertex pairs
     std::map<GEO::index_t, Ring>                                                 m_rings;         // per bevel vertex
     std::map<Edge_key, float>                                                    m_offset_scale;  // offset per unit amount, per beveled edge
@@ -2180,6 +2566,7 @@ private:
     std::vector<GEO::index_t>                                                    m_facet_to_dst;
     std::vector<GEO::vec3f>                                                      m_face_normals;  // sums by boundary vertex, of the rebuilt facets
     std::vector<GEO::vec3f>                                                      m_strip_normals; // and of the edge facets
+    std::vector<GEO::vec3f>                                                      m_across_normals; // at the other end of the profile that ends here
     std::vector<Edit_source>                                                     m_normal_sources;
     mutable std::vector<float>                                                   m_weights;
     std::vector<glm::dvec3>                                                      m_patch_points;

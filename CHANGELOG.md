@@ -82,6 +82,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   in the **Select** menu of the viewport toolbar selects these edges, in edge mode, for a bevel, a slide or a crease.
 - **Bevel** is smooth: the new faces look round, without hard edges between them, in the corners or to the faces beside them, which stay as
   they are, also on a flat shaded mesh. **H** during Ctrl+B, or **Smooth** under the **Bevel** button, makes each new face flat.
+- **Bevel** has round corners: two bevelled edges that meet at a corner join round in place of in a crease, and three in a part of a sphere.
+  **R** during Ctrl+B changes between sharp and round and Ctrl+wheel how wide the join is; **Round Corners** and **Spread** are under the
+  **Bevel** button, and **Corner** and **Spread** in the **Bevel Edges** node. Sharp stays the default.
 - **Inset** (I) and **Bevel** (Ctrl+B) stop where the faces have no room left and say why beside the pointer and in the status line
   (`Inset 0.5`, `limit 0.5: an edge 1 long is used up`). The release gives what the drag showed, with the vertices that met joined and the
   faces without area gone, and selects what is left of the inset faces or of the bevel. The normals no longer change at the release.
@@ -116,6 +119,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `Bevel_edges_options::corner` = `Bevel_corner::round` of `operation::bevel_edges()` joins two beveled edges
+  that share a corner of a face without a crease, `spread` amounts wide, and three in a part of a sphere
+  (`doc/erhe/geometry.md` "Round corners"); `Bevel_edges_result::round_corners` counts the joins. The default `sharp` is the
+  result as it was.
 - `erhe::geometry`: `Bevel_edges_options::shading` of `operation::bevel_edges()` gives the new facets the normals of the profile
   (`Bevel_shading::smooth`) or each its own (`flat`); the default `carried` is the result as it was (`doc/erhe/geometry.md` "Bevel
   shading"). `store_shown_frames()` and `replace_corner_normal()` (`corner_frame.hpp`) store the frames a mesh shows on its

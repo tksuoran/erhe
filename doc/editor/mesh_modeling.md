@@ -256,8 +256,7 @@ profile. A beveled edge becomes a strip of `segments` quads following the
 profile (0 a straight chamfer, 0.5 a quarter circle, 1 the square corner);
 at a vertex with three or more beveled edges the corner is filled by the
 cutoff patch (a centre facet at the profiles' middle samples, triangles and
-quads toward each corner). Blender's adjacent-pattern grid patch (ADJ),
-offset adjustment, vertex bevel and miters remain for M13b; the tool stops
+quads toward each corner), or round (below). Offset adjustment, vertex bevel and outer miters remain for M13b; the tool stops
 the amount at its limit (`doc/erhe/geometry.md` "Bevel limit"), keeps loop
 slide on and gives the edges between two beveled ones one common vertex
 (`Bevel_between::one_vertex`), where the Bevel Edges node has its own defaults.
@@ -302,12 +301,18 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
 - **Options.** The mode starts from the library defaults (offset type
   `offset`, loop slide on, one segment, profile 0.5) and smooth shading
   (`make_bevel_options()`). W cycles the offset
-  type (offset, width), L toggles loop slide, H changes between smooth and flat, PageUp / PageDown change the
+  type (offset, width), L toggles loop slide, H changes between smooth and flat, R between sharp and round corners, PageUp / PageDown change the
   segment count (1 .. 32), ] / [ the profile by 0.05 (0 .. 1). S hands the
   mouse wheel to the segment count for the rest of the mode (before it the
-  wheel zooms the camera); Shift+wheel changes the profile. Each change
+  wheel zooms the camera); Shift+wheel changes the profile, Ctrl+wheel the
+  spread of round corners by 0.25 (0.25 .. 10). Each change
   cancels the running edit and re-runs the topology step, keeping the
   amount.
+- **Corners** (`doc/erhe/geometry.md` "Round corners"). Sharp: two beveled
+  edges that share a corner meet in a crease. Round: they join without one,
+  round in the face they share and down to a point on the third edge, which
+  stays sharp; the spread says how wide, in amounts. Three beveled edges
+  join in a part of a sphere.
 - **Shading** (`doc/erhe/geometry.md` "Bevel shading"). Smooth gives the new
   faces the normals of the round profile: no hard edge in the bevel, its
   corners or beside it, and the faces around keep their look. Flat gives
@@ -331,14 +336,15 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
 | `Mesh_component_selection.bevel_cycle_offset_type` | W | Cycle the offset type |
 | `Mesh_component_selection.bevel_toggle_loop_slide` | L | Toggle loop slide |
 | `Mesh_component_selection.bevel_toggle_shading` | H | Smooth or flat shading |
+| `Mesh_component_selection.bevel_toggle_corner` | R | Sharp or round corners |
 | `Mesh_component_selection.bevel_segments_wheel` | S | The wheel changes the segment count |
 | `Mesh_component_selection.bevel_more_segments` / `bevel_fewer_segments` | PageUp / PageDown | One segment more / fewer |
 | `Mesh_component_selection.bevel_more_profile` / `bevel_less_profile` | ] / [ | Profile + / - 0.05 |
-| `Mesh_component_selection.bevel_wheel` | wheel (after S), Shift+wheel | Segments, profile |
+| `Mesh_component_selection.bevel_wheel` | wheel (after S), Shift+wheel, Ctrl+wheel | Segments, profile, spread |
 | `Mesh_component_selection.modal_confirm` / `modal_confirm_click` | Enter, left press | Commit |
 | `Mesh_component_selection.modal_cancel` / `modal_cancel_click` | Escape, right press | Cancel |
 
-W, L, H, S, PageUp, PageDown, ] and [ carry the exact modifier mask 0 and
+W, L, H, R, S, PageUp, PageDown, ] and [ carry the exact modifier mask 0 and
 consume their key only while the mode runs, falling through otherwise (W and
 S to the fly camera, PageUp / PageDown to the loop cut and the fly camera, L
 to select linked; the bevel's L is declared first, so it sees the key before
@@ -354,12 +360,13 @@ a selection without a bevelable edge changes nothing (`Bevel_result::changed`
 false, nothing queued; `changed` is true whenever an edge was beveled, also
 where the weld at the limit leaves no edge facet). `Bevel_result` has the amount used and the limit with
 its cause. The Operations window's "Bevel" button (Components section) runs it
-with the window's amount, offset type, loop slide, segments and profile, and
+with the window's amount, offset type, loop slide, segments, profile, shading, corners and spread, and
 tells an amount that the limit stopped in the status line. MCP
 `bevel_mesh_edges` (`amount` default 0, `offset_type` `offset` | `width`
 default `offset`, `loop_slide` default true, `segments` 1 .. 1000 default 1,
-`profile` 0 .. 1 default 0.5; schema in `config/editor/mcp_tools.json`) calls
-it and returns the selection plus `changed`, `beveled_edges`,
+`profile` 0 .. 1 default 0.5, `shading` `smooth` | `flat`, `corner` `sharp` |
+`round` default `sharp`, `spread` 0 .. 10 default 1; schema in `config/editor/mcp_tools.json`) calls
+it and returns the selection plus `changed`, `beveled_edges`, `round_corners`,
 `boundary_vertices`, `edge_facets`, `vertex_facets`, `amount_used`,
 `amount_limit` (null without one), `limited`, `limit_cause`,
 `limit_edge_length`, `limit_facet` and the mesh's vertex, edge and facet

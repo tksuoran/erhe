@@ -1703,6 +1703,19 @@ void Operations::imgui()
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("On: the bevel looks round, without hard edges, and the faces beside it stay as they are. Off: every new face is flat");
             }
+            bool is_round = (m_bevel_options.corner == erhe::geometry::operation::Bevel_corner::round);
+            if (ImGui::Checkbox("Round Corners", &is_round)) {
+                m_bevel_options.corner = is_round ? erhe::geometry::operation::Bevel_corner::round : erhe::geometry::operation::Bevel_corner::sharp;
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("On: two bevels that meet at a corner join round. Off: they meet in a crease");
+            }
+            ImGui::BeginDisabled(!is_round);
+            ImGui::DragFloat("Spread", &m_bevel_options.spread, 0.01f, 0.05f, c_bevel_max_spread, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("How wide a round corner is: 1 begins it as far along the edges as the bevel is wide");
+            }
             ImGui::PopID();
         }
         if (visible("Split")) {

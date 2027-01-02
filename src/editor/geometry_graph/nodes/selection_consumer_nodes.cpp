@@ -36,6 +36,7 @@ namespace editor {
 using erhe::geometry::Geometry;
 using erhe::geometry::Selection_form;
 using erhe::geometry::operation::Bevel_between;
+using erhe::geometry::operation::Bevel_corner;
 using erhe::geometry::operation::Bevel_offset_type;
 using erhe::geometry::operation::Bevel_overlap;
 using erhe::geometry::operation::Extrude_cut_state;
@@ -49,6 +50,8 @@ namespace {
 
 constexpr int         c_max_bevel_segments = 32; // the range of the mesh tool
 constexpr const char* c_offset_types[]     = {"offset", "width"}; // Bevel_offset_type
+constexpr const char* c_corners[]          = {"sharp", "round"};  // Bevel_corner
+constexpr float       c_max_bevel_spread   = 10.0f; // the range of the mesh tool
 constexpr const char* c_inset_modes[]      = {"region", "individual"};
 constexpr const char* c_extrude_modes[]    = {"region", "individual", "vector"}; // Extrude_mode
 constexpr float       c_length_drag_speed  = 0.002f;
@@ -101,6 +104,9 @@ auto Bevel_edges_node::check_fields(const Fields& fields) -> std::string
     }
     if ((fields.profile < 0.0f) || (fields.profile > 1.0f)) {
         return fmt::format("The profile is {}; it takes 0 to 1", fields.profile);
+    }
+    if (!(fields.spread >= 0.0f) || !(fields.spread <= c_max_bevel_spread)) {
+        return fmt::format("The spread is {}; it takes 0 to {}", fields.spread, c_max_bevel_spread);
     }
     return {};
 }
@@ -175,7 +181,9 @@ auto Bevel_edges_node::make(const Geometry& source, const Taken_elements& taken)
             .segments    = used.segments,
             .profile     = used.profile,
             .overlap     = Bevel_overlap::clamp,
-            .between     = Bevel_between::planar
+            .between     = Bevel_between::planar,
+            .corner      = used.corner,
+            .spread      = used.spread
         },
         &report
     );
@@ -224,6 +232,18 @@ void Bevel_edges_node::parameters_imgui()
     graph_parameter_row("Loop slide");
     is_changed = ImGui::Checkbox("##loop_slide", &m_fields.loop_slide) || is_changed;
     ImGui::SetItemTooltip("%s", "Where sides of different slope meet between two bevelled edges: one vertex on their edge,\nin place of a corner face that keeps the widths");
+    graph_parameter_row("Corner");
+    int corner = static_cast<int>(m_fields.corner);
+    if (imgui_enum_combo("corner", corner, c_corners, IM_ARRAYSIZE(c_corners), content_scale())) {
+        m_fields.corner = static_cast<Bevel_corner>(corner);
+        is_changed = true;
+    }
+    ImGui::SetItemTooltip("%s", "Two bevelled edges that meet at a corner of a face: sharp joins them in a crease, round without one");
+    if (m_fields.corner == Bevel_corner::round) {
+        graph_parameter_row("Spread");
+        is_changed = ImGui::DragFloat("##spread", &m_fields.spread, 0.01f, 0.0f, c_max_bevel_spread, "%.2f", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+        ImGui::SetItemTooltip("%s", "How wide a round corner is, in widths of the bevel");
+    }
     if (is_changed) {
         mark_dirty();
     }
@@ -236,6 +256,8 @@ void Bevel_edges_node::write_parameters(nlohmann::json& out) const
     out["profile"]    = m_fields.profile;
     out["width_type"] = c_offset_types[static_cast<std::size_t>(m_fields.offset_type)];
     out["loop_slide"] = m_fields.loop_slide;
+    out["corner"]     = c_corners[static_cast<std::size_t>(m_fields.corner)];
+    out["spread"]     = m_fields.spread;
 }
 
 auto Bevel_edges_node::read_fields(const nlohmann::json& in, Fields& io_fields) -> std::string
@@ -247,6 +269,8 @@ auto Bevel_edges_node::read_fields(const nlohmann::json& in, Fields& io_fields) 
     reader.read_float("profile",    fields.profile);
     read_choice      (reader, "width_type", c_offset_types, fields.offset_type);
     reader.read_bool ("loop_slide", fields.loop_slide);
+    read_choice      (reader, "corner", c_corners, fields.corner);
+    reader.read_float("spread",     fields.spread);
     std::string refusal = reader.finish();
     if (refusal.empty()) {
         refusal = check_fields(fields);

@@ -387,7 +387,7 @@ private:
 
 // The bevel keys (doc/editor/mesh_modeling.md): Ctrl+B starts the bevel mode
 // in vertex, edge or face mode; while it runs W cycles the offset type (offset,
-// width), L toggles loop slide, H smooth and flat shading, S hands the mouse wheel to the segment count,
+// width), L toggles loop slide, H smooth and flat shading, R round and sharp corners, S hands the mouse wheel to the segment count,
 // PageUp / PageDown change the segment count and ] / [ the profile (Enter /
 // left click confirm and Escape / right click cancel through
 // Component_modal_command).
@@ -400,7 +400,10 @@ enum class Bevel_action : unsigned int {
     fewer_segments     = 5, // PageDown
     more_profile       = 6, // ]
     less_profile       = 7, // [
-    toggle_shading     = 8  // H: smooth or flat
+    toggle_shading     = 8, // H: smooth or flat
+    toggle_corner      = 9, // R: round or sharp corners
+    more_spread        = 10, // Ctrl+wheel: of round corners
+    less_spread        = 11
 };
 
 [[nodiscard]] auto c_str(Bevel_action action) -> const char*;
@@ -513,6 +516,9 @@ public:
     Amount_limit limit         {};     // infinite: none
 };
 
+// The spread of round bevel corners goes up to this.
+inline constexpr float c_bevel_max_spread = 10.0f;
+
 // The options every bevel of the editor starts from: those of the library, with smooth shading.
 [[nodiscard]] auto make_bevel_options() -> erhe::geometry::operation::Bevel_edges_options;
 
@@ -525,6 +531,7 @@ public:
     std::size_t boundary_vertices{0};
     std::size_t edge_facets      {0};
     std::size_t vertex_facets    {0};
+    std::size_t round_corners    {0};
     float        amount_used     {0.0f}; // below the amount asked for where the limit stopped it
     Amount_limit limit           {};     // infinite: none
 };
@@ -1361,6 +1368,7 @@ private:
     Component_bevel_command                                   m_bevel_cycle_offset_type_command;
     Component_bevel_command                                   m_bevel_toggle_loop_slide_command;
     Component_bevel_command                                   m_bevel_toggle_shading_command;
+    Component_bevel_command                                   m_bevel_toggle_corner_command;
     Component_bevel_command                                   m_bevel_segments_wheel_command;
     Component_bevel_command                                   m_bevel_more_segments_command;
     Component_bevel_command                                   m_bevel_fewer_segments_command;

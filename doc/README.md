@@ -562,6 +562,7 @@ flowchart TD
 - [plans/material_maker_import.md](plans/material_maker_import.md) (in progress): Material Maker material import: the missing 2D nodes and the maps of older node versions, `.ptex` file import into a Graph Texture (type map, flattening, inline shader nodes), the SDF bridge (a geometry graph function rendered by a texture graph node) for the 3D SDF nodes; measured node coverage, units, review checkpoints, open decisions; the site import deferred
 - [plans/memory_budget.md](plans/memory_budget.md) (in progress): Texture / mesh memory budget for scene loads: Sponza memory analysis, oversize staging fix, dedicated large textures, load-time BC7 / ASTC encoding and downscaling to fit
 - [plans/mesh_memory.md](plans/mesh_memory.md) (proposed): Mesh memory and primitive shapes: outstanding work
+- [plans/bevel_round_corner.md](plans/bevel_round_corner.md) (in progress): Round corners between bevels: decisions and what is left
 - [plans/mesh_modeling.md](plans/mesh_modeling.md) (in progress): Blender-style mesh modeling operations: remaining work
 - [plans/mesh_normal_editing.md](plans/mesh_normal_editing.md) (in progress): Editing normals and tangent frames per vertex, corner, edge and face; curvature debug view
 - [plans/meshoptimizer.md](plans/meshoptimizer.md) (proposed): Mesh optimization: outstanding work

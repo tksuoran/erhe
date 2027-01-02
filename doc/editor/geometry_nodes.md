@@ -885,7 +885,7 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
 
 | Node | Selection | Parameters |
 |---|---|---|
-| `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (false) |
+| `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (false), `corner` (`sharp`, `round`), `spread` (1, 0 to 10) |
 | `inset_faces` | faces; no link: all | `thickness` (0.1, 0 or more), `depth` (0, negative sinks the faces), `mode` (`region`: one rim around the faces together; `individual`: a rim in each face), `even_offset` (true), `relative_offset` (false), `boundary` (true), `edge_rail` (true), `outset` (false); the last three are of `region` alone. `thickness` and `depth` are not both 0 |
 | `delete_faces` | faces; a link is needed, as all faces would be the whole mesh | none |
 | `extrude_faces` | faces; no link: all | `distance` (0.1, not 0; above 0 out of the solid, below 0 into it), `mode` (`region`: along the normals, the faces joined; `individual`: each flat face along its own normal; `vector`: along `direction`, the faces joined), `direction` (0, 1, 0, of any length), `cut` (false; true: faces that move into the solid take what they pass through out of it) |
@@ -912,6 +912,9 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     of the first width at a right angle, 0.43 of it at the corners of a hexagon.
   - An edge at the boundary of the mesh, of more than two faces, between two faces that are turned opposite ways, or at a vertex whose faces make no single fan
     stays as it is. The node warns with the count of each kind, and gives the input mesh on when it bevels nothing.
+  - `corner` `round` joins two bevelled edges that share a corner of a face without a crease, and three in a part of a sphere
+    (`doc/erhe/geometry.md` "Round corners"). `spread` is the width of the join in widths of the bevel; it takes room along the edges, so the
+    limit of the width is smaller than with `sharp`.
   - `loop_slide` matters where one edge that is not bevelled lies between two bevelled ones and the sides slope differently
     (`doc/erhe/geometry.md` "Bevel corners"). Off, each bevel has the width asked and is flat, and a triangle closes the corner. On, the corner is
     one vertex where neither bevel reaches more than twice as far along that edge as the other, with fewer faces along a curved rim that is cut
