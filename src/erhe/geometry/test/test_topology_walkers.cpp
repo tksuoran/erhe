@@ -14,6 +14,7 @@
 #include <memory>
 #include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 using erhe::geometry::Edge_loop_delimit;
@@ -450,6 +451,34 @@ TEST(TopologyWalkers, GridCrease)
     const GEO::index_t seed = grid_vertex(0, 0);
     erhe::geometry::walk_connected_region(*grid, std::span<const GEO::index_t>{&seed, 1}, Region_delimit::crease, out);
     EXPECT_EQ(out.size(), static_cast<std::size_t>((grid_size + 1) * (grid_size + 1)));
+}
+
+// Two quads beside each other in the grid: the edge between them is not in the outline; an open edge of a facet is.
+TEST(TopologyWalkers, OutlineEdges)
+{
+    const std::unique_ptr<Geometry> grid = make_grid(Grid_cell::all_quads);
+    std::set<std::pair<GEO::index_t, GEO::index_t>> edges;
+    const auto edge = [](const int x0, const int y0, const int x1, const int y1) { return std::pair<GEO::index_t, GEO::index_t>{grid_vertex(x0, y0), grid_vertex(x1, y1)}; };
+    const GEO::index_t first = static_cast<GEO::index_t>(grid_size + 1); // the quad of cell (1, 1)
+    erhe::geometry::get_outline_edges(*grid, {first, first + 1}, edges);
+    EXPECT_EQ(edges, (std::set<std::pair<GEO::index_t, GEO::index_t>>{edge(1, 1, 2, 1), edge(2, 1, 3, 1), edge(1, 2, 2, 2), edge(2, 2, 3, 2), edge(1, 1, 1, 2), edge(3, 1, 3, 2)}));
+    erhe::geometry::get_outline_edges(*grid, {0}, edges);
+    EXPECT_EQ(edges.size(), 4u); // two of them open
+    std::set<GEO::index_t> all;
+    for (const GEO::index_t facet : grid->get_mesh().facets) {
+        all.insert(facet);
+    }
+    erhe::geometry::get_outline_edges(*grid, all, edges);
+    EXPECT_EQ(edges.size(), 4u * grid_size);
+    const std::unique_ptr<Geometry> torus = make_torus_geometry();
+    all.clear();
+    for (const GEO::index_t facet : torus->get_mesh().facets) {
+        all.insert(facet);
+    }
+    erhe::geometry::get_outline_edges(*torus, all, edges);
+    EXPECT_TRUE(edges.empty());
+    erhe::geometry::get_outline_edges(*torus, {}, edges);
+    EXPECT_TRUE(edges.empty());
 }
 
 TEST(TopologyWalkers, ConnectedRegionTwoCubes)

@@ -1,6 +1,7 @@
 #include "erhe_geometry/selection_rule.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/topology.hpp"
 
 #include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
@@ -341,7 +342,7 @@ private:
         for (const Selection_scratch::Edge_use& use : get_uses(edge)) {
             selected_count += (facets[use.facet] != 0) ? 1 : 0;
         }
-        return (selected_count > 0) && ((selected_count < edge.use_count) || (edge.use_count == 1));
+        return is_outline_edge(selected_count, edge.use_count);
     }
 
     auto fill_edges_of_facets(const std::size_t facets) -> std::size_t

@@ -956,6 +956,42 @@ auto Mesh_component_selection::add_linked_region(
     return true;
 }
 
+auto Mesh_component_selection::select_outline() -> std::size_t
+{
+    if (!is_mesh_component_mode(m_mode)) {
+        return 0;
+    }
+    std::vector<std::set<Mesh_edge_key>> outlines(m_entries.size());
+    std::size_t                          edge_count = 0;
+    for (std::size_t i = 0, end = m_entries.size(); i < end; ++i) {
+        const Mesh_component_entry& entry = m_entries[i];
+        if (!is_live(entry) || entry.facets.empty()) {
+            continue;
+        }
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = entry.geometry.lock();
+        if (!geometry->has_connectivity() || !geometry->has_edge_connectivity()) {
+            log_selection->warn("Select outline: geometry '{}' has no connectivity", geometry->get_name());
+            continue;
+        }
+        erhe::geometry::get_outline_edges(*geometry, entry.facets, outlines[i]);
+        edge_count += outlines[i].size();
+    }
+    if (edge_count == 0) {
+        return 0;
+    }
+    for (std::size_t i = 0, end = m_entries.size(); i < end; ++i) {
+        if (is_live(m_entries[i])) {
+            assign_if_changed(m_entries[i].edges, std::move(outlines[i]));
+        }
+    }
+    if (m_mode == Mesh_component_mode::edge) {
+        flush();
+    } else {
+        set_mode(Mesh_component_mode::edge);
+    }
+    return edge_count;
+}
+
 void Mesh_component_selection::select_linked_from_selection(const erhe::geometry::Region_delimit delimit)
 {
     if (!is_mesh_component_mode(m_mode)) {

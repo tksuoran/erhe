@@ -2001,6 +2001,35 @@ def run_bevel(e):
     undo_and_check(e, "bevel every edge 2 segments", BOX, base)
     expect("bevel: no undo entries left", undo_count(e), before_undo)
 
+    # Faces: the edges around them. One face is four edges, and the same mesh as select outline and a bevel.
+    def mesh_of():
+        counts = geometry_counts(e, BOX)
+        return counts, vertex_positions(e, BOX, range(counts[0])), [facet["vertices"] for facet in elements_of(e, BOX, "facet", range(counts[2]))]
+
+    corners = [set(facet["vertices"]) for facet in elements_of(e, BOX, "facet", range(base[2]))]
+    beside = next(f for f in range(1, base[2]) if len(corners[0] & corners[f]) == 2)
+    for facets, count in (([0], 4), ([0, beside], 6)):
+        label = f"bevel {len(facets)} selected faces"
+        e.call("set_mesh_component_mode", {"mode": "face"})
+        select_on(e, BOX, facets=facets)
+        result = e.call("bevel_mesh_edges", {"amount": 0.25, "segments": 2})
+        wait_idle(e)
+        by_faces = mesh_of()
+        expect(f"{label}: {count} edges", result.get("beveled_edges"), count)
+        expect(f"{label}: face mode stays, the new facets are selected",
+               (result["mode"], len(entry_of(e.call("get_mesh_component_selection"), BOX)["facets"])), ("face", 2 * count))
+        undo_and_check(e, label, BOX, base)
+        expect(f"{label}: undo brings the faces back", sorted(entry_of(e.call("get_mesh_component_selection"), BOX)["facets"]), sorted(facets))
+        e.call("select_mesh_outline")
+        e.call("bevel_mesh_edges", {"amount": 0.25, "segments": 2})
+        wait_idle(e)
+        check_true(f"{label}: the mesh of select outline and a bevel", mesh_of() == by_faces, str(by_faces[0]))
+        undo_and_check(e, f"{label}, by select outline", BOX, base)
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    select_on(e, BOX, facets=list(range(base[2])))
+    check_refused("bevel every face of a box: refused, no outline", lambda: e.call("bevel_mesh_edges", {"amount": 0.25}), "no edge lies between")
+    expect("bevel every face of a box: nothing changed", (geometry_counts(e, BOX), undo_count(e)), (base, before_undo))
+
     # The Ctrl+B key in a viewport: Ctrl+B over the selection, move, Enter.
     e.call("clear_mesh_component_selection")
     viewport = place_in_front_of_camera(e, BOX)
@@ -2026,6 +2055,26 @@ def run_bevel(e):
         check_true("Ctrl+B, move, Enter: the quad's vertices moved off the edge",
                    all(distance_to_line(q, a, b) > 1e-4 for q in quad.values()), str(list(quad.values())))
     undo_and_check(e, "Ctrl+B, move, Enter", BOX, base)
+
+    # Ctrl+B on a selected face: its four edges; on all faces the status line says why nothing starts.
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
+    e.advance(3)
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    select_on(e, BOX, facets=[0])
+    e.key("b", ["ctrl"])
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 30.0, "y": y, "frame": 0}]})
+    e.advance(3)
+    e.key("enter", [])
+    wait_idle(e)
+    expect("Ctrl+B on a face, move, Enter -> (12, 20, 10)", geometry_counts(e, BOX), (12, 20, 10))
+    expect("Ctrl+B on a face: 4 facets selected in face mode",
+           (e.call("get_mesh_component_selection")["mode"], len(entry_of(e.call("get_mesh_component_selection"), BOX)["facets"])), ("face", 4))
+    undo_and_check(e, "Ctrl+B on a face, move, Enter", BOX, base)
+    select_on(e, BOX, facets=list(range(base[2])))
+    e.key("b", ["ctrl"])
+    expect("Ctrl+B on every face: the box unchanged", geometry_counts(e, BOX), base)
+    check_true("Ctrl+B on every face: the status line says why",
+               (e.call("get_async_status").get("refusal_notice") or "").startswith("Bevel: no edge lies between"), str(e.call("get_async_status").get("refusal_notice")))
 
     # Ctrl+B, move, W, L, Escape: nothing changes, nothing is queued.
     e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
@@ -3033,6 +3082,21 @@ def run_select(e):
     e.select(mode="face", facets=[])
     selection = e.call("select_linked_mesh_components", {"scene_name": e.scene, "node_name": BOX, "vertices": [0]})
     expect("select linked from a seed vertex in face mode -> 6 facets", e.counts(selection), (8, 12, 6))
+
+    # Select outline: the edges around a face, and around two that share an edge; a whole box has none.
+    e.select(mode="face", facets=[0])
+    selection = e.call("select_mesh_outline")
+    expect("select outline of one face -> edge mode, 4 edges", (selection["mode"], e.counts(selection)[1]), ("edge", 4))
+    vertices = [set(facet["vertices"]) for facet in elements_of(e, BOX, "facet", range(6))]
+    beside = next(f for f in range(1, 6) if len(vertices[0] & vertices[f]) == 2)
+    e.select(mode="face", facets=[0, beside])
+    selection = e.call("select_mesh_outline")
+    shared = tuple(sorted(vertices[0] & vertices[beside]))
+    edges = {tuple(sorted(edge)) for edge in entry_of(selection, BOX)["edges"]}
+    expect("select outline of two faces beside each other -> 6 edges without the shared one", (len(edges), shared in edges), (6, False))
+    e.select(mode="face", facets=list(range(6)))
+    check_refused("select outline of a whole box is refused", lambda: e.call("select_mesh_outline"), "no edge lies between")
+    expect("select outline refused: face mode and 6 facets stay", (e.call("get_mesh_component_selection")["mode"], e.counts()[2]), ("face", 6))
 
     e.call("clear_mesh_component_selection")
 

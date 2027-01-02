@@ -2,7 +2,10 @@
 
 #include <geogram/basic/numeric.h>
 
+#include <cstddef>
+#include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 // Topology walkers over a Geometry: edge loop, edge ring, face loop,
@@ -99,6 +102,19 @@ void walk_connected_region(
     std::span<const GEO::index_t>  seed_vertices,
     Region_delimit                 delimit,
     std::vector<GEO::index_t>&     out_vertices
+);
+
+// Whether an edge is where a set of facets ends: some of its facets are in the set and not all, or its only one is.
+[[nodiscard]] constexpr auto is_outline_edge(const std::size_t facet_count_in_set, const std::size_t facet_count) -> bool
+{
+    return (facet_count_in_set > 0) && ((facet_count_in_set < facet_count) || (facet_count == 1));
+}
+
+// The edges where the facets end, as vertex pairs (first < second). A facet that the mesh has not is ignored.
+void get_outline_edges(
+    const Geometry&                                  geometry,
+    const std::set<GEO::index_t>&                    facets,
+    std::set<std::pair<GEO::index_t, GEO::index_t>>& out_edges
 );
 
 }

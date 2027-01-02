@@ -551,6 +551,25 @@ auto Mcp_server::action_invert_mesh_selection(const json& args) -> std::string
     return query_mesh_component_selection(args);
 }
 
+auto Mcp_server::action_select_mesh_outline(const json& args) -> std::string
+{
+    Mesh_component_selection*            selection = m_context.mesh_component_selection;
+    const Mesh_component_selection_tool* tool      = m_context.mesh_component_selection_tool;
+    if ((selection == nullptr) || (tool == nullptr)) {
+        return make_error_content("Mesh component selection not available");
+    }
+    if (!is_mesh_component_mode(selection->get_mode())) {
+        return make_error_content("select_mesh_outline needs a vertex, corner, edge or face mode (set_mesh_component_mode)");
+    }
+    if (tool->is_modal_active()) {
+        return make_error_content("select_mesh_outline: a modal mesh edit is running");
+    }
+    if (selection->select_outline() == 0) {
+        return make_error_content("select_mesh_outline: no edge lies between a selected and an unselected face; nothing was changed");
+    }
+    return query_mesh_component_selection(args);
+}
+
 auto Mcp_server::action_select_linked_mesh_components(const json& args) -> std::string
 {
     Mesh_component_selection* selection = m_context.mesh_component_selection;
@@ -2901,8 +2920,8 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
         return make_error_content("Mesh component selection not available");
     }
     const Mesh_component_mode mode = selection->get_mode();
-    if ((mode != Mesh_component_mode::edge) && (mode != Mesh_component_mode::vertex)) {
-        return make_error_content("bevel_mesh_edges needs edge or vertex mode (set_mesh_component_mode)");
+    if (!is_topology_edit_mode(mode)) {
+        return make_error_content("bevel_mesh_edges needs vertex, edge or face mode (set_mesh_component_mode)");
     }
     erhe::geometry::operation::Bevel_edges_options options{};
     options.amount     = args.value("amount",     options.amount);
@@ -2927,7 +2946,7 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     Bevel_result result{};
     std::string  error;
     if (!tool->bevel(options, result, error)) {
-        return make_error_content(error);
+        return make_error_content("bevel_mesh_edges: " + error);
     }
     json out = mesh_component_selection_json(*selection);
     out["amount"]            = options.amount;

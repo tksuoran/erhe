@@ -178,8 +178,16 @@ Bone mode the key falls through to other bindings.
 | `Mesh_component_selection.invert` | Ctrl+I | Replace the current mode's set of every live entry with its complement |
 | `Mesh_component_selection.select_linked_under_cursor` | L | Add the connected region grown from the hovered facet's vertices |
 | `Mesh_component_selection.select_linked_from_selection` | Ctrl+L | Add the connected region grown from the vertices of every selected element |
+| `Mesh_component_selection.select_outline` | none | Switch to edge mode with the edges where the selected faces end: between a selected and an unselected face, or open |
 | `Mesh_component_selection.grow` | Ctrl+Numpad+ / Ctrl+= | Grow the selection by one border ring |
 | `Mesh_component_selection.shrink` | Ctrl+Numpad- / Ctrl+- | Shrink the selection by one border ring |
+
+The Select menu of the viewport toolbar lists all, none, invert, linked and
+outline. `select_outline()` takes the facets that the selection holds in any
+mode, and its rule is `erhe::geometry::is_outline_edge()`, that of the
+`select_outline` node of the geometry graph. Where no facet ends, as of a whole
+closed mesh, nothing changes and the status line says so. It declines while a
+modal edit runs.
 
 The commands on the normals and tangent frames of the selected corners (reset,
 flatten, align, copy, paste, flip handedness, regenerate tangents) are
@@ -330,6 +338,8 @@ command ends with a flush (section 3).
 - `select_all_mesh_components` - select all; `scene_name` + `node_id` /
   `node_name` restrict the targets to that node's mesh.
 - `invert_mesh_selection`, `grow_mesh_selection`, `shrink_mesh_selection`.
+- `select_mesh_outline` - the Select Outline command; an error where no
+  selected face ends.
 - `select_linked_mesh_components` - `from_selection: true`, or `scene_name`
   + node + `primitive_index` + `vertices` (seed list); optional
   `delimit_crease` stops the flood at crease edges.

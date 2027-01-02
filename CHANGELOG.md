@@ -78,6 +78,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   colours of that edge, and the tag `side` in a mesh with tags; a crease on an extruded edge goes along with it and stays on the edge left
   behind, and the new vertices keep the colours and bone weights of the ones they come from. An extrude dragged back to its start and released
   leaves the mesh as it was, with no undo entry.
+- **Bevel** (Ctrl+B, and the **Bevel** button) works on selected faces: it bevels the edges around them and leaves those between them. **Outline**
+  in the **Select** menu of the viewport toolbar selects these edges, in edge mode, for a bevel, a slide or a crease.
 - **Inset** (I) and **Bevel** (Ctrl+B) stop where the faces have no room left and say why beside the pointer and in the status line
   (`Inset 0.5`, `limit 0.5: an edge 1 long is used up`). The release gives what the drag showed, with the vertices that met joined and the
   faces without area gone, and selects what is left of the inset faces or of the bevel. The normals no longer change at the release.
@@ -112,6 +114,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `get_outline_edges(geometry, facets, out_edges)` and `is_outline_edge()` (`erhe_geometry/topology.hpp`) give the
+  edges where a set of facets ends.
 - `erhe::geometry`: `operation::extrude_faces()` takes `Extrude_faces_options::inward` = `Extrude_inward::cut`: the facets that
   move into the solid take their swept volume out of it, by Geogram's intersection, and the result keeps the facets, attributes,
   tags and order of the source (`doc/erhe/geometry.md` "Extrude cut"). `Extrude_faces_result::cut_state`

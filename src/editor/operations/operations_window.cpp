@@ -1673,14 +1673,14 @@ void Operations::imgui()
         }
         if (visible("Bevel")) {
             const auto bevel_component_mode =
-                (component_selection_non_empty && ((current_component_mode == Mesh_component_mode::edge) || (current_component_mode == Mesh_component_mode::vertex)))
+                (component_selection_non_empty && is_topology_edit_mode(current_component_mode))
                     ? erhe::imgui::Item_mode::normal
                     : erhe::imgui::Item_mode::disabled;
             if (make_button("Bevel", bevel_component_mode, button_size)) {
                 bevel_edges();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Bevels the selected edges (point mode: the edges between selected points) by the amount below, with the segments and profile below (Ctrl+B in a viewport runs it interactively)");
+                ImGui::SetTooltip("Bevels the selected edges (point mode: the edges between selected points; face mode: the edges around the selected faces) by the amount below, with the segments and profile below (Ctrl+B in a viewport runs it interactively)");
             }
             ImGui::PushID("bevel");
             ImGui::DragFloat("Amount", &m_bevel_options.amount, 0.001f, 0.0f, 1000.0f, "%.4f");
@@ -3563,6 +3563,7 @@ auto Operations::bevel_edges() -> bool
     std::string  error;
     if (!tool->bevel(m_bevel_options, result, error)) {
         log_operations->info("Bevel: {}", error);
+        m_context.operation_stack->set_notice(fmt::format("Bevel: {}", error));
         return false;
     }
     if (result.changed) {

@@ -4,6 +4,7 @@
 
 #include <geogram/mesh/mesh.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 
@@ -668,6 +669,35 @@ void walk_connected_region(
             if (scratch.marks[neighbor] == 0) {
                 scratch.marks[neighbor] = 1;
                 out_vertices.push_back(neighbor);
+            }
+        }
+    }
+}
+
+void get_outline_edges(
+    const Geometry&                                  geometry,
+    const std::set<GEO::index_t>&                    facets,
+    std::set<std::pair<GEO::index_t, GEO::index_t>>& out_edges
+)
+{
+    verify_walkable(geometry);
+    out_edges.clear();
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    for (const GEO::index_t facet : facets) {
+        if (facet >= mesh.facets.nb()) {
+            continue;
+        }
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const GEO::index_t edge = geometry.get_corner_edge(corner);
+            if (edge == GEO::NO_EDGE) {
+                continue;
+            }
+            const std::span<const GEO::index_t> edge_facets = geometry.get_edge_facets(edge);
+            const std::size_t count_in_set = static_cast<std::size_t>(
+                std::ranges::count_if(edge_facets, [&facets](const GEO::index_t edge_facet) { return facets.contains(edge_facet); })
+            );
+            if (is_outline_edge(count_in_set, edge_facets.size())) {
+                out_edges.insert(std::minmax({mesh.edges.vertex(edge, 0), mesh.edges.vertex(edge, 1)}));
             }
         }
     }

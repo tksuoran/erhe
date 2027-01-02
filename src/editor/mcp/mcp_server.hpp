@@ -614,6 +614,7 @@ private:
     auto action_shrink_mesh_selection         (const nlohmann::json& args) -> std::string;
     auto action_select_all_mesh_components    (const nlohmann::json& args) -> std::string;
     auto action_invert_mesh_selection         (const nlohmann::json& args) -> std::string;
+    auto action_select_mesh_outline           (const nlohmann::json& args) -> std::string;
     auto action_select_linked_mesh_components (const nlohmann::json& args) -> std::string;
     auto action_select_mesh_loop              (const nlohmann::json& args) -> std::string;
     auto query_mesh_component_selection       (const nlohmann::json& args) -> std::string;

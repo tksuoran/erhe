@@ -253,7 +253,7 @@ limit, and a pointer drag of the gizmo with and without snapping.
 ## Bevel
 
 Blender's bevel (`doc/plans/mesh_modeling.md` section 4.9, M13a and part of
-M13b): edges only, offset types `offset` and `width`, loop slide, segments and
+M13b): edges only (in face mode the edges around the selected faces), offset types `offset` and `width`, loop slide, segments and
 profile. A beveled edge becomes a strip of `segments` quads following the
 profile (0 a straight chamfer, 0.5 a quarter circle, 1 the square corner);
 at a vertex with three or more beveled edges the corner is filled by the
@@ -269,8 +269,9 @@ faces" there). A bevel runs through a vertex in the middle of a crease between
 two faces, also where only two edges meet.
 The rules are in `doc/erhe/geometry.md` "Bevel edges".
 
-- **Start.** Ctrl+B in edge mode (the selected edges) or vertex mode (the
-  edges between selected vertices), with the pointer over a viewport, starts
+- **Start.** Ctrl+B in edge mode (the selected edges), vertex mode (the
+  edges between selected vertices) or face mode (the edges where the selected
+  faces end), with the pointer over a viewport, starts
   the bevel mode on the first live entry with such edges (one mesh
   primitive). It is refused while a loop cut, inset, knife, slide or another
   component edit runs. There is no preview step: the topology step runs at
@@ -280,7 +281,13 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   at their original vertices), swapped in as above; the edge facets with
   their edges and vertices become the selection (the mode stays). A
   selection with only boundary or non-manifold edges ends the mode with
-  nothing changed.
+  nothing changed, and the status line says so.
+- **Faces.** The edges are those of Select Outline
+  (`doc/editor/mesh_component_selection.md` "Selection commands"), so the
+  result is that of Select Outline and a bevel. Edges between two selected
+  faces stay, where Blender bevels them too: edge mode does that. Faces with no
+  outline, as of a whole closed mesh, start nothing, and the status line names
+  the reason.
 - **Slide.** A `Scalar_edit_kind::bevel` edit
   (`Transform_tool::begin_scalar_edit()`) moves each new vertex to its
   original vertex's position plus the amount times its direction
@@ -335,7 +342,7 @@ mode runs and declines a plain wheel before S, so the camera still zooms.
 ### Numeric form
 
 `Mesh_component_selection_tool::bevel(options, result, error)` bevels the
-live edge (vertex) selection with the options' amount and
+edges that Ctrl+B takes with the options' amount and
 `Bevel_overlap::clamp`, and queues one `Fork_geometry_operation` "Bevel" (D6);
 a selection without a bevelable edge changes nothing (`Bevel_result::changed`
 false, nothing queued; `changed` is true whenever an edge was beveled, also
@@ -350,7 +357,7 @@ it and returns the selection plus `changed`, `beveled_edges`,
 `boundary_vertices`, `edge_facets`, `vertex_facets`, `amount_used`,
 `amount_limit` (null without one), `limited`, `limit_cause`,
 `limit_edge_length`, `limit_facet` and the mesh's vertex, edge and facet
-counts. It needs edge or vertex mode.
+counts. It needs vertex, edge or face mode, and in face mode an outline.
 
 ## Knife
 

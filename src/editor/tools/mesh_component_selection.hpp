@@ -262,6 +262,11 @@ public:
     // Replace the current mode's set of every live entry with its complement,
     // then flush.
     void               invert();
+    // Switch to edge mode with the edges where the selected facets end
+    // (erhe::geometry::get_outline_edges) as the selection of every live
+    // entry. Returns their number; 0 changes nothing: no facet is selected,
+    // or the facets are whole closed meshes.
+    auto               select_outline() -> std::size_t;
     // Add the connected region (erhe::geometry::walk_connected_region) grown
     // from the vertices of every selected element of every live entry, then
     // flush. Face mode adds the facets whose vertices all lie in the region.

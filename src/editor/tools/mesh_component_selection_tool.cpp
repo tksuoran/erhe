@@ -462,6 +462,12 @@ auto Component_shrink_selection_command::try_call() -> bool
     return m_context.mesh_component_selection_tool->shrink_selection();
 }
 
+namespace {
+
+constexpr const char* c_no_outline = "no edge lies between a selected and an unselected face";
+
+}
+
 auto c_str(const Component_selection_action action) -> const char*
 {
     switch (action) {
@@ -470,6 +476,7 @@ auto c_str(const Component_selection_action action) -> const char*
         case Component_selection_action::invert:                       return "Mesh_component_selection.invert";
         case Component_selection_action::select_linked_under_cursor:   return "Mesh_component_selection.select_linked_under_cursor";
         case Component_selection_action::select_linked_from_selection: return "Mesh_component_selection.select_linked_from_selection";
+        case Component_selection_action::select_outline:               return "Mesh_component_selection.select_outline";
         default:                                                       return "?";
     }
 }
@@ -804,6 +811,7 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     , m_invert_command                      {commands, context, Component_selection_action::invert}
     , m_select_linked_under_cursor_command  {commands, context, Component_selection_action::select_linked_under_cursor}
     , m_select_linked_from_selection_command{commands, context, Component_selection_action::select_linked_from_selection}
+    , m_select_outline_command              {commands, context, Component_selection_action::select_outline}
     , m_loop_select_command                 {commands, context, "Mesh_component_selection.loop_select", Loop_select_gesture::loop}
     , m_ring_select_command                 {commands, context, "Mesh_component_selection.ring_select", Loop_select_gesture::ring}
     , m_slide_command                       {commands, context}
@@ -900,8 +908,8 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     commands.bind_command_to_key(&m_shrink_selection_command, erhe::window::Key_kp_subtract, erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
     commands.bind_command_to_key(&m_shrink_selection_command, erhe::window::Key_minus,       erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
 
-    // Bevel (doc/editor/mesh_modeling.md): Ctrl+B starts it in edge or vertex
-    // mode; while it runs W cycles the offset type, L toggles loop slide, S
+    // Bevel (doc/editor/mesh_modeling.md): Ctrl+B starts it in vertex, edge
+    // or face mode; while it runs W cycles the offset type, L toggles loop slide, S
     // hands the wheel to the segment count, PageUp / PageDown change the
     // segment count and ] / [ the profile; Shift+wheel changes the profile.
     // The exact masks dispatch them before the mask-less bindings of the same
@@ -946,6 +954,8 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
         commands.register_command(command);
         commands.bind_command_to_key(command, key.first, Button_trigger::Button_pressed, key.second);
     }
+    m_select_outline_command.set_host(this);
+    commands.register_command(&m_select_outline_command);
 
     // Loop select (Alt+click) and ring select (Ctrl+Alt+click), each with and
     // without Shift (doc/plans/mesh_modeling.md D7). A mouse button binding
@@ -3878,7 +3888,7 @@ auto Mesh_component_selection_tool::find_bevel_target(
 ) const -> bool
 {
     const Mesh_component_mode mode = m_mesh_component_selection.get_mode();
-    if ((mode != Mesh_component_mode::edge) && (mode != Mesh_component_mode::vertex)) {
+    if (!is_topology_edit_mode(mode)) {
         return false;
     }
     for (const Mesh_component_entry& entry : m_mesh_component_selection.get_entries()) {
@@ -3886,17 +3896,21 @@ auto Mesh_component_selection_tool::find_bevel_target(
             continue;
         }
         const std::shared_ptr<erhe::geometry::Geometry> geometry = entry.geometry.lock();
-        if (!geometry || !geometry->has_edge_connectivity()) {
+        if (!geometry || !geometry->has_connectivity() || !geometry->has_edge_connectivity()) {
             continue;
         }
-        // The active mode's set only, as get_selection_edges() derives it.
-        erhe::geometry::operation::Geometry_component_selection selection;
-        if (mode == Mesh_component_mode::edge) {
-            selection.edges.insert(entry.edges.begin(), entry.edges.end());
+        // The active mode's set only.
+        if (mode == Mesh_component_mode::face) {
+            erhe::geometry::get_outline_edges(*geometry, entry.facets, out_edges);
         } else {
-            selection.vertices.insert(entry.vertices.begin(), entry.vertices.end());
+            erhe::geometry::operation::Geometry_component_selection selection;
+            if (mode == Mesh_component_mode::edge) {
+                selection.edges.insert(entry.edges.begin(), entry.edges.end());
+            } else {
+                selection.vertices.insert(entry.vertices.begin(), entry.vertices.end());
+            }
+            erhe::geometry::operation::get_selection_edges(*geometry, selection, out_edges);
         }
-        erhe::geometry::operation::get_selection_edges(*geometry, selection, out_edges);
         if (out_edges.empty()) {
             continue;
         }
@@ -3922,8 +3936,8 @@ auto Mesh_component_selection_tool::perform_bevel(
     out_result = Bevel_result{};
     Mesh_component_selection& selection   = m_mesh_component_selection;
     const Mesh_component_mode mode_before = selection.get_mode();
-    if ((mode_before != Mesh_component_mode::edge) && (mode_before != Mesh_component_mode::vertex)) {
-        error = "bevel needs Edge or Point mode";
+    if (!is_topology_edit_mode(mode_before)) {
+        error = "needs Point, Edge or Face mode";
         return false;
     }
     const std::shared_ptr<erhe::scene::Mesh>& mesh = target.mesh;
@@ -3970,6 +3984,7 @@ auto Mesh_component_selection_tool::perform_bevel(
     };
     if (!out_result.changed) {
         log_selection->info("Bevel: no selected edge of '{}' can be beveled (boundary or non-manifold)", mesh->get_name());
+        m_context.operation_stack->set_notice("Bevel: none of the edges lies between two faces");
         return true;
     }
 
@@ -4136,7 +4151,11 @@ auto Mesh_component_selection_tool::begin_bevel() -> bool
     }
     Bevel_state state{};
     if (!find_bevel_target(state.target, state.edges)) {
-        return false;
+        if ((m_mesh_component_selection.get_mode() != Mesh_component_mode::face) || !m_mesh_component_selection.has_live_mode_selection()) {
+            return false;
+        }
+        m_context.operation_stack->set_notice(fmt::format("Bevel: {}; Edge mode bevels every edge that is selected", c_no_outline));
+        return true; // the key was for the bevel: consumed
     }
     state.active         = true;
     state.options        = erhe::geometry::operation::Bevel_edges_options{};
@@ -4352,14 +4371,16 @@ auto Mesh_component_selection_tool::bevel(
         return false;
     }
     const Mesh_component_mode mode = m_mesh_component_selection.get_mode();
-    if ((mode != Mesh_component_mode::edge) && (mode != Mesh_component_mode::vertex)) {
-        error = "bevel needs Edge or Point mode";
+    if (!is_topology_edit_mode(mode)) {
+        error = "needs Point, Edge or Face mode";
         return false;
     }
     Mesh_component_target                           target;
     std::set<std::pair<GEO::index_t, GEO::index_t>> edges;
     if (!find_bevel_target(target, edges)) {
-        error = "bevel needs a live edge selection (Point mode: selected points with an edge between them)";
+        error = (mode == Mesh_component_mode::face) && m_mesh_component_selection.has_live_mode_selection()
+            ? fmt::format("{}; Edge mode bevels every edge that is selected", c_no_outline)
+            : "needs a live selection of edges, of points with an edge between them, or of faces";
         return false;
     }
     erhe::geometry::operation::Bevel_edges_options clamped = options;
@@ -5409,7 +5430,7 @@ void Mesh_component_selection_tool::select_menu()
     const erhe::imgui::Flow_item flow_item{"select_menu"};
     const bool is_open = ImGui::BeginMenu("Select");
     if (ImGui::IsItemHovered() && !is_open) {
-        ImGui::SetTooltip("Select all, none, invert, linked");
+        ImGui::SetTooltip("Select all, none, invert, linked, outline");
     }
     if (!is_open) {
         return;
@@ -5420,16 +5441,21 @@ void Mesh_component_selection_tool::select_menu()
         const char*                label;
         const char*                shortcut;
         Component_selection_action action;
+        const char*                tooltip{nullptr};
     };
     static constexpr Selection_item selection_items[] = {
         {"All",    "Ctrl+A", Component_selection_action::select_all},
         {"None",   "Alt+A",  Component_selection_action::select_none},
         {"Invert", "Ctrl+I", Component_selection_action::invert},
-        {"Linked", "Ctrl+L", Component_selection_action::select_linked_from_selection}
+        {"Linked", "Ctrl+L", Component_selection_action::select_linked_from_selection},
+        {"Outline", nullptr, Component_selection_action::select_outline, "Edge mode with the edges around the selected faces, to bevel, slide or crease them"}
     };
     for (const Selection_item& item : selection_items) {
         if (ImGui::MenuItem(item.label, item.shortcut)) {
             static_cast<void>(run_selection_action(item.action));
+        }
+        if ((item.tooltip != nullptr) && ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", item.tooltip);
         }
     }
     ImGui::EndMenu();
@@ -5825,6 +5851,15 @@ auto Mesh_component_selection_tool::run_selection_action(const Component_selecti
         }
         case Component_selection_action::select_linked_from_selection: {
             selection.select_linked_from_selection();
+            return true;
+        }
+        case Component_selection_action::select_outline: {
+            if (is_modal_active()) {
+                return false; // its mode and selection are in use
+            }
+            if (selection.select_outline() == 0) {
+                m_context.operation_stack->set_notice(fmt::format("Select Outline: {}", c_no_outline));
+            }
             return true;
         }
         default: {

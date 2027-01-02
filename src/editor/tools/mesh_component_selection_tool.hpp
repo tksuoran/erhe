@@ -222,7 +222,8 @@ enum class Component_selection_action : unsigned int {
     select_none                  = 1, // Alt+A
     invert                       = 2, // Ctrl+I
     select_linked_under_cursor   = 3, // L
-    select_linked_from_selection = 4  // Ctrl+L
+    select_linked_from_selection = 4, // Ctrl+L
+    select_outline               = 5  // no key: the Select menu
 };
 
 [[nodiscard]] auto c_str(Component_selection_action action) -> const char*;
@@ -383,7 +384,7 @@ private:
 };
 
 // The bevel keys (doc/editor/mesh_modeling.md): Ctrl+B starts the bevel mode
-// in edge or vertex mode; while it runs W cycles the offset type (offset,
+// in vertex, edge or face mode; while it runs W cycles the offset type (offset,
 // width), L toggles loop slide, S hands the mouse wheel to the segment count,
 // PageUp / PageDown change the segment count and ] / [ the profile (Enter /
 // left click confirm and Escape / right click cancel through
@@ -661,7 +662,8 @@ public:
 
     // Bevel (doc/editor/mesh_modeling.md). begin_bevel() (Ctrl+B) starts the
     // bevel mode on the live edge selection (vertex mode: the edges between
-    // selected vertices) of one mesh primitive: the topology step runs at once
+    // selected vertices; face mode: the edges where the selected faces end) of
+    // one mesh primitive: the topology step runs at once
     // with amount 0, then the pointer drags the amount. run_bevel_action()
     // runs a modal key while it runs (false when it does not run, so the key
     // falls through); adjust_bevel_wheel() the wheel (false when it does not
@@ -674,8 +676,8 @@ public:
 
     // The numeric bevel (MCP bevel_mesh_edges, Operations window "Bevel",
     // doc/plans/mesh_modeling.md D6): bevel the live edge selection (vertex
-    // mode: the edges between selected vertices) of one mesh primitive with
-    // the options' amount and commit it as one undo entry "Bevel". A selection
+    // mode: the edges between selected vertices; face mode: the edges where the
+    // selected faces end) of one mesh primitive with the options' amount and commit it as one undo entry "Bevel". A selection
     // without a bevelable edge changes nothing (result.changed false, nothing
     // queued). False (error set) when refused.
     auto bevel(
@@ -1056,6 +1058,7 @@ private:
     ) -> bool;
     // The first live edge (vertex) mode entry with selected edges (vertices
     // with an edge between them); out_edges receives the edges.
+    // In face mode the edges where the selected facets end.
     [[nodiscard]] auto find_bevel_target(Mesh_component_target& out_target, std::set<std::pair<GEO::index_t, GEO::index_t>>& out_edges) const -> bool;
     // Runs the topology step for the current options and starts the scalar
     // edit at the current amount. False when refused.
@@ -1322,6 +1325,7 @@ private:
     Component_selection_action_command                        m_invert_command;
     Component_selection_action_command                        m_select_linked_under_cursor_command;
     Component_selection_action_command                        m_select_linked_from_selection_command;
+    Component_selection_action_command                        m_select_outline_command;
     Component_loop_select_command                             m_loop_select_command;
     Component_loop_select_command                             m_ring_select_command;
     Component_slide_command                                   m_slide_command;
