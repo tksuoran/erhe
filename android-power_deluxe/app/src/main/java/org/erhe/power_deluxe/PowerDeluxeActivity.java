@@ -1,12 +1,15 @@
 package org.erhe.power_deluxe;
 
-import android.Manifest;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
+import android.Manifest;
 import android.media.AudioAttributes;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.PowerManager;
@@ -17,6 +20,10 @@ import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.RoundedCorner;
 import android.view.WindowInsets;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.IOException;
 
 import org.libsdl.app.ErheActivity;
 import org.libsdl.app.SDLSurface;
@@ -54,6 +61,31 @@ public class PowerDeluxeActivity extends ErheActivity {
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_TEXT, text);
             startActivity(Intent.createChooser(send, null));
+        });
+    }
+
+    // A copy in the cache, which GameFileProvider lends to the mail program; the program asks whom it goes to
+    public void emailFile(final String path) {
+        runOnUiThread(() -> {
+            Uri uri;
+            try {
+                uri = GameFileProvider.share(this, new File(path));
+            } catch (IOException e) {
+                Log.w(TAG, "The game could not be copied for sending", e);
+                return;
+            }
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("application/octet-stream");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Power Deluxe game");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.setClipData(ClipData.newRawUri(null, uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setSelector(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))); // mail programs only
+            try {
+                startActivity(send);
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this, "No mail program is installed", Toast.LENGTH_LONG).show();
+            }
         });
     }
 

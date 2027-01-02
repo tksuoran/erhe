@@ -58,6 +58,11 @@ auto share_text(const std::string& text) -> bool
     return call_with_text("shareText", text);
 }
 
+auto email_file(const std::string& path) -> bool
+{
+    return call_with_text("emailFile", path);
+}
+
 auto show_manual(const std::string& path) -> bool
 {
     return call_with_text("showManual", path);
@@ -116,6 +121,11 @@ void set_background_hosting(const Background_hosting hosting)
 }
 #else
 auto share_text(const std::string&) -> bool
+{
+    return false;
+}
+
+auto email_file(const std::string&) -> bool
 {
     return false;
 }

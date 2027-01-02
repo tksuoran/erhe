@@ -10,6 +10,9 @@ namespace power_deluxe {
 // Opens the list of programs that the text can be sent with; false where the system has none (all but Android). The text is not logged.
 [[nodiscard]] auto share_text(const std::string& text) -> bool;
 
+// Opens a mail program with the file attached; the program asks whom it goes to. False where there is none to open.
+[[nodiscard]] auto email_file(const std::string& path) -> bool;
+
 // Shows the manual, the HTML file at an absolute path, over the game; false elsewhere than on Android
 [[nodiscard]] auto show_manual(const std::string& path) -> bool;
 

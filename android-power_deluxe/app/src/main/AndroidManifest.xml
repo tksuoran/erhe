@@ -56,6 +56,13 @@
             android:process=":manual"
             android:theme="@style/ManualTheme" />
 
+        <!-- The saved games that are sent with a mail program -->
+        <provider
+            android:name="org.erhe.power_deluxe.GameFileProvider"
+            android:authorities="${applicationId}.games"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name="org.erhe.power_deluxe.HostService"
             android:exported="false"

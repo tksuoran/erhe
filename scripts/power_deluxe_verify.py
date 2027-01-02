@@ -3109,6 +3109,7 @@ def touch_setting(player, name):
         "Fuel Range":                     lambda: view["marks"]["has_fuel_range"],
         "Animate Moves and Battles":      lambda: view["animation"]["is_on"],
         "Pulse Selected Unit":            lambda: view["animation"]["is_pulse"],
+    check_touch_saved_game(player)
         "Play Recap When My Turn Starts": lambda: view["recap"]["is_at_turn_start"],
         "Warn Before Fuel Runs Out":      lambda: view["fuel_warning"],
         "Move Gestures":                  lambda: view["move_gestures"],
@@ -3378,6 +3379,30 @@ def check_touch_upright(player, setting):
         if page != "Host Game":
             go_back(player, page)
     scroll_page(-3000)
+def check_touch_saved_game(player):
+    """On the Continue Game page with one game: Manage archives it, restores it and asks before it is deleted."""
+    question = "Saved Game"
+    games = len(player.view["replays"]["rows"])
+    view = player.play(tap("Manage", window="Replays"))
+    labels = item_labels(view, question)
+    check({"Archive", "Email", "Delete", "Cancel"} <= set(labels), f"Manage asks what to do with the game: {labels}")
+    player.screenshot("124_touch_manage")
+    view = player.play(tap("Cancel", window=question))
+    check(len(view["replays"]["rows"]) == games and not item_labels(view, question), "Cancel changes nothing")
+    view = player.play(tap("Manage", window="Replays"), tap("Archive", window=question), {"wait": {"updates": 5}})
+    check(len(view["replays"]["rows"]) == games - 1, f"Archive takes the game out of the list: {len(view['replays']['rows'])} of {games}")
+    view = player.play(tap("Archived", window="Replays"), {"wait": {"updates": 5}})
+    check(len(view["replays"]["rows"]) == 1 and "Continue" not in item_labels(view, "Replays"), "the Archived page has it, without Continue")
+    player.screenshot("124_touch_archived")
+    view = player.play(tap("Manage", window="Replays"), tap("Delete", window=question), {"wait": {"updates": 5}})
+    check({"Delete Game", "Keep"} <= set(item_labels(view, question)), "Delete asks first")
+    view = player.play(tap("Keep", window=question), {"wait": {"updates": 5}})
+    view = player.play(tap("Manage", window="Replays"), tap("Restore", window=question), {"wait": {"updates": 5}})
+    check(not view["replays"]["rows"], "Restore takes it out of the archive")
+    view = player.play(tap("Back", window="Replays"), {"wait": {"updates": 5}})
+    check(len(view["replays"]["rows"]) == games, "and Back goes to the list, which has it again")
+
+
     player.play(tap("Add Bot", window="Host Game"))
     view = player.play({"wait": {"lobby_players": 2}})
     check_item_sizes(view, "Host Game", ["Close Lobby", "Start"], f"lobby {setting}")

@@ -994,6 +994,39 @@ auto list_recordings(const std::shared_ptr<const Tiles>& tiles, const std::files
     return summaries;
 }
 
+namespace {
+
+[[nodiscard]] auto move_recording(const std::filesystem::path& path, const std::filesystem::path& directory) -> bool
+{
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    const std::filesystem::path target = directory / path.filename();
+    if (error || std::filesystem::exists(target, error) || error) {
+        return false;
+    }
+    std::filesystem::rename(path, target, error);
+    return !error;
+}
+
+}
+
+auto archive_recording(const std::filesystem::path& path) -> bool
+{
+    return move_recording(path, path.parent_path() / c_archive_directory);
+}
+
+auto restore_recording(const std::filesystem::path& path) -> bool
+{
+    const std::filesystem::path directory = path.parent_path();
+    return (directory.filename() == c_archive_directory) && move_recording(path, directory.parent_path());
+}
+
+auto delete_recording(const std::filesystem::path& path) -> bool
+{
+    std::error_code error;
+    return std::filesystem::remove(path, error) && !error;
+}
+
 auto make_recording_file_name(const std::int64_t started, const std::span<const Recorded_player> players) -> std::string
 {
     std::string name = make_file_text(started);
