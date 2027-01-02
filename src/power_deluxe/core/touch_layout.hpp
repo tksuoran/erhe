@@ -57,7 +57,6 @@ public:
     std::array<Dp_rectangle, touch_tab_count> tabs;
     Dp_rectangle lists_window; // left of the tabs and in their row: over the map, or over the begin of a panel at the bottom
     std::array<Dp_rectangle, touch_list_count> lists; // Units and Cities
-    Dp_rectangle map_notices;  // the map below that row, the menu button and End Turn
     Dp_rectangle info;         // of the unit
     Info_density info_density{Info_density::usual}; // of info and city_info
     Dp_rectangle previous;

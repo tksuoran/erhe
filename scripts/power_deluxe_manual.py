@@ -260,9 +260,9 @@ MAP_PICTURE   = (900, 560)
 KEYBOARD_ROWS = (44, 392) # of the Help window, in dp
 
 # Two cities five hexes from each other, no protection, all technology
-BATTLE       = {"player_limit": 2, "parameters": dict(power_deluxe_verify.SHORT_GAME_PARAMETERS, enemy_health=1)}
+BATTLE       = {"player_limit": 2, "parameters": dict(power_deluxe_verify.SHORT_GAME_PARAMETERS, enemy_health=1, start_production=0)}  # a city that is full builds no Panzer
 # Three cities for each, some at the sea, and nobody attacks
-SEA_AND_AIR  = {"player_limit": 2, "parameters": dict(power_deluxe_verify.PARAMETERS, starting_technology=66, production_factor=5, protection_turn_count=20)}
+SEA_AND_AIR  = {"player_limit": 2, "parameters": dict(power_deluxe_verify.PARAMETERS, starting_technology=66, production_factor=5, protection_turn_count=20, start_production=0)}
 
 
 def pictures_of_first_game(new_program):
@@ -408,11 +408,7 @@ def pictures_of_battle(new_program):
     bob.play({"wait": {"own_turn": True}}, {"presentation_time": 5.0}, CORNER)
     bob.picture("reports", "Reports")
 
-    # Messages, and a player who is away
-    bob.play(click("Messages", "Game"), {"wait": {"item": {"item": "Message", "window": "Messages"}}}, {"enter": {"item": "Message", "window": "Messages", "text": "Nice shot!"}}, CORNER)
-    ann.play({"wait": {"min_messages": 1}}, click("Messages", "Game"), {"wait": {"item": {"item": "Message", "window": "Messages"}}}, {"enter": {"item": "Message", "window": "Messages", "text": "Thank you"}}, CORNER)
-    ann.play({"wait": {"min_messages": 2}}, {"key": "escape"}) # out of the field, whose cursor blinks
-    ann.picture("messages", "Messages")
+    # A player who is away
     bob.stop()
     ann.play({"wait": {"away_players": 1}}, click("Resign Bob", "Game"), {"wait": {"item": "Resign Player"}})
     ann.play(click("Keep Waiting"), CORNER)

@@ -187,8 +187,8 @@ menu brings it back.
   you see the land as it was when you last saw it, but no enemy units. The map has no edge: a unit that leaves it on
   the right comes back on the left, and the same is true of the top and the bottom. The yellow triangles at the edges
   of the window point to the selected unit.
-- **Game** shows the turn and your technology. Its buttons end your turn (**End Turn**), open the **Units**,
-  **Cities**, and **Messages** windows, and let you leave the game.
+- **Game** shows the turn and your technology. Its buttons end your turn (**End Turn**), open the **Units** and
+  **Cities** windows, and let you leave the game.
 - **Selection** shows the hex that you clicked, all the units in it, and everything that the selected unit or city
   can do.
 - **Hex Info** describes the hex under the pointer: its terrain, how far away it is, which units are in it, what it
@@ -198,7 +198,6 @@ menu brings it back.
 - **Units** and **Cities** are tables of everything that you own. Click a column heading to sort the table, and click
   a name to go to that unit or city. In **Cities**, you can also choose the product of each city (see
   [Products](#products)).
-- **Messages** is for talking with the other players.
 
 <!-- picture: units: The **Units** window. -->
 
@@ -610,13 +609,6 @@ To come back, use the rejoin button of the **Game** window. If you have started 
 When the host leaves, the game stops for everybody. It is saved on the host's computer, and the host can continue it
 later.
 
-### Messages
-
-Click **Messages** in the **Game** window. Choose who receives the message, type it, and press Enter. You can write at
-any time, even when it is not your turn. Bots do not answer.
-
-<!-- picture: messages: Messages between Ann and Bob. -->
-
 ### Watching bots
 
 In **Host Game**, choose **Observe** instead of **Play**, add two or more bots, and start the game. You see the whole
@@ -749,4 +741,4 @@ Report problems at <https://github.com/tksuoran/erhe/issues>. You need a free Gi
 Describe what you did and what happened, and attach the file `logs/log.txt` from that folder. Copy the file before you
 start Power Deluxe again, because every start begins a new log. If the problem occurred in a game, attach the saved game
 too: with it, other people can see the whole game. Everyone can read a report and its files, and a saved game contains
-the names of the players and all the messages that they wrote. Leave it out if they should not be public.
+the names of the players. Leave it out if they should not be public.

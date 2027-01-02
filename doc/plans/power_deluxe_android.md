@@ -112,7 +112,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   hextiles to power_deluxe, app name "Power Deluxe". Change all references".
 - U44 (user, 2026-12-29): "On Android, there shall be no message functionality, no sending, no
   receiving, nothing about messages in UI or in manual. When player turn starts, show a dialog that
-  user has to confirm "Your turn" "Ok", before showing any reports."
+  user has to confirm "Your turn" "Ok", before showing any reports." On 2027-01-02 the user removed messages from every platform.
 - U45 (user, 2026-12-29): "On android, disable user names, the player names shall be hard coded to
   the color (white, yellow, red, blue)." The seats have the colors of their units, which are white,
   yellow, blue and red in this order.
@@ -175,7 +175,7 @@ one: the work uses the recommendations, and the user may change them.
   Map Editor", the map generator window, the type editors, the Developer menu, docking,
   the Battle Oracle matrix (the odds of an attack stay), "Open to the Internet" by UPnP
   or NAT-PMP (manual forwarding stays), observing and the Replay window. Kept: hosting
-  with bots, joining, continuing, messages, recap, settings.
+  with bots, joining, continuing, recap, settings.
 - D9. Orientation. Landscape only at first; since ruling U22 both.
 - D10. Application id and name: `com.neuresten.power_deluxe` (U42, U43), "Power Deluxe".
 - D11. `doc/plans/vulkan_texture_heap_sampler_array.md` plans the same Vulkan work for
@@ -370,7 +370,7 @@ Common to all alternatives; what differs is O (orders), named per alternative be
 | Skip, Sentry, Hide, Dive, Build, Disband, Capture, Load | buttons, keys | buttons of at least 48 dp |
 | Next, previous unit | arrow keys, buttons | buttons |
 | City product | combo | a grid of products, each with image, name, turns, kept progress |
-| Rename a city, messages, names, addresses | text fields | the same with the on-screen keyboard; the field moves above it |
+| Rename a city, names, addresses | text fields | the same with the on-screen keyboard; the field moves above it |
 | End Turn and its question | button, modal | button, modal |
 | Reports, recap | window | panel or sheet; tap a report to go to its place |
 | Grid, marks, health bars and other view options | G, View menu | Settings page |
@@ -380,7 +380,7 @@ Common to all alternatives; what differs is O (orders), named per alternative be
 ### Windows
 
 - Kept with the touch style, as full pages in place of floating windows: Menu, Host
-  Game, Join Game, Continue Game, Settings, Messages.
+  Game, Join Game, Continue Game, Settings.
 - Laid out anew by D1: Game, Selection, Reports, Hex Info (the four of play).
 - Reduced: Units and Cities become lists with rows of 56 dp and the columns name, place,
   state (Units) or product, turns (Cities), in place of tables of 13 and 9 columns.
@@ -427,7 +427,7 @@ are enough for a first choice.
 - Panel 920,0 360 x 800. Tabs 360 x 56: Unit, City, Reports, Game (90 x 56 each).
   Content 360 x 592, scrolls: the Unit tab has the stack as rows of 56 dp and the order
   buttons two in a row (172 x 56); the City tab the product grid two in a row
-  (172 x 96); Reports the lines, 56 dp at least; Game the players, Messages, Units,
+  (172 x 96); Reports the lines, 56 dp at least; Game the players, Units,
   Cities, Resign. Footer 360 x 152: the order strip 360 x 72 and a row with Previous
   56 x 56, Next 104 x 56, End Turn 176 x 56.
 - Orders O1, "tap and confirm": with an own unit selected a tap on another hex makes it
@@ -465,7 +465,7 @@ are enough for a first choice.
 ### C. Action bar, orders by verb
 
 - Top bar 0,0 1280 x 48: Menu 48 x 48, turn, player, technology, the newest report as a
-  line 600 wide, Messages 48 x 48 with a count.
+  line 600 wide.
 - Map 0,48 1280 x 664.
 - Action bar 0,712 1280 x 88. Left 280 x 88: the selection (image 64 x 64, name, health
   bar, moves), tap opens the details drawer. Middle: up to seven verbs 104 x 72, an

@@ -416,10 +416,8 @@ auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area
             place_corner_buttons(layout, safe_area, top_edge.value());
         }
         const float panel_y = layout.panel.position.y;
-        const float below   = std::max(safe_area.position.y, layout.menu_button.bottom());
         layout.panel_window = make_rectangle(0.0f, panel_y, screen_size.x, screen_size.y - panel_y);
         layout.map          = make_rectangle(0.0f, 0.0f, screen_size.x, panel_y);
-        layout.map_notices  = make_rectangle(0.0f, below, screen_size.x, panel_y - below);
         return layout;
     }
     layout.panel        = make_rectangle(safe_area.right() - touch_panel_width, safe_area.position.y, touch_panel_width, safe_area.size.y);
@@ -433,8 +431,6 @@ auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area
     for (std::size_t i = 0; i < touch_list_count; ++i) {
         layout.lists[i] = make_rectangle(layout.lists_window.position.x + (static_cast<float>(i) * tab_size.x), layout.lists_window.position.y, tab_size.x, tab_size.y);
     }
-    const float notices_y = std::max(layout.lists_window.bottom(), layout.menu_button.bottom());
-    layout.map_notices = make_rectangle(0.0f, notices_y, panel_x, screen_size.y - notices_y);
     return layout;
 }
 

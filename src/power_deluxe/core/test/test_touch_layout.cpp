@@ -85,7 +85,6 @@ TEST(Touch_layout, usual_screen)
     EXPECT_NEAR(layout.honeycomb.size.x,       352.0f, 0.1f); // the whole width
     expect_place(layout.lists[0],    740.0f, 0.0f,  90.0f,  40.0f); // the row of the tabs goes on to the left
     expect_place(layout.lists[1],    830.0f, 0.0f,  90.0f,  40.0f);
-    expect_place(layout.map_notices, 0.0f,   60.0f, 920.0f, 740.0f);
     expect_place(layout.end_turn,    64.0f,  4.0f,  56.0f,  56.0f);
     EXPECT_NEAR(layout.commands[3].right(),    1276.0f, 0.3f);
     EXPECT_NEAR(layout.commands[9].position.x, 924.0f, 0.3f);
@@ -289,7 +288,7 @@ TEST(Touch_layout, regions_are_apart_and_large_enough)
             EXPECT_NEAR(layout.commands[disband_place].right(),  layout.panel.right()  - 4.0f, 0.01f);
             EXPECT_NEAR(layout.commands[disband_place].bottom(), layout.panel.bottom() - 4.0f, 0.01f);
             expect_inside(layout.menu_button, layout.map);
-            expect_apart({layout.menu_button, layout.end_turn, layout.lists_window, layout.map_notices, layout.panel});
+            expect_apart({layout.menu_button, layout.end_turn, layout.lists_window, layout.panel});
             EXPECT_EQ(layout.map.right(), layout.panel.position.x);
             EXPECT_GE(layout.products.size.y, 88.0f); // one row of the draft
         }
@@ -338,13 +337,13 @@ TEST(Touch_layout, upright_screens)
         EXPECT_NEAR(layout.end_turn.position.x,  64.0f, 0.01f);
         EXPECT_NEAR(layout.end_turn.position.y,  4.0f, 0.01f);
         expect_inside(layout.end_turn, layout.map);
-        expect_apart({layout.menu_button, layout.end_turn, layout.map_notices});
+        expect_apart({layout.menu_button, layout.end_turn});
         if (is_phone) { // the thumb needs nothing in the lower right corner
             EXPECT_LE  (layout.panel.size.y,     410.0f);
             EXPECT_NEAR(layout.tabs[0].size.y,   32.0f, 0.01f);
         }
         EXPECT_GE  (layout.info.size.x,          264.0f);
-        expect_apart({layout.menu_button, layout.map_notices, layout.panel});
+        expect_apart({layout.menu_button, layout.panel});
 
         std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center};
         hexagons.insert(hexagons.end(), layout.direction_buttons.begin(), layout.direction_buttons.end());
@@ -457,7 +456,6 @@ TEST(Touch_layout, corner_buttons_go_up_beside_the_camera)
     const float     point = get_hexagon_point_width(layout.menu_button.size);
     const glm::vec2 corner{layout.menu_button.position.x + point, layout.menu_button.position.y};
     EXPECT_LE  (glm::length(glm::vec2{41.1f} - corner), 41.1f); // not cut off by the rounding
-    EXPECT_GE  (layout.map_notices.position.y, 37.3f);
     EXPECT_EQ  (layout.panel.position.y, usual.panel.position.y);
 
     for (const float cutout_left : {20.0f, 80.0f}) { // both stay below a camera over one of them

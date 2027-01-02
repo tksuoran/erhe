@@ -39,7 +39,7 @@ class Touch_program(Program):
             state.mkdir(parents=True)
             (state / "view.json").write_text(json.dumps({"play_recap_at_turn_start": False}), encoding="utf-8")
             (state / "connection.json").write_text(json.dumps({"version": 1, "host_port": find_free_port()}), encoding="utf-8")
-        super().__init__(seen, executable, directory, name, scale, size, environment, arguments=("--touch", "--no-messages", "--player-colors"))
+        super().__init__(seen, executable, directory, name, scale, size, environment, arguments=("--touch", "--player-colors"))
         self.size_dp = [int(length) for length in size.split("x")]
 
     def picture(self, name, region=None):
@@ -125,9 +125,16 @@ class Touch_program(Program):
     def produce(self, city, product):
         self.select(city)
         tap_panel(self, "City")
-        tap_product(self, product)
+        self.choose_product(city, product)
         if own_unit(self.view, city["id"])["production"] != product:
             raise Manual_error(f"{self.name}: {city['name']} does not produce {product}")
+
+    def choose_product(self, city, product):
+        """On the City tab of city; a product whose change loses progress takes a second tap."""
+        before = own_unit(self.view, city["id"])["production"]
+        tap_product(self, product)
+        if own_unit(self.view, city["id"])["production"] == before:
+            tap_product(self, product)
 
     def go(self, unit, target):
         self.select(unit)
@@ -200,13 +207,13 @@ def pictures_of_first_game(new_program):
     p.picture("game-tab", "panel")
     tap_panel(p, "City")
     p.picture("city-tab", "panel")
-    tap_product(p, "Infantry")
+    p.choose_product(southern_city, "Infantry")
     p.play(tap("Cities", window="Lists"), SETTLE)
     p.picture("cities")
     p.play(tap("Back", window="Cities"))
     p.select(northern_city)
     tap_panel(p, "City")
-    tap_product(p, "None") # the reminder is for a city that makes nothing
+    p.choose_product(northern_city, "None") # the reminder is for a city that makes nothing
     p.play(tap("End Turn"), {"wait": {"item": "End Anyway"}})
     p.picture("idle-cities")
     p.play(tap("Go Back"))

@@ -68,8 +68,8 @@ R18. Disband (`Suicide Kill`): a player removes an own unit in its own turn, wit
 R19. Turn limit: a game parameter, 0 for none. When the last player has ended that turn, the living player with the most cities wins; with
 equal cities the one with the most units. While both are equal the game goes on and is looked at again after each turn.
 
-R20. Messages: a player writes to one player or to all, at most 200 characters, at any time. It is no part of the state; the host
-passes it on and keeps it with the recording.
+R20. Messages between players: none. The user removed the feature from every platform on 2027-01-02 ("Remove messages from all
+games"). The `message` lines of older recordings are read over.
 
 R21. Terrain damage (`_RangedAttack`): a ranged attack may be aimed at any explored hex in range without a visible enemy and without units of the own side. It costs a shot and
 ammunition as in R15 and is refused under protection. Units that the player does not see are struck by R15. A hex without any unit is damaged
@@ -132,7 +132,7 @@ Step F2 (building) is built: `doc/power_deluxe.md` "Playing", "Texts for agents"
 Steps F2b (terrain damage) and F3 (turn limit, `Game_parameters::max_turn_count`) are built: `doc/power_deluxe.md` "Playing", "Texts for agents", "Running a game of AI
 agents". The seconds of a turn are `--turn-seconds` of `scripts/power_deluxe_host.py` since then, and `--turn-limit` is the number of turns.
 
-Steps F4 (messages) and F5 (continue a game) are built: `doc/power_deluxe.md` "Connections", "Reviewing a game", "Texts for agents", "Running a game of AI agents".
+Step F5 (continue a game) is built: `doc/power_deluxe.md` "Connections", "Reviewing a game", "Texts for agents", "Running a game of AI agents".
 
 The bot and the other features (asked by the user, 2026-12-19: "Can we improve bots so they can use all game features?"). The way queries of F6 are one class in
 `play/` that the bot calls directly and agents get as text ("The path finding previously planned for AI would be useful for bots", user, 2026-12-19). The bot takes its targets, and where to build, by turns and danger of the way instead of by distance. Each
@@ -149,8 +149,6 @@ Open: the bot almost never builds submarines, and it takes an enemy city that is
 Step B2 (dig in, roads, bridges) is built: `doc/power_deluxe.md` "Bot"; `make_settings_without_building()` is the bot without it. It is not stronger: 265 of 560 games over five maps, 109 of 240 on
 the continent, each setting alone within chance. It stays on, against the rule above, since the user wants a bot that uses all features and none of it is weaker beyond chance.
 Open: most fortresses of the bot are left before they are done, and its engineers seldom reach a bridge at the front.
-
-Messages stay unused by the bot.
 
 The bot plans ahead (user, 2026-12-21: "Add bot siege plan. Bots should also proactively plan unit production"). Today each city picks the type that wins the most single
 fights in the open for its production time against the enemies the bot remembers (`Production_planner`); no plan of the bot asks for a type, so it builds no Artillery, Heavy Gun

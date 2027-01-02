@@ -165,7 +165,7 @@ PowerBattle has none of these. Its manual asks for help with two of them, a map 
 | What the others did | A turn begins with the combat report: the moves and fights that the player's units saw, one by one, each repeated until a key is pressed (a setting shows each once) | The recap plays them once, with buttons to go back, pause and change the speed; Reports lists them |
 | Orders over several turns | A unit goes to the neighbor hex that is nearest to its target, whatever the terrain, and gives up where it can not go on | A move goes around danger, waits for own units and stops beside an enemy |
 | City names | A city gets its name when it is captured, up to 11 characters; the first ones have the name of the player | Every city has a name from the start, also a free one |
-| Messages | To one player, up to 22 characters, shown in the combat report of the receiver | To one player or all, up to 200 characters, at any time and at once |
+| Messages | To one player, up to 22 characters, shown in the combat report of the receiver | None: the players talk outside the game |
 | Editors | For the map, the unit types and the terrain types; the changes hold for every game | The same three. A game keeps the values that it started with, and players who join get them from the host |
 | Help | One picture of the keys (H), and a manual as a text file | F1 shows the keys on a picture of the keyboard, and the manual has pictures |
 
@@ -213,7 +213,7 @@ sound off; the Volume is new, and that the sound follows the units that move whi
 | Hide or dive | Minus | H |
 | Disband | Shift and K, without a question | A button |
 | Lists of units and of production | U, P | The windows Units and Cities, by buttons |
-| Message | S | The window Messages, by a button |
+| Message | S | None |
 | Scroll the map | Arrow keys, or the overview map | W A S D, or drag with the right button |
 | Zoom | The key ~ changes the scale of the overview map; the large map has one scale | The wheel, comma and period, in small steps by the wheel |
 | Grid | G | G |

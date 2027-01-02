@@ -34,8 +34,6 @@ Read first: `doc/plans/power_deluxe_mvp.md` (rulings, rules, design, the steps t
 - From the review of the interface before main (2026-12-27): `Game::save_orders()` writes and syncs the order file on the main thread at each
   change, and fills a list only to compare it (a flag set by the changes of `Unit_orders` would not); `PowerDeluxeActivity.getTopEdge()` reads the
   window insets on the thread of the game, not on the UI thread.
-- `send_by_touch()` of `scripts/power_deluxe_verify.py` waits 10 updates for the answer of the host, so "the eleventh message of a turn"
-  can fail on a busy machine (once in 5 runs of `--only-touch`); it needs a wait for the reported state.
 - `get_local_addresses()` of `erhe::net` is not compiled on Windows and Android yet.
 - The map of power_deluxe (`zoom_renderer.cpp`, `zoom.frag`) has not run on OpenGL since it is drawn in two passes.
 - The file and lock code for Windows in `src/power_deluxe/net/recording_file.cpp` is not compiled yet.

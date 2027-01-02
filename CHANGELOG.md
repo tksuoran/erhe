@@ -116,6 +116,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   **Settings > Move Gestures** turns that off. The product of a city is chosen with its button only.
 - The products of a city keep their places; one that can not be made now is grey.
 - Continue Game and Replays can archive, email and delete a saved game (touch interface).
+- There are no messages between players any more. Saved games that have some open and continue without them.
 - In a new game the cities that a player starts with make T.Boat on the coast and Mech Inf inland.
 - A generated map is 50x50 unless another size is chosen, with 11 coastal and 22 land cities and 4 to start with for each player.
 - **Open Source Licenses** in the menu lists the software and files of others in the game, with their licenses.
