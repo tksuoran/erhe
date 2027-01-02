@@ -3295,13 +3295,32 @@ def check_stop_button(player):
     check(False, "a unit can go to another city")
 
 
+# The labels that the button of a command can have
+COMMAND_LABELS = {
+    "sentry": ("Sentry", "Wake Up"), "go_to": ("Go To",), "disband": ("Disband",), "capture": ("Capture",), "load": ("Load",),
+    "unload": ("Unload",), "fire": ("Fire At",), "change_mode": ("Hide", "Dive", "Come Up"), "plain": ("Plain",), "road": ("Road",),
+    "field": ("Field",), "fortress": ("Fortress",), "bridge": ("Bridge",), "demolish": ("Demolish",)
+}
+
+
 def check_upright_commands(view, name):
-    """An upright screen has the buttons of the commands that are possible now, and nothing straight above or below the directions."""
-    commands = [command for command in view["touch"]["commands"] if command["command"] != "none"]
-    possible = [command["command"] for command in commands if not command["reason"]]
+    """On an upright screen every possible command has a button, one that is not possible is grey at its place and tells why, and of two at one place
+    the possible one is shown. Nothing is straight above or below the directions."""
     panel = [item for item in view["item_rects"] if item["window"] == "Panel"]
-    shown = [item["label"] for item in panel if item["label"] in (*COMMANDS, "Load", "Fire At", "Dive", "Come Up", "Wake Up")]
-    check(len(shown) == len(possible) and len(possible) < len(commands), f"{name}: {len(possible)} of {len(commands)} commands are possible and only these have a button: {shown}, {possible}")
+    labels = {item["label"] for item in panel}
+    places = view["touch"]["regions"]["commands"]  # by place, as the commands are
+    commands = [(command, tuple(home)) for command, home in zip(view["touch"]["commands"], places) if command["command"] != "none"]
+    shown = [(command, home) for command, home in commands if labels.intersection(COMMAND_LABELS[command["command"]])]
+    shown_names = [command["command"] for command, _ in shown]
+    hidden = [command["command"] for command, _ in commands if not command["reason"] and command["command"] not in shown_names]
+    check(not hidden, f"{name}: every possible command has a button" + (f", but not {hidden}" if hidden else f": {shown_names}"))
+    possible_homes = {home for command, home in commands if not command["reason"]}
+    covering = [command["command"] for command, home in shown if command["reason"] and home in possible_homes]
+    shown_homes = [home for command, home in shown if command["reason"]]
+    # A place is empty of a grey command only when another one of the place is shown
+    missing = [command["command"] for command, home in commands if command["command"] not in shown_names and home not in possible_homes and home not in shown_homes]
+    check(not covering and not missing and len(shown_homes) == len(set(shown_homes)),
+          f"{name}: a command that is not possible is grey at its place, unless the place is taken by a possible one: {covering}, {missing}")
     regions = view["touch"]["regions"]
     x, y, width, height = regions["center"]
     middle = (x + width / 2, y + height / 2)
@@ -4910,10 +4929,9 @@ def check_touch_cargo(player, lobby_scroll=-2000):
     view = tap_unit(player, ship)
     check(is_aboard(tap_panel(player, "Load")), "Load takes the only unit that is there aboard")
     if is_upright:
-        check("Load" not in item_labels(player.view, "Panel"), "without a unit beside the ship there is no Load")
-    else:
-        view = tap_panel(player, "Load")
-        check("Load:" in view["touch"]["notice"], f"Load without a unit beside the ship tells why: {view['touch']['notice']}")
+        check_upright_commands(player.view, "Transport without a unit beside it")
+    view = tap_panel(player, "Load")
+    check("Load:" in view["touch"]["notice"], f"Load without a unit beside the ship tells why: {view['touch']['notice']}")
     tap_unit(player, ship)
     view = tap_panel(player, "Go To", "Go To")  # drops the message, which covers the card on an upright phone
     check_card(view, "Transport", ["HP", "Moves", "Fuel"], 1)
