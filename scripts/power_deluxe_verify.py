@@ -8097,13 +8097,13 @@ def check_launcher_with_a_host(host, directory):
 
 
 def check_launcher_turn_limit(host, directory):
-    """--turn-limit: a game that ends by it, with the winner in the output."""
+    """--turn-limit: a game that ends by it, with the winner in the output. Idle cities: what they made could level the players, and a tie goes on."""
     recordings = directory + "_recordings"
     shutil.rmtree(recordings, ignore_errors=True)
     process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "64x36", "--turn-limit", "2", keep=True)
     code, text = finish_launcher(process, output_path)
     check(code != 0 and "--turn-limit is 0, or 3 " in text, f"a turn limit inside the protection is refused: {text.strip().splitlines()[-1]}")
-    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "64x36", "--turn-limit", "4", "--turn-seconds", "50", "--recordings", recordings,
+    process, output_path = run_launcher(host, directory, 0, "--host", "--agents", "2", "--map-size", "64x36", "--turn-limit", "4", "--start-production", "0", "--turn-seconds", "50", "--recordings", recordings,
                                         "--time-limit-minutes", "30", environment={"FAKE_CLAUDE_DISBAND_NAME": "Ann"})
     code, text = finish_launcher(process, output_path)
     print(text, flush=True)

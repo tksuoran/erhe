@@ -1189,6 +1189,7 @@ there, and prints the port, each turn as it ends with the cities and units of ea
 | `--land-cities`, `--coastal-cities`, `--starting-cities`, `--city-distance`, `--protected-turns`, `--seed` | The fields of Host Game, which has the defaults; the seed is a new one unless given |
 | `--turn-limit` | The turn after which the player with the most cities wins: 0 for none, which is the default, or at least 1 more than the protected turns (2 unless given) |
 | `--enemy-health` | 1 shows every player the hit points of the enemy units in sight (Show Enemy Health), 0 does not, which is the default |
+| `--start-production` | 1 gives each start city a product (T.Boat where a ship can leave it, else Mech Inf), which is the default, 0 starts them idle |
 | `--turn-seconds` | Seconds of a turn, 60 unless given |
 | `--bots` | Bots in the process of the host, besides the agents |
 | `--power_deluxe` | The executable: beside the editor of the default build tree, or `ERHE_POWER_DELUXE`, unless given |

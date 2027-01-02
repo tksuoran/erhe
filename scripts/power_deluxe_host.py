@@ -51,6 +51,7 @@ GAME_PARAMETERS = (
     ("--protected-turns", "protection_turn_count", "turns without attacks at the start"),
     ("--turn-limit", "max_turn_count", "the turn after which the player with the most cities wins, at least 1 more than the protected turns; 0 is none"),
     ("--enemy-health", "enemy_health", "1 shows every player the hit points of the enemy units in sight (default: 0)"),
+    ("--start-production", "start_production", "1 gives each start city a product, T.Boat or Mech Inf; 0 starts them idle (default: 1)"),
     ("--seed", "seed", "seed of the game: the places of the cities, the starts and the battles"),
 )
 
