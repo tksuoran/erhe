@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 
 namespace power_deluxe {
 
@@ -26,6 +27,7 @@ private:
     void entry_imgui(std::size_t index);
 
     std::optional<std::size_t> m_selected;
+    std::string                m_license_text; // of m_selected
     bool                       m_is_scroll_reset{false};
 };
 

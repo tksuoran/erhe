@@ -6,6 +6,7 @@
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_licenses/licenses.hpp"
+#include "erhe_version/version.hpp"
 
 #include <imgui/imgui.h>
 
@@ -17,7 +18,8 @@ namespace power_deluxe {
 
 namespace {
 
-constexpr const char* window_title = "Open Source Licenses";
+constexpr const char*      window_title = "Open Source Licenses";
+constexpr std::string_view commit_key   = "@ERHE_COMMIT@"; // scripts/third_party_licenses.py COMMIT_KEY
 
 void wrapped_text(const std::string_view text)
 {
@@ -104,6 +106,11 @@ void Licenses_window::list_imgui()
         if (entry_row(entry)) {
             m_selected        = i;
             m_is_scroll_reset = true;
+            m_license_text    = entry.license_text;
+            const std::size_t key = m_license_text.find(commit_key);
+            if (key != std::string::npos) {
+                m_license_text.replace(key, commit_key.size(), erhe::version::get_git_describe());
+            }
         }
         ImGui::PopID();
     }
@@ -120,7 +127,7 @@ void Licenses_window::entry_imgui(const std::size_t index)
         ImGui::SetClipboardText(entry.url.data()); // the generated strings are null terminated
     }
     ImGui::Separator();
-    wrapped_text(entry.license_text);
+    wrapped_text(m_license_text);
 }
 
 void Licenses_window::content_imgui()

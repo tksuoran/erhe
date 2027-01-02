@@ -1765,7 +1765,8 @@ of the map, else it drops the order that waits. The Menu without a game and a ga
 `Licenses_window` (`licenses_window.hpp`) shows `erhe::licenses::get_entries()` ([erhe/licenses.md](erhe/licenses.md)), the data of
 `cmake/third_party_licenses.json` for what this build of the program contains (`doc/cmake_conventions.md` "Third-party licences"): a list of the libraries
 and then the assets, each row with its name and what it is used for; a row opens the entry with licence, copyright, URL (Copy URL) and the full licence
-text, wrapped to the width. Back goes from an entry to the list. It is a page of the touch interface and a window of the desktop, opened by "Open Source
+text, wrapped to the width. The entry of a library under the LGPL begins with where the source of the program is, at the commit the program
+was built from. Back goes from an entry to the list. It is a page of the touch interface and a window of the desktop, opened by "Open Source
 Licenses" of the Menu, and of the Help menu on the desktop.
 
 ### Trying the touch interface on a desktop
