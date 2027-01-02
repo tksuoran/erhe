@@ -8,6 +8,6 @@ name, SPDX identifier, purpose, origin URL, copyright line and licence text.
 
 The library is header only. The definition is generated at configure time from
 `cmake/third_party_licenses.json` (`doc/cmake_conventions.md` "Third-party licences") into
-`<build>/licenses/<program>_licenses.cpp`, which is added to the program's sources. The editor has one; a
-program that shows licences links `erhe::licenses` and is given its file by
+`<build>/licenses/<program>_licenses.cpp`, which is added to the program's sources. The editor and
+power_deluxe show licences: such a program links `erhe::licenses` and is given its file by
 `cmake/third_party_licenses.cmake` and `scripts/third_party_licenses.py`.

@@ -767,6 +767,9 @@ public:
                     manual.open();
                 }
                 ImGui::SetItemTooltip("%s", manual.get_tooltip());
+                if (ImGui::MenuItem("Open Source Licenses")) {
+                    m_menu_window.get_licenses_window().show_window();
+                }
                 ImGui::EndMenu();
             }
             ImGui::EndMainMenuBar();

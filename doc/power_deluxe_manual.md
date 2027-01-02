@@ -700,6 +700,9 @@ terrain, if you have more than one tile set.
 The **Options** menu has the other settings: **Sound Effects** and **Volume**, **Animate Moves and Battles**,
 **Pulse Selected Unit**, and **Warn Before Fuel Runs Out**.
 
+**Help > Open Source Licenses**, or the button of the same name in the menu, lists the software and files of others that
+the game contains, with their licenses.
+
 ## The editors
 
 You can change the game itself. The editors are tools for the curious, and they offer little comfort: they overwrite

@@ -86,6 +86,8 @@ erhe_target_sources_grouped(
     power_deluxe_settings.hpp
     how_to_play_window.cpp
     how_to_play_window.hpp
+    licenses_window.cpp
+    licenses_window.hpp
     game/cities_window.cpp
     game/city_view.hpp
     game/cities_window.hpp
@@ -247,6 +249,7 @@ target_link_libraries(
         erhe::graphics
         erhe::hash
         erhe::imgui
+        erhe::licenses
         erhe::log
         erhe::rendergraph
         erhe::text_renderer

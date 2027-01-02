@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "game/oracle_window.hpp"
 #include "help_window.hpp"
+#include "licenses_window.hpp"
 #include "manual.hpp"
 #include "map_editor/map_editor.hpp"
 #include "page_window.hpp"
@@ -67,6 +68,7 @@ public:
 
     [[nodiscard]] auto get_game         () -> Game&;
     [[nodiscard]] auto get_help_window  () -> Help_window&;
+    [[nodiscard]] auto get_licenses_window() -> Licenses_window&;
     [[nodiscard]] auto get_manual       () -> Manual&;
     [[nodiscard]] auto get_map_editor() -> Map_editor&;
     [[nodiscard]] auto get_oracle_window() -> Oracle_window&;
@@ -78,6 +80,7 @@ private:
     void editor_buttons (const ImVec2& button_size); // and the oracle
     void quit_button    (const ImVec2& button_size);
     void manual_button  (const ImVec2& button_size);
+    void licenses_button(const ImVec2& button_size);
     void help_buttons   (const ImVec2& button_size); // of a page
 
     erhe::window::Input_event_handler& m_input_event_handler;
@@ -92,6 +95,7 @@ private:
     Settings_window                    m_settings_window;
     Manual                             m_manual;
     Help_window                        m_help_window;
+    Licenses_window                    m_licenses_window;
     std::unique_ptr<How_to_play_window> m_how_to_play_window; // of the touch interface
     std::string                        m_file_notice;
 };

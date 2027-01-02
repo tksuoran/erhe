@@ -1742,8 +1742,9 @@ Messages draws the content of its desktop window; Units and Cities draw a table 
 
 | Page | What it has |
 | --- | --- |
-| Menu | "Power Deluxe" and Continue Game, Host Game, Join Game, Replays, Settings, How to Play, Quit; over a game Settings, How to Play and Leave Game. Manual stands beside How to Play where the program has the file ("The manual") |
+| Menu | "Power Deluxe" and Continue Game, Host Game, Join Game, Replays, Settings, How to Play, Open Source Licenses, Quit; over a game Settings, How to Play, Open Source Licenses and Leave Game. Manual stands beside How to Play where the program has the file ("The manual") |
 | How to Play | In two columns: what a finger does on the map and which orders take a second tap; the looks of the direction buttons, drawn by `draw_direction_button()` as the panel draws them, and the colors of the groups (`How_to_play_window`) |
+| Open Source Licenses | The libraries and the assets of the program ("Open source licenses") |
 | Messages | The receiver, the text field and Send in one row at the top, above where the on-screen keyboard is; under them why Send is off or why a message was not sent, and the messages, the newest first. The keyboard stays open after Send |
 | Units, Cities | Rows of 52 dp under one line of 56 dp at the top of the screen, which has Back and the headers that sort; these pages have no title (`Page_head::table`). A tap on a row selects the unit or city, goes to it on the map, closes the page and shows its tab. A table has the columns that fit without scrolling sideways, two at least, the most useful first (`begin_touch_list()`, `unit_list.hpp`): Units has Unit, HP, Moves, State, Hex, Fuel, Ammo, Exp, Attack, Defense, Range and Vision, Cities has City, Makes, Ready in, Progress, HP, Size, Fields and Hex. All fit at `1280x800@1.5` and `1024x600@1`; with a font size of 24 on the smaller one Range and Vision are left out. A city that makes nothing is tinted. Makes is a button with the product and, during a pause, a bed and the turns that are left. It opens a question with None, the pauses and the products, the hexagons of the City tab (`product_buttons.hpp`): a tap sets the product or the pause and goes back to the table, a product that loses progress needs a second tap, and Cancel changes nothing |
 | Host Game | At the left the name, the number of players, map, size, water, New Seed and the cities that are placed; More Settings opens port, seconds per turn, reach, invitation, the parameters, the seed and Show Enemy Health. At the right the players with their Remove buttons, Add Bot with its style, the addresses in large text and the warning about the background. Under the columns Close Lobby and Open Lobby or Start, which are always in sight. Add Bot also opens the lobby, so that Host Game, Add Bot, Start begin a game against a bot |
@@ -1758,6 +1759,14 @@ router, and Replays continues games but does not open them. A question is a popu
 
 The back button or gesture of Android (`Key_back`, [erhe/window.md](erhe/window.md) "Back button") goes through `Menu_window::go_back()`: it closes the question or list on top, else the top page as its Back button does, else the card
 of the map, else it drops the order that waits. The Menu without a game and a game with nothing on top stay as they are; the program ends with Quit.
+
+### Open source licenses
+
+`Licenses_window` (`licenses_window.hpp`) shows `erhe::licenses::get_entries()` ([erhe/licenses.md](erhe/licenses.md)), the data of
+`cmake/third_party_licenses.json` for what this build of the program contains (`doc/cmake_conventions.md` "Third-party licences"): a list of the libraries
+and then the assets, each row with its name and what it is used for; a row opens the entry with licence, copyright, URL (Copy URL) and the full licence
+text, wrapped to the width. Back goes from an entry to the list. It is a page of the touch interface and a window of the desktop, opened by "Open Source
+Licenses" of the Menu, and of the Help menu on the desktop.
 
 ### Trying the touch interface on a desktop
 

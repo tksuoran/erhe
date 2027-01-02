@@ -115,6 +115,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - Touch: a drag on the map always scrolls the map. A drag on the buttons of a unit, also one that starts on a button, moves the unit;
   **Settings > Move Gestures** turns that off. The product of a city is chosen with its button only.
 - The products of a city keep their places; one that can not be made now is grey.
+- **Open Source Licenses** in the menu lists the software and files of others in the game, with their licenses.
 - The windows and their spacing follow the scale of the display and UI Font Size, also at the first start.
 - **Options > Sound Effects** takes the place of Mute Sound.
 - The pictures of the manual are sharp on every display.

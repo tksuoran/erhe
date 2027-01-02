@@ -83,7 +83,6 @@ function(erhe_third_party_licenses)
     set(_context_file "${CMAKE_BINARY_DIR}/licenses/context.txt")
     file(WRITE "${_context_file}" "${_context}")
 
-    set(_data_file "${CMAKE_BINARY_DIR}/licenses/editor_licenses.cpp")
     execute_process(
         COMMAND ${Python3_EXECUTABLE} "${_script}"
             --configure "${_context_file}"
@@ -96,7 +95,10 @@ function(erhe_third_party_licenses)
 
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_script}" "${_table}")
 
-    if (TARGET editor)
-        target_sources(editor PRIVATE "${_data_file}")
-    endif ()
+    # The programs that show their licences (erhe_licenses/licenses.hpp)
+    foreach (_program editor power_deluxe)
+        if (TARGET ${_program})
+            target_sources(${_program} PRIVATE "${CMAKE_BINARY_DIR}/licenses/${_program}_licenses.cpp")
+        endif ()
+    endforeach ()
 endfunction ()
