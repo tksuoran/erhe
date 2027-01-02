@@ -57,7 +57,9 @@ constexpr terrain_t Terrain_default = 31u;
 constexpr terrain_t Terrain_fortress = 19;
 constexpr terrain_t Terrain_road    = 20;
 
-// Bridges, by the direction of an end
+constexpr terrain_t Terrain_bridge = 14;
+
+// Fixed bridges, by the direction of an end
 constexpr terrain_t Terrain_bridges[] = {
     terrain_t{11},
     terrain_t{12},
@@ -89,17 +91,6 @@ struct Terrain_replacement_rule
     etl::vector<terrain_t, max_secondary_count> secondary;
     terrain_t replacement{0u};
 };
-
-//constexpr std::array<Terrain_group, 7> terrain_groups { {
-//    // b  <    >  g0  g1  <    >   p   d
-//    { 20, 11, 22, -1, -1, -1, -1, -1, -1 }, // 0 Road
-//    { 28, 28, 29, -1, -1, -1, -1, -1,  3 }, // 1 Peak
-//    { 41, 41, 44, -1, -1, -1, -1, -1, -1 }, // 2 Forest
-//    { 45, 45, 49,  1, -1, 28, 29,  1, -1 }, // 3 Mountain
-//    {  6,  5, 18,  5,  6, -1, -1, -1, -1 }, // 4 Water Low - plain (coast)
-//    {  4,  3,  4,  6, -1, -1, -1, -1, -1 }, // 5 Water Medium - low
-//    {  2,  1,  2, -1, -1, -1, -1, -1, -1 }, // 6 Water Deep - medium
-//} };
 
 } // namespace power_deluxe
 

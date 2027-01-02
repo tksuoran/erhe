@@ -52,6 +52,7 @@ are in `res/power_deluxe/terrain_groups_v1.json`.
 | --- | --- | --- |
 | 0-55 | Base tiles | Inspect repeated terrain at map scale. Plains 36 and 37 have different densities of fine marks. Special cases below take precedence. |
 | 11-13 | Bridges | Vertical and mirrored diagonal decks share the road arms. Keep one-pixel rails, regular center dashes and the offset water shadow. |
+| 14 | Bridge brush | Three arms mark the connecting bridge in the palette. Tiles 11-13 keep their fixed direction. |
 | 15-18 | Cities | Black streets form a connected rectangular grid. Join adjacent building cells, light NW corners and offset shadows one pixel SE. Treat the gray-green outskirts separately. |
 | 19 | Fortress | Follow all six edges with a continuous wall. Light the NW battlements, shade the SE face and keep a grass border around the dithered courtyard. |
 | 56-119 | Roads | Combine the six `ROAD_ARMS` over the refined terrain. Keep the isolated stub, straight through roads, curved two-arm turns and center dash at junctions. |
@@ -60,6 +61,7 @@ are in `res/power_deluxe/terrain_groups_v1.json`.
 | 248-311 | Mountains meeting plains | Follow the NW light, ridge lines, rock tints and dark-green SE cast shadows. |
 | 312-375 | Coast | The general isolated-pixel rule applies. Inspect both land and water sides of the shoreline. |
 | 376-439, 440-503 | Shallow/medium and medium/deep water | Keep uniform interiors solid. Use only the source blues and round corners at the transition. |
+| 504-567 | Connecting bridges | Use the road exits, rails and a shadow over water. Masks 9, 18 and 36 use the fixed bridge artwork. |
 
 ## Decide what a pixel means
 
@@ -111,7 +113,7 @@ from scripts.power_deluxe_tileset import classic_2x as gen
 source = Image.open(gen.SETS / "classic/terrain_1.png").convert("RGBA")
 saved = Image.open(gen.SETS / "classic_2x/terrain_2.png").convert("RGBA")
 changed = []
-for i in range(504):
+for i in range(568):
     x, y = i % 8 * 14, i // 8 * 12
     tile = source.crop((x, y, x + 14, y + 12))
     old = saved.crop((2*x, 2*y, 2*x + 28, 2*y + 24))

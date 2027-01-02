@@ -324,7 +324,7 @@ void Bot::start_delays()
 auto Bot::is_bridge(const Tile_coordinate position) const -> bool
 {
     const terrain_t terrain = m_tiles.get_terrain_from_tile(m_known.get_state().map.get_terrain_tile(position));
-    return std::find(std::begin(Terrain_bridges), std::end(Terrain_bridges), terrain) != std::end(Terrain_bridges);
+    return (terrain == Terrain_bridge) || (std::find(std::begin(Terrain_bridges), std::end(Terrain_bridges), terrain) != std::end(Terrain_bridges));
 }
 
 // Only where the player sees what becomes of the terrain

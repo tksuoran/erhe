@@ -19,9 +19,10 @@ public:
 class Tile_group
 {
 public:
-    static constexpr int width  = 8;
-    static constexpr int height = 8;
-    static constexpr int count  = 7;
+    static constexpr int width       = 8;
+    static constexpr int height      = 8;
+    static constexpr int count       = 8;
+    static constexpr int sheet_count = 7; // The combined sprite sheet omits generated groups.
 };
 
 class Base_tiles

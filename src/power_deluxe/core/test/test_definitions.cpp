@@ -190,16 +190,16 @@ TEST(Definitions, every_value_that_a_game_can_not_take_is_refused_with_its_name)
         {terrain_types, set_unit(31, "city_size", 99),                                   "city_size is 99"},
         {terrain_types, set_unit(31, "generate_ratio", 1e300),                           "generate_ratio is no number"},
         {terrain_types, set_unit(31, "generate_ratio", "x"),                             "generate_ratio is no number"},
-        {terrain_groups, set_unit(2, "shape_group", 7),                                  "terrain group 2: shape_group is 7"},
+        {terrain_groups, set_unit(2, "shape_group", 8),                                  "terrain group 2: shape_group is 8"},
         {terrain_groups, set_unit(2, "base_terrain_type", 56),                           "base_terrain_type is 56"},
         {terrain_groups, set_unit(2, "base_terrain_type", -1),                           "base_terrain_type is -1"},
         {terrain_groups, set_unit(2, "base_terrain_type", 20),                           "base_terrain_type is that of group 0 too"},
         {terrain_groups, set_unit(2, "link_first", json::array({0, 0, 56})),             "link_first is 56"},
-        {terrain_groups, set_unit(2, "link_group", json::array({7, -1, -1})),            "link_group is 7"},
-        {terrain_groups, set_unit(2, "promoted", 7),                                     "promoted is 7"},
+        {terrain_groups, set_unit(2, "link_group", json::array({8, -1, -1})),            "link_group is 8"},
+        {terrain_groups, set_unit(2, "promoted", 8),                                     "promoted is 8"},
         {terrain_groups, set_unit(2, "demoted", -2),                                     "demoted is -2"},
-        {terrain_groups, [](json& list) -> void { list.erase(6); },                      "link_group is 6"}, // group 4 links to it
-        {terrain_groups, [](json& list) -> void { list.push_back(list[0]); },            "8 terrain groups"},
+        {terrain_groups, [](json& list) -> void { list.erase(7); list.erase(6); },       "link_group is 6"}, // group 4 links to it
+        {terrain_groups, [](json& list) -> void { list.push_back(list[0]); },            "9 terrain groups"},
         {replacement_rules, set_unit(1, "primary", 56),                                  "terrain replacement rule 1: primary is 56"},
         {replacement_rules, set_unit(1, "replacement", -1),                              "replacement is -1"},
         {replacement_rules, set_unit(1, "secondary", json::array({1, 56})),              "secondary is 56"},
@@ -320,9 +320,9 @@ TEST_F(Own_definitions, an_index_that_would_be_read_out_of_range_is_refused)
     const std::vector<std::tuple<std::size_t, const char*, json>> cases{
         {terrain_types,     "damaged_version",   56},
         {terrain_types,     "generate_base",     -1},
-        {terrain_groups,    "shape_group",       7},
+        {terrain_groups,    "shape_group",       8},
         {terrain_groups,    "link_last",         json::array({0, 0, 56})},
-        {terrain_groups,    "promoted",          7},
+        {terrain_groups,    "promoted",          8},
         {replacement_rules, "primary",           56},
         {unit_types,        "stealth_version",   56}
     };
@@ -340,8 +340,8 @@ TEST_F(Own_definitions, groups_that_no_game_takes_are_told_and_can_be_repaired)
 {
     const std::vector<std::pair<std::function<void(json&)>, std::string>> cases{
         {set_unit(2, "base_terrain_type", 20),                          "base_terrain_type is that of group 0 too"},
-        {set_unit(2, "link_group", json::array({7, -1, -1})),           "link_group is 7"},
-        {[](json& list) -> void { list.push_back(list[0]); },           "8 terrain groups"}
+        {set_unit(2, "link_group", json::array({8, -1, -1})),           "link_group is 8"},
+        {[](json& list) -> void { list.push_back(list[0]); },           "9 terrain groups"}
     };
     for (const std::pair<std::function<void(json&)>, std::string>& item : cases) {
         dismiss_notices();

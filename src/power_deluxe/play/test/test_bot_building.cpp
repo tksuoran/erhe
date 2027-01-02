@@ -426,7 +426,7 @@ TEST_F(Bot_bridges, engineers_bridge_the_water_that_stops_the_heavy_units)
             }
         }
         int bridge_count = 0;
-        for (const terrain_t bridge : {Terrain_bridges[0], Terrain_bridges[1], Terrain_bridges[2]}) {
+        for (const terrain_t bridge : {Terrain_bridge, Terrain_bridges[0], Terrain_bridges[1], Terrain_bridges[2]}) {
             state.map.for_each_tile([this, &bridge_count, bridge](const Tile_coordinate position) -> void { bridge_count += (get_terrain(position) == bridge) ? 1 : 0; });
         }
         EXPECT_EQ(bridge_count, is_building ? 1 : 0);

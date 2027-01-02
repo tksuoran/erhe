@@ -568,7 +568,7 @@ except the rows of G2.
 | Storage blocks: text vertices pulled by `gl_VertexID`, ImGui draw parameters | `text_renderer.cpp:111-126`, `text.vert:19-20`, `imgui_renderer.cpp:226-252` |
 | Ring buffers for vertices, indices, indirect commands, uploads | `ring_buffer.cpp:31-83`, `imgui_renderer.cpp:360-380` |
 | A static index buffer of 5,000,000 32-bit indices (20 MB), strips with primitive restart | `tile_renderer.cpp:49-54,121-128,198-207` |
-| Textures: 2D only (one 2 x 2 array texture as a dummy), one level; `format_8_vec4_srgb`, `format_8_vec4_unorm`, `format_8_scalar_unorm`, `format_8_vec2_unorm`; the largest image is 224 x 1512 | `tile_renderer.cpp:352,844`, `unit_icons.cpp:239-251`, `imgui_renderer.cpp:391-409,1103`, `font.cpp:493` |
+| Textures: 2D only (one 2 x 2 array texture as a dummy), one level; `format_8_vec4_srgb`, `format_8_vec4_unorm`, `format_8_scalar_unorm`, `format_8_vec2_unorm`; the largest image is 224 x 1704 | `tile_renderer.cpp:352,844`, `unit_icons.cpp:239-251`, `imgui_renderer.cpp:391-409,1103`, `font.cpp:493` |
 | Texture heap: 2, 3, 1 textures and ImGui's images of a draw list | `tile_renderer.cpp:1012-1013`, `zoom_renderer.cpp:26` |
 | Uploads through a staging buffer; readback only for `--screenshot` | `tile_renderer.cpp:381`, `power_deluxe.cpp:384-403` |
 | Shaders: `tile`, `zoom`, `res/shaders/text`, ImGui's; flat varyings, `texelFetch`, bit unpacking. `line.geom` and `font.*`, `textured.*`, `res/power_deluxe/shaders/text.*` are loaded by nothing | `res/power_deluxe/shaders/`, `imgui_renderer.cpp:61-211` |

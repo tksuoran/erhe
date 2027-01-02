@@ -159,17 +159,22 @@ TEST_F(Terrain_damage, a_road_breaks_and_can_be_built_again)
 
 TEST_F(Terrain_damage, a_bridge_breaks_and_can_be_built_again)
 {
-    set_terrain(target, bridge_ns);
-    set_terrain(state.map.neighbor(target, direction_north), Terrain_road);
+    const Tile_coordinate north = state.map.neighbor(target, direction_north);
+    place_terrain(get_tiles(), state.map, north, Terrain_road);
+    place_terrain(get_tiles(), state.map, target, Terrain_bridge);
+    reveal_terrain(get_tiles(), state, *state.find_unit(spotter));
+    const terrain_tile_t linked = state.map.get_terrain_tile(north);
     ASSERT_NO_FATAL_FAILURE(fire_until_damage(1));
     EXPECT_EQ(get_terrain(target), broken_bridge);
+    EXPECT_NE(state.map.get_terrain_tile(north), linked);
     const unit_id_t engineers = add(0, engineers_type, target);
     ASSERT_EQ(send(0, Build_command{.unit = engineers, .building = Building::bridge}), Command_result::ok);
     for (int turn = 0; turn < 3; ++turn) {
         ASSERT_EQ(send(0, End_round_command{}), Command_result::ok);
         ASSERT_EQ(send(1, End_round_command{}), Command_result::ok);
     }
-    EXPECT_EQ(get_terrain(target), bridge_ns);
+    EXPECT_EQ(get_terrain(target), Terrain_bridge);
+    EXPECT_EQ(state.map.get_terrain_tile(north), linked);
 }
 
 TEST_F(Terrain_damage, a_jungle_becomes_a_forest_with_the_shape_for_its_neighbors)

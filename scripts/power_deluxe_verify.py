@@ -5441,10 +5441,9 @@ def check_hiding_and_disbanding(host, client):
 
 # The numbers of a tile: the terrains, then 64 shapes for each terrain group, a bit for each direction from north on
 GROUP_TILES = 56
-ROAD_GROUP, COAST_GROUP = 0, 4
+ROAD_GROUP, COAST_GROUP, BRIDGE_GROUP = 0, 4, 7
 FORTRESS_TILE = 19
 BROKEN_ROAD_TILE = 22
-BRIDGE_TILES = (11, 12, 13)
 BUILDING_HEXES = ((84, 10), (85, 10), (85, 11))  # a coast hex of the map the program starts with, and two plains next to it and to each other
 
 
@@ -5523,7 +5522,7 @@ def check_building(host, client):
         check(is_shape_of(terrain_tile(host, water), COAST_GROUP), "the hex is coast still")
         finish_turn(host, client)
         finish_turn(client, host)
-    check(terrain_tile(host, water) in BRIDGE_TILES, "after three turns the bridge is there")
+    check(is_shape_of(terrain_tile(host, water), BRIDGE_GROUP), "after three turns the bridge is there")
     for unit in (builder, bridge_builder):  # off the buildings, for the picture
         select_unit(host, own_unit(host.view, unit))
         host.play(click_hex(next(n["location"] for n in host.view["neighbors"] if tuple(n["location"]) not in BUILDING_HEXES), "right"))

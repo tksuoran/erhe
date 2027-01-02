@@ -27,7 +27,7 @@ public:
     const char* name        {""};
     uint32_t    unit_flag   {0}; // a bit of Unit_flags
     uint32_t    terrain_flag{0}; // a bit of Terrain_flags
-    terrain_t   terrain     {0}; // a bridge is this one or another direction of it
+    terrain_t   terrain     {0};
     int         turns       {0}; // 0 is at once
     int         rough_turns{0}; // where no fortress can be placed
 };
