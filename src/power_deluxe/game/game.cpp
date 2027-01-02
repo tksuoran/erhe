@@ -1222,7 +1222,7 @@ void Game::order_selected(const Tile_coordinate target, const Order_mode mode)
         return; // the popup takes the answer first
     }
     const Unit* const unit = m_control.get_selected_unit();
-    if ((unit != nullptr) && (m_view_settings_store.get().fuel_warning == Fuel_warning::on) && m_control.loses_way_back(target, mode)) {
+    if ((unit != nullptr) && (m_view_settings_store.get().fuel_warning == Fuel_warning::on) && m_control.loses_way_back(target)) {
         m_fuel_question = Fuel_question{.unit = unit->id, .target = target, .mode = mode};
         if (!m_touch_panel) { // which is there already
             m_game_window.show_window();

@@ -109,8 +109,8 @@ public:
     void skip_selected         ();
     void toggle_sentry_selected();
     void cancel_selected_orders();
-    // order_selected(), or with go_to go_to_selected(), would take the selected unit beyond the fuel to come back
-    [[nodiscard]] auto loses_way_back(Tile_coordinate target, Order_mode mode = Order_mode::none) -> bool;
+    // An order to the target would take the selected unit beyond the fuel to come back
+    [[nodiscard]] auto loses_way_back(Tile_coordinate target) -> bool;
     void go_to_selected(Tile_coordinate target, Fuel_rule fuel_rule = Fuel_rule::keep_way_back); // a move-to, also to a neighbor hex; a refusal is the message
     void order_way_back(); // a move-to of the selected unit to the nearest own city or carrier with room; a refusal is the message
 

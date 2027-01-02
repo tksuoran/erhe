@@ -1788,7 +1788,7 @@ Facet_grid::Facet_grid(std::vector<Box>&& boxes)
             m_large.push_back(facet);
             continue;
         }
-        for (int i = 0, end = count.x * count.y * count.z; i < end; ++i) {
+        for (int i = 0, cell_count = count.x * count.y * count.z; i < cell_count; ++i) {
             m_cells[get_key(low + glm::ivec3{i % count.x, (i / count.x) % count.y, i / (count.x * count.y)})].push_back(facet);
         }
     }

@@ -865,7 +865,7 @@ auto Player_control::select_unit_in_the_way(const Unit& unit, const Tile_coordin
     return true;
 }
 
-auto Player_control::loses_way_back(const Tile_coordinate target, const Order_mode mode) -> bool
+auto Player_control::loses_way_back(const Tile_coordinate target) -> bool
 {
     const Unit* const unit = get_selected_unit();
     if (!can_command() || (unit == nullptr) || (unit->carrier != no_unit_id) || is_city(*m_tiles, *unit) || has_visible_enemy(target)) {

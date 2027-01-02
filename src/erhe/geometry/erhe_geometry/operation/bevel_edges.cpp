@@ -1720,8 +1720,8 @@ private:
             }
             interpolate_corner(record, at, boundary, Weight_precision::double_precision, m_candidate_sources);
             float sum = 0.0f; // 1 inside the facet, more outside
-            for (const Edit_source& source : m_candidate_sources) {
-                sum += std::abs(source.first);
+            for (const Edit_source& candidate_source : m_candidate_sources) {
+                sum += std::abs(candidate_source.first);
             }
             if (is_first || (sum < (least - c_same_weight_sum))) {
                 least    = sum;
