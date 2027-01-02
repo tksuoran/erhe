@@ -33,7 +33,7 @@ What is said here of the original comes from two sources:
 | --- | --- | --- |
 | R4 | A player has several rounds in each of the first turns: 12 in turn 1 and 8 in turn 2. In each the units move, the cities work and technology grows by 1 | One round in every turn |
 | R2, R27 | Each player starts with a Settler in each city | Each player starts with Engineers in each city |
-| R2 | The game suggests 50 coastal and 50 land cities at least 7 hexes apart, and as many for each player as leave 5 free for each, at most 10. The notes of the demo advise 30, 40 and 5 | The defaults follow the size of the map: 9, 13 and 2 at 64x36; 20, 30 and 5 at 96x54; 36, 53 and 9 at 128x72. The map of the map editor has 20, 30 and 5. Cities are at least 5 hexes apart, 7 on the map of the map editor |
+| R2 | The game suggests 50 coastal and 50 land cities at least 7 hexes apart, and as many for each player as leave 5 free for each, at most 10. The notes of the demo advise 30, 40 and 5 | The defaults follow the size of the map: 11, 22 and 4 at 50x50, the first choice; 9, 13 and 2 at 64x36; 20, 30 and 5 at 96x54; 36, 53 and 9 at 128x72. The map of the map editor has 20, 30 and 5. Cities are at least 5 hexes apart, 7 on the map of the map editor |
 | R28 | A coastal city is placed on coast, a land city on rough ground, tundra, desert or forest but not on most plain, whatever is around it | Land cities also on all plain. A city has at least 2 hexes of land beside it, a coastal one also deeper water. A start city has at least 12 hexes of land within 3 hexes, where the map has such places |
 | | Up to 6 hexes of plain at most 3 from a new city become fields | As many hexes as the size of the city, at most 4 from it |
 

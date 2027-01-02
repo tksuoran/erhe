@@ -208,8 +208,9 @@ Rules for cities that PowerBattle does not have ([plans/power_deluxe_features.md
   bars on the map count the fields that the player knows of. The Selection window says how many count and what they save, and the Cities window has the column Fields.
 - City sites (R28): a city has at least 2 hexes of land next to it, a coastal one also water that is deeper than coast, and the start city of each player has 12 hexes of land at most 3 away where the map
   has such places. A map with too few sites gets fewer cities, which Host Game shows. The defaults of a generated map follow its size, by the area
-  (`Host_window::change_defaults()`; a number that was changed by hand stays): coastal cities, land cities and starting cities of each player are 9, 13 and 2 at 64x36, 20, 30 and 5 at
-  96x54, which is the first choice, and 36, 53 and 9 at 128x72. The map of the map editor has those of 96x54.
+  (`Host_window::change_defaults()`; a number that was changed by hand stays): coastal cities, land cities and starting cities of each player are 9, 13 and 2 at 64x36, 11, 22 and 4 at
+  50x50, which is the first choice, 20, 30 and 5 at 96x54 and 36, 53 and 9 at 128x72. The map of the map editor has those of 96x54. At 50x50 the 33 cities fit every one of 100
+  generated maps at a distance of 5; 12 and 24 did not fit 3 of them.
 - Pause (R29): a city can pause for the next 1 to 3 turns of its owner (`Pause_city_command`, `Unit::pause_turns_left`). At the start of each of them it makes nothing and is repaired as a city without a
   product (R5; a siege stops that, R23), and it keeps its product and the progress; then it goes on by itself. Another number replaces the pause and 0 ends it. A city without a product can pause too, and does
   not count as idle meanwhile (`is_idle_city()`): Next and the question of End Turn leave it out. A captured city has no pause. The units in a city are repaired in any case. Bots and agents do not pause.
@@ -1182,7 +1183,7 @@ there, and prints the port, each turn as it ends with the cities and units of ea
 
 | Argument | Meaning |
 | --- | --- |
-| `--map-size` | `64x36`, `96x54` or `128x72` (the default) of One Land Mass |
+| `--map-size` | `64x36`, `50x50`, `96x54` or `128x72` (the default) of One Land Mass |
 | `--land-cities`, `--coastal-cities`, `--starting-cities`, `--city-distance`, `--protected-turns`, `--seed` | The fields of Host Game, which has the defaults; the seed is a new one unless given |
 | `--turn-limit` | The turn after which the player with the most cities wins: 0 for none, which is the default, or at least 1 more than the protected turns (2 unless given) |
 | `--enemy-health` | 1 shows every player the hit points of the enemy units in sight (Show Enemy Health), 0 does not, which is the default |
@@ -2070,7 +2071,7 @@ until no command is on its way. Use `paste` for an invitation: the log has the t
 
 | Step | Does |
 | --- | --- |
-| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Manual Port Forwarding; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`, `free_form`; without it a player has `map_editor`, an observer `one_land_mass`), `map_size` of One Land Mass and Free Form (`64x36`, `96x54`, `128x72`) and `map_water` of Free Form (`from_seed`, `25`, `40`, `55`) |
+| `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Manual Port Forwarding; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`, `free_form`; without it a player has `map_editor`, an observer `one_land_mass`), `map_size` of One Land Mass and Free Form (`64x36`, `50x50`, `96x54`, `128x72`) and `map_water` of Free Form (`from_seed`, `25`, `40`, `55`) |
 | ... with `shown_place` and `start_time` | For pictures that are always the same: the `addresses` and the `port` that the lobby shows in place of its own, and the start of the game in its recording, in seconds since 1970 |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects. The buttons of that window all say Join: a script names them `Join` (a game of the network), `Join Your Game` and `Join Address` |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `internet` (the state of "Open to the Internet": `closed`, `asking`, `open`, `failed`, `lost`, `closing`), `updates` (how many the program has from here on), `own_turn`, `current_player` (index), `min_turn`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_holding` (the map holds still while a computer plays), `recap_playing`, `min_recap_position` |
