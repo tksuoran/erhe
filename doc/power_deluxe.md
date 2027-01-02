@@ -1618,7 +1618,8 @@ The tab shows the own city of the selected hex, also while another unit of the h
 Prev and Next are those of the Unit tab (`Touch_panel::select_next()`): from any city they go on to the next unit that can act or city that makes nothing and has no pause, in the order of the ids. A city that has finished a unit for this turn and goes on with the same product is one of them until its production changes: Next, and Skip with what it goes on to, come to it once in a turn (`Unit_orders::look_at()`), and Prev goes back to it. After a rejoin or Continue Game the news of the turn are gone, and every city with a product and no progress counts as one that has finished a unit. Any other city that has a product
 or a pause is reached by a tap on the map or on the Cities page. When nothing else waits, the notice says so. The place of Skip, which is an order of a unit, is empty.
 
-`products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button
+`products` has one button for None and for each type that a city can make, in three columns: None, then the pauses, then the types in their order, so that each
+has the same place in every city whatever can be made there now. A button
 has the name, the image and the turns from now (`get_product_state()`, which the desktop list of products uses too), or why it can not be made: the technology that is needed, or no way out of the
 city. The product of the city is filled; a tap on a grey one tells the reason in the notice. None stands between Prev and Next, half a hexagon higher, and does not
 scroll. The others are read below them from left to right, with the middle column half a hexagon higher (`get_product_place()`): 23 buttons are in sight on 1280 x 800 dp, and a drag reaches the others. The three buttons on top are up to 20 dp
@@ -1627,7 +1628,7 @@ higher than on the Unit tab when that shows one more whole row. `Touch_panel::pr
 The fill of a type tells how it moves (`get_move_tint()`): green for light and brown for heavy ground units, blue-violet and purple for the two kinds of aircraft, teal and blue for ships and dark blue under water; dimmed for a
 grey one.
 
-The first three of the others are Pause for 1, 2 and 3 turns (rule R29). A tap pauses the city, without a question since nothing is lost. The button with the turns that are left is filled, and a tap on it ends the pause.
+The first three after None are Pause for 1, 2 and 3 turns (rule R29). A tap pauses the city, without a question since nothing is lost. The button with the turns that are left is filled, and a tap on it ends the pause.
 The texts of the production and the turns of the products count the pause. On the desktop the Selection window has the same three buttons under Production.
 
 A tap changes the product. When the change loses progress (rule R6), the first tap only says in the notice what is lost (`Product_question`) and the second tap on the same product makes it. Cancel,
@@ -1668,20 +1669,21 @@ tells why in the notice when it is tapped (`Command_state::reason`, made by `Tou
 
 `Button_look::go` (End Turn and the main button of a page) is light cyan text on dark cyan with a bright outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
 
-A button that a finger has pressed answers with a short vibration (`Touch_ui::answer_press()`, `vibrate_for_press()`) when the device has a motor, and so does a tap on the map while an order such as Go To waits for its hex (`Game::tap_hex()`). Settings has its switch and its strength; for the system it is the vibration of a game and not touch feedback, so from Android 13 on only that switch decides, also on a device that has touch feedback turned off. Android 12 takes a short vibration of a game for touch feedback (`dumpsys vibrator_manager` shows the usage), so there its own setting counts too. A motor that can only be on or off gets a shorter time in place of a lower strength. A drag, any other tap
+A button that a finger has pressed answers with a short vibration (`Touch_ui::answer_press()`, `vibrate_for_press()`) when the device has a motor, and so does a tap on the map while an order such as Go To waits for its hex (`Game::tap_hex()`). Settings has its switch and its strength; for the system it is the vibration of a game and not touch feedback, so from Android 13 on only that switch decides, also on a device that has touch feedback turned off. Android 12 takes a short vibration of a game for touch feedback (`dumpsys vibrator_manager` shows the usage), so there its own setting counts too. A motor that can only be on or off gets a shorter time in place of a lower strength. A gesture, a drag, any other tap
 on the map and a text field do not.
 
 #### Orders by touch
 
-A drag starting outside buttons and scrolling regions previews an order after 24 dp. The direction from finger down
-selects one of six sectors clockwise from north. The arrow at the selected unit shows the direction and a label gives
-the reason for a blocked step or the kind of risk. Release uses the direction button's order. Terrain damage and fuel
-risk require confirmation for a drag. A second finger changes the gesture to a pinch and drops the preview.
-
-For a city, right or down goes forward through the available products and left or up goes backward, wrapping at the
-ends. The product name appears over the map. Lifting the finger acts like tapping that product, including the question
-about lost progress. For either order, moving back 24 dp from the greatest distance or returning within 12 dp of
+On the Unit tab a finger that goes down anywhere on the panel can make a move gesture, on a button too (`Touch_panel::panel_drag_imgui()`). As long as it
+is less than 24 dp from where it went down it has pressed what is under it: lifted on that button, it is a tap of the button. At 24 dp it is a gesture,
+and the button is not pressed, wherever the finger goes and is lifted. The direction from finger down selects one of six sectors clockwise from north. The
+arrow at the selected unit shows the direction and a label gives the reason for a blocked step or the kind of risk. Release uses the direction button's
+order. Terrain damage and fuel risk require confirmation for a gesture. Moving back 24 dp from the greatest distance or returning within 12 dp of
 the start cancels the gesture until release.
+
+A region of the panel that has more than it shows (the units of a hex in `info`) scrolls with a finger that goes up or down in it; a finger that goes
+sideways there makes a gesture. Settings has "Move Gestures" (`View_settings::move_gestures`, on at first); without it a drag on the panel does only what
+ImGui does with it. The City, Reports and Game tabs have no gestures.
 
 Each direction button shows what a tap does (`Direction_state`, made by `Player_control::find_direction_state()` with the checks of the rules that the desktop uses; `Touch_panel` asks for
 all six when the view or the selection changes). The button is a small map of the hex, in the order from below: the terrain tile, dimmed, as the player knows it, or only the dark fill where it is not known; the units that the map shows
@@ -1747,7 +1749,7 @@ Messages draws the content of its desktop window; Units and Cities draw a table 
 | Host Game | At the left the name, the number of players, map, size, water, New Seed and the cities that are placed; More Settings opens port, seconds per turn, reach, invitation, the parameters, the seed and Show Enemy Health. At the right the players with their Remove buttons, Add Bot with its style, the addresses in large text and the warning about the background. Under the columns Close Lobby and Open Lobby or Start, which are always in sight. Add Bot also opens the lobby, so that Host Game, Add Bot, Start begin a game against a bot |
 | Join Game | At the left the name and one list of games, each with a Join button: first those to come back to (`Rejoin_ticket`, with the name of the host), then the open ones of the network; a game that is both is there once. At the right, for a game that is not listed, Paste Invitation and Enter Address, which opens the fields with a Join button of their own; Paste Invitation opens them filled in. Why a try failed stands at its game or below the fields. In a lobby the right side has the lobby |
 | Continue Game, Replays | One row for each game, the newest first: date, turn or result, players, and Continue where the game can go on |
-| Settings | In groups: UI Font Size with a sample, Tile Set, the items of the View and Options menus as switches, the grid, Recap Speed, Volume, and the vibration of a pressed button with its strength (`c_mark_options` and the labels in `settings_window.hpp` are those of the menus). It is reached during a game too, and each change acts at once |
+| Settings | In groups: UI Font Size with a sample, Tile Set, the items of the View and Options menus as switches, the grid, Recap Speed, Move Gestures, Volume, and the vibration of a pressed button with its strength (`c_mark_options` and the labels in `settings_window.hpp` are those of the menus). It is reached during a game too, and each change acts at once |
 
 The question of End Turn about cities that make nothing lists them in rows of 52 dp; a tap on a row goes to the city and its City tab, and End Anyway and Go Back are below the list.
 
@@ -1769,12 +1771,12 @@ With `--headless` a screenshot has exactly the pixels. The two options are indep
 ### The map under fingers
 
 With touch input (`fingers` or `mouse_as_finger`, `Map_pointer::fingers`) the map takes the fingers on it (`Map_window::want_finger_events()`), and
-`Game::on_gestures()` offers one-finger drags to the touch panel before passing gestures to `Map_window::on_gesture()`. A mouse does what it
+`Game::on_gestures()` passes them to `Map_window::on_gesture()`. A mouse does what it
 does without touch input.
 
 | Gesture | Does |
 | --- | --- |
-| Drag with one finger | Orders the selected unit or city on its tab during the player's turn. Otherwise pans, including while an order waits for a target. |
+| Drag with one finger | Pans the map, also while an order waits for a target; it never gives an order |
 | Pinch | Zooms around the middle of the two fingers and pans with it (`Map_projection::zoom_between()`); from one finger to two and back nothing jumps |
 | Tap | Selects the hex as a left click does (`Game::select_hex_of_player()`); again: the next unit of the stack. While an order waits for its target it names the hex ("Orders by touch"); no other tap on the map sends an order |
 | Double tap | Zooms to the next whole zoom around the tap, and from twice the first zoom, or from the largest one when that is less, back to the first one (`get_double_tap_zoom()`). The first tap has selected, the second one selects nothing, so a double tap on a stack goes one unit on, and two quick taps do not cycle it twice. While an order waits for its target both taps are for it, and nothing zooms |

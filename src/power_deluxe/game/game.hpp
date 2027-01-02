@@ -202,7 +202,7 @@ public:
 
     // The touch interface (doc/power_deluxe.md "Orders by touch"). While the recap is shown each only goes back to now, as a key does.
     void tap_direction (direction_t direction);
-    void on_gestures(std::span<const erhe::window::Gesture> gestures, float scale);
+    void on_gestures(std::span<const erhe::window::Gesture> gestures);
     void center_map    (Tile_coordinate position);
     void tap_order_mode(Order_mode mode); // arms it, or drops it when it is armed
     void order_by_player(const std::function<void()>& action); // drops what waits for a target

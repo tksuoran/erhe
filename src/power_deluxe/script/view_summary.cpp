@@ -334,6 +334,7 @@ auto make_view_summary(Game& game) -> nlohmann::json
         summary["fuel_question"] = nlohmann::json{{"unit", game.get_fuel_question().value().unit}, {"target", to_json(game.get_fuel_question().value().target)}};
     }
     summary["fuel_warning"] = (game.get_view_settings().fuel_warning == Fuel_warning::on);
+    summary["move_gestures"] = (game.get_view_settings().move_gestures == Move_gestures::on);
     summary["open_lobbies"] = nlohmann::json::array();
     for (const Found_lobby& lobby : game.get_lan_search().get_lobbies()) {
         summary["open_lobbies"].push_back({

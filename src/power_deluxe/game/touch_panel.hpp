@@ -9,7 +9,6 @@
 #include "types.hpp"
 #include "unit_commands.hpp"
 #include "touch_drag.hpp"
-#include "erhe_window/gesture_recognizer.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 
@@ -110,7 +109,6 @@ public:
     auto has_close_button() const -> bool override;
     [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it
 
-    [[nodiscard]] auto on_drag(erhe::window::Gesture_phase phase, glm::vec2 way_dp) -> bool;
     void start          (); // shows the panel for a new game
     void end            (); // the game is left: nothing of it stays on the buttons
     void show_tab       (Touch_tab tab);
@@ -134,11 +132,11 @@ public:
 
 private:
     void turn_question_imgui();
-    void panel_drag_imgui();
+    [[nodiscard]] auto panel_drag_imgui() -> std::optional<direction_t>; // the direction of a move gesture that has ended
+    void move_by_gesture(direction_t direction);
     void drag_imgui();
     void risk_question_imgui();
     [[nodiscard]] auto can_drag() const -> bool;
-    [[nodiscard]] auto drag_product() const -> const Product_state*;
     void tabs_imgui      (const Touch_layout& layout);
     [[nodiscard]] auto get_info_padding() const -> float; // dp, above and below the content
     void unit_info_imgui (const Dp_rectangle& whole_region);

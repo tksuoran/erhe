@@ -42,6 +42,7 @@ inline constexpr const char* c_recap_tooltip        = "What you saw of the other
 inline constexpr const char* c_fuel_warning_label   = "Warn Before Fuel Runs Out";
 inline constexpr const char* c_fuel_warning_tooltip = "Asks before a move takes a unit with a fuel tank where its fuel no longer brings it back to an own city or carrier";
 inline constexpr const char* c_sound_label          = "Sound Effects";
+inline constexpr const char* c_move_gestures_label  = "Move Gestures";
 inline constexpr const char* c_vibration_label      = "Vibrate on Press";
 
 // What the user sets for the whole program

@@ -31,12 +31,9 @@ public:
         const float angle = std::atan2(way.x, -way.y);
         const int sector = static_cast<int>(std::round(angle * (3.0f / std::numbers::pi_v<float>)));
         direction = static_cast<direction_t>((sector + 6) % 6);
-        const float dominant = (std::abs(way.x) > std::abs(way.y)) ? way.x : way.y;
-        product_step = (dominant > 0.0f) ? 1 : -1;
     }
 
     std::optional<direction_t> direction;
-    int product_step{0};
 
 private:
     glm::vec2 m_previous{0.0f};

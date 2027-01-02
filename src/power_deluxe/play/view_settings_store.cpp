@@ -80,6 +80,7 @@ View_settings_store::View_settings_store(const std::filesystem::path& path, cons
         m_settings.grid = static_cast<Grid_display>(std::clamp<int64_t>(grid.value(), 0, static_cast<int64_t>(Grid_display::second)));
     }
     read_choice(reader, "fuel_warning",             Fuel_warning::on,     Fuel_warning::off,    m_settings.fuel_warning);
+    read_choice(reader, "move_gestures",            Move_gestures::on,    Move_gestures::off,   m_settings.move_gestures);
     read_choice(reader, "play_recap_at_turn_start", Recap_start::at_once, Recap_start::by_hand, m_settings.recap_start);
     if (const std::optional<std::string> recap_speed = reader.get_string("recap_speed"); recap_speed.has_value()) {
         for (int i = 0; i < recap_speed_count; ++i) {
@@ -132,6 +133,7 @@ void View_settings_store::write()
         {"svg_icons",        m_settings.svg_icons   == Mark_display::on},
         {"grid",             static_cast<int>(m_settings.grid)},
         {"fuel_warning",        m_settings.fuel_warning == Fuel_warning::on},
+        {"move_gestures",       m_settings.move_gestures == Move_gestures::on},
         {"play_recap_at_turn_start", m_settings.recap_start == Recap_start::at_once},
         {"recap_speed",         c_str(m_settings.recap_speed)},
         {"ui_font_size",        m_settings.ui_font_size},

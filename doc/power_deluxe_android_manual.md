@@ -89,7 +89,8 @@ with every unit. Then tap **End Turn** at the top of the map.
 A city that makes nothing is wasted, so give your cities work first. What a city makes is called its product.
 
 1. Tap Naples on the map, and then the **City** tab. It shows the city and all the products to choose from, with the number
-   of turns that each one takes. The list scrolls.
+   of turns that each one takes. The list scrolls. Each product has its own place in the list; one that the city can not
+   make now is grey.
 
 <!-- picture: city-tab: The **City** tab. Naples does not have a product yet. -->
 
@@ -161,18 +162,18 @@ advice for the next turns:
 | --- | --- |
 | Tap | Select a hex; tap again to select the next unit in it |
 | Double tap | Zoom in by one step, and from close up back out |
-| Drag with a unit selected | Aim at one of the six neighboring hexes, then lift to move |
-| Drag with a city selected | Right or down selects the next available product. Left or up selects the previous one |
+| Drag on the map | Scroll the map |
+| Drag on the buttons of a unit | Aim at one of the six neighboring hexes, then lift to move |
 | Two fingers | Move the map together or spread and pinch to zoom |
 | Long press | Show what is known of the hex: its terrain, its units, and the odds of an attack |
 
-On the **Unit** or **City** tab, start the drag anywhere clear of buttons and scrolling lists. You can keep your finger
-away from the selected hex. Watch the arrow on the unit or the product name at the city. To cancel, drag back toward
-where you started before lifting your finger.
+To move a unit with a drag, open the **Unit** tab and start the drag anywhere on the part of the screen with the buttons,
+also on a button. A finger that goes only a short way presses the button; one that goes further aims a move, and the button
+is not pressed. Watch the arrow on the unit. To cancel, drag back toward where you started before lifting your finger.
+**Move Gestures** in **Settings** turns this off.
 
 A red arrow tells you why a move is blocked or marks an attack that needs a second tap. Orange warns of terrain damage
-and purple warns of low fuel. You can cancel a risky move when the game asks for confirmation. A product change that
-costs progress also needs confirmation.
+and purple warns of low fuel. You can cancel a risky move when the game asks for confirmation.
 
 The map has no edge: a unit that leaves it on the right comes back on the left, and the same is true of the top and the
 bottom. The yellow triangles at the edges point to the selected unit. Black hexes are unexplored. Darker hexes are out of
@@ -583,6 +584,7 @@ Each change acts at once, also during a game.
 - The switches below "Map" turn the marks on the map on and off. **Grid** draws lines between the hexes.
 - **Animate Moves and Battles**, **Pulse Selected Unit**, and **Play Recap When My Turn Starts** change how the game shows what
   happens. **Warn Before Fuel Runs Out** is the question that protects your aircraft.
+- **Move Gestures** lets a drag on the buttons of a unit move it.
 - **Sound Effects** and "Volume" are for the sound.
 - **Vibrate on Press** lets the device vibrate a little when you press a button, and "Strength" sets how much.
 

@@ -187,6 +187,13 @@ void Settings_window::play_imgui()
         store(settings);
     }
     explanation("Asks before a unit flies where its fuel does not bring it back");
+    if (is_page()) {
+        if (switch_row(c_move_gestures_label, settings.move_gestures == Move_gestures::on)) {
+            settings.move_gestures = (settings.move_gestures == Move_gestures::on) ? Move_gestures::off : Move_gestures::on;
+            store(settings);
+        }
+        explanation("A drag on the side of the screen moves the selected unit");
+    }
 }
 
 void Settings_window::sound_imgui()
