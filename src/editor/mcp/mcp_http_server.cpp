@@ -301,8 +301,8 @@ auto Mcp_http_server::process_and_close_socket(const socket_t sock) -> bool
         m_connection_ended.notify_all();
     }
 
-    static_cast<void>(httplib::detail::shutdown_socket(sock));
-    static_cast<void>(httplib::detail::close_socket(sock));
+    // A refused request leaves its body unread, and a close with unread data resets the connection: the reply would be lost.
+    httplib::detail::drain_and_close_socket(sock);
     return result;
 }
 
