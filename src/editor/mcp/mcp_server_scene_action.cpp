@@ -2212,6 +2212,25 @@ auto Mcp_server::action_cancel_transform_drag(const json& args) -> std::string
     return make_json_content(json{{"cancelled", cancelled}, {"drag", cancelled ? (scripted ? "drag_selection" : "pointer") : "none"}}).dump();
 }
 
+namespace {
+
+// False when the argument is not given, and when it is no array of 3 numbers, which sets out_error.
+[[nodiscard]] auto read_vec3_argument(const json& args, const char* const key, glm::vec3& out_value, std::string& out_error) -> bool
+{
+    if (!args.contains(key)) {
+        return false;
+    }
+    const json& value = args.at(key);
+    if (!value.is_array() || (value.size() != 3) || !value[0].is_number() || !value[1].is_number() || !value[2].is_number()) {
+        out_error = std::string{key} + " must be an array of 3 numbers";
+        return false;
+    }
+    out_value = glm::vec3{value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
+    return true;
+}
+
+} // anonymous namespace
+
 auto Mcp_server::action_physics_drag(const json& args) -> std::string
 {
     Physics_tool* physics_tool = m_context.physics_tool;
@@ -2259,8 +2278,24 @@ auto Mcp_server::action_physics_drag(const json& args) -> std::string
             physics_tool->release_target();
             return make_json_content({{"released", true}, {"state", state}}).dump();
         }
+        if (action == "move") {
+            // Retarget the held drag, applied now.
+            if (!physics_tool->is_scripted_drag_active()) {
+                return make_error_content("No held physics_drag drag to move (start one with release=false)");
+            }
+            if (m_physics_drag_steps.has_value()) {
+                return make_error_content("A physics_drag drag is still stepping; move after it returns");
+            }
+            std::string goal_error;
+            glm::vec3   goal{0.0f};
+            if (!read_vec3_argument(args, "target", goal, goal_error)) {
+                return make_error_content(goal_error.empty() ? "A 'move' gives the goal as target" : goal_error);
+            }
+            physics_tool->step_scripted_drag(goal);
+            return make_json_content({{"moved", true}, {"state", state_json()}}).dump();
+        }
         if (action != "drag") {
-            return make_error_content("Invalid action '" + action + "' (expected 'drag' or 'release')");
+            return make_error_content("Invalid action '" + action + "' (expected 'drag', 'move' or 'release')");
         }
         if (m_physics_drag_steps.has_value() || physics_tool->is_scripted_drag_active()) {
             return make_error_content("A physics_drag drag is already in progress (held drags end with action 'release')");
@@ -2297,17 +2332,8 @@ auto Mcp_server::action_physics_drag(const json& args) -> std::string
         }
 
         std::string parse_error;
-        auto read_vec3 = [&args, &parse_error](const char* key, glm::vec3& out_value) -> bool {
-            if (!args.contains(key)) {
-                return false;
-            }
-            const json& value = args.at(key);
-            if (!value.is_array() || (value.size() != 3) || !value[0].is_number() || !value[1].is_number() || !value[2].is_number()) {
-                parse_error = std::string{key} + " must be an array of 3 numbers";
-                return false;
-            }
-            out_value = glm::vec3{value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
-            return true;
+        const auto read_vec3 = [&args, &parse_error](const char* key, glm::vec3& out_value) -> bool {
+            return read_vec3_argument(args, key, out_value, parse_error);
         };
 
         glm::vec3 grab_point{0.0f};

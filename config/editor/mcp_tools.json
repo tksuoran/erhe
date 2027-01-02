@@ -1759,11 +1759,11 @@
     "name": "get_connector_snap"
   },
   {
-    "description": "Drag a dynamic rigid body through the Physics tool's drag path - the same drag start, per-frame drag goal and release a right-mouse drag takes - spread over real editor frames. The grab point (default: the body's center of mass) is grabbed like a right-drag press; its goal moves linearly from the grab point to `target` (or grab point + `translation`) over `frames` frames (one step per frame; the call returns after the last step), and with release=true the drag ends like a button release (the body keeps its velocity). A body held by a live joint is pulled at its center of mass by a force-bounded spring toward a goal projected onto the positions the joint lets it reach, without the tool's damping / friction / gravity overrides; other bodies get the tool's rigid grab at the grab point with its overrides. With release=false the drag stays held after the last step (query the scene mid-drag); end it with action='release'. Keep frames small enough for the steps to finish inside the MCP request timeout (5 s); an expired call leaves the drag held.",
+    "description": "Drag a dynamic rigid body through the Physics tool's drag path - the same drag start, per-frame drag goal and release a right-mouse drag takes - spread over real editor frames. The grab point (default: the body's center of mass) is grabbed like a right-drag press; its goal moves linearly from the grab point to `target` (or grab point + `translation`) over `frames` frames (one step per frame; the call returns after the last step), and with release=true the drag ends like a button release (the body keeps its velocity). A body held by a live joint is pulled at its center of mass by a force-bounded spring toward a goal projected onto the positions the joint lets it reach, without the tool's damping / friction / gravity overrides; other bodies get the tool's rigid grab at the grab point with its overrides. With release=false the drag stays held after the last step (query the scene mid-drag); move it on with action='move', which spans no frames and runs inside batch, and end it with action='release'. Keep frames small enough for the steps to finish inside the MCP request timeout (5 s); an expired call leaves the drag held.",
     "inputSchema": {
       "properties": {
         "action": {
-          "description": "'drag' (default) starts a drag; 'release' ends a held drag (release=false)",
+          "description": "'drag' (default) starts a drag; 'move' gives a held drag (release=false) the goal 'target', applied at once; 'release' ends a held drag",
           "type": "string"
         },
         "frames": {

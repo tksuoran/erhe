@@ -382,6 +382,10 @@ Tests: `test/test_scene_queries.cpp`, run on both simulating backends.
   motion mode. Use `teleport()` to snap a body to a newly authored pose (joint create/flip, editor
   move) so the simulation does not react with a corrective impulse or kinematic velocity injection.
 - Rigid body ownership is managed externally; the world does not own bodies.
+- Joints in a hit (Jolt): a hit can pull a joint apart for a few steps. Jolt collects the active joints at the start
+  of a step, so the joints of a sleeping body that a hit wakes are not solved in that step: the body moves freely for
+  one step (11.5 mm at 2.8 m/s). A hit whose direction is close to the joint's own leaves a smaller error, since contacts
+  and joints share the solver's iterations. The position solver closes both within about 6 steps.
 - Activation on entry to the world: a body at rest is added asleep, so opening a scene does not set
   its contents in motion; a body that already holds a non-zero linear or angular velocity is moving
   and is added active. Both cases are decided in `IWorld::add_rigid_body()` from the body's own
