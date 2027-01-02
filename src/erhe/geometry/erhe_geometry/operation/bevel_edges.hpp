@@ -41,6 +41,15 @@ enum class Bevel_between : unsigned int
     planar     = 1  // vertices on the edges between: every face stays in its plane
 };
 
+// The corner normals of the new facets (doc/erhe/geometry.md "Bevel shading"). Smooth reads the corner normals of the
+// source and does nothing without them (store_shown_frames()).
+enum class Bevel_shading : unsigned int
+{
+    carried = 0, // those of the source corners they come from
+    smooth  = 1, // the normals of the profile; no crease to the faces beside, which keep theirs, or in the corners
+    flat    = 2  // each facet its own
+};
+
 class Bevel_edges_options
 {
 public:
@@ -51,6 +60,7 @@ public:
     float             profile    {0.5f}; // clamped to 0 .. 1: 0 the straight chamfer, 0.5 the quarter circle, 1 the square corner
     Bevel_overlap     overlap    {Bevel_overlap::allow};
     Bevel_between     between    {Bevel_between::one_vertex};
+    Bevel_shading     shading    {Bevel_shading::carried};
 };
 
 // What sets Bevel_edges_result::amount_limit.

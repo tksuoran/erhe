@@ -6,6 +6,7 @@ add_executable(${_target}
     test_bevel_edges.cpp
     test_bevel_plates.cpp
     test_bevel_review.cpp
+    test_bevel_shading.cpp
     test_bridge_loops.cpp
     test_capsule.cpp
     test_catmull_clark_crease.cpp

@@ -405,7 +405,7 @@ command ends with a flush (section 3).
   its limit, and the reply has `thickness_used`, `thickness_limit`, `limited`
   and the cause.
 - `bevel_mesh_edges` - `amount`, `offset_type` (`offset` | `width`),
-  `loop_slide`: the numeric bevel of `doc/editor/mesh_modeling.md` on the
+  `loop_slide`, `shading` (`smooth` | `flat`): the numeric bevel of `doc/editor/mesh_modeling.md` on the
   live edge (vertex) selection (topology, placement, one undo entry); the
   amount stops at its limit, and the reply has `amount_used`, `amount_limit`,
   `limited` and the cause.

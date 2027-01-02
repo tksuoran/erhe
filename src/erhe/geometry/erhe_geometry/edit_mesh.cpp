@@ -626,6 +626,9 @@ auto Edit_mesh::split_edge(const GEO::index_t edge, const float t) -> GEO::index
             const float weight_i = (u == a) ? (1.0f - t) : t;
             accumulate_sources(new_corner.sources, corners[i].sources, weight_i);
             accumulate_sources(new_corner.sources, corners[j].sources, 1.0f - weight_i);
+            if ((GEO::length2(corners[i].normal) > 0.0f) && (GEO::length2(corners[j].normal) > 0.0f)) {
+                new_corner.normal = GEO::normalize((weight_i * corners[i].normal) + ((1.0f - weight_i) * corners[j].normal));
+            }
             corners.insert(corners.begin() + static_cast<std::ptrdiff_t>(i + 1), std::move(new_corner));
             break;
         }

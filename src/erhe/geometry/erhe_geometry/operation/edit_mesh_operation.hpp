@@ -38,6 +38,10 @@ protected:
     // anything renumbers them: a facet attribute written here stays with its facet.
     virtual void write_emitted_facets() {}
 
+    // Called by emit() when the destination corners have their interpolated attributes and the vertices their positions,
+    // before anything renumbers them: a normal written here stays with its corner.
+    virtual void write_emitted_normals() {}
+
     // After emit(): the destination vertex of a live scratch vertex
     // (GEO::NO_INDEX for a deleted one).
     [[nodiscard]] auto get_emitted_vertex(GEO::index_t scratch_vertex) const -> GEO::index_t;

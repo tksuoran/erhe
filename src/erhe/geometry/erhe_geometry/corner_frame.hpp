@@ -56,6 +56,13 @@ void get_corners_of_edge  (const Geometry& geometry, GEO::index_t edge,   std::v
 auto               materialize_corner_frame(Geometry& geometry, GEO::index_t corner, Normal_style normal_style) -> Corner_frame;
 void               write_corner_frame      (Mesh_attributes& attributes, GEO::index_t corner, const Corner_frame& frame);
 
+// Gives a corner a normal; a tangent and a bitangent it stores are made square to it.
+void replace_corner_normal(const GEO::Mesh& mesh, Mesh_attributes& attributes, GEO::index_t facet, GEO::index_t corner, const GEO::vec3f& normal);
+
+// Every corner stores the normal, and the tangent and bitangent if any, that it shows under the style: the geometry then
+// looks the same under Normal_style::corner_normals.
+void store_shown_frames(Geometry& geometry, Normal_style normal_style);
+
 [[nodiscard]] auto get_shortest_arc(const GEO::vec3f& from, const GEO::vec3f& to) -> glm::dquat;
 
 // A zero normal leaves the frame as it is.

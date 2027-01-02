@@ -37,6 +37,7 @@
 #include "erhe_graphics/device.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/operation/bevel_edges.hpp"
 #include "erhe_geometry/operation/inset_faces.hpp"
 #include "erhe_geometry/operation/subdivide_edges.hpp"
@@ -695,6 +696,7 @@ auto c_str(const Bevel_action action) -> const char*
         case Bevel_action::start:             return "start";
         case Bevel_action::cycle_offset_type: return "cycle_offset_type";
         case Bevel_action::toggle_loop_slide: return "toggle_loop_slide";
+        case Bevel_action::toggle_shading:    return "toggle_shading";
         case Bevel_action::segments_wheel:    return "segments_wheel";
         case Bevel_action::more_segments:     return "more_segments";
         case Bevel_action::fewer_segments:    return "fewer_segments";
@@ -836,6 +838,7 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     , m_bevel_command                       {commands, context, "Mesh_component_selection.bevel",                   Bevel_action::start}
     , m_bevel_cycle_offset_type_command     {commands, context, "Mesh_component_selection.bevel_cycle_offset_type", Bevel_action::cycle_offset_type}
     , m_bevel_toggle_loop_slide_command     {commands, context, "Mesh_component_selection.bevel_toggle_loop_slide", Bevel_action::toggle_loop_slide}
+    , m_bevel_toggle_shading_command        {commands, context, "Mesh_component_selection.bevel_toggle_shading",    Bevel_action::toggle_shading}
     , m_bevel_segments_wheel_command        {commands, context, "Mesh_component_selection.bevel_segments_wheel",    Bevel_action::segments_wheel}
     , m_bevel_more_segments_command         {commands, context, "Mesh_component_selection.bevel_more_segments",     Bevel_action::more_segments}
     , m_bevel_fewer_segments_command        {commands, context, "Mesh_component_selection.bevel_fewer_segments",    Bevel_action::fewer_segments}
@@ -909,7 +912,7 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     commands.bind_command_to_key(&m_shrink_selection_command, erhe::window::Key_minus,       erhe::commands::Button_trigger::Button_pressed, erhe::window::Key_modifier_bit_ctrl);
 
     // Bevel (doc/editor/mesh_modeling.md): Ctrl+B starts it in vertex, edge
-    // or face mode; while it runs W cycles the offset type, L toggles loop slide, S
+    // or face mode; while it runs W cycles the offset type, L toggles loop slide, H smooth and flat, S
     // hands the wheel to the segment count, PageUp / PageDown change the
     // segment count and ] / [ the profile; Shift+wheel changes the profile.
     // The exact masks dispatch them before the mask-less bindings of the same
@@ -922,6 +925,7 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
             {&m_bevel_command,                   {erhe::window::Key_b,             erhe::window::Key_modifier_bit_ctrl}},
             {&m_bevel_cycle_offset_type_command, {erhe::window::Key_w,             0u}},
             {&m_bevel_toggle_loop_slide_command, {erhe::window::Key_l,             0u}},
+            {&m_bevel_toggle_shading_command,    {erhe::window::Key_h,             0u}},
             {&m_bevel_segments_wheel_command,    {erhe::window::Key_s,             0u}},
             {&m_bevel_more_segments_command,     {erhe::window::Key_page_up,       0u}},
             {&m_bevel_fewer_segments_command,    {erhe::window::Key_page_down,     0u}},
@@ -3941,6 +3945,47 @@ constexpr float c_bevel_profile_step = 0.05f;
     return after;
 }
 
+// What a bevel with a shading starts from: the Geometry, and the normal style of the result.
+class Bevel_source
+{
+public:
+    std::shared_ptr<const erhe::geometry::Geometry> geometry;
+    erhe::geometry::Normal_style                    normal_style{erhe::geometry::Normal_style::corner_normals};
+};
+
+// Smooth strips beside flat faces need corner normals: a mesh that shows other ones is copied, with what it shows on its
+// corners. Flat facets need no copy where every facet shows its own normal.
+[[nodiscard]] auto make_bevel_source(
+    const std::shared_ptr<erhe::geometry::Geometry>& before,
+    const erhe::geometry::Normal_style               normal_style,
+    const erhe::geometry::operation::Bevel_shading   shading
+) -> Bevel_source
+{
+    using erhe::geometry::Normal_style;
+    using erhe::geometry::operation::Bevel_shading;
+    const erhe::geometry::Mesh_attributes& attributes = before->get_attributes();
+    const auto has_corner_normals = [&before, &attributes]() -> bool {
+        for (const GEO::index_t corner : before->get_mesh().facet_corners) {
+            if (!attributes.corner_normal.has(corner)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const bool is_kept =
+        (normal_style == Normal_style::none)     ||
+        (shading      == Bevel_shading::carried) ||
+        ((shading == Bevel_shading::flat) && (normal_style == Normal_style::polygon_normals)) ||
+        ((normal_style == Normal_style::corner_normals) && has_corner_normals());
+    if (is_kept) {
+        return Bevel_source{.geometry = before, .normal_style = normal_style};
+    }
+    const std::shared_ptr<erhe::geometry::Geometry> copy = std::make_shared<erhe::geometry::Geometry>(before->get_name());
+    copy->copy_with_transform(*before, GEO::create_scaling_matrix(1.0f));
+    erhe::geometry::store_shown_frames(*copy, normal_style);
+    return Bevel_source{.geometry = copy, .normal_style = Normal_style::corner_normals};
+}
+
 [[nodiscard]] auto bevel_vec3(const GEO::vec3f& v) -> glm::vec3
 {
     return glm::vec3{v.x, v.y, v.z};
@@ -3955,7 +4000,22 @@ constexpr float c_bevel_profile_step = 0.05f;
     }
 }
 
+[[nodiscard]] auto c_str(const erhe::geometry::operation::Bevel_shading shading) -> const char*
+{
+    switch (shading) {
+        case erhe::geometry::operation::Bevel_shading::carried: return "carried";
+        case erhe::geometry::operation::Bevel_shading::smooth:  return "smooth";
+        case erhe::geometry::operation::Bevel_shading::flat:    return "flat";
+        default:                                                return "?";
+    }
+}
+
 } // anonymous namespace
+
+auto make_bevel_options() -> erhe::geometry::operation::Bevel_edges_options
+{
+    return {.shading = erhe::geometry::operation::Bevel_shading::smooth};
+}
 
 auto Mesh_component_selection_tool::find_bevel_target(
     Mesh_component_target&                           out_target,
@@ -4039,7 +4099,8 @@ auto Mesh_component_selection_tool::perform_bevel(
 
     erhe::geometry::operation::Bevel_edges_result           bevel_result;
     erhe::geometry::operation::Geometry_component_selection selected;
-    const std::shared_ptr<erhe::geometry::Geometry> after_geometry = build_bevel_geometry(*before_geometry, edges, options, bevel_result, selected, error);
+    const Bevel_source bevel_source = make_bevel_source(before_geometry, before_mesh_primitive.primitive->render_shape->get_normal_style(), options.shading);
+    const std::shared_ptr<erhe::geometry::Geometry> after_geometry = build_bevel_geometry(*bevel_source.geometry, edges, options, bevel_result, selected, error);
     if (!after_geometry) {
         return false;
     }
@@ -4066,7 +4127,7 @@ auto Mesh_component_selection_tool::perform_bevel(
     const erhe::primitive::Build_info           build_info      = make_geometry_edit_build_info(m_context, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> after_primitive = std::make_shared<erhe::primitive::Primitive>(after_geometry);
     after_primitive->lod_settings = before_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
-    const bool renderable_ok = after_primitive->make_renderable_mesh(build_info, before_mesh_primitive.primitive->render_shape->get_normal_style());
+    const bool renderable_ok = after_primitive->make_renderable_mesh(build_info, bevel_source.normal_style);
     const bool raytrace_ok   = after_primitive->make_raytrace();
     if (!renderable_ok || !raytrace_ok) {
         error = "bevel: building the result primitive failed";
@@ -4113,13 +4174,13 @@ auto Mesh_component_selection_tool::perform_bevel(
         .edge_length = bevel_result.limit_edge_length,
         .facet       = bevel_result.limit_facet
     };
-    out_step.stop_at_limit = [before_geometry, edges, options](const float limit, const float) -> float {
+    out_step.stop_at_limit = [source_geometry = bevel_source.geometry, edges, options](const float limit, const float) -> float {
         erhe::geometry::operation::Bevel_edges_options over = options;
         over.amount  = (2.0f * limit) + 1.0f;
         over.overlap = erhe::geometry::operation::Bevel_overlap::clamp;
-        erhe::geometry::Geometry                      unused{before_geometry->get_name()};
+        erhe::geometry::Geometry                      unused{source_geometry->get_name()};
         erhe::geometry::operation::Bevel_edges_result report;
-        erhe::geometry::operation::bevel_edges(*before_geometry, unused, edges, over, &report);
+        erhe::geometry::operation::bevel_edges(*source_geometry, unused, edges, over, &report);
         return report.amount_used;
     };
     // The directions are exact for any segments and profile (every new
@@ -4128,7 +4189,7 @@ auto Mesh_component_selection_tool::perform_bevel(
     // final amount and the clamp, so the committed result (corner attributes
     // included) equals the numeric form's.
     const std::string mesh_name = mesh->get_name();
-    out_step.rebuild = [before_geometry, edges, options, mesh_name](const Scalar_input& input) -> Scalar_rebuild {
+    out_step.rebuild = [source_geometry = bevel_source.geometry, edges, options, mesh_name](const Scalar_input& input) -> Scalar_rebuild {
         erhe::geometry::operation::Bevel_edges_options final_options = options;
         final_options.amount  = input.factor;
         final_options.overlap = erhe::geometry::operation::Bevel_overlap::clamp;
@@ -4136,7 +4197,7 @@ auto Mesh_component_selection_tool::perform_bevel(
         erhe::geometry::operation::Geometry_component_selection rebuild_selection;
         std::string                                             rebuild_error;
         Scalar_rebuild                                          made;
-        made.geometry = build_bevel_geometry(*before_geometry, edges, final_options, result, rebuild_selection, rebuild_error);
+        made.geometry = build_bevel_geometry(*source_geometry, edges, final_options, result, rebuild_selection, rebuild_error);
         if (!made.geometry) {
             log_selection->warn("Bevel on '{}': {}", mesh_name, rebuild_error);
             return made;
@@ -4149,8 +4210,8 @@ auto Mesh_component_selection_tool::perform_bevel(
         return made;
     };
     log_selection->info(
-        "Bevel: '{}' {} edges (amount {}, {}, loop slide {}, segments {}, profile {}) -> {} vertices, {} facets, {} edge facets, {} vertex facets",
-        mesh->get_name(), edges.size(), options.amount, c_str(options.offset_type), options.loop_slide ? "on" : "off", options.segments, options.profile,
+        "Bevel: '{}' {} edges (amount {}, {}, loop slide {}, segments {}, profile {}, {}) -> {} vertices, {} facets, {} edge facets, {} vertex facets",
+        mesh->get_name(), edges.size(), options.amount, c_str(options.offset_type), options.loop_slide ? "on" : "off", options.segments, options.profile, c_str(options.shading),
         after_geometry->get_mesh().vertices.nb(), after_geometry->get_mesh().facets.nb(), out_result.edge_facets, out_result.vertex_facets
     );
     return true;
@@ -4233,7 +4294,7 @@ auto Mesh_component_selection_tool::begin_bevel() -> bool
         return true; // the key was for the bevel: consumed
     }
     state.active         = true;
-    state.options        = erhe::geometry::operation::Bevel_edges_options{};
+    state.options        = make_bevel_options();
     state.view           = viewport_scene_view;
     m_bevel = std::move(state);
     if (!start_bevel_step()) {
@@ -4270,6 +4331,12 @@ auto Mesh_component_selection_tool::run_bevel_action(const Bevel_action action) 
             options.loop_slide = !options.loop_slide;
             break;
         }
+        case Bevel_action::toggle_shading: {
+            options.shading = (options.shading == erhe::geometry::operation::Bevel_shading::smooth)
+                ? erhe::geometry::operation::Bevel_shading::flat
+                : erhe::geometry::operation::Bevel_shading::smooth;
+            break;
+        }
         case Bevel_action::segments_wheel: {
             m_bevel.segments_wheel = true;
             log_selection->info("Bevel: the wheel changes the segment count ({})", options.segments);
@@ -4290,7 +4357,7 @@ auto Mesh_component_selection_tool::run_bevel_action(const Bevel_action action) 
             return false;
         }
     }
-    log_selection->info("Bevel: {} (offset type {}, loop slide {})", c_str(action), c_str(options.offset_type), options.loop_slide ? "on" : "off");
+    log_selection->info("Bevel: {} (offset type {}, loop slide {}, {})", c_str(action), c_str(options.offset_type), options.loop_slide ? "on" : "off", c_str(options.shading));
     // The option changes the directions: the step is re-run from the before
     // primitive.
     if (!start_bevel_step()) {

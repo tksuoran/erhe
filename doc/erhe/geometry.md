@@ -1035,6 +1035,7 @@ and "Bevel limit" below continue this section.
 - **Edge sharpness.** The sharpness of a beveled edge goes with the edge. The new edges carry none, except that an unbeveled
   edge which a boundary vertex lies on (a ring edge, shortened by the bevel) keeps its sharpness on the shortened edge. Edges
   away from the bevel keep theirs.
+- **Normals.** "Bevel shading" below.
 - **The report.** `Bevel_edges_result` holds destination indices, ascending: `boundary_vertices` (the new vertices: boundary
   vertices, profile samples and the middle of a divided vertex facet), `edge_facets` (segments per beveled edge) and
   `vertex_facets` (with the patch facets), and `beveled_edges`, the count of beveled edges. `boundary_directions[i]` is the
@@ -1043,6 +1044,26 @@ and "Bevel limit" below continue this section.
   segments and profile, at fixed topology: a caller drives the amount by moving the vertices along them without running the
   operation again. With a `Component_remap` the destination selection is the edge facets with their edges and vertices; the
   source selection is not carried.
+
+### Bevel shading
+
+`Bevel_edges_options::shading` says which corner normals the new facets (edge facets and vertex facets) get.
+The facets beside them keep the normals that interpolation gives them under every shading.
+
+- **`carried`** (the default, and the Bevel Edges node): what interpolation gives the corners. A strip blends from one face
+  to the other by the index of the sample; a vertex facet has one normal.
+- **`smooth`**: the two rims of a strip have the normals of the faces there. Sample (x, y) between them has the direction of
+  x^(r - 1) times the right face's normal plus y^(r - 1) times the left one's, r the exponent of the profile: for a right
+  angle the normal of the curve, for profile 0 one normal between the rims, for profile 1 those of the two faces. A corner of
+  a vertex facet has the mean of the strips' normals at its vertex, and where no strip ends that of the faces. So no crease is
+  inside the bevel or beside it, and the end of a strip in a face stays one. It reads `corner_normal`: without one
+  on the source corners nothing changes. `store_shown_frames()` stores on every corner the normal (tangent, bitangent) that a
+  mesh shows under another `Normal_style`.
+- **`flat`**: each new facet has its own normal, as `facet_normal` and on the corners that have one. At amount 0 the new
+  facets have no area: they store a zero `facet_normal`, which follows a live move (`Frame_carry`), and no corner normals.
+
+Stored tangents are made square to a normal that is replaced (`replace_corner_normal()`). Inside the operation a normal
+is part of its scratch corner (`Edit_corner::normal`), so it stays with the corner through the weld at the limit.
 
 ## Flat faces
 

@@ -620,7 +620,7 @@ private:
 
     // Bevel options edited in the "Components" section (the MCP tool takes its
     // own arguments).
-    erhe::geometry::operation::Bevel_edges_options       m_bevel_options{.amount = 0.1f};
+    erhe::geometry::operation::Bevel_edges_options       m_bevel_options{.amount = 0.1f, .shading = erhe::geometry::operation::Bevel_shading::smooth};
 
     // Bridge edge loops options edited in the "Components" section and read by
     // Geometry.Bridge.Loops (the MCP tool takes its own arguments).

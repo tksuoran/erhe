@@ -300,13 +300,21 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   option does, and the value obeys the limit of the new step at once (the
   width of a right angle has 1.41 times the room of its offset).
 - **Options.** The mode starts from the library defaults (offset type
-  `offset`, loop slide on, one segment, profile 0.5). W cycles the offset
-  type (offset, width), L toggles loop slide, PageUp / PageDown change the
+  `offset`, loop slide on, one segment, profile 0.5) and smooth shading
+  (`make_bevel_options()`). W cycles the offset
+  type (offset, width), L toggles loop slide, H changes between smooth and flat, PageUp / PageDown change the
   segment count (1 .. 32), ] / [ the profile by 0.05 (0 .. 1). S hands the
   mouse wheel to the segment count for the rest of the mode (before it the
   wheel zooms the camera); Shift+wheel changes the profile. Each change
   cancels the running edit and re-runs the topology step, keeping the
   amount.
+- **Shading** (`doc/erhe/geometry.md` "Bevel shading"). Smooth gives the new
+  faces the normals of the round profile: no hard edge in the bevel, its
+  corners or beside it, and the faces around keep their look. Flat gives
+  each new face its own normal. Smooth strips need corner normals, so
+  a mesh that shows other ones (a flat shaded cube has one per face) gets on its
+  corners what it shows, in the same undo entry
+  (`make_bevel_source()`). The angle of Reset By Angle plays no part.
 - **Confirm / cancel.** Enter or a left click commits one
   `Fork_geometry_operation` "Bevel": the step's rebuild re-runs the bevel
   from the before geometry with the final amount and `Bevel_overlap::clamp`,
@@ -322,6 +330,7 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
 | `Mesh_component_selection.bevel` | Ctrl+B | Start the bevel mode |
 | `Mesh_component_selection.bevel_cycle_offset_type` | W | Cycle the offset type |
 | `Mesh_component_selection.bevel_toggle_loop_slide` | L | Toggle loop slide |
+| `Mesh_component_selection.bevel_toggle_shading` | H | Smooth or flat shading |
 | `Mesh_component_selection.bevel_segments_wheel` | S | The wheel changes the segment count |
 | `Mesh_component_selection.bevel_more_segments` / `bevel_fewer_segments` | PageUp / PageDown | One segment more / fewer |
 | `Mesh_component_selection.bevel_more_profile` / `bevel_less_profile` | ] / [ | Profile + / - 0.05 |
@@ -329,7 +338,7 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
 | `Mesh_component_selection.modal_confirm` / `modal_confirm_click` | Enter, left press | Commit |
 | `Mesh_component_selection.modal_cancel` / `modal_cancel_click` | Escape, right press | Cancel |
 
-W, L, S, PageUp, PageDown, ] and [ carry the exact modifier mask 0 and
+W, L, H, S, PageUp, PageDown, ] and [ carry the exact modifier mask 0 and
 consume their key only while the mode runs, falling through otherwise (W and
 S to the fly camera, PageUp / PageDown to the loop cut and the fly camera, L
 to select linked; the bevel's L is declared first, so it sees the key before

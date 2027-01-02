@@ -2912,7 +2912,7 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     // The numeric bevel (doc/plans/mesh_modeling.md D6, section 4.9 M13a, M13b;
     // doc/editor/mesh_modeling.md): topology, placement and commit in one
     // call, one undo entry. Explicit-state rule (doc/agents/mcp_api_guidelines.md):
-    // the option defaults are the library defaults, never the Operations
+    // the option defaults are those of make_bevel_options(), never the Operations
     // window's widgets.
     Mesh_component_selection*      selection = m_context.mesh_component_selection;
     Mesh_component_selection_tool* tool      = m_context.mesh_component_selection_tool;
@@ -2923,7 +2923,7 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     if (!is_topology_edit_mode(mode)) {
         return make_error_content("bevel_mesh_edges needs vertex, edge or face mode (set_mesh_component_mode)");
     }
-    erhe::geometry::operation::Bevel_edges_options options{};
+    erhe::geometry::operation::Bevel_edges_options options = make_bevel_options();
     options.amount     = args.value("amount",     options.amount);
     options.loop_slide = args.value("loop_slide", options.loop_slide);
     options.segments   = get_integer(args, "segments",   options.segments);
@@ -2942,6 +2942,14 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     } else {
         return make_error_content("bevel_mesh_edges: offset_type must be 'offset' or 'width'");
     }
+    const std::string shading = args.value("shading", std::string{"smooth"});
+    if (shading == "smooth") {
+        options.shading = erhe::geometry::operation::Bevel_shading::smooth;
+    } else if (shading == "flat") {
+        options.shading = erhe::geometry::operation::Bevel_shading::flat;
+    } else {
+        return make_error_content("bevel_mesh_edges: shading must be 'smooth' or 'flat'");
+    }
 
     Bevel_result result{};
     std::string  error;
@@ -2951,6 +2959,7 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     json out = mesh_component_selection_json(*selection);
     out["amount"]            = options.amount;
     out["offset_type"]       = offset_type;
+    out["shading"]           = shading;
     out["loop_slide"]        = options.loop_slide;
     out["segments"]          = options.segments;
     out["profile"]           = options.profile;

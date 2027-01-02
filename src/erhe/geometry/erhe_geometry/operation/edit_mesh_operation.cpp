@@ -1,5 +1,6 @@
 #include "erhe_geometry/operation/edit_mesh_operation.hpp"
 #include "erhe_geometry/operation/operation_timing.hpp"
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 
@@ -84,6 +85,21 @@ void Edit_mesh_operation::emit()
             set_pointf(destination_mesh.vertices, dst_vertex, m_edit_mesh.get_position(vertex));
         }
     }
+
+    GEO::index_t normal_facet = 0;
+    for (GEO::index_t facet = 0; facet < facet_slot_count; ++facet) {
+        if (!m_edit_mesh.is_facet_alive(facet)) {
+            continue;
+        }
+        const std::vector<Edit_corner>& corners = m_edit_mesh.get_facet(facet).corners;
+        for (GEO::index_t local_corner = 0; local_corner < corners.size(); ++local_corner) {
+            if (GEO::length2(corners[local_corner].normal) > 0.0f) {
+                replace_corner_normal(destination_mesh, destination.get_attributes(), normal_facet, destination_mesh.facets.corner(normal_facet, local_corner), corners[local_corner].normal);
+            }
+        }
+        ++normal_facet;
+    }
+    write_emitted_normals();
 
     {
         Scoped_phase_timer phase_timer{"sanitize"};

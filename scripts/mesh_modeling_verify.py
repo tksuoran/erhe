@@ -100,7 +100,8 @@ no closed mesh, numeric and dragged; transform_selection is refused during the
 inset mode; an extrude released where it started on a turned node far from the
 origin queues nothing; the extrude along normals is refused on a node of scale
 0; the release of a band of a ball sunk to its stop changes no shown normal;
-a stopped value is told as its limit is.
+a stopped value is told as its limit is; a smooth bevel has no crease and leaves
+the faces flat, a flat one has flat faces, in the drag as in its commit.
 The editor's stderr (where a crash stack goes) is written to
 logs/editor_stderr.txt of the working directory.
 
@@ -2144,6 +2145,155 @@ def run_bevel(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
+def angle_between(a, b):
+    """Degrees between two directions."""
+    lengths = math.sqrt(sum(c * c for c in a) * sum(c * c for c in b))
+    return math.degrees(math.acos(max(-1.0, min(1.0, sum(p * q for p, q in zip(a, b)) / lengths))))
+
+
+def shown_frames(e, node_name):
+    """(normal style, {facet: {vertex: normal}}) of node_name's first primitive."""
+    facets = list(range(geometry_counts(e, node_name)[2]))
+    reply = e.call("get_mesh_corner_frames", {"scene_name": e.scene, "node_name": node_name, "facets": facets})
+    normals = {}
+    for corner in reply["corners"]:
+        normals.setdefault(corner["facet"], {})[corner["vertex"]] = corner["normal"]
+    return reply["normal_style"], normals
+
+
+def shading_report(e, node_name, new_facets):
+    """Degrees: the largest turn of the normals inside one new facet, over an edge between two new ones, over an edge
+    from a new one to a face less than 60 degrees from it, and inside one of the faces that are not new."""
+    style, normals = shown_frames(e, node_name)
+    steps = {"style": style, "in_new": 0.0, "between_new": 0.0, "to_faces": 0.0, "in_faces": 0.0}
+    for facet, by_vertex in normals.items():
+        values = list(by_vertex.values())
+        key = "in_new" if facet in new_facets else "in_faces"
+        steps[key] = max([steps[key]] + [angle_between(values[0], value) for value in values[1:]])
+    facets = sorted(normals)
+    for i, first in enumerate(facets):
+        for second in facets[i + 1:]:
+            shared = [vertex for vertex in normals[first] if vertex in normals[second]]
+            count = (first in new_facets) + (second in new_facets)
+            if (len(shared) != 2) or (count == 0):
+                continue
+            step = max(angle_between(normals[first][vertex], normals[second][vertex]) for vertex in shared)
+            if count == 2:
+                steps["between_new"] = max(steps["between_new"], step)
+            elif step < 60.0:
+                steps["to_faces"] = max(steps["to_faces"], step)
+    return steps
+
+
+def run_bevel_shading(e):
+    """Smooth and flat bevels (doc/erhe/geometry.md "Bevel shading") of the flat shaded cube of the default scene and of a
+    box with corner normals: the numeric form, and H during the Ctrl+B drag, whose normals the commit keeps."""
+    check_bevel_shading(e, "cube", "polygon_normals")
+    check_bevel_shading(e, BOX, "corner_normals")
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": BOX, "translation": [0.0, 1.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
+    e.advance(2)
+
+
+def check_bevel_shading(e, cube, base_style):
+    place_in_front_of_camera(e, cube, 4.0 if cube == BOX else 1.0)
+    viewport = e.call("get_viewports")["viewports"][0]
+    e.call("set_mesh_component_mode", {"mode": "edge"})
+    expect(f"bevel shading: the normal style of {cube}", shown_frames(e, cube)[0], base_style)
+    first = e.call("get_mesh_attribute_values", {"scene_name": e.scene, "node_name": cube, "domain": "facet", "indices": [0]})["elements"][0]["vertices"]
+    corners = vertex_positions(e, cube, first[:2])
+    size = distance(corners[first[0]], corners[first[1]])
+
+    def select(edge_count):
+        e.call("clear_mesh_component_selection")
+        if edge_count == 1:
+            select_on(e, cube, edges=[first[:2]])
+        else:
+            e.call("select_all_mesh_components", {"scene_name": e.scene, "node_name": cube})
+
+    def expect_smooth(label, steps):
+        expect(f"{label}: corner normals", steps["style"], "corner_normals")
+        check_true(f"{label}: no crease, and the faces flat",
+                   (steps["between_new"] < 0.1) and (steps["to_faces"] < 0.1) and (steps["in_faces"] < 0.1) and (steps["in_new"] > 10.0), str(steps))
+
+    def expect_flat(label, steps):
+        check_true(f"{label}: every face flat", (steps["in_new"] < 0.1) and (steps["in_faces"] < 0.1) and (steps["to_faces"] > 5.0), str(steps))
+
+    for edge_count in (1, 12):
+        for shading in (None, "smooth", "flat"):
+            label = f"{cube}: bevel {edge_count} edges, shading {shading}"
+            select(edge_count)
+            args = {"amount": size * 0.2, "segments": 3}
+            if shading:
+                args["shading"] = shading
+            e.call("bevel_mesh_edges", args)
+            wait_idle(e)
+            steps = shading_report(e, cube, new_facets_of(e, cube, size * 0.5))
+            if shading == "flat":
+                expect_flat(label, steps)
+                expect(f"{label}: the style stays", steps["style"], base_style)
+            else:
+                expect_smooth(label, steps)
+            undo_and_check(e, label, cube, (8, 12, 6))
+            expect(f"{label}: undo gives the normal style back", shown_frames(e, cube)[0], base_style)
+    try:
+        select(1)
+        e.call("bevel_mesh_edges", {"amount": size * 0.2, "shading": "round"})
+        check_true("bevel: an unknown shading is refused", False, "no error")
+    except RuntimeError as error:
+        check_true("bevel: an unknown shading is refused", "shading must be" in str(error), str(error))
+
+    y = viewport["y"] + (viewport["height"] * 0.5)
+    for edge_count, end in ((1, "smooth"), (12, "smooth"), (1, "flat"), (12, "flat")):
+        label = f"{cube}: Ctrl+B on {edge_count} edges, {end}"
+        select(edge_count)
+        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": viewport["x"] + (viewport["width"] * 0.5), "y": y, "frame": 0}]})
+        e.advance(3)
+        before_undo = undo_count(e)
+        e.key("b", ["ctrl"])
+        for _ in range(2):
+            e.key("page_up", [])
+        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": place_on_scale(e, viewport, 0.3), "y": y, "frame": 0}]})
+        e.advance(3)
+        expect_smooth(f"{label}, drag", shading_report(e, cube, new_facets_of(e, cube, size * 0.5)))
+        e.key("h", [])
+        expect_flat(f"{label}, H", shading_report(e, cube, new_facets_of(e, cube, size * 0.5)))
+        if end == "smooth":
+            e.key("h", [])
+            expect_smooth(f"{label}, H, H", shading_report(e, cube, new_facets_of(e, cube, size * 0.5)))
+        shown = shown_frames(e, cube)[1]
+        e.key("enter", [])
+        wait_idle(e)
+        committed = shown_frames(e, cube)[1]
+        turn = max(angle_between(shown[facet][vertex], normal) for facet, by_vertex in committed.items() for vertex, normal in by_vertex.items())
+        check_true(f"{label}, Enter: the normals of the drag", turn < 0.01, f"turned by {turn} degrees")
+        expect(f"{label}, Enter: one undo entry", undo_count(e), before_undo + 1)
+        undo_and_check(e, label, cube, (8, 12, 6))
+        e.call("redo")
+        wait_idle(e)
+        check_true(f"{label}, redo: the same normals", shown_frames(e, cube)[1] == committed, "the normals differ")
+        undo_and_check(e, f"{label}, redo", cube, (8, 12, 6))
+    e.key("escape", [])
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": cube, "translation": [0.0, -420.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
+    e.advance(2)
+
+
+def new_facets_of(e, node_name, half):
+    """The facets of a bevelled cube about its origin that lie in none of its six planes."""
+    facet_count = geometry_counts(e, node_name)[2]
+    elements = e.call("get_mesh_attribute_values", {
+        "scene_name": e.scene, "node_name": node_name, "domain": "facet", "indices": list(range(facet_count))})["elements"]
+    places = vertex_positions(e, node_name, range(geometry_counts(e, node_name)[0]))
+    new_facets = set()
+    for element in elements:
+        on_plane = any(all(abs(places[vertex][axis] - (sign * half)) < (1e-4 * half) for vertex in element["vertices"])
+                       for axis in range(3) for sign in (-1.0, 1.0))
+        if not on_plane:
+            new_facets.add(element["index"])
+    return new_facets
+
+
 BEVEL_BOX = "mm_bevel_box"
 
 
@@ -4180,6 +4330,7 @@ SECTIONS = {
     "loop_cut":        run_loop_cut,
     "inset":           run_inset,
     "bevel":           run_bevel,
+    "bevel_shading":   run_bevel_shading,
     "split":           run_split_rip_separate,
     "knife":           run_knife,
     "fill_connect":    run_fill_connect,

@@ -1696,6 +1696,13 @@ void Operations::imgui()
             if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("0: straight chamfer, 0.5: quarter circle, 1: square corner (segments > 1)");
             }
+            bool is_smooth = (m_bevel_options.shading == erhe::geometry::operation::Bevel_shading::smooth);
+            if (ImGui::Checkbox("Smooth", &is_smooth)) {
+                m_bevel_options.shading = is_smooth ? erhe::geometry::operation::Bevel_shading::smooth : erhe::geometry::operation::Bevel_shading::flat;
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("On: the bevel looks round, without hard edges, and the faces beside it stay as they are. Off: every new face is flat");
+            }
             ImGui::PopID();
         }
         if (visible("Split")) {

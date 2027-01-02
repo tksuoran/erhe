@@ -3,6 +3,7 @@
 #include "erhe_geometry/operation/flat_edges.hpp"
 #include "erhe_geometry/operation/polygon_limit.hpp"
 #include "erhe_geometry/operation/geometry_operation.hpp"
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_geometry/selection_rule.hpp"
@@ -245,6 +246,12 @@ public:
     return GEO::vec3f{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)};
 }
 
+[[nodiscard]] auto normalize_or_zero(const GEO::vec3f& v) -> GEO::vec3f
+{
+    const float length = GEO::length(v);
+    return (length > 1e-20f) ? ((1.0f / length) * v) : GEO::vec3f{0.0f, 0.0f, 0.0f};
+}
+
 [[nodiscard]] auto to_dvec3(const GEO::vec3f& v) -> glm::dvec3
 {
     return glm::dvec3{v.x, v.y, v.z};
@@ -463,7 +470,8 @@ public:
 
         // Scratch facet -> destination facet: emit() writes the live facets in
         // handle order.
-        std::vector<GEO::index_t> facet_to_dst(m_edit_mesh.get_facet_slot_count(), GEO::NO_INDEX);
+        std::vector<GEO::index_t>& facet_to_dst = m_facet_to_dst;
+        facet_to_dst.assign(m_edit_mesh.get_facet_slot_count(), GEO::NO_INDEX);
         {
             GEO::index_t next = 0;
             for (GEO::index_t facet = 0; facet < m_edit_mesh.get_facet_slot_count(); ++facet) {
@@ -1719,6 +1727,9 @@ private:
         std::vector<Edit_source>    sources;
         std::vector<std::size_t>    interior;
         std::vector<Rebuilt_corner> rebuilt_corners;
+        const bool                  is_smooth = (m_options.shading == Bevel_shading::smooth);
+        m_face_normals .assign(m_boundary.size(), GEO::vec3f{0.0f, 0.0f, 0.0f});
+        m_strip_normals.assign(m_boundary.size(), GEO::vec3f{0.0f, 0.0f, 0.0f});
         for (const std::pair<const GEO::index_t, Facet_record>& entry : records) {
             const GEO::index_t  facet  = entry.first;
             const Facet_record& record = entry.second;
@@ -1732,6 +1743,9 @@ private:
                 const Boundary_vertex& boundary = m_boundary[rebuilt_corner.boundary];
                 sample_corner(records, facet, rebuilt_corner.corner, boundary, sources);
                 corners.push_back(Edit_corner{.vertex = boundary.scratch_vertex, .sources = sources});
+                if (is_smooth) {
+                    m_face_normals[rebuilt_corner.boundary] += get_source_normal(sources);
+                }
             }
             if (corners.size() == record.corners.size()) {
                 // Same corner count: the facet keeps its handle.
@@ -1789,6 +1803,8 @@ private:
         std::vector<std::size_t> profile_w;
         std::vector<Edit_source> sources_v;
         std::vector<Edit_source> sources_w;
+        std::vector<GEO::vec3f>  normals_v;
+        std::vector<GEO::vec3f>  normals_w;
         for (const Edge_facet_sides& sides : m_edge_facet_sides) {
             const Facet_record& record_r = records.at(sides.facet_r);
             const Facet_record& record_l = records.at(sides.facet_l);
@@ -1807,6 +1823,10 @@ private:
                 continue;
             }
             const std::size_t last = profile_v.size() - 1;
+            if (is_smooth) {
+                get_strip_normals(records, sides, sides.v, profile_v, normals_v);
+                get_strip_normals(records, sides, sides.w, profile_w, normals_w);
+            }
             // Sample k of the end at `vertex`: the right facet's corner there
             // blended toward the left facet's by k / last.
             const auto blend_sources = [&](const GEO::index_t vertex, const std::size_t k, std::vector<Edit_source>& out) {
@@ -1835,6 +1855,12 @@ private:
                 corners.push_back(Edit_corner{.vertex = m_boundary[profile_w[j + 1]].scratch_vertex, .sources = sources_w});
                 blend_sources(sides.w, j,     sources_w);
                 corners.push_back(Edit_corner{.vertex = m_boundary[profile_w[j]].scratch_vertex, .sources = sources_w});
+                if (is_smooth) {
+                    corners[0].normal = normals_v[j];
+                    corners[1].normal = normals_v[j + 1];
+                    corners[2].normal = normals_w[j + 1];
+                    corners[3].normal = normals_w[j];
+                }
                 const GEO::index_t facet = m_edit_mesh.create_facet_from_corners(corners, record_r.source_facet);
                 if (facet == GEO::NO_INDEX) {
                     log_operation->warn("bevel_edges: edge facet of edge ({}, {}) was not created", sides.v, sides.w);
@@ -1869,6 +1895,11 @@ private:
                 corners.clear();
                 for (const std::size_t boundary_index : boundary_indices) {
                     corners.push_back(Edit_corner{.vertex = m_boundary[boundary_index].scratch_vertex, .sources = sources});
+                    if (is_smooth) {
+                        // That of the strips at the vertex, so that no crease is between; without one that of the faces.
+                        const GEO::vec3f& strip = m_strip_normals[boundary_index];
+                        corners.back().normal = normalize_or_zero((GEO::length2(strip) > 0.0f) ? strip : m_face_normals[boundary_index]);
+                    }
                 }
                 const GEO::index_t facet = m_edit_mesh.create_facet_from_corners(corners, source_facet);
                 if (facet == GEO::NO_INDEX) {
@@ -2002,6 +2033,90 @@ private:
         m_edit_mesh.delete_elements(bevel_vertices, Delete_context::vertices);
     }
 
+    class Edge_facet_sides
+    {
+    public:
+        GEO::index_t v      {GEO::NO_INDEX};
+        GEO::index_t w      {GEO::NO_INDEX};
+        GEO::index_t facet_r{GEO::NO_INDEX};
+        GEO::index_t facet_l{GEO::NO_INDEX};
+    };
+
+    // The unit normal that interpolation gives a corner of these sources; zero without one.
+    [[nodiscard]] auto get_source_normal(const std::vector<Edit_source>& sources) const -> GEO::vec3f
+    {
+        const Attribute_present<GEO::vec3f>& normals = source.get_attributes().corner_normal;
+        GEO::vec3f sum{0.0f, 0.0f, 0.0f};
+        for (const Edit_source& entry : sources) {
+            sum += entry.first * normals.try_get(entry.second).value_or(GEO::vec3f{0.0f, 0.0f, 0.0f});
+        }
+        return normalize_or_zero(sum);
+    }
+
+    // The normals of the samples of a strip's profile at one end: at its ends those of the two faces there, between
+    // them those of the curve (doc/erhe/geometry.md "Bevel shading").
+    void get_strip_normals(
+        const std::map<GEO::index_t, Facet_record>& records,
+        const Edge_facet_sides&                     sides,
+        const GEO::index_t                          vertex,
+        const std::vector<std::size_t>&             profile,
+        std::vector<GEO::vec3f>&                    out_normals
+    )
+    {
+        const auto get_face_normal_at = [&](const GEO::index_t facet, const std::size_t boundary) -> GEO::vec3f {
+            const std::vector<Edit_corner>& face_corners = records.at(facet).corners;
+            std::size_t corner = 0;
+            while (((corner + 1) < face_corners.size()) && (face_corners[corner].vertex != vertex)) {
+                ++corner;
+            }
+            sample_corner(records, facet, corner, m_boundary[boundary], m_normal_sources);
+            return get_source_normal(m_normal_sources);
+        };
+        const GEO::vec3f right    = get_face_normal_at(sides.facet_r, profile.front());
+        const GEO::vec3f left     = get_face_normal_at(sides.facet_l, profile.back());
+        const bool       square   = (m_options.profile >= c_square_profile);
+        const float      exponent = square ? 0.0f : ((1.0f / (1.0f - m_options.profile)) - 1.0f);
+        const auto       weight   = [square, exponent](const float coordinate) -> float {
+            return square ? ((coordinate >= 1.0f) ? 1.0f : 0.0f) : std::pow(coordinate, exponent);
+        };
+        out_normals.assign(profile.size(), right);
+        out_normals.back() = left;
+        for (std::size_t k = 1; (k + 1) < profile.size(); ++k) {
+            const GEO::vec2f& sample = m_profile_samples[k];
+            out_normals[k] = normalize_or_zero((weight(sample.x) * right) + (weight(sample.y) * left));
+        }
+        for (std::size_t k = 0; k < profile.size(); ++k) {
+            m_strip_normals[profile[k]] += out_normals[k];
+        }
+    }
+
+    // Bevel_shading::flat. A facet without area yet, as all are at amount 0, stores a zero facet normal, which follows
+    // a live move (Frame_carry), and no corner normals.
+    void write_emitted_normals() override
+    {
+        if (m_options.shading != Bevel_shading::flat) {
+            return;
+        }
+        Mesh_attributes& attributes = destination.get_attributes();
+        const auto write_flat = [&](const GEO::index_t scratch_facet) {
+            const GEO::index_t facet  = m_facet_to_dst[scratch_facet];
+            const GEO::vec3f   normal = (m_amount_used > 0.0f) ? normalize_or_zero(mesh_facet_normalf(destination_mesh, facet)) : GEO::vec3f{0.0f, 0.0f, 0.0f};
+            attributes.facet_normal.set(facet, normal);
+            for (const GEO::index_t corner : destination_mesh.facets.corners(facet)) {
+                if (!attributes.corner_normal.has(corner)) {
+                    continue;
+                }
+                if (GEO::length2(normal) > 0.0f) {
+                    replace_corner_normal(destination_mesh, attributes, facet, corner, normal);
+                } else {
+                    attributes.corner_normal.unset(corner);
+                }
+            }
+        };
+        std::for_each(m_edge_facets  .begin(), m_edge_facets  .end(), write_flat);
+        std::for_each(m_vertex_facets.begin(), m_vertex_facets.end(), write_flat);
+    }
+
     // At the limit: welds the new vertices that met another vertex or an edge of their facet, which drops the facets left
     // without area (doc/erhe/geometry.md "Bevel limit").
     void weld_at_limit()
@@ -2017,15 +2132,6 @@ private:
         follow_weld(m_edit_mesh, pieces, m_edge_facets);
         follow_weld(m_edit_mesh, pieces, m_vertex_facets);
     }
-
-    class Edge_facet_sides
-    {
-    public:
-        GEO::index_t v      {GEO::NO_INDEX};
-        GEO::index_t w      {GEO::NO_INDEX};
-        GEO::index_t facet_r{GEO::NO_INDEX};
-        GEO::index_t facet_l{GEO::NO_INDEX};
-    };
 
     // Profile of a bevel vertex between two of its boundary vertices, keyed
     // by (bevel vertex, lower boundary index, higher boundary index).
@@ -2071,6 +2177,10 @@ private:
     std::vector<GEO::index_t>                                                    m_edge_facets;   // scratch facets
     std::vector<GEO::index_t>                                                    m_vertex_facets; // scratch facets
     std::vector<GEO::index_t>                                                    m_dst_edge_facets;
+    std::vector<GEO::index_t>                                                    m_facet_to_dst;
+    std::vector<GEO::vec3f>                                                      m_face_normals;  // sums by boundary vertex, of the rebuilt facets
+    std::vector<GEO::vec3f>                                                      m_strip_normals; // and of the edge facets
+    std::vector<Edit_source>                                                     m_normal_sources;
     mutable std::vector<float>                                                   m_weights;
     std::vector<glm::dvec3>                                                      m_patch_points;
     std::vector<std::size_t>                                                     m_patch_left;

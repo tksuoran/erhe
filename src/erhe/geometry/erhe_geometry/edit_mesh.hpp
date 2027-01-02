@@ -48,6 +48,7 @@ class Edit_corner
 public:
     GEO::index_t             vertex{GEO::NO_INDEX};
     std::vector<Edit_source> sources; // weighted source Geometry corners
+    GEO::vec3f               normal{0.0f, 0.0f, 0.0f}; // unit: the corner normal in place of the one of the sources; zero for none
 };
 
 class Edit_facet

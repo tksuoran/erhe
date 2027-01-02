@@ -260,6 +260,37 @@ void write_corner_frame(Mesh_attributes& attributes, const GEO::index_t corner, 
     attributes.corner_bitangent.set(corner, frame.get_bitangent());
 }
 
+void replace_corner_normal(const GEO::Mesh& mesh, Mesh_attributes& attributes, const GEO::index_t facet, const GEO::index_t corner, const GEO::vec3f& normal)
+{
+    if (attributes.corner_tangent.has(corner)) {
+        const Corner_frame frame = set_normal(orthonormalize(resolve_raw_corner_frame(mesh, attributes, facet, corner, Normal_style::corner_normals)), normal);
+        attributes.corner_tangent.set(corner, GEO::vec4f{frame.tangent, frame.handedness});
+        if (attributes.corner_bitangent.has(corner)) {
+            attributes.corner_bitangent.set(corner, frame.get_bitangent());
+        }
+    }
+    attributes.corner_normal.set(corner, normal);
+}
+
+void store_shown_frames(Geometry& geometry, const Normal_style normal_style)
+{
+    const GEO::Mesh& mesh       = geometry.get_mesh();
+    Mesh_attributes& attributes = geometry.get_attributes();
+    for (const GEO::index_t facet : mesh.facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            const Raw_corner_frame raw    = resolve_raw_corner_frame(mesh, attributes, facet, corner, normal_style);
+            const GEO::index_t     vertex = mesh.facet_corners.vertex(corner);
+            if (attributes.corner_tangent.has(corner) || attributes.facet_tangent.has(facet) || attributes.vertex_tangent.has(vertex)) {
+                attributes.corner_tangent.set(corner, raw.tangent);
+            }
+            if (attributes.corner_bitangent.has(corner) || attributes.facet_bitangent.has(facet) || attributes.vertex_bitangent.has(vertex)) {
+                attributes.corner_bitangent.set(corner, raw.bitangent);
+            }
+            attributes.corner_normal.set(corner, raw.normal);
+        }
+    }
+}
+
 auto get_shortest_arc(const GEO::vec3f& from, const GEO::vec3f& to) -> glm::dquat
 {
     const glm::dvec3 a              = glm::normalize(glm::dvec3{from.x, from.y, from.z});
