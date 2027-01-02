@@ -142,6 +142,7 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
 - PowerBattle (`res/power_deluxe/power_deluxe.png`, `mask.png`, `sounds/*.wav`, `map_new`, the unit and terrain values):
   the user's own work, all of it, from the mid 1990s. `res/power_deluxe/unit_icons/*.svg`: the user's PowerBattle
   graphics, vectorized with ChatGPT.
+- `res/power_deluxe/icon.png` and the icon files made from it: made with ChatGPT at the user's request (the user, 2027-01-02).
 - `res/editor/icons/*.svg` and `res/fonts/icons.ttf`, built from them by `scripts/build_icon_font.py`: 21 by the user,
   29 drawn by Claude for erhe in place of Blender's. The editor loads the font only.
 - `res/editor/polyhedra/johnson.json`: made by `scripts/build_johnson_solids.py` from the Netlib polyhedron database
