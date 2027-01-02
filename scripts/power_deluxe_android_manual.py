@@ -204,6 +204,9 @@ def pictures_of_first_game(new_program):
     p.play(tap("Cities", window="Lists"), SETTLE)
     p.picture("cities")
     p.play(tap("Back", window="Cities"))
+    p.select(northern_city)
+    tap_panel(p, "City")
+    tap_product(p, "None") # the reminder is for a city that makes nothing
     p.play(tap("End Turn"), {"wait": {"item": "End Anyway"}})
     p.picture("idle-cities")
     p.play(tap("Go Back"))

@@ -88,13 +88,14 @@ with every unit. Then tap **End Turn** at the top of the map.
 
 ### Make units
 
-A city that makes nothing is wasted, so give your cities work first. What a city makes is called its product.
+What a city makes is called its product. In a new game your cities already have one: a city from which a ship can leave makes a T.Boat,
+the others make Mech Inf. A city that makes nothing is wasted, so look at your cities first and give each the product that you want.
 
 1. Tap Naples on the map, and then the **City** tab. It shows the city and all the products to choose from, with the number
    of turns that each one takes. The list scrolls. Each product has its own place in the list; one that the city can not
    make now is grey.
 
-<!-- picture: city-tab: The **City** tab. Naples does not have a product yet. -->
+<!-- picture: city-tab: The **City** tab. Naples has the product that it started with. -->
 
 2. Tap **Infantry**.
 3. Tap **Next** until you see Glasgow, and choose **Infantry** there too.
@@ -102,9 +103,9 @@ A city that makes nothing is wasted, so give your cities work first. What a city
 The **Cities** button opens a table of all your cities. A city that makes nothing has a brown row. Tap its
 product to choose another one, or tap its name to go to the city. This is the quickest way when you have many cities.
 
-<!-- picture: cities: The **Cities** page. Glasgow still makes nothing. -->
+<!-- picture: cities: The **Cities** page. Glasgow still has the product that it started with. -->
 
-If you forget a city, **End Turn** reminds you. In the reminder, tap the name of the city to go to it, or tap
+A city can also make **None**. If a city makes nothing, **End Turn** reminds you. In the reminder, tap the name of the city to go to it, or tap
 **End Anyway** to end the turn all the same.
 
 <!-- picture: idle-cities: The reminder that one city makes nothing. -->

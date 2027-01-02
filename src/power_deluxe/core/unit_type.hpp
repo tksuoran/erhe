@@ -8,6 +8,8 @@
 namespace power_deluxe {
 
 constexpr unit_t Unit_none    = 0;
+constexpr unit_t Unit_mech_inf = 6;  // of res/power_deluxe/unit_types_v2.json
+constexpr unit_t Unit_t_boat   = 16;
 
 constexpr int Category_air    = 1;
 constexpr int Category_ground = 2;

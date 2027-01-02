@@ -218,7 +218,8 @@ Host_window::Host_window(
     m_settings.port         = default_port;
     m_settings.player_limit = max_player_count; // the game can start with fewer
     m_parameters = get_default_parameters(m_map_choice, m_land_map_size);
-    m_parameters.enemy_health = Enemy_health::shown; // the rules default stays hidden, as in older recordings
+    m_parameters.enemy_health     = Enemy_health::shown; // the rules default stays hidden, as in older recordings
+    m_parameters.start_production = Start_production::by_site; // the same
     roll_seed(); // the Window menu can show the window without open()
     set_initial_placement("", 0.36f, 0.94f);
     hide_window();

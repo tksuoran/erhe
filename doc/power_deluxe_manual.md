@@ -106,14 +106,15 @@ To move the map, drag it with the right mouse button, or press <kbd>W</kbd>, <kb
 
 ### Make units
 
-A city that makes nothing is wasted, so give your cities work first. What a city makes is called its product.
+What a city makes is called its product. In a new game your cities already have one: a city from which a ship can leave makes a T.Boat,
+the others make Mech Inf. A city that makes nothing is wasted, so look at your cities first and give each the product that you want.
 
 The best way to choose products, especially at the start of a game, is the **Cities** window. It shows all your cities
 in one table, each with its product, so you can go from one city to the next without searching the map.
 
 1. Click **Cities** in the **Game** window. The **Cities** window opens with one row for each of your cities.
 
-<!-- picture: first-cities: The **Cities** window on turn 1. Neither city has a product yet. -->
+<!-- picture: first-cities: The **Cities** window on turn 1, with the products that the cities start with. -->
 
 2. In the row of the first city, open the list in the **Product** column and choose **Infantry**. The list shows how
    many turns each unit type takes.
@@ -678,6 +679,7 @@ The keys work whenever you are not typing text and no question is open.
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <!-- keys: Map.scroll_up Map.scroll_left Map.scroll_down Map.scroll_right --> | Scroll the map |
 | <kbd>,</kbd> <kbd>.</kbd> <!-- keys: Map.zoom_in Map.zoom_out --> | Zoom in and out |
 | <kbd>G</kbd> <!-- keys: Map.grid_cycle --> | Show one of two grids, or none |
+| <kbd>Space</kbd> <!-- keys: Map_editor.toggle_tile_set --> | In the map editor, switch between the classic tile sets |
 | <kbd>F1</kbd> <!-- keys: Help.toggle --> | Open or close the **Help** window |
 
 The mouse does the following:

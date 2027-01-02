@@ -1,3 +1,4 @@
+#include "game_rules.hpp"
 #include "city_names.hpp"
 #include "game_fixture.hpp"
 #include "player_view.hpp"
@@ -58,6 +59,37 @@ TEST(Game_setup, same_seed_same_game)
     ++parameters.seed;
     ASSERT_EQ(create_game(get_tiles(), map, parameters, player_names, second), Setup_result::ok);
     EXPECT_FALSE(first.map == second.map);
+}
+
+TEST(Game_setup, a_start_city_makes_a_boat_where_one_can_leave_it_else_mech_inf)
+{
+    const Tiles&    tiles      = get_tiles();
+    const Map       map        = make_setup_map();
+    Game_parameters parameters = make_parameters();
+    parameters.starting_city_count = 3;
+
+    Game_state idle;
+    ASSERT_EQ(create_game(tiles, map, parameters, player_names, idle), Setup_result::ok);
+    for (const Unit& unit : idle.units) {
+        EXPECT_EQ(unit.production, Unit_none) << "without the parameter, as in older recordings";
+    }
+
+    parameters.start_production = Start_production::by_site;
+    Game_state state;
+    ASSERT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::ok);
+    int boats = 0;
+    int infantry = 0;
+    for (const Unit& unit : state.units) {
+        if (!is_city(tiles, unit)) {
+            EXPECT_EQ(unit.production, Unit_none);
+            continue;
+        }
+        const bool can_leave = can_be_produced_at(tiles, state.map, tiles.get_unit_type(Unit_t_boat), unit.location);
+        EXPECT_EQ(unit.production, can_leave ? Unit_t_boat : Unit_mech_inf);
+        (can_leave ? boats : infantry) += 1;
+    }
+    EXPECT_GT(boats,    0);
+    EXPECT_GT(infantry, 0);
 }
 
 TEST(Game_setup, city_layout)
