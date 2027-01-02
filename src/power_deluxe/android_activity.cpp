@@ -63,6 +63,11 @@ auto email_file(const std::string& path) -> bool
     return call_with_text("emailFile", path);
 }
 
+void remove_shared_file(const std::string& path)
+{
+    static_cast<void>(call_with_text("removeSharedFile", path));
+}
+
 auto show_manual(const std::string& path) -> bool
 {
     return call_with_text("showManual", path);
@@ -128,6 +133,10 @@ auto share_text(const std::string&) -> bool
 auto email_file(const std::string&) -> bool
 {
     return false;
+}
+
+void remove_shared_file(const std::string&)
+{
 }
 
 auto show_manual(const std::string&) -> bool

@@ -11,6 +11,7 @@ import android.Manifest;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
+import android.os.Bundle;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.VibrationAttributes;
@@ -43,6 +44,12 @@ public class PowerDeluxeActivity extends ErheActivity {
     private WifiManager.MulticastLock multicastLock = null; // held while hosting, for the broadcasts of those who search for a lobby
 
     @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        GameFileProvider.removeOldCopies(this);
+    }
+
+    @Override
     protected SDLSurface createSDLSurface(Context context) {
         return new PowerDeluxeSurface(context);
     }
@@ -62,6 +69,11 @@ public class PowerDeluxeActivity extends ErheActivity {
             send.putExtra(Intent.EXTRA_TEXT, text);
             startActivity(Intent.createChooser(send, null));
         });
+    }
+
+    // The copy that was lent of a deleted game goes with it
+    public void removeSharedFile(final String path) {
+        runOnUiThread(() -> GameFileProvider.removeCopy(this, new File(path).getName()));
     }
 
     // A copy in the cache, which GameFileProvider lends to the mail program; the program asks whom it goes to
