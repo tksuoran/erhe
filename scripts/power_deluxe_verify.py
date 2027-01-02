@@ -3347,17 +3347,18 @@ def check_touch_licenses(player, setting):
     player.screenshot("123_touch_license_entry")
     view = player.play({"key": "back"})
     check("Copy URL" not in item_labels(view, window) and "astcenc" in item_labels(view, window), f"back goes to the list {setting}")
-    scale = player.view["touch"]["scale"]
-    body_x, body_y, body_width, body_height = player.view["touch"]["regions"]["page"]
-    middle = {"x": (body_x + body_width / 2) * scale, "y": (body_y + body_height / 2) * scale}
-    for _ in range(60):  # the list is longer than the screen
-        if item_top(player.view, window, "libdwarf") < (body_y + body_height - 80) * scale:
-            break
-        player.play({"drag_finger": {**middle, "by": [0, -body_height / 2]}}, {"wait": {"updates": 5}})
-    view = player.play(tap("libdwarf", window=window))
-    check("Copy URL" in item_labels(view, window), f"the entry of libdwarf opens {setting}")
-    player.screenshot("123_touch_license_lgpl")
-    player.play({"key": "back"})
+    if sys.platform != "win32":  # a Windows program reads its symbols with DbgHelp and has no libdwarf
+        scale = player.view["touch"]["scale"]
+        body_x, body_y, body_width, body_height = player.view["touch"]["regions"]["page"]
+        middle = {"x": (body_x + body_width / 2) * scale, "y": (body_y + body_height / 2) * scale}
+        for _ in range(60):  # the list is longer than the screen
+            if item_top(player.view, window, "libdwarf") < (body_y + body_height - 80) * scale:
+                break
+            player.play({"drag_finger": {**middle, "by": [0, -body_height / 2]}}, {"wait": {"updates": 5}})
+        view = player.play(tap("libdwarf", window=window))
+        check("Copy URL" in item_labels(view, window), f"the entry of libdwarf opens {setting}")
+        player.screenshot("123_touch_license_lgpl")
+        player.play({"key": "back"})
     go_back(player, window)
     check(player.view["touch"]["page"] == "Power Deluxe" or "Host Game" in item_labels(player.view, "Menu"), f"and then to the Menu {setting}")
 
