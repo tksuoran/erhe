@@ -83,7 +83,8 @@ vendored directory of the build has no row or a licence file is missing, and
 writes `THIRD_PARTY_NOTICES_<program>.txt` for editor, power_deluxe and bfxr into
 the build directory. A program contains a row when the build has the package
 and one of the row's targets is in the program's link closure; assets name
-their programs in the table. The "Open Source Licenses" window of the editor
+their programs in the table. An asset with `"own": true` is work of erhe itself, by its author or made with an AI for it:
+`res/NOTICES.md` names it, the notices and the window do not. The "Open Source Licenses" window of the editor
 and of power_deluxe shows the same data (`erhe_licenses/licenses.hpp`, generated into the program).
 
 ## Packages

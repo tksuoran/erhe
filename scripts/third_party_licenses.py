@@ -222,13 +222,15 @@ def check_notices(table, program, commit, text):
     if (REPOSITORY not in parts[0]) or not commit or (commit not in parts[0]):
         wrong.append(f"it does not say where the source is, {REPOSITORY} at {commit}")
     rows = {row["name"]: row for row in [*table["libraries"], *table["assets"]]}
-    needed = [row["name"] for row in table["assets"] if program in row["programs"]]
+    needed = [row["name"] for row in table["assets"] if (program in row["programs"]) and not row.get("own")]
     needed += [row["name"] for row in table["libraries"] if (program in row["targets"]) and not row.get("option")]
     wrong += [f"{name} is missing" for name in needed if name not in found]
     for name, part in found.items():
         row = rows.get(name)
         if row is None:
             wrong.append(f"{name} is not in the table")
+        elif row.get("own"):
+            wrong.append(f"{name} is our own work")
         elif row.get("kind", "asset") in ("asset", "vendored", "snippet"): # the licence text is in the repository
             if part != notice_text(row, entry_text(row, row_texts(row, ROOT))).strip("\n"):
                 wrong.append(f"{name} has another text than the repository")
@@ -335,7 +337,7 @@ def configure(table, context_path, output):
         closure = context["program"][program]
         contained = [(row, text) for row, text in libraries if (row.get("group") is None) and closure.intersection(row["targets"])]
         linked.update(row["name"] for row, _ in contained)
-        program_assets = [(row, text) for row, text in assets if program in row["programs"]]
+        program_assets = [(row, text) for row, text in assets if (program in row["programs"]) and not row.get("own")]
         entries = (contained, program_assets)
         write_if_changed(output / f"THIRD_PARTY_NOTICES_{program}.txt", notices(program, entries))
         if program in SHOWING:

@@ -3,7 +3,7 @@
 Stability: experimental
 
 The interface to the third-party licence data a program carries: `erhe::licenses::get_entries()`
-(`erhe_licenses/licenses.hpp`) returns the libraries the program contains and then its assets, each with
+(`erhe_licenses/licenses.hpp`) returns the libraries the program contains and then its assets by others, each with
 name, SPDX identifier, purpose, origin URL, copyright line and licence text.
 
 The library is header only. The definition is generated at configure time from
