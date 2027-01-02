@@ -3919,6 +3919,9 @@ void Transform_tool::update_scalar_drag()
         m_scalar_drag = Scalar_drag{}; // ended elsewhere (scene close)
         return;
     }
+    if (m_scalar_drag.held) {
+        return;
+    }
     // The start view is dereferenced only while it is the hovered view; with
     // the pointer elsewhere the drag holds its last step.
     Viewport_scene_view* const view = m_scalar_drag.view;
@@ -3978,6 +3981,20 @@ auto Transform_tool::get_slide_input() const -> Scalar_input
     return Scalar_input{.factor = m_scalar_drag.factor, .even = m_scalar_drag.even, .flipped = m_scalar_drag.flipped, .clamp = m_scalar_drag.last_clamp};
 }
 
+void Transform_tool::set_slide_input(const Scalar_input& input, const Slide_driver driver)
+{
+    if (!m_scalar_drag.active || !m_component_transform.is_scalar_active()) {
+        return;
+    }
+    m_scalar_drag.held       = (driver == Slide_driver::window);
+    m_scalar_drag.factor     = input.factor;
+    m_scalar_drag.even       = input.even;
+    m_scalar_drag.flipped    = input.flipped;
+    m_scalar_drag.clamp      = input.clamp;
+    m_scalar_drag.last_clamp = input.clamp;
+    m_component_transform.apply_scalar(m_context, input);
+}
+
 void Transform_tool::confirm_scalar_drag()
 {
     if (!m_scalar_drag.active) {
@@ -3998,6 +4015,10 @@ auto Transform_tool::toggle_scalar_drag_option(const Scalar_drag_option option) 
         case Scalar_drag_option::flipped: m_scalar_drag.flipped = !m_scalar_drag.flipped; break;
         case Scalar_drag_option::clamp:   m_scalar_drag.clamp   = !m_scalar_drag.clamp;   break;
         default: break;
+    }
+    if (m_scalar_drag.held) {
+        set_slide_input(Scalar_input{.factor = m_scalar_drag.factor, .even = m_scalar_drag.even, .flipped = m_scalar_drag.flipped, .clamp = m_scalar_drag.clamp}, Slide_driver::window);
+        return true;
     }
     m_scalar_drag.applied = false; // re-apply with the new option
     update_scalar_drag();

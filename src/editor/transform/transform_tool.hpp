@@ -90,6 +90,11 @@ enum class Scalar_drag_option : unsigned int {
     clamp   = 2
 };
 
+enum class Slide_driver : unsigned int {
+    pointer = 0,
+    window  = 1
+};
+
 // What a numeric scalar edit (Transform_tool::run_scalar_edit) did.
 class Scalar_edit_result
 {
@@ -511,6 +516,9 @@ public:
     [[nodiscard]] auto get_slide_scale () const -> const Amount_scale&        { return m_scalar_drag.scale; }
     [[nodiscard]] auto get_slide_factor() const -> float                      { return m_scalar_drag.factor; }
     [[nodiscard]] auto get_slide_input () const -> Scalar_input; // the value and the options of the pointer drag
+    // Values from the window of the gesture; with Slide_driver::window the pointer over the view no longer drives the slide.
+    void               set_slide_input (const Scalar_input& input, Slide_driver driver);
+    [[nodiscard]] auto is_slide_held   () const -> bool                       { return m_scalar_drag.active && m_scalar_drag.held; }
     [[nodiscard]] auto get_slide_view  () const -> const Viewport_scene_view* { return m_scalar_drag.view; }
     // Cancels the active mesh component or point set edit - the pointer
     // scalar drag, or the edit of a gizmo drag - restoring its start state
@@ -732,6 +740,7 @@ private:
         Viewport_scene_view* view          {nullptr};
         glm::vec2            start_position{0.0f};
         glm::vec2            last_position {0.0f};
+        bool                 held          {false}; // set_slide_input(): the pointer does not drive it
         bool                 applied       {false}; // last_position / last_clamp are valid
         bool                 last_clamp    {true};
         Amount_scale         scale;                 // edge slide

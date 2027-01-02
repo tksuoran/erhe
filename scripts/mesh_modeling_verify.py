@@ -2368,81 +2368,152 @@ def run_bevel_corner(e):
     e.advance(2)
 
 
-def run_settings_panel(e):
-    """The settings panel of a gesture (doc/editor/mesh_modeling.md "Settings panel"), driven with the pointer: a bevel and an
-    inset changed after their click, as one undo entry each."""
+def run_gesture_window(e):
+    """The window of a gesture (doc/editor/mesh_modeling.md "Gesture window"), driven with the pointer: what is clicked in it
+    leaves a bevel, an inset, a slide and a loop cut running, and its buttons end them."""
     cube = "cube"
     place_in_front_of_camera(e, cube, 1.0)
     viewport = e.call("get_viewports")["viewports"][0]
     x = viewport["x"] + (viewport["width"] * 0.5)
     y = viewport["y"] + (viewport["height"] * 0.5)
+    base = (8, 12, 6)
     facet = e.call("get_mesh_attribute_values", {"scene_name": e.scene, "node_name": cube, "domain": "facet", "indices": [0]})["elements"][0]["vertices"]
-    corners = vertex_positions(e, cube, facet)
-    size = distance(corners[facet[0]], corners[facet[1]])
 
-    def adjusted():
-        return e.call("get_transform_state")["adjusted_operation"]
+    def state():
+        reply = e.call("get_transform_state")
+        edit = reply["component_edit"]
+        return reply["gesture_held"], (edit["value"] if edit else None)
 
-    def panels():
-        return [window["name"] for window in e.call("get_imgui_windows")["windows"] if ("gesture_settings" in window["name"]) and window["active"]]
+    def window():
+        found = [w for w in e.call("get_imgui_windows")["windows"] if ("gesture_window" in w["name"]) and w["active"]]
+        return found[0] if found else None
 
-    def gesture(key, modifiers, share, end="enter"):
-        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
+    def move(px, py):
+        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": px, "y": py, "frame": 0}]})
         e.advance(3)
+
+    def start(key, modifiers, share=None):
+        move(x, y)
         e.key(key, modifiers)
-        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": place_on_scale(e, viewport, share), "y": y, "frame": 0}]})
-        e.advance(3)
-        expect(f"{key}: nothing to change yet during the drag", adjusted(), None)
-        check_true(f"{key}: the panel is there during the drag", len(panels()) == 1, str(panels()))
-        e.key(end, [])
-        wait_idle(e)
-        e.advance(3)
+        if share is not None:
+            move(place_on_scale(e, viewport, share), y)
+        check_true(f"window: {key} shows it", window() is not None, "no window")
 
     def click(label):
-        e.call("imgui_click", {"window": panels()[0], "label": label})
+        e.call("imgui_click", {"window": window()["name"], "label": label})
         e.advance(3)
+
+    def rect_of(label):
+        return e.call("get_imgui_item_rect", {"window": window()["name"], "label": label})
+
+    def end(label, name, counts, undo_before):
+        click(label)
         wait_idle(e)
+        e.advance(2)
+        expect(f"{name}: {label} ends it", (e.call("get_transform_state")["component_edit"], window()), (None, None))
+        expect(f"{name}: {label}: the mesh", geometry_counts(e, cube), counts)
+        expect(f"{name}: {label}: undo entries", undo_count(e) - undo_before, 1 if label == "Commit" else 0)
 
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "edge"})
-    select_on(e, cube, edges=[[facet[0], facet[1]], [facet[1], facet[2]]])
-    before_undo = undo_count(e)
-    gesture("b", ["ctrl"], 0.2)
-    expect("panel: a bevel can be changed after its end", adjusted(), "Bevel")
-    sharp = geometry_counts(e, cube)
-    click("Round Corners")
-    expect("panel: Round Corners adds a face at the corner", geometry_counts(e, cube)[2], sharp[2] + 1)
-    expect("panel: still one undo entry", undo_count(e), before_undo + 1)
-    expect("panel: it can be changed again", adjusted(), "Bevel")
-    click("Round Corners")
-    expect("panel: and back", geometry_counts(e, cube), sharp)
-    places = vertex_positions(e, cube, range(sharp[0]))
-    rect = e.call("get_imgui_item_rect", {"window": panels()[0], "label": "Amount"})
-    start = [rect["center_x"] - 30.0, rect["center_y"]]
-    e.call("mouse_drag", {"from": start, "to": [start[0] + 60.0, start[1]]})
-    e.advance(3)
-    wait_idle(e)
-    moved = vertex_positions(e, cube, range(sharp[0]))
-    check_true("panel: a drag of Amount moves the bevel", (geometry_counts(e, cube) == sharp) and (max(distance(places[v], moved[v]) for v in places) > 0.02 * size), "not moved")
-    expect("panel: one undo entry after the drag too", undo_count(e), before_undo + 1)
-    undo_and_check(e, "panel: bevel", cube, (8, 12, 6))
-    e.advance(3)
-    expect("panel: an undo ends it", (adjusted(), panels()), (None, []))
+    two_edges = [[facet[0], facet[1]], [facet[1], facet[2]]]
+    for finish in ("Commit", "Cancel"):
+        name = f"window: bevel, {finish}"
+        select_on(e, cube, edges=two_edges)
+        before_undo = undo_count(e)
+        start("b", ["ctrl"], 0.2)
+        held, value = state()
+        check_true(f"{name}: the pointer drives it", (not held) and (value > 0.0), str((held, value)))
+        sharp = geometry_counts(e, cube)
+        bar = rect_of("scale")
+        scale = e.call("get_transform_state")["amount_scale"]
+        move(bar["center_x"], bar["center_y"])
+        held, over_scale = state()
+        move(bar["center_x"], rect_of("Commit")["center_y"])
+        check_true(f"{name}: it follows the pointer over the scale, and holds over the settings", (not held) and (over_scale != value) and (state() == (False, over_scale)), str((value, over_scale, state())))
+        move(place_on_scale(e, viewport, 0.2), y)
+        value = state()[1]
+        # A click where the window has no widget, then widgets: it goes on, and the amount stays.
+        area = window()
+        e.call("mouse_click", {"x": area["x"] + area["width"] - 4.0, "y": area["y"] + area["height"] - 4.0})
+        e.advance(3)
+        expect(f"{name}: a click beside the widgets holds the amount", state(), (True, value))
+        click("Round Corners")
+        round_counts = geometry_counts(e, cube)
+        expect(f"{name}: Round Corners adds a face, and the amount stays", (round_counts[2], state()), (sharp[2] + 1, (True, value)))
+        click("Round Corners")
+        expect(f"{name}: and back", (geometry_counts(e, cube), undo_count(e)), (sharp, before_undo))
+        move(x + 60.0, viewport["y"] + 40.0)
+        expect(f"{name}: the pointer over the view changes nothing now", state(), (True, value))
+        place = lambda share: [viewport["x"] + scale["zero_place"] + (math.sqrt(share) * (scale["end_place"] - scale["zero_place"])), bar["center_y"]]
+        e.call("mouse_drag", {"from": place(0.2), "to": place(0.5)})
+        e.advance(3)
+        check_true(f"{name}: a drag on the scale sets the amount", abs(state()[1] - (0.5 * scale["end"])) < (0.02 * scale["end"]), str((state(), scale["end"])))
+        value = state()[1]
+        amount = rect_of("Amount")
+        e.call("mouse_drag", {"from": [amount["center_x"], amount["center_y"]], "to": [amount["center_x"] - 40.0, amount["center_y"]]})
+        e.advance(3)
+        check_true(f"{name}: a drag of Amount too", 0.0 < state()[1] < value, str(state()))
+        end(finish, name, sharp if finish == "Commit" else base, before_undo)
+        if finish == "Commit":
+            undo_and_check(e, name, cube, base)
 
-    select_on(e, cube, edges=[[facet[0], facet[1]]])
-    gesture("b", ["ctrl"], 0.2, end="escape")
-    expect("panel: a cancelled bevel leaves none", (adjusted(), panels(), geometry_counts(e, cube)), (None, [], (8, 12, 6)))
+    # The view still takes clicks and keys after the window was used.
+    for finish in ("click", "escape"):
+        select_on(e, cube, edges=two_edges)
+        before_undo = undo_count(e)
+        start("b", ["ctrl"], 0.2)
+        click("Smooth")
+        if finish == "click":
+            e.call("mouse_click", {"x": viewport["x"] + viewport["width"] - 60.0, "y": viewport["y"] + viewport["height"] - 200.0})
+        else:
+            e.key("escape", [])
+        wait_idle(e)
+        e.advance(2)
+        expect(f"window: bevel, {finish} after a click in it", (e.call("get_transform_state")["component_edit"], undo_count(e) - before_undo), (None, 1 if finish == "click" else 0))
+        if finish == "click":
+            undo_and_check(e, "window: bevel, click in the view", cube, base)
 
     select_on(e, cube, mode="face", facets=[0])
     before_undo = undo_count(e)
-    gesture("i", [], 0.1)
-    expect("panel: an inset can be changed after its end", adjusted(), "Inset")
-    places = vertex_positions(e, cube, range(geometry_counts(e, cube)[0]))
+    start("i", [], 0.1)
+    places = sorted(vertex_positions(e, cube, range(geometry_counts(e, cube)[0])).values())
     click("Outset")
-    moved = vertex_positions(e, cube, range(geometry_counts(e, cube)[0]))
-    check_true("panel: Outset changes the inset", sorted(places.values()) != sorted(moved.values()), "the same places")
-    expect("panel: the inset is one undo entry", undo_count(e), before_undo + 1)
-    undo_and_check(e, "panel: inset", cube, (8, 12, 6))
+    counts = geometry_counts(e, cube)
+    check_true("window: inset: Outset changes it while it runs", sorted(vertex_positions(e, cube, range(counts[0])).values()) != places, "the same places")
+    end("Commit", "window: inset", counts, before_undo)
+    undo_and_check(e, "window: inset", cube, base)
+
+    # A loop cut: the pointer picks the edge, the window has the count; then the slide of the new loops.
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "edge"})
+    before_undo = undo_count(e)
+    start("r", ["ctrl"])
+    cuts = rect_of("Cuts")
+    e.call("mouse_click", {"x": cuts["center_x"], "y": cuts["center_y"], "modifiers": ["ctrl"]})  # types a number
+    e.advance(2)
+    e.call("type_text", {"text": "2"})
+    e.key("enter", [])
+    e.advance(3)
+    check_true("window: loop cut: a typed count leaves it running", window() is not None, "ended")
+    end("Commit", "window: loop cut", (16, 28, 14), before_undo)
+    undo_and_check(e, "window: loop cut", cube, base)
+
+    before_undo = undo_count(e)
+    start("r", ["ctrl"])
+    move(x, y)
+    e.call("mouse_click", {"x": x, "y": y})
+    e.advance(3)
+    click("Even")
+    held = state()[0]
+    slide = rect_of("Slide")
+    e.call("mouse_drag", {"from": [slide["center_x"], slide["center_y"]], "to": [slide["center_x"] + 80.0, slide["center_y"]]})
+    e.advance(3)
+    value = e.call("get_transform_state")["amount_scale"]["value"]
+    check_true("window: slide: a drag of Slide moves the loop", held and (abs(value) > 0.02), str((held, value)))
+    end("Commit", "window: slide", (12, 20, 10), before_undo)
+    undo_and_check(e, "window: slide", cube, base)
+
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
     e.call("set_node_transform", {"scene_name": e.scene, "node_name": cube, "translation": [0.0, -420.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
@@ -4502,7 +4573,7 @@ SECTIONS = {
     "bevel":           run_bevel,
     "bevel_shading":   run_bevel_shading,
     "bevel_corner":    run_bevel_corner,
-    "settings_panel":  run_settings_panel,
+    "gesture_window":  run_gesture_window,
     "split":           run_split_rip_separate,
     "knife":           run_knife,
     "fill_connect":    run_fill_connect,

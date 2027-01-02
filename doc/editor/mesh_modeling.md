@@ -54,27 +54,33 @@ attribute interpolated by the operation) with the selection of its remap
 (`Scalar_rebuild`) in place of the edited one. The value stops at the limit
 and tells why (`doc/editor/transform.md` "Limit of a drag").
 
-## Settings panel
+## Gesture window
 
-While a bevel, an inset, a slide or a loop cut runs, a panel at the upper left
-of its view shows every option with its value and its keys
-(`Mesh_component_selection_tool::draw_gesture_settings()`). The pointer drives
-the amount then, so the panel takes no input.
+While a bevel, an inset, a slide or a loop cut runs, one window holds its
+scale (`doc/editor/transform.md` "Amount scale"), every option with its value
+and its keys, and the buttons Commit and Cancel
+(`Mesh_component_selection_tool::draw_gesture_window()`). It is beside the
+place where the gesture started, below it where the view has room, so that the
+way into it changes the amount by little. A gesture without a scale (loop cut,
+vertex slide) has it in the upper left corner of the view.
 
-After a bevel or an inset ends with a click or Enter the panel stays and can be
-changed: the amount (up to its limit) and every option. A change undoes the
-entry and runs the operation again on the same edges or faces
-(`update_adjust()`), so there is one undo entry however much is changed. The
-panel goes when another entry is made or undone, when the mode leaves Point,
-Edge and Face, with its close button, and after a cancel. It is known by the
-position of the undo stack (`Operation_stack::get_position()`); a change that
-the operation refuses puts the entry back. A slide and a loop cut are not
-changed afterwards: they follow the vertex and the edge that the pointer chose.
+- **The pointer.** Over the view and over the scale it drives the amount; over
+  the rest of the window the amount stays. From the first click in the window
+  on the pointer over the view no longer drives it (`is_held`): then a drag on
+  the scale, or the number field, sets it. A loop cut goes on following the
+  pointer, which picks its edge; over the window it keeps the last one.
+- **Changes** run in `gesture_update()` and not in the ImGui frame
+  (`update_gesture_window()`): an amount moves the vertices, an option runs the
+  topology step again, as its key does.
+- **The end.** Commit and Cancel do what Enter and Escape do, as do a left and a
+  right click in the view. A click in the window ends nothing. Commit of a loop
+  cut from the window leaves the cuts in the middle; a click in the view goes on
+  to the slide of the new loops.
 
 The option rows are those of the Operations window
 (`tools/gesture_options_imgui.hpp`). MCP `get_transform_state` has
-`adjusted_operation` (`Bevel`, `Inset` or null) while the panel can be changed.
-`scripts/mesh_modeling_verify.py --only settings_panel` drives it.
+`gesture_held`. `scripts/mesh_modeling_verify.py --only gesture_window` drives
+the window.
 
 ## Loop cut
 

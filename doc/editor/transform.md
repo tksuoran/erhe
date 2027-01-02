@@ -483,7 +483,8 @@ and reads the amount from it: the bevel, the thickness of the inset, its depth
 (Ctrl held), the edge slide and the slide of a loop cut. `Amount_scale`
 (`transform/amount_scale.hpp`, without ImGui, tests in `transform/test/`) turns
 a pointer place into a value and back and gives the ticks; `draw_amount_scale()`
-draws it from `Mesh_component_selection_tool::draw_gesture_overlay()`.
+draws it in the window of the gesture, with the options below it
+(`doc/editor/mesh_modeling.md` "Gesture window").
 
 - **One axis.** Only the pointer's place along the scale counts; a move across
   it changes nothing. The scale of a bevel and an inset is horizontal. That of

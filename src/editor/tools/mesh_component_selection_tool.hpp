@@ -832,8 +832,8 @@ public:
     // window's ImGui draw list. Called by Viewport_window::imgui().
     void draw_gesture_overlay(const Viewport_scene_view* viewport_scene_view);
 
-    // The operation whose settings panel can be changed after its gesture, by its undo entry; null: none.
-    [[nodiscard]] auto get_adjusted_operation() const -> const char*;
+    // True once the window of the running gesture was used: the pointer over the view no longer drives the amount.
+    [[nodiscard]] auto is_gesture_held() const -> bool;
 
 private:
     // Build and submit an id-buffer scan request for the current box rectangle
@@ -949,6 +949,17 @@ private:
         float smoothness{0.0f};
         int   typed_cuts{0};
     };
+    // What the preview was last shown for; kept while the pointer is over the window of the gesture.
+    class Loop_cut_place
+    {
+    public:
+        Scene_view*                             scene_view     {nullptr};
+        std::weak_ptr<erhe::scene::Mesh>        mesh           {};
+        std::size_t                             primitive_index{0};
+        std::weak_ptr<erhe::geometry::Geometry> geometry       {};
+        Mesh_edge_key                           edge_key       {0, 0};
+    };
+    Loop_cut_place m_loop_cut_place;
     // The loop cut preview: the ring through the nearest edge of the hovered
     // facet and the cut segments / points of `cuts` cuts, in mesh-local space.
     // Recomputed by update_loop_cut_preview() only when its key (scene view,
@@ -1050,35 +1061,39 @@ private:
     // distance from the press position, times mesh units per pixel at the
     // boundary vertices' centroid. segments_wheel: S was pressed, the wheel
     // changes the segment count.
-    // The settings panel (doc/editor/mesh_modeling.md "Settings panel"). After a bevel or an inset of the pointer it stays, and a
-    // change in it undoes the entry and runs the operation again, for as long as that entry is the newest one.
-    enum class Adjusted_operation : unsigned int
+    // The window of a running bevel, inset, slide or loop cut (doc/editor/mesh_modeling.md "Gesture window"). What is changed in
+    // it waits for gesture_update(), as an operation does not run inside the ImGui frame.
+    enum class Gesture_end : unsigned int
     {
-        none  = 0,
-        bevel = 1,
-        inset = 2
+        none   = 0,
+        commit = 1,
+        cancel = 2
     };
-    class Adjust_state
+    class Loop_cut_values
     {
     public:
-        Adjusted_operation                              operation      {Adjusted_operation::none};
-        const Viewport_scene_view*                      view           {nullptr}; // compared only
-        std::weak_ptr<erhe::scene::Mesh>                mesh           {};
-        std::size_t                                     primitive_index{0};
-        std::weak_ptr<erhe::geometry::Geometry>         geometry       {}; // before the operation
-        std::set<std::pair<GEO::index_t, GEO::index_t>> edges          {};
-        std::set<GEO::index_t>                          facets         {};
-        erhe::geometry::operation::Bevel_edges_options  bevel_options  {};
-        erhe::geometry::operation::Inset_faces_options  inset_options  {};
-        float                                           limit          {std::numeric_limits<float>::infinity()};
-        std::size_t                                     position_before{0};     // of the undo stack
-        std::optional<std::size_t>                      entry          {};      // its position with the entry; not yet recorded: none
-        bool                                            is_changed     {false};
+        int   cuts      {1};
+        float smoothness{0.0f};
     };
-    void begin_adjust (Adjusted_operation operation, const Viewport_scene_view* view, const Mesh_component_target& target);
-    void update_adjust();
-    void draw_gesture_settings(const Viewport_scene_view* viewport_scene_view);
-    Adjust_state m_adjust;
+    class Gesture_window
+    {
+    public:
+        bool                                                          is_held       {false};
+        bool                                                          is_hovered    {false};
+        Gesture_end                                                   end           {Gesture_end::none};
+        bool                                                          has_new_options{false}; // of bevel or inset, besides the amount
+        std::optional<erhe::geometry::operation::Bevel_edges_options> bevel         {};
+        std::optional<erhe::geometry::operation::Inset_faces_options> inset         {};
+        std::optional<Scalar_input>                                   slide         {};
+        std::optional<Loop_cut_values>                                loop_cut      {};
+        std::optional<glm::vec2>                                      start         {}; // on the screen, of the first scale
+        glm::vec2                                                     options_size  {0.0f}; // of the rows and buttons in the last frame, kept between gestures
+    };
+    void update_gesture_window();
+    void draw_gesture_window  (const Viewport_scene_view* viewport_scene_view);
+    void draw_gesture_options ();
+    void set_gesture_amount   (float amount); // from the scale in the window
+    Gesture_window m_gesture_window;
 
     class Bevel_state
     {

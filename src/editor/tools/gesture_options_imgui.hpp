@@ -12,9 +12,17 @@ enum class Option_keys : unsigned int
     shown  = 1
 };
 
-// True when an option changed. limit is the largest amount, infinite: none.
-[[nodiscard]] auto bevel_options_imgui(erhe::geometry::operation::Bevel_edges_options&  options, float limit, Option_keys keys) -> bool;
-[[nodiscard]] auto inset_options_imgui(erhe::geometry::operation::Inset_faces_options& options, float limit, Option_keys keys) -> bool;
+// Which of them a frame changed: the amount (of an inset the thickness and the depth) moves vertices, an option needs the operation.
+class Option_changes
+{
+public:
+    bool amount {false};
+    bool options{false};
+};
+
+// limit is the largest amount, infinite: none.
+[[nodiscard]] auto bevel_options_imgui(erhe::geometry::operation::Bevel_edges_options&  options, float limit, Option_keys keys) -> Option_changes;
+[[nodiscard]] auto inset_options_imgui(erhe::geometry::operation::Inset_faces_options& options, float limit, Option_keys keys) -> Option_changes;
 
 // A row of a gesture that has no options class.
 void option_key_imgui(Option_keys keys, const char* key);

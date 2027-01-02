@@ -20,7 +20,6 @@ namespace editor {
 
 namespace {
 
-constexpr ImU32 c_back_color    = IM_COL32( 16,  18,  22, 200);
 constexpr ImU32 c_line_color    = IM_COL32(210, 215, 225, 255);
 constexpr ImU32 c_label_color   = IM_COL32(190, 195, 205, 255);
 constexpr ImU32 c_value_color   = IM_COL32( 90, 170, 255, 255);
@@ -42,47 +41,147 @@ void format_value(Text& out, const Amount_scale_parameters& parameters, const fl
     out.push_back('\0');
 }
 
+// Between the pixels of the view's image, which the scale uses, and those of the screen.
+class Screen_mapping
+{
+public:
+    explicit Screen_mapping(const Viewport_scene_view& view)
+        : m_projection  {view.get_projection_viewport()}
+        , m_window      {view.get_window_viewport()}
+        , m_is_bottom_up{view.get_framebuffer_origin() == erhe::math::Framebuffer_origin::bottom_left}
+    {
+    }
+
+    [[nodiscard]] auto is_valid() const -> bool
+    {
+        return (m_projection.width > 0) && (m_projection.height > 0) && (m_window.width > 0) && (m_window.height > 0);
+    }
+
+    [[nodiscard]] auto to_screen(const glm::vec2 place) const -> ImVec2
+    {
+        const float x = ((place.x - static_cast<float>(m_projection.x)) * static_cast<float>(m_window.width))  / static_cast<float>(m_projection.width);
+        const float y = ((place.y - static_cast<float>(m_projection.y)) * static_cast<float>(m_window.height)) / static_cast<float>(m_projection.height);
+        const float top    = static_cast<float>(m_window.y);
+        const float bottom = top + static_cast<float>(m_window.height);
+        return ImVec2{static_cast<float>(m_window.x) + x, m_is_bottom_up ? (bottom - y) : (top + y)};
+    }
+
+    [[nodiscard]] auto from_screen(const ImVec2 screen) const -> glm::vec2
+    {
+        const float x = screen.x - static_cast<float>(m_window.x);
+        const float y = m_is_bottom_up ? (static_cast<float>(m_window.y + m_window.height) - screen.y) : (screen.y - static_cast<float>(m_window.y));
+        return glm::vec2{
+            static_cast<float>(m_projection.x) + ((x * static_cast<float>(m_projection.width))  / static_cast<float>(m_window.width)),
+            static_cast<float>(m_projection.y) + ((y * static_cast<float>(m_projection.height)) / static_cast<float>(m_window.height))
+        };
+    }
+
+private:
+    erhe::math::Viewport m_projection;
+    erhe::math::Viewport m_window;
+    bool                 m_is_bottom_up{false};
+};
+
+// The sizes across the axis, in pixels.
+class Scale_metrics
+{
+public:
+    Scale_metrics()
+        : font  {ImGui::GetFontSize()}
+        , tick  {0.4f * font}
+        , gap   {0.3f * font}
+        , marker{0.5f * font}
+    {
+    }
+    // From the edge of the area to the line: above a horizontal one the limit, the value and the marker.
+    [[nodiscard]] auto get_line(const bool is_horizontal) const -> float
+    {
+        return is_horizontal ? ((2.0f * (font + gap)) + marker) : (marker + gap);
+    }
+    [[nodiscard]] auto get_depth(const bool is_horizontal) const -> float
+    {
+        return get_line(is_horizontal) + tick + gap + (is_horizontal ? font : (11.0f * font)); // beside a vertical one ticks and value
+    }
+
+    float font;
+    float tick;
+    float gap;
+    float marker;
+};
+
 } // anonymous namespace
 
-void draw_amount_scale(const Amount_scale& scale, const Amount_scale_state& state, const Viewport_scene_view& view)
+auto get_amount_scale_area(const Amount_scale& scale, const Amount_scale_state& state, const Viewport_scene_view& view) -> Amount_scale_area
 {
-    ImDrawList* const           draw_list           = ImGui::GetWindowDrawList();
-    const erhe::math::Viewport& window_viewport     = view.get_window_viewport();
-    const erhe::math::Viewport& projection_viewport = view.get_projection_viewport();
-    if (!scale.is_active() || (draw_list == nullptr) || (projection_viewport.width < 1) || (projection_viewport.height < 1)) {
-        return;
+    const Screen_mapping mapping{view};
+    if (!scale.is_active() || !mapping.is_valid()) {
+        return {};
     }
+    const Scale_metrics            metrics;
     const Amount_scale_parameters& parameters    = scale.get_parameters();
     const bool                     is_horizontal = (parameters.axis == Amount_scale_axis::horizontal);
-    const bool                     is_bottom_up  = view.get_framebuffer_origin() == erhe::math::Framebuffer_origin::bottom_left;
-    const ImVec2 screen_min{static_cast<float>(window_viewport.x), static_cast<float>(window_viewport.y)};
-    const ImVec2 screen_max{screen_min.x + static_cast<float>(window_viewport.width), screen_min.y + static_cast<float>(window_viewport.height)};
-    const auto to_screen = [&](const glm::vec2 place) -> ImVec2 {
-        const float x = ((place.x - static_cast<float>(projection_viewport.x)) * static_cast<float>(window_viewport.width))  / static_cast<float>(projection_viewport.width);
-        const float y = ((place.y - static_cast<float>(projection_viewport.y)) * static_cast<float>(window_viewport.height)) / static_cast<float>(projection_viewport.height);
-        return ImVec2{screen_min.x + x, is_bottom_up ? (screen_max.y - y) : (screen_min.y + y)};
+    const auto at = [&](const float value) -> ImVec2 {
+        const float place = scale.get_place(value);
+        return mapping.to_screen(is_horizontal ? glm::vec2{place, parameters.pointer.y} : glm::vec2{parameters.pointer.x, place});
     };
-    const float font_size = ImGui::GetFontSize();
-    const float tick      = 0.4f * font_size;
-    const float gap       = 0.3f * font_size;
+    const ImVec2 a     = at(parameters.least);
+    const ImVec2 b     = at(parameters.greatest);
+    const float  depth = metrics.get_depth(is_horizontal);
+    Amount_scale_area area{.start = mapping.to_screen(parameters.pointer)};
+    if (is_horizontal) {
+        const float text = ImGui::CalcTextSize(state.limit_text).x;
+        area.min  = ImVec2{std::min(a.x, b.x) - metrics.font, 0.0f};
+        area.size = ImVec2{std::max(std::abs(a.x - b.x), text) + (2.0f * metrics.font), depth};
+    } else {
+        area.min  = ImVec2{0.0f, std::min(a.y, b.y) - metrics.font};
+        area.size = ImVec2{depth, std::abs(a.y - b.y) + (2.0f * metrics.font)};
+    }
+    return area;
+}
 
-    // The line of the scale is beside the place where the edit started, on the side that has room.
-    const ImVec2 start = to_screen(parameters.pointer);
-    const float  apart = 3.5f * font_size;
-    const float  depth = is_horizontal ? (4.0f * font_size) : (12.0f * font_size); // across the line, with the texts
-    const float  line  = is_horizontal
-        ? (((start.y + apart + depth) < screen_max.y) ? (start.y + apart) : (start.y - apart - font_size))
-        : (((start.x + apart + depth) < screen_max.x) ? (start.x + apart) : (start.x - apart - depth));
+auto get_amount_scale_pointer(const Viewport_scene_view& view, const ImVec2 screen) -> glm::vec2
+{
+    const Screen_mapping mapping{view};
+    return mapping.is_valid() ? mapping.from_screen(screen) : glm::vec2{0.0f};
+}
+
+void draw_amount_scale_pointer(const Amount_scale& scale, const Viewport_scene_view& view, const ImVec2 min)
+{
+    const Screen_mapping           mapping{view};
+    const std::optional<glm::vec2> pointer = view.get_position_in_viewport();
+    if (!scale.is_active() || !mapping.is_valid() || !pointer.has_value()) {
+        return;
+    }
+    const Scale_metrics metrics;
+    const bool          is_horizontal = (scale.get_parameters().axis == Amount_scale_axis::horizontal);
+    const ImVec2        place         = mapping.to_screen(pointer.value());
+    const float         line          = (is_horizontal ? min.y : min.x) + metrics.get_line(is_horizontal);
+    ImGui::GetWindowDrawList()->AddLine(place, is_horizontal ? ImVec2{place.x, line} : ImVec2{line, place.y}, c_pointer_color, 1.0f);
+}
+
+void draw_amount_scale(const Amount_scale& scale, const Amount_scale_state& state, const Viewport_scene_view& view, const ImVec2 min)
+{
+    ImDrawList* const    draw_list = ImGui::GetWindowDrawList();
+    const Screen_mapping mapping{view};
+    if (!scale.is_active() || !mapping.is_valid()) {
+        return;
+    }
+    const Scale_metrics            metrics;
+    const Amount_scale_parameters& parameters    = scale.get_parameters();
+    const bool                     is_horizontal = (parameters.axis == Amount_scale_axis::horizontal);
+    const float                    font_size     = metrics.font;
+    const float                    tick          = metrics.tick;
+    const float                    gap           = metrics.gap;
+    const float                    marker        = metrics.marker;
+    const float                    line          = (is_horizontal ? min.y : min.x) + metrics.get_line(is_horizontal);
     // A point of the scale: along the axis by value, across it in pixels from the line.
     const auto at = [&](const float value, const float across) -> ImVec2 {
         const float  place = scale.get_place(value);
-        const ImVec2 point = to_screen(is_horizontal ? glm::vec2{place, parameters.pointer.y} : glm::vec2{parameters.pointer.x, place});
+        const ImVec2 point = mapping.to_screen(is_horizontal ? glm::vec2{place, parameters.pointer.y} : glm::vec2{parameters.pointer.x, place});
         return is_horizontal ? ImVec2{point.x, line + across} : ImVec2{line + across, point.y};
     };
-    const ImVec2 low_end     = at(parameters.least,    0.0f);
-    const ImVec2 high_end    = at(parameters.greatest, 0.0f);
-    const ImVec2 line_min{std::min(low_end.x, high_end.x), std::min(low_end.y, high_end.y)};
-    const ImVec2 line_max{std::max(low_end.x, high_end.x), std::max(low_end.y, high_end.y)};
+    const ImVec2 low_end  = at(parameters.least,    0.0f);
+    const ImVec2 high_end = at(parameters.greatest, 0.0f);
 
     Text text;
     Text value_text;
@@ -90,18 +189,6 @@ void draw_amount_scale(const Amount_scale& scale, const Amount_scale_state& stat
     fmt::format_to(std::back_inserter(value_text), "{} {}", parameters.label, text.data());
     value_text.push_back('\0');
     const ImVec2 value_size = ImGui::CalcTextSize(value_text.data());
-    const ImVec2 limit_size = (*state.limit_text != '\0') ? ImGui::CalcTextSize(state.limit_text) : ImVec2{0.0f, 0.0f};
-    const float  marker     = 0.5f * font_size;
-
-    draw_list->PushClipRect(screen_min, screen_max, true);
-    const float  label_depth = is_horizontal ? font_size : (4.0f * font_size);
-    const ImVec2 back_min = is_horizontal
-        ? ImVec2{line_min.x - font_size, line - marker - (3.0f * gap) - ((limit_size.x > 0.0f) ? (2.0f * font_size) : font_size)}
-        : ImVec2{line - marker - gap, line_min.y - font_size};
-    const ImVec2 back_max = is_horizontal
-        ? ImVec2{std::max(line_max.x + font_size, line_min.x + limit_size.x), line + tick + gap + label_depth + gap}
-        : ImVec2{line + tick + gap + label_depth + gap, line_max.y + font_size};
-    draw_list->AddRectFilled(back_min, back_max, c_back_color, 0.4f * font_size);
 
     // The line, in another color from the limit on.
     draw_list->AddLine(low_end, high_end, c_line_color, 2.0f);
@@ -149,25 +236,20 @@ void draw_amount_scale(const Amount_scale& scale, const Amount_scale_state& stat
         draw_list->AddLine(at(value, 0.0f), at(value, tick), c_line_color, 1.0f);
     }
 
-    // Where the pointer is along the axis, and the marker at the value that the edit has.
-    if (const std::optional<glm::vec2> pointer = view.get_position_in_viewport(); pointer.has_value()) {
-        const ImVec2 place = to_screen(pointer.value());
-        draw_list->AddLine(place, is_horizontal ? ImVec2{place.x, line} : ImVec2{line, place.y}, c_pointer_color, 1.0f);
-    }
+    // The marker at the value that the edit has.
     const ImVec2 tip = at(state.value, 0.0f);
     if (is_horizontal) {
+        const float left  = std::min(low_end.x, high_end.x);
+        const float right = std::max(low_end.x, high_end.x);
         draw_list->AddTriangleFilled(tip, ImVec2{tip.x - (0.7f * marker), tip.y - marker}, ImVec2{tip.x + (0.7f * marker), tip.y - marker}, c_value_color);
         const float top = line - marker - gap - font_size;
-        const float x   = std::clamp(tip.x - (0.5f * value_size.x), back_min.x + gap, std::max(back_min.x + gap, back_max.x - gap - value_size.x));
+        const float x   = std::clamp(tip.x - (0.5f * value_size.x), left, std::max(left, right - value_size.x));
         draw_list->AddText(ImVec2{x, top}, c_value_color, value_text.data());
-        draw_list->AddText(ImVec2{back_min.x + font_size, top - font_size - gap}, c_limit_color, state.limit_text);
+        draw_list->AddText(ImVec2{left, top - font_size - gap}, c_limit_color, state.limit_text);
     } else {
         draw_list->AddTriangleFilled(tip, ImVec2{tip.x - marker, tip.y - (0.7f * marker)}, ImVec2{tip.x - marker, tip.y + (0.7f * marker)}, c_value_color);
-        const ImVec2 corner{back_max.x + gap, tip.y - (0.5f * font_size)};
-        draw_list->AddRectFilled(ImVec2{corner.x - gap, corner.y - gap}, ImVec2{corner.x + value_size.x + gap, corner.y + font_size + gap}, c_back_color, 0.3f * font_size);
-        draw_list->AddText(corner, c_value_color, value_text.data());
+        draw_list->AddText(ImVec2{line + tick + gap + (4.5f * font_size), tip.y - (0.5f * font_size)}, c_value_color, value_text.data());
     }
-    draw_list->PopClipRect();
 }
 
 } // namespace editor
