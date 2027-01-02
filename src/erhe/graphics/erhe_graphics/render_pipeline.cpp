@@ -21,6 +21,8 @@
 #   include "erhe_graphics/null/null_render_pipeline.hpp"
 #endif
 
+#include <type_traits>
+
 namespace erhe::graphics {
 
 auto make_render_pass_format(const Render_pass_descriptor& desc) -> Render_pass_format
@@ -243,23 +245,108 @@ public:
     const Render_pass_format&               format;
 };
 
+// The states are hashed by member: their padding bytes differ between equal states.
+template <typename T>
+    requires (std::is_enum_v<T> || std::is_same_v<T, bool>)
+[[nodiscard]] auto hash_value(const T value, const uint64_t seed) -> uint64_t
+{
+    return erhe::hash::hash(static_cast<uint8_t>(value), seed);
+}
+
+[[nodiscard]] auto hash_value(const unsigned int value, const uint64_t seed) -> uint64_t
+{
+    return erhe::hash::hash(&value, sizeof(unsigned int), seed);
+}
+
+[[nodiscard]] auto hash_state(const Input_assembly_state& state, uint64_t v) -> uint64_t
+{
+    v = hash_value(state.primitive_topology, v);
+    return hash_value(state.primitive_restart, v);
+}
+
+[[nodiscard]] auto hash_state(const Multisample_state& state, uint64_t v) -> uint64_t
+{
+    v = hash_value(state.sample_shading_enable, v);
+    v = hash_value(state.alpha_to_coverage_enable, v);
+    v = hash_value(state.alpha_to_one_enable, v);
+    return erhe::hash::hash(state.min_sample_shading, v);
+}
+
+[[nodiscard]] auto hash_state(const Viewport_depth_range_state& state, uint64_t v) -> uint64_t
+{
+    v = erhe::hash::hash(state.min_depth, v);
+    return erhe::hash::hash(state.max_depth, v);
+}
+
+[[nodiscard]] auto hash_state(const Rasterization_state& state, uint64_t v) -> uint64_t
+{
+    v = hash_value(state.depth_clamp_enable, v);
+    v = hash_value(state.face_cull_enable, v);
+    v = hash_value(state.cull_face_mode, v);
+    v = hash_value(state.front_face_direction, v);
+    v = hash_value(state.polygon_mode, v);
+    v = hash_value(state.conservative_enable, v);
+    return hash_value(state.depth_bias_enable, v);
+}
+
+[[nodiscard]] auto hash_state(const Stencil_op_state& state, uint64_t v) -> uint64_t
+{
+    v = hash_value(state.stencil_fail_op, v);
+    v = hash_value(state.z_fail_op, v);
+    v = hash_value(state.z_pass_op, v);
+    v = hash_value(state.function, v);
+    v = hash_value(state.reference, v);
+    v = hash_value(state.test_mask, v);
+    return hash_value(state.write_mask, v);
+}
+
+[[nodiscard]] auto hash_state(const Depth_stencil_state& state, uint64_t v) -> uint64_t
+{
+    v = hash_value(state.depth_test_enable, v);
+    v = hash_value(state.depth_write_enable, v);
+    v = hash_value(state.depth_compare_op, v);
+    v = hash_value(state.stencil_test_enable, v);
+    v = hash_state(state.stencil_front, v);
+    return hash_state(state.stencil_back, v);
+}
+
+[[nodiscard]] auto hash_state(const Blend_state_component& state, uint64_t v) -> uint64_t
+{
+    v = hash_value(state.equation_mode, v);
+    v = hash_value(state.source_factor, v);
+    return hash_value(state.destination_factor, v);
+}
+
+[[nodiscard]] auto hash_state(const Color_blend_state& state, uint64_t v) -> uint64_t
+{
+    v = hash_value(state.enabled, v);
+    v = hash_state(state.rgb, v);
+    v = hash_state(state.alpha, v);
+    for (const float component : state.constant) {
+        v = erhe::hash::hash(component, v);
+    }
+    v = hash_value(state.write_mask.red, v);
+    v = hash_value(state.write_mask.green, v);
+    v = hash_value(state.write_mask.blue, v);
+    return hash_value(state.write_mask.alpha, v);
+}
+
 [[nodiscard]] auto hash_pipeline_key(const Pipeline_key& key) -> uint64_t
 {
-    uint64_t 
-    v = erhe::hash::hash(&key.base.input_assembly,       sizeof(Input_assembly_state));
-    v = erhe::hash::hash(&key.base.multisample,          sizeof(Multisample_state), v);
-    v = erhe::hash::hash(&key.base.viewport_depth_range, sizeof(Viewport_depth_range_state), v);
-    v = erhe::hash::hash(&key.rasterization,             sizeof(Rasterization_state), v);
-    v = erhe::hash::hash(&key.base.depth_stencil,        sizeof(Depth_stencil_state), v);
+    uint64_t v = hash_state(key.base.input_assembly, erhe::hash::c_seed);
+    v = hash_state(key.base.multisample, v);
+    v = hash_state(key.base.viewport_depth_range, v);
+    v = hash_state(key.rasterization, v);
+    v = hash_state(key.base.depth_stencil, v);
     v = erhe::hash::hash(&key.base.bind_group_layout,    sizeof(Bind_group_layout*), v);
     v = erhe::hash::hash(static_cast<uint8_t>(key.indirect_count_draws), v);
     if (key.color_blend != nullptr) {
-        v = erhe::hash::hash(key.color_blend, sizeof(Color_blend_state), v);
+        v = hash_state(*key.color_blend, v);
     }
     for (std::size_t i = 0; i < key.color_blend_attachments.size(); ++i) {
         if (key.color_blend_attachments[i] != nullptr) {
             v = erhe::hash::hash(static_cast<uint8_t>(i + 1), v);
-            v = erhe::hash::hash(key.color_blend_attachments[i], sizeof(Color_blend_state), v);
+            v = hash_state(*key.color_blend_attachments[i], v);
         }
     }
     if (key.shader_stages != nullptr) {
