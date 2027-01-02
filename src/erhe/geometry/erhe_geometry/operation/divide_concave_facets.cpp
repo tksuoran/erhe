@@ -214,8 +214,9 @@ void Divide_concave_facets::build(Divide_concave_facets_result& result)
     if (m_options.flat_distance.has_value()) {
         m_flat_distance = m_options.flat_distance.value();
     } else {
-        GEO::vec3f low {std::numeric_limits<float>::max()};
-        GEO::vec3f high{std::numeric_limits<float>::lowest()};
+        constexpr float max_float = std::numeric_limits<float>::max();
+        GEO::vec3f low { max_float,  max_float,  max_float}; // one value in braces would set x only
+        GEO::vec3f high{-max_float, -max_float, -max_float};
         for (const GEO::index_t corner : source_mesh.facet_corners) {
             const GEO::vec3f p = get_pointf(source_mesh.vertices, source_mesh.facet_corners.vertex(corner));
             for (GEO::index_t i = 0; i < 3; ++i) {
