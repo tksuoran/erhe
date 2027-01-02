@@ -80,7 +80,7 @@ The tests of `src/erhe/geometry/test/test_extrude_cases.cpp`; those found later 
 | Four or more planes at a vertex without a common point (a pyramid over a 2 x 1 rectangle: off by 0.05 to 0.07 at 0.25) | none exists | the best fit |
 | Two pits of one extrude that meet edge against edge at a skew angle | a sweep of two moving segments, which box-aligned solids do not need | not detected: the result goes through itself below the reach; `mesh_report` after the node |
 | Faces that meet another part outward | uniting them is Boolean's work | not looked for: the parts overlap; `mesh_boolean` after the node |
-| A hole through the solid, a pocket that opens into a tunnel | a new topology | the floor stops at 0.999 of the reach; the "cut" option of `doc/plans/open_items/geometry_graph_sdf.md` |
+| A hole through the solid, a pocket that opens into a tunnel | a new topology | the floor stops at 0.999 of the reach; the node's `cut` ([extrude_cut.md](extrude_cut.md)) makes the hole |
 | Over the room of moved facets that are thin pieces of a face | the limit sees facets, as the inset's | clamped at the room of the pieces, with the warning |
 | A texture mapping that is not a similarity (stretched along one axis, sheared) | a wall has the scale of its edge in both directions | the texture of a wall is 10 to 30 % off square to its edge |
 | Distance 0; normals that cancel; an edge of four faces; non-planar n-gons | by definition, or garbage in | the node refuses 0 and counts vertices that stay |

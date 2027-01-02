@@ -9,8 +9,11 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
 
 ## An agent can close
 
-- **A "cut" option of the Extrude Faces node** (the user, 2027-01-01: "Proceed as recommended"), off by default:
-  `doc/plans/geometry_graph/extrude_cut.md`, steps in its order, all by Fable.
+- **Check the cut of Extrude Faces** (the user, 2027-01-02), by a reader that did not write it, Fable when it is available: the
+  list is `doc/plans/geometry_graph/extrude_cut_check.md`.
+- `difference()` and `mesh_boolean` lose the faces, texture coordinates, colours and slots of the whole mesh and blend tags over
+  flat faces; a turned solid keeps skins where surfaces meet. The cut keeps them by the facet each triangle comes from
+  (`doc/plans/geometry_graph/extrude_cut.md` "Rejected", "Out of scope").
 - A depth step of the inset mode over a fold runs `inset_faces()` once for its limit (85 ms in a Debug build for 3362 of
   10086 facets, `doc/editor/mesh_modeling.md` "Inset"): a limit from places and directions, without building the mesh.
 - Decimate leaves concave edges on a ball: a UV sphere at ratio 0.5 has 24 valley edges, up to 0.047 deep, which shade as
@@ -83,7 +86,7 @@ Read first: `doc/editor/geometry_nodes.md`; mesh editing:
   answered; each preview then needs the wide line preparation before its render.
 - Mesh report, 2D regions, tags, selections, modifiers, the repaired bevel, inset and extrude, one implementation for graph
   and tools: the decisions for review in `doc/plans/geometry_graph/regions_tags_selections.md`, `bevel_edges.md`,
-  `inset_faces.md`, `extrude_faces.md` and `one_implementation.md`, and a look at the demonstration scene
+  `inset_faces.md`, `extrude_faces.md`, `extrude_cut.md` and `one_implementation.md`, and a look at the demonstration scene
   (`creation_28_region_workshop.py --windowed`).
 - Reusable and nested groups: the hands-on test,
   `doc/plans/geometry_graph/groups.md` step S8.
