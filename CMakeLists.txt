@@ -444,7 +444,7 @@ endif ()
 CPMAddPackage(
     NAME              geogram
     # The tksuoran fork carries a stable tag plus erhe's local patches.
-    # erhe-2027-01-02 is upstream main 0b60962e (2027-01-02, 1.10.3-rc) plus
+    # erhe-2027-01-02b is upstream main 3ab17d5a (2027-01-02, 1.10.3-rc) plus
     # two commits, each with its own branch in the fork, for upstreaming:
     # - warnings/tbb-thread-manager: TBBThreadManager overrides
     # - warnings/tbb-system-includes (#400): TBB headers as system headers
@@ -456,7 +456,7 @@ CPMAddPackage(
     # It stopped being the tip on 2026-08-16 and every cold-cache CI job failed
     # with "fatal: unable to read tree". Upstream cannot be tagged by us, hence
     # the fork.
-    GIT_TAG           erhe-2027-01-02
+    GIT_TAG           erhe-2027-01-02b
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY tksuoran/geogram
     EXCLUDE_FROM_ALL  ${ERHE_EXCLUDE_GEOMETRY_FROM_ALL}
@@ -1117,7 +1117,7 @@ endif ()
 CPMAddPackage(
     NAME              simdjson
     # fastgltf links this target in place of its own download, so the process has one simdjson.
-    VERSION           5.6.0
+    VERSION           5.6.1
     GIT_SHALLOW       TRUE
     GITHUB_REPOSITORY simdjson/simdjson
     OPTIONS
@@ -1167,7 +1167,7 @@ erhe_optimize_target_in_debug(Clipper2)
 
 CPMAddPackage(
     NAME              wuffs
-    GIT_TAG           f2828ab7f9c1df8ae4a0494ca623e69e0d99ef1e # main 2026-12-23
+    GIT_TAG           fd5dd74ea75fa517612ef61dfc0ddd06868305fb # main 2026-12-31
     GITHUB_REPOSITORY google/wuffs
 )
 
@@ -1316,14 +1316,24 @@ get_target_property(_taskflow_interface_includes Taskflow INTERFACE_INCLUDE_DIRE
 set_target_properties(Taskflow PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_taskflow_interface_includes}")
 
 if (${ERHE_TERMINAL_LIBRARY} STREQUAL "cpp-terminal")
-    # Pinned to the last commit (2023-03-18) before cpp-terminal replaced
-    # base.hpp and the Terminal(bool, bool, bool) constructor that
-    # src/editor/net_test.cpp uses; the only tag (v0.1.0) is older still.
+    # master 2026-12-16; the only tag (v0.1.0) has another API.
+    # It forces C++11 into the cache when the scope names no standard, and its settings for the standard in any case.
+    set(ERHE_SAVED_CXX_STANDARD "${CMAKE_CXX_STANDARD}")
+    set(CMAKE_CXX_STANDARD 20)
     CPMAddPackage(
         NAME     cpp-terminal
-        URL      https://github.com/jupyter-xeus/cpp-terminal/archive/52f1768cb6f3acc709c1c0a7add73f39bf74ee98.tar.gz
-        URL_HASH SHA256=a43eb3983fa27536e262d6fd5f3ba87e4bb788637ee7c0061f1b0d7dac7de0df
+        URL      https://github.com/jupyter-xeus/cpp-terminal/archive/389304e4c80a2a5a772e748de81bf4c4455e5841.tar.gz
+        URL_HASH SHA256=e2f7f17540a66960d3de745a69f0d9e639d6e1c1cf15ce51a2a4d2976bebdb98
+        OPTIONS
+            "BUILD_SHARED_LIBS OFF"
+            "CPPTERMINAL_BUILD_EXAMPLES OFF"
+            "CPPTERMINAL_ENABLE_INSTALL OFF"
+            "CPPTERMINAL_ENABLE_TESTING OFF"
+            "CPPTERMINAL_ENABLE_DOCS OFF"
     )
+    unset(CMAKE_CXX_STANDARD_REQUIRED CACHE)
+    unset(CMAKE_CXX_EXTENSIONS CACHE)
+    set(CMAKE_CXX_STANDARD "${ERHE_SAVED_CXX_STANDARD}")
     message(STATUS "Erhe configured to use cpp-terminal.")
     add_definitions(-DERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
 else ()
@@ -1359,8 +1369,8 @@ if (${ERHE_GLTF_LIBRARY} STREQUAL "fastgltf")
     # fastgltf links this target; without it, it links an installed simdutf.
     CPMAddPackage(
         NAME              simdutf
-        VERSION           9.6.0
-        GIT_TAG           v9.6.0
+        VERSION           9.7.0
+        GIT_TAG           v9.7.0
         GIT_SHALLOW       TRUE
         GITHUB_REPOSITORY simdutf/simdutf
         SYSTEM            TRUE
@@ -1601,8 +1611,10 @@ add_definitions(-DERHE_BVH_GIT_COMMIT="${ERHE_BVH_GIT_COMMIT}")
 if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
     CPMAddPackage(
         NAME              JoltPhysics
-        GIT_TAG           v5.6.0 # v5.7.0 runs out of jobs when it has more threads than the computer has processors (Jolt issue 2231)
-        GITHUB_REPOSITORY jrouwe/JoltPhysics
+        # erhe-2027-01-02 is upstream master 9224c4f9 (2027-01-02) without patches. v5.7.0 runs out of jobs when it has
+        # more threads than the computer has processors (Jolt issue 2231); the first release after it can replace the fork.
+        GIT_TAG           erhe-2027-01-02
+        GITHUB_REPOSITORY tksuoran/JoltPhysics
         DOWNLOAD_ONLY     YES
     )
     if (JoltPhysics_ADDED)

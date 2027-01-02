@@ -4,11 +4,15 @@
 #include "erhe_net/net_log.hpp"
 
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
-#   include "cpp-terminal/base.hpp"
-#   include "cpp-terminal/exception.hpp"
+#   include "cpp-terminal/color.hpp"
+#   include "cpp-terminal/cursor.hpp"
+#   include "cpp-terminal/event.hpp"
 #   include "cpp-terminal/input.hpp"
+#   include "cpp-terminal/key.hpp"
+#   include "cpp-terminal/options.hpp"
+#   include "cpp-terminal/screen.hpp"
+#   include "cpp-terminal/style.hpp"
 #   include "cpp-terminal/terminal.hpp"
-#   include "cpp-terminal/window.hpp"
 #   include "cpp-terminal/tty.hpp"
 #endif
 
@@ -17,9 +21,18 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <deque>
 #include <fstream>
+#include <iostream>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
 
 class Peer
 {
@@ -83,11 +96,52 @@ private:
 };
 
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
+// Term::read_event() blocks, so a thread of its own reads the events for the loop of main().
+class Terminal_input
+{
+public:
+    Terminal_input()
+        : m_queue{std::make_shared<Queue>()}
+    {
+        // Detached: nothing ends a blocked read. The thread shares the ownership of the queue.
+        std::thread{
+            [queue = m_queue]() {
+                for (;;) {
+                    const Term::Event event = Term::read_event();
+                    const std::lock_guard<std::mutex> lock{queue->mutex};
+                    queue->events.push_back(event);
+                }
+            }
+        }.detach();
+    }
+
+    [[nodiscard]] auto pop() -> std::optional<Term::Event>
+    {
+        const std::lock_guard<std::mutex> lock{m_queue->mutex};
+        if (m_queue->events.empty()) {
+            return {};
+        }
+        const Term::Event event = m_queue->events.front();
+        m_queue->events.pop_front();
+        return event;
+    }
+
+private:
+    class Queue
+    {
+    public:
+        std::mutex              mutex;
+        std::deque<Term::Event> events;
+    };
+    std::shared_ptr<Queue> m_queue;
+};
+
 class Window
 {
 public:
-    explicit Window(Peer* peer)
-        : m_peer{peer}
+    Window(Peer* peer, Terminal_input& input)
+        : m_peer {peer}
+        , m_input{input}
     {
     }
 
@@ -111,12 +165,12 @@ public:
         }
         std::string s;
         s.reserve(16 * 1024);
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         s.append(Term::color_fg(Term::Color::Name::Cyan));
         s.append(Term::cursor_move(m_row_status, 1));
         s.append(m_peer->get_status());
         s.append(Term::clear_eol());
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         std::cout << s << std::flush;
     }
     void render_line()
@@ -127,27 +181,27 @@ public:
         std::string s;
         s.reserve(16 * 1024);
         s.append(Term::cursor_move(m_row_input, 1));
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         s.append(Term::color_fg(Term::Color::Name::BrightYellow));
         s.append("> ");
         s.append(Term::color_fg(Term::Color::Name::BrightWhite));
         if (m_cursor_position > 0) {
             s.append(m_line.substr(0, m_cursor_position));
         }
-        s.append(style(Term::Style::REVERSED));
+        s.append(style(Term::Style::Reversed));
         if (m_cursor_position < m_line.length()) {
             s.append(1, m_line.at(m_cursor_position));
         } else {
             s.append(1, ' ');
         }
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         s.append(Term::color_fg(Term::Color::Name::BrightWhite));
         if (m_cursor_position + 1 < m_line.length()) {
             const auto remaining_length = m_line.length() - m_cursor_position + 1;
             s.append(m_line.substr(m_cursor_position + 1, remaining_length));
         }
         s.append(Term::clear_eol());
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         std::cout << s << std::flush;
     }
     void render_logs()
@@ -157,7 +211,7 @@ public:
         }
         std::string s;
         s.reserve(16 * 1024);
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         s.append(Term::color_fg(Term::Color::Name::Cyan));
         s.append(Term::cursor_move(m_row_log, 1));
 
@@ -182,7 +236,7 @@ public:
                 }
             }
         );
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         std::cout << s << std::flush;
     }
     void render_messages()
@@ -193,7 +247,7 @@ public:
         std::string s;
         s.reserve(16 * 1024);
         s.append(Term::cursor_move(m_row_messages, 1));
-        s.append(style(Term::Style::RESET));
+        s.append(style(Term::Style::Reset));
         s.append(Term::color_fg(Term::Color::Name::BrightGreen));
         for (const auto& line : m_messages) {
             s.append(line);
@@ -337,39 +391,98 @@ public:
     {
         render_status();
         render_logs();
-        const int key = Term::read_key0();
-        switch (key) {
-            case Term::Key::NO_KEY:      return;
-            case Term::Key::DEL:         delete_right(); break;
-            case Term::Key::BACKSPACE:   delete_left(); break;
-            case Term::Key::CTRL_B:
-            case Term::Key::ARROW_LEFT:  move_left(); break;
-            case Term::Key::CTRL_LEFT:   move_left_word(); break;
-            case Term::Key::CTRL_F:
-            case Term::Key::ARROW_RIGHT: move_right(); break;
-            case Term::Key::CTRL_RIGHT:  move_right_word(); break;
-            case Term::Key::CTRL_U:      remove_start_of_line(); break;
-            case Term::Key::CTRL_K:      remove_end_of_line(); break;
-            case Term::Key::ARROW_UP:    break;
-            case Term::Key::ARROW_DOWN:  break;
-            case Term::Key::CTRL_A:
-            case Term::Key::HOME:        home(); break;
-            case Term::Key::END:         end(); break;
-            case Term::Key::ENTER:       send(); break;
-            case Term::Key::ESC:         quit(); break;
-            case Term::Key::CTRL + 'c':  quit(); break;
+        const std::optional<Term::Event> event = m_input.pop();
+        if (!event.has_value()) {
+            return;
+        }
+        if (const Term::Key* const key = event->get_if_key(); key != nullptr) {
+            handle_key(*key);
+        } else if (const std::string* const text = event->get_if_copy_paste(); text != nullptr) {
+            handle_text(*text);
+        } else {
+            return;
+        }
+        render_line();
+    }
+    // Keys that arrive together are one text: characters, control characters and escape sequences.
+    void handle_text(const std::string& text)
+    {
+        std::size_t position = 0;
+        while (position < text.length()) {
+            const std::size_t length = get_key_length(text, position);
+            const std::string part   = text.substr(position, length);
+            position += length;
+            if (part == "\033[1;5D") { // cpp-terminal does not know these two
+                move_left_word();
+            } else if (part == "\033[1;5C") {
+                move_right_word();
+            } else if (static_cast<unsigned char>(part.front()) >= 0x80) {
+                insert(part.front());
+            } else {
+                const Term::Event event{part};
+                const Term::Key* const key = event.get_if_key();
+                if (key != nullptr) {
+                    handle_key(*key);
+                }
+            }
+        }
+    }
+    [[nodiscard]] static auto get_key_length(const std::string& text, const std::size_t position) -> std::size_t
+    {
+        const bool has_next = (position + 1) < text.length();
+        if ((text[position] != '\033') || !has_next) {
+            return 1;
+        }
+        if (text[position + 1] == 'O') {
+            return (std::min)(std::size_t{3}, text.length() - position);
+        }
+        if (text[position + 1] != '[') {
+            return 2; // Alt and a key
+        }
+        std::size_t end = position + 2;
+        while ((end < text.length()) && ((text[end] < '@') || (text[end] > '~'))) {
+            ++end;
+        }
+        return (std::min)(end + 1, text.length()) - position;
+    }
+    void handle_key(const Term::Key key)
+    {
+        constexpr std::int32_t ctrl_left  = Term::MetaKey::Value::Ctrl + Term::Key{Term::Key::ArrowLeft}; // a Windows console without escape sequences
+        constexpr std::int32_t ctrl_right = Term::MetaKey::Value::Ctrl + Term::Key{Term::Key::ArrowRight};
+        switch (static_cast<std::int32_t>(key)) {
+            case Term::Key::NoKey:      break;
+            case Term::Key::Del:        delete_right(); break;
+            case Term::Key::Backspace:  delete_left(); break;
+            case Term::Key::Ctrl_B:
+            case Term::Key::ArrowLeft:  move_left(); break;
+            case ctrl_left:             move_left_word(); break;
+            case Term::Key::Ctrl_F:
+            case Term::Key::ArrowRight: move_right(); break;
+            case ctrl_right:            move_right_word(); break;
+            case Term::Key::Ctrl_U:     remove_start_of_line(); break;
+            case Term::Key::Ctrl_K:     remove_end_of_line(); break;
+            case Term::Key::ArrowUp:    break;
+            case Term::Key::ArrowDown:  break;
+            case Term::Key::Ctrl_A:
+            case Term::Key::Home:       home(); break;
+            case Term::Key::End:        end(); break;
+            case Term::Key::Enter:      send(); break;
+            case Term::Key::Esc:        quit(); break;
+            case Term::Key::Ctrl_C:     quit(); break;
             default: {
-                if (!iscntrl(key)) {
-                    insert(static_cast<char>(key));
+                if (key.isunicode() && !key.iscntrl()) {
+                    for (const char c : key.str()) {
+                        insert(c);
+                    }
                 }
                 break;
             }
         }
-        render_line();
     }
 
 private:
     Peer*                    m_peer{nullptr};
+    Terminal_input&          m_input;
     std::string              m_line;
     std::size_t              m_cursor_position{0};
     std::vector<std::string> m_messages;
@@ -481,7 +594,7 @@ auto main(int argc, char** argv) -> int
     Options                         options{argc, argv};
 
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
-    std::unique_ptr<Term::Terminal> terminal;
+    std::unique_ptr<Terminal_input> terminal_input; // set when the terminal shows the windows
     std::unique_ptr<Window>         client_window;
     std::unique_ptr<Window>         server_window;
     int window_count = 0;
@@ -492,12 +605,13 @@ auto main(int argc, char** argv) -> int
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
     if (Term::is_stdin_a_tty() && options.terminal) {
         try {
-            terminal = std::make_unique<Term::Terminal>(true, true, true);
+            Term::terminal.setOptions(Term::Option::ClearScreen, Term::Option::NoSignalKeys, Term::Option::NoCursor, Term::Option::Raw);
+            terminal_input = std::make_unique<Terminal_input>();
         } catch (...) {
             // NOP
         }
     }
-    if (!terminal)
+    if (!terminal_input)
 #endif
     {
         erhe::log::log_to_console();
@@ -513,15 +627,14 @@ auto main(int argc, char** argv) -> int
         listen(server, options);
         server_peer = std::make_unique<Server_peer>(&server);
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
-        if (terminal) {
-            server_window = std::make_unique<Window>(server_peer.get());
+        if (terminal_input) {
+            server_window = std::make_unique<Window>(server_peer.get(), *terminal_input);
             ++window_count;
         }
 #endif
         server.set_receive_handler(
             [
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
-                &terminal,
                 &server_window
 #endif
             ](const erhe::net::Connection_id, const std::span<const std::byte> message) {
@@ -548,15 +661,14 @@ auto main(int argc, char** argv) -> int
         connect(client, options);
         client_peer = std::make_unique<Client_peer>(&client);
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
-        if (terminal) {
-            client_window = std::make_unique<Window>(client_peer.get());
+        if (terminal_input) {
+            client_window = std::make_unique<Window>(client_peer.get(), *terminal_input);
             ++window_count;
         }
 #endif
         client.set_receive_handler(
             [
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
-                &terminal,
                 &client_window
 #endif
             ](const std::span<const std::byte> message)
@@ -593,12 +705,12 @@ auto main(int argc, char** argv) -> int
             }
         }
 #if defined(ERHE_TERMINAL_LIBRARY_CPP_TERMINAL)
-        if (terminal && (window_count > 0)) {
+        if (terminal_input && (window_count > 0)) {
             static std::size_t last_width     = 0;
             static std::size_t last_row_count = 0;
-            const auto size      = Term::get_size();
-            const auto width     = std::get<0>(size);
-            const auto row_count = std::get<1>(size);
+            const Term::Screen screen    = Term::screen_size();
+            const std::size_t  width     = screen.columns();
+            const std::size_t  row_count = screen.rows();
             if (
                 (width != last_width) ||
                 (row_count != last_row_count)
