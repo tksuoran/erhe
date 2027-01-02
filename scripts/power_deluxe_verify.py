@@ -2751,9 +2751,10 @@ def check_recap_at_turn_start(host, client, target, gun_id):
     toggle_turn_start(client)
     select_unit(host, own_unit(host.view, gun_id))
     host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    client.play({"presentation_time": 0.0})  # held: else the recap can be over before the script looks
     view = finish_turn(host, client)
     check(view["recap"]["is_shown"] and view["recap"]["is_at_turn_start"], "the recap plays when the turn starts")
-    client.play({"wait": {"recap": False}})
+    client.play({"presentation_time": "run"}, {"wait": {"recap": False}})
     view = toggle_turn_start(client)
     check(view["is_own_turn"] and not view["recap"]["is_at_turn_start"], "to its end, and the option is off again")
     finish_turn(client, host)
