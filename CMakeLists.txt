@@ -880,11 +880,11 @@ include(vscode)
 vscode_support()
 
 if (${ERHE_WINDOW_LIBRARY} STREQUAL "sdl")
-    # Fork: upstream SDL preview-3.5.2 plus erhe's android-project/ changes. erhe's
+    # Fork: upstream SDL main 4afcd043 (2027-01-01, 3.5.3 development) plus erhe's android-project/ changes. erhe's
     # android-project/ is a mirror of that directory at the pinned tag;
     # scripts/update_sdl.py syncs it and is the only supported way to change
     # this pin. See doc/android.md, section "Updating SDL".
-    set(ERHE_SDL_GIT_TAG "erhe-2026-12-28")
+    set(ERHE_SDL_GIT_TAG "erhe-2027-01-02")
     CPMAddPackage(
         NAME              sdl
         GIT_TAG           ${ERHE_SDL_GIT_TAG}
