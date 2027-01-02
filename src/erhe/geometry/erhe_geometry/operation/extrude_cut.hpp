@@ -22,12 +22,17 @@ namespace erhe::geometry::operation {
 inline constexpr double c_cut_weld = 1.0e-5;
 
 // The share of the weld distance by which a wall on its neighbour leans out of the solid, and a floor at its reach goes through.
-inline constexpr double c_cut_margin = 0.4;
+// It is above the rounding of a float, and low: a wall that leans past a corner meets a flat
+// edge there at the margin over the sine between them, and the weld joins only what is within its distance.
+inline constexpr double c_cut_margin = 0.1;
 
 [[nodiscard]] auto get_cut_weld_distance(const GEO::Mesh& mesh) -> double;
 
 // The distance of a cut: one within the margin of the reach goes through what is reached by the margin.
 [[nodiscard]] auto get_cut_distance(float distance, double reach, double weld_distance) -> float;
+
+// Whether the facet is within the weld distance of the plane of its normal. One that is not is cut as its triangles.
+[[nodiscard]] auto is_planar_facet(const GEO::Mesh& mesh, GEO::index_t facet, double weld_distance) -> bool;
 
 // What the triangles given to the intersection come from.
 inline constexpr GEO::index_t c_cut_no_origin   = 0x7fffffffu; // a cap or a joint wall: it goes with the cut

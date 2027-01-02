@@ -119,11 +119,11 @@ public:
     }
 
 private:
-    // As a float: geogram's double of one point differs in its last bits from run to run.
+    // As a float: geogram's double of one point differs in its last bits from run to run, and the sign of its zero does.
     [[nodiscard]] auto get_cut_place(const GEO::index_t vertex) const -> glm::dvec3
     {
         const GEO::vec3& place = m_cut_mesh.vertices.point(vertex);
-        return glm::dvec3{static_cast<float>(place.x), static_cast<float>(place.y), static_cast<float>(place.z)};
+        return glm::dvec3{static_cast<float>(place.x) + 0.0f, static_cast<float>(place.y) + 0.0f, static_cast<float>(place.z) + 0.0f}; // -0 + 0 is 0
     }
 
     [[nodiscard]] auto find_group(GEO::index_t vertex) -> GEO::index_t
@@ -258,7 +258,7 @@ private:
             const glm::dvec3 b = get_position(m_walls_mesh, m_walls_mesh.facets.vertex(facet, (i + 1) % count)) - point;
             turns += std::atan2(glm::dot(glm::cross(a, b), facet_normal), glm::dot(a, b));
         }
-        return turns > 3.0;
+        return (turns > 3.0) && is_planar_facet(m_walls_mesh, facet, m_slack); // the pieces of another one are of the triangles it was given as
     }
 
     const GEO::Mesh&          m_walls_mesh;
@@ -314,6 +314,7 @@ public:
         if (!read_triangles(cut_mesh, facets.is_solid) || !find_outlines()) {
             return false;
         }
+        find_corners();
         split_edges();
         find_corners();
         for (const GEO::index_t facet : m_walls_mesh.facets) {
@@ -333,6 +334,7 @@ public:
             }
         }
         remove_fins();
+        remove_needless();
         join_whole_facets();
         std::ranges::sort(pieces);
         for (const Cut_piece& piece : pieces) {
@@ -342,10 +344,7 @@ public:
                 return false;
             }
         }
-        if (pieces.empty()) {
-            log_operation->debug("extrude cut: nothing of the solid is left");
-        }
-        return !pieces.empty();
+        return true;
     }
 
     std::vector<Cut_piece> pieces;                      // by origin, then by their corners
@@ -355,6 +354,7 @@ private:
     [[nodiscard]] auto read_triangles(const GEO::Mesh& cut_mesh, const std::vector<bool>& is_solid) -> bool;
     [[nodiscard]] auto find_outlines() -> bool;
     void split_edges();
+    [[nodiscard]] auto is_put_in(GEO::index_t vertex, GEO::index_t origin) const -> bool;
     [[nodiscard]] auto is_straight(GEO::index_t before, GEO::index_t at, GEO::index_t after) const -> bool;
     [[nodiscard]] auto is_kept(const GEO::index_t vertex) const -> bool { return !m_vertices.is_new(vertex) || m_is_corner[vertex - m_walls_mesh.vertices.nb()]; }
     [[nodiscard]] auto add_pieces(Cut_outline& outline) -> bool;
@@ -362,6 +362,7 @@ private:
     [[nodiscard]] auto is_facing_as_origin(const Cut_piece& piece) const -> bool;
     void find_corners();
     void remove_fins();
+    void remove_needless();
     void join_whole_facets();
     void add_piece(GEO::index_t origin, std::vector<GEO::index_t>&& corners, GEO::index_t part = 0);
 
@@ -471,17 +472,28 @@ auto Cut_pieces::find_outlines() -> bool
 void Cut_pieces::split_edges()
 {
     // The vertices that the cut put somewhere: the new ones, and those of the walls in an outline of a facet that has them not.
+    // One that is straight in all its outlines, and has each of its edges in two of them, goes: beside a sharp corner it can be
+    // within the weld distance of both edges there.
+    std::vector<Cut_edge> all_edges;
+    for (const Cut_outline& outline : m_outlines) {
+        all_edges.insert(all_edges.end(), outline.edges.begin(), outline.edges.end());
+    }
+    std::ranges::sort(all_edges);
+    std::vector<bool> is_open(m_is_corner.size(), false); // by new vertex: an edge of it is in one outline alone
+    for (const Cut_edge& edge : all_edges) {
+        if (!std::ranges::binary_search(all_edges, Cut_edge{edge.second, edge.first})) {
+            for (const GEO::index_t vertex : {edge.first, edge.second}) {
+                if (m_vertices.is_new(vertex)) {
+                    is_open[vertex - m_walls_mesh.vertices.nb()] = true;
+                }
+            }
+        }
+    }
     std::vector<GEO::index_t> asked;
     for (const Cut_outline& outline : m_outlines) {
         for (const Cut_edge& edge : outline.edges) {
-            bool is_put = m_vertices.is_new(edge.first);
-            if (!is_put) {
-                is_put = true;
-                for (const GEO::index_t corner : m_walls_mesh.facets.corners(outline.origin)) {
-                    is_put = is_put && (m_walls_mesh.facet_corners.vertex(corner) != edge.first);
-                }
-            }
-            if (is_put) {
+            const bool is_settled = m_vertices.is_new(edge.first) && !is_kept(edge.first) && !is_open[edge.first - m_walls_mesh.vertices.nb()];
+            if (is_put_in(edge.first, outline.origin) && !is_settled) {
                 asked.push_back(edge.first);
             }
         }
@@ -501,30 +513,39 @@ void Cut_pieces::split_edges()
         double       along{0.0};
         GEO::index_t vertex{GEO::NO_INDEX};
     };
-    std::vector<std::size_t> first_outline(m_walls_mesh.facets.nb() + 1, m_outlines.size()); // by origin; the outlines are in the order of their origins
-    for (std::size_t outline = m_outlines.size(); outline-- > 0;) {
-        first_outline[m_outlines[outline].origin] = outline;
+    class Edge_of
+    {
+    public:
+        std::size_t outline{0};
+        Cut_edge    edge;
+    };
+    std::vector<Edge_of>         edges_of;
+    std::vector<Facet_grid::Box> boxes;
+    for (std::size_t outline = 0; outline < m_outlines.size(); ++outline) {
+        for (const Cut_edge& edge : m_outlines[outline].edges) {
+            const glm::dvec3 from = m_vertices.get_position(edge.first);
+            const glm::dvec3 to   = m_vertices.get_position(edge.second);
+            edges_of.push_back(Edge_of{.outline = outline, .edge = edge});
+            boxes.push_back(Facet_grid::Box{.low = glm::min(from, to) - glm::dvec3{m_weld_distance}, .high = glm::max(from, to) + glm::dvec3{m_weld_distance}});
+        }
     }
-    Facet_grid                grid{m_walls_mesh, m_weld_distance};
-    std::vector<GEO::index_t> near_facets;
+    Facet_grid                grid{std::move(boxes)};
+    std::vector<GEO::index_t> near_edges;
     std::vector<Split>        splits;
     for (const GEO::index_t vertex : asked) {
         const glm::dvec3 place = m_vertices.get_position(vertex);
-        grid.find(place, place, near_facets);
-        for (const GEO::index_t origin : near_facets) {
-            for (std::size_t outline = first_outline[origin]; (outline < m_outlines.size()) && (m_outlines[outline].origin == origin); ++outline) {
-                for (const Cut_edge& edge : m_outlines[outline].edges) {
-                    if ((edge.first == vertex) || (edge.second == vertex)) {
-                        continue;
-                    }
-                    const glm::dvec3 from   = m_vertices.get_position(edge.first);
-                    const glm::dvec3 to     = m_vertices.get_position(edge.second);
-                    const double     length = glm::distance(from, to);
-                    const double     along  = (length > 0.0) ? (glm::dot(place - from, to - from) / length) : 0.0;
-                    if ((along > 0.0) && (along < length) && !(glm::distance(place, from + ((along / length) * (to - from))) > m_weld_distance)) {
-                        splits.push_back(Split{.outline = outline, .edge = edge, .along = along, .vertex = vertex});
-                    }
-                }
+        grid.find(place, place, near_edges);
+        for (const GEO::index_t index : near_edges) {
+            const Cut_edge& edge = edges_of[index].edge;
+            if ((edge.first == vertex) || (edge.second == vertex)) {
+                continue;
+            }
+            const glm::dvec3 from   = m_vertices.get_position(edge.first);
+            const glm::dvec3 to     = m_vertices.get_position(edge.second);
+            const double     length = glm::distance(from, to);
+            const double     along  = (length > 0.0) ? (glm::dot(place - from, to - from) / length) : 0.0;
+            if ((along > 0.0) && (along < length) && !(glm::distance(place, from + ((along / length) * (to - from))) > m_weld_distance)) {
+                splits.push_back(Split{.outline = edges_of[index].outline, .edge = edge, .along = along, .vertex = vertex});
             }
         }
     }
@@ -559,6 +580,16 @@ void Cut_pieces::split_edges()
     }
 }
 
+// Whether the cut put the vertex in the facet: a new one, and one of the walls that the facet has not.
+auto Cut_pieces::is_put_in(const GEO::index_t vertex, const GEO::index_t origin) const -> bool
+{
+    bool is_put = true;
+    for (GEO::index_t corner = m_walls_mesh.facets.corners_begin(origin), end = m_walls_mesh.facets.corners_end(origin); (corner < end) && !m_vertices.is_new(vertex); ++corner) {
+        is_put = is_put && (m_walls_mesh.facet_corners.vertex(corner) != vertex);
+    }
+    return is_put;
+}
+
 auto Cut_pieces::is_straight(const GEO::index_t before, const GEO::index_t at, const GEO::index_t after) const -> bool
 {
     const glm::dvec3 a     = m_vertices.get_position(before);
@@ -571,6 +602,7 @@ auto Cut_pieces::is_straight(const GEO::index_t before, const GEO::index_t at, c
 // A new vertex stays where an outline turns at it, or meets itself.
 void Cut_pieces::find_corners()
 {
+    m_is_corner.assign(m_is_corner.size(), false);
     for (const Cut_outline& outline : m_outlines) {
         for (const Cut_edge& edge : outline.edges) {
             if (!m_vertices.is_new(edge.second)) {
@@ -689,6 +721,56 @@ void Cut_pieces::remove_fins()
         for (Cut_piece& piece : pieces) {
             std::ranges::rotate(piece.corners, std::ranges::min_element(piece.corners));
         }
+    }
+}
+
+// A new vertex that every piece passes straight goes: it was a corner of an outline that enclosed nothing. Two pieces that
+// pass a vertex along one edge, where others end at it, lose it if the cut put it there: parts that touch along an edge, one
+// of them cut. So do two pieces that alone have the vertex, turning or not: what they turn around lies on both of them.
+void Cut_pieces::remove_needless()
+{
+    class Pass
+    {
+    public:
+        std::size_t  piece{0};
+        GEO::index_t before{GEO::NO_INDEX};
+        GEO::index_t after {GEO::NO_INDEX};
+        bool         is_put     {false}; // by the cut
+        bool         is_straight{false};
+    };
+    std::vector<std::vector<Pass>> passes_of(m_walls_mesh.vertices.nb() + m_vertices.get_new_count());
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        for (const GEO::index_t vertex : pieces[piece].corners) {
+            passes_of[vertex].push_back(Pass{.piece = piece, .is_put = is_put_in(vertex, pieces[piece].origin)});
+        }
+    }
+    for (GEO::index_t vertex = 0; vertex < passes_of.size(); ++vertex) {
+        std::vector<Pass>& passes = passes_of[vertex];
+        if (std::ranges::none_of(passes, &Pass::is_put)) {
+            continue;
+        }
+        std::erase_if(passes, [this](const Pass& pass) { return pieces[pass.piece].corners.size() < 3; });
+        for (Pass& pass : passes) { // of a piece that meets itself there: not straight
+            const std::vector<GEO::index_t>& corners = pieces[pass.piece].corners;
+            const std::size_t                i       = static_cast<std::size_t>(std::ranges::find(corners, vertex) - corners.begin());
+            pass.before      = corners[(i + corners.size() - 1) % corners.size()];
+            pass.after       = corners[(i + 1) % corners.size()];
+            pass.is_straight = (corners.size() > 3) && (std::ranges::count(corners, vertex) == 1) && is_straight(pass.before, vertex, pass.after);
+        }
+        const bool is_straight_in_all = m_vertices.is_new(vertex) && std::ranges::all_of(passes, &Pass::is_straight);
+        for (const Pass& pass : passes) {
+            const bool has_twin = std::ranges::any_of(passes, [&pass, &passes](const Pass& other) -> bool {
+                const bool is_along = pass.is_put && pass.is_straight && other.is_put && other.is_straight;
+                return (is_along || (passes.size() == 2)) && (other.piece != pass.piece) && (other.before == pass.after) && (other.after == pass.before);
+            });
+            if (is_straight_in_all || has_twin) {
+                std::erase(pieces[pass.piece].corners, vertex);
+            }
+        }
+    }
+    std::erase_if(pieces, [](const Cut_piece& piece) { return piece.corners.size() < 3; });
+    for (Cut_piece& piece : pieces) {
+        std::ranges::rotate(piece.corners, std::ranges::min_element(piece.corners));
     }
 }
 
@@ -932,10 +1014,15 @@ void Cut_rebuild::make_facet(const Cut_piece& piece)
     add_facet_source(facet, 1.0f, piece.origin);
     m_facet_origins.push_back(piece.origin);
 
+    // Of two vertices of the walls in one place, as parts that touch have them, the cut keeps one.
+    const auto is_at = [this](const GEO::index_t vertex, const GEO::index_t corner) -> bool {
+        const GEO::index_t own = source_mesh.facet_corners.vertex(corner);
+        return (vertex == own) || (!m_vertices.is_new(vertex) && (m_vertices.get_position(vertex) == m_vertices.get_position(own)));
+    };
     // The corners in the order of the facet, where the piece has its first vertex.
     std::size_t start = 0;
     for (std::size_t i = 0; i < piece.corners.size(); ++i) {
-        if (piece.corners[i] == source_mesh.facet_corners.vertex(first)) {
+        if (is_at(piece.corners[i], first)) {
             start = i;
         }
     }
@@ -945,7 +1032,7 @@ void Cut_rebuild::make_facet(const Cut_piece& piece)
         destination_mesh.facets.set_vertex(facet, i, m_written[vertex]);
         GEO::index_t origin = GEO::NO_INDEX;
         for (GEO::index_t k = 0; (k < count) && (origin == GEO::NO_INDEX); ++k) {
-            origin = (source_mesh.facet_corners.vertex(first + k) == vertex) ? (first + k) : GEO::NO_INDEX;
+            origin = is_at(vertex, first + k) ? (first + k) : GEO::NO_INDEX;
         }
         m_corner_origins.push_back(origin);
         if (origin != GEO::NO_INDEX) {
