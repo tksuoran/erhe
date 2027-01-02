@@ -1,6 +1,5 @@
 #pragma once
 
-#include "transform/amount_scale.hpp"
 #include "transform/handle_enums.hpp"
 #include "transform/handle_visualizations.hpp"
 #include "transform/transform_tool_settings.hpp"
@@ -88,6 +87,15 @@ enum class Scalar_drag_option : unsigned int {
     even    = 0,
     flipped = 1,
     clamp   = 2
+};
+
+// The factors that an edge slide can take, and whether the edges go right (up, where they follow that more) as it grows.
+class Slide_range
+{
+public:
+    float least    {-1.0f};
+    float greatest { 1.0f};
+    float direction{ 1.0f};
 };
 
 enum class Slide_driver : unsigned int {
@@ -512,8 +520,9 @@ public:
     void confirm_scalar_drag      ();
     auto toggle_scalar_drag_option(Scalar_drag_option option) -> bool;
     [[nodiscard]] auto is_scalar_drag_active() const -> bool { return m_scalar_drag.active; }
-    // Of the pointer drag of an edge slide; not active otherwise.
-    [[nodiscard]] auto get_slide_scale () const -> const Amount_scale&        { return m_scalar_drag.scale; }
+    // Of the running slide. An edge slide goes by its values alone: the pointer does not drive it.
+    [[nodiscard]] auto is_edge_slide   () const -> bool                       { return m_scalar_drag.active && m_scalar_drag.is_edge; }
+    [[nodiscard]] auto get_slide_range () const -> const Slide_range&         { return m_scalar_drag.range; }
     [[nodiscard]] auto get_slide_factor() const -> float                      { return m_scalar_drag.factor; }
     [[nodiscard]] auto get_slide_input () const -> Scalar_input; // the value and the options of the pointer drag
     // Values from the window of the gesture; with Slide_driver::window the pointer over the view no longer drives the slide.
@@ -743,14 +752,15 @@ private:
         bool                 held          {false}; // set_slide_input(): the pointer does not drive it
         bool                 applied       {false}; // last_position / last_clamp are valid
         bool                 last_clamp    {true};
-        Amount_scale         scale;                 // edge slide
+        bool                 is_edge       {false};
+        Slide_range          range         {};      // edge slide
         float                factor        {0.0f};  // of the last step
         bool                 even          {false};
         bool                 flipped       {false};
         bool                 clamp         {true};
     };
     Scalar_drag m_scalar_drag;
-    [[nodiscard]] auto make_slide_scale(const Viewport_scene_view& view) -> bool;
+    [[nodiscard]] auto get_slide_range_in(const Viewport_scene_view& view) const -> Slide_range;
 
     // Interactive FABRIK IK for a translate drag of a bone. Chain discovery
     // runs lazily on the first adjust_translation() of a drag (attempted

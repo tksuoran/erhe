@@ -117,6 +117,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from PIL import Image
+
 import editor_build  # noqa: E402
 from erhe_mcp import McpClient, check_refused, check_true, report  # noqa: E402
 
@@ -1177,11 +1179,10 @@ def run_slide(e):
         e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
         e.advance(2)
         e.key("g", [])
-        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y + 30.0, "frame": 0}]})
-        e.advance(3)
+        drag_scale(e, 0.2)
         live = vertex_positions(e, CC_BOX, loop_vertices)
         largest = max(distance(live[v], p[v]) for v in loop_vertices)
-        check_true(f"{label}: the G slide moves the loop with the pointer", largest > 1e-5,
+        check_true(f"{label}: the scale moves the loop", largest > 1e-5,
                    f"largest displacement {largest:.5f}")
         scale = e.call("get_transform_state")["amount_scale"]
         check_true(f"{label}: the slide has a scale of both sides", (scale["label"], scale["kind"], scale["least"], scale["greatest"]) == ("Slide", "fraction", -1.0, 1.0)
@@ -1386,15 +1387,14 @@ def run_loop_cut(e):
         check_true("undo over MCP during the loop cut slide is refused", False, "no error")
     except RuntimeError as error:
         check_true("undo over MCP during the loop cut slide is refused", "slide" in str(error), str(error))
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y + 20.0, "frame": 0}]})
-    e.advance(3)
-    e.call("mouse_click", {"x": x, "y": y + 20.0})
+    drag_scale(e, 0.3)
+    e.key("enter", [])
     wait_idle(e)
-    expect("Ctrl+R, wheel, click, move, click: two loops cut", geometry_counts(e, BOX), (16, 28, 14))
+    expect("Ctrl+R, wheel, click, drag, Enter: two loops cut", geometry_counts(e, BOX), (16, 28, 14))
     expect("Ctrl+R gesture: one undo entry", undo_count(e), before_undo + 1)
     expect("Ctrl+R gesture: the undo entry is the loop cut", e.call("get_undo_redo_stack")["undo"][-1]["description"], "Loop Cut")
     heights = new_vertex_heights()
-    check_true("Ctrl+R gesture: the loops slid with the pointer",
+    check_true("Ctrl+R gesture: the loops slid with the scale",
                (len(heights) == 8) and any((abs(h - (1.0 / 3.0)) > 1e-3) and (abs(h - (2.0 / 3.0)) > 1e-3) for h in heights),
                str([round(h, 4) for h in heights]))
     undo_and_check(e, "Ctrl+R gesture", BOX, base)
@@ -1407,8 +1407,7 @@ def run_loop_cut(e):
     e.call("mouse_click", {"x": x, "y": y})
     e.advance(3)
     expect("Ctrl+R, click: the loop is cut while sliding", geometry_counts(e, BOX), (12, 20, 10))
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y + 20.0, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.3)
     e.key("escape", [])
     wait_idle(e)
     expect("Escape in the loop cut slide: the box unchanged", geometry_counts(e, BOX), base)
@@ -1557,8 +1556,7 @@ def run_inset(e):
         check_true("undo over MCP during the inset is refused", False, "no error")
     except RuntimeError as error:
         check_true("undo over MCP during the inset is refused", True, str(error))
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 30.0, "y": y, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.1)
     e.key("enter", [])
     wait_idle(e)
     expect("I, move, Enter -> (12, 20, 10)", geometry_counts(e, BOX), (12, 20, 10))
@@ -1580,8 +1578,7 @@ def run_inset(e):
     select_on(e, BOX, facets=[0])
     before_undo = undo_count(e)
     e.key("i", [])
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 30.0, "y": y, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.1)
     e.key("escape", [])
     wait_idle(e)
     expect("I, move, Escape: the box unchanged", geometry_counts(e, BOX), base)
@@ -1664,23 +1661,26 @@ def limit_of(reply, key):
     return None if reply.get(key) is None else round(reply[key], 5)
 
 
-def hold_control(e, pressed):
-    e.call("inject_input_events", {"events": [
-        {"type": "key", "keycode": "left_control", "pressed": pressed, "modifiers": ["ctrl"] if pressed else [], "frame": 0}]})
-    e.advance(3)
-
-
 def pointer_to(e, x, y):
     e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
     e.advance(3)
 
 
-def place_on_scale(e, viewport, share):
-    """The window coordinate, along its axis, at which the scale of the running edit has a share of its end value
-    (doc/editor/transform.md "Amount scale")."""
-    scale = e.call("get_transform_state")["amount_scale"]
-    way = share if scale["kind"] == "fraction" else math.copysign(math.sqrt(abs(share)), share)
-    return viewport["x" if scale["axis"] == "horizontal" else "y"] + scale["zero_place"] + (way * (scale["end_place"] - scale["zero_place"]))
+def place_on_scale(e, share, name="amount_scale"):
+    """The window pixel at which a slider of the running gesture has a share of its end value (doc/editor/transform.md
+    "Amount scale")."""
+    scale = e.call("get_transform_state")[name]
+    edge, edge_x = (scale["greatest"], scale["greatest_x"]) if share >= 0.0 else (scale["least"], scale["least_x"])
+    way = abs(share * scale["end"] / edge)
+    way = way if scale["kind"] == "fraction" else math.sqrt(way)
+    return [scale["zero_x"] + (way * (edge_x - scale["zero_x"])), scale["y"]]
+
+
+def drag_scale(e, share, name="amount_scale"):
+    """Drags a slider of the running gesture from 0 to a share of its end value."""
+    e.advance(2)  # the window is drawn
+    e.call("mouse_drag", {"from": place_on_scale(e, 0.0, name), "to": place_on_scale(e, share, name)})
+    e.advance(3)
 
 
 def run_inset_limit(e):
@@ -1703,7 +1703,7 @@ def run_inset_limit(e):
         select_on(e, node_name, mode="face", facets=facets)
         before = undo_count(e)
         e.key("i", [])
-        return x, y, place_on_scale(e, viewport, 1.2) - x, before
+        return before
 
     def put_back(node_name, translation):
         e.call("set_node_transform", {"scene_name": e.scene, "node_name": node_name, "translation": translation, "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
@@ -1712,16 +1712,16 @@ def run_inset_limit(e):
     # I1. The top of an L of arms 1 and 2: the thin arm is used up at 0.5, the wide one is left.
     label = "inset at its limit, I"
     base = geometry_counts(e, UNEVEN_L)
-    x, y, far, before = start(UNEVEN_L, top)
+    before = start(UNEVEN_L, top)
     expect(f"{label}: at the start the value is 0 and the limit is told",
            [(edit["kind"], edit["value"], round(edit["limit"], 5), edit["cause"], edit["edge_length"], edit["stopped"]) for edit in [component_edit(e)]],
            [("inset", 0.0, 0.5, "edge", 1.0, False)])
-    pointer_to(e, x + 10.0, y)
+    drag_scale(e, 0.05)
     edit = component_edit(e)
-    check_true(f"{label}: below the limit the value follows the pointer", (0.0 < edit["value"] < 0.5) and not edit["stopped"], str(edit))
-    pointer_to(e, x + far, y)
+    check_true(f"{label}: below the limit the value follows the scale", (0.0 < edit["value"] < 0.5) and not edit["stopped"], str(edit))
+    drag_scale(e, 1.2)
     edit = component_edit(e)
-    check_true(f"{label}: moved far, the value stops at 0.5", edit["stopped"] and (edit["value"] == edit["limit"] == edit["stop"]) and near([edit["value"]], [0.5], 1e-6)
+    check_true(f"{label}: dragged past the end, the value stops at 0.5", edit["stopped"] and (edit["value"] == edit["limit"] == edit["stop"]) and near([edit["value"]], [0.5], 1e-6)
                and (edit["text"] == "Inset 0.5, limit 0.5: an edge 1 long is used up"), str(edit))
     e.advance(2)
     e.call("capture_screenshot", {"path": os.path.join(run_extrude_along_normals.cwd, INSET_LIMIT_IMAGE)})
@@ -1777,8 +1777,8 @@ def run_inset_limit(e):
         limits.append(limit_of(reply, "thickness_limit"))
         if reply.get("changed"):
             undo_and_check(e, f"{label}, numeric {key}", UNEVEN_L, base)
-    x, y, far, before = start(UNEVEN_L, taken)
-    pointer_to(e, x + far, y)
+    before = start(UNEVEN_L, taken)
+    drag_scale(e, 1.2)
     shown = []
     for key in "oiber":
         e.key(key, [])
@@ -1794,15 +1794,15 @@ def run_inset_limit(e):
 
     # An option that raises the limit gives the value back to the pointer: O (outset) and back.
     label = "inset, a limit that an option raises"
-    x, y, far, before = start(UNEVEN_L, top)
-    pointer_to(e, x + far, y)
+    before = start(UNEVEN_L, top)
+    drag_scale(e, 1.2)
     stopped = component_edit(e)
     e.key("o", [])
     outset = component_edit(e)
     e.key("o", [])
     again = component_edit(e)
-    check_true(f"{label}: stopped at 0.5, then what the pointer asks, then 0.5 again",
-               stopped["stopped"] and near([stopped["value"]], [0.5], 1e-6) and (outset["value"] > 0.6) and not outset["stopped"]
+    check_true(f"{label}: stopped at 0.5, then 0.5 with room above, then stopped again",
+               stopped["stopped"] and near([stopped["value"]], [0.5], 1e-6) and near([outset["value"]], [0.5], 1e-6) and not outset["stopped"]
                and again["stopped"] and (again["value"] == stopped["value"]), f"{stopped} / {outset} / {again}")
     e.key("escape", [])
     wait_idle(e)
@@ -1811,8 +1811,8 @@ def run_inset_limit(e):
     # I2. A top of 2 x 1 is used up as a whole: nothing is left to select.
     label = "inset of a face that is used up"
     base = geometry_counts(e, FLAT_2X1)
-    x, y, far, before = start(FLAT_2X1, flat)
-    pointer_to(e, x + far, y)
+    before = start(FLAT_2X1, flat)
+    drag_scale(e, 1.2)
     edit = component_edit(e)
     check_true(f"{label}: the value stops at 0.5", edit["stopped"] and near([edit["value"]], [0.5], 1e-6), str(edit))
     held = unique_places(e, FLAT_2X1)
@@ -1834,8 +1834,8 @@ def run_inset_limit(e):
     label = "inset under a node scale of -2, 1, 1"
     e.call("set_node_transform", {"scene_name": e.scene, "node_name": FLAT_2X1, "scale": [-2.0, 1.0, 1.0]})
     e.advance(2)
-    x, y, far, before = start(FLAT_2X1, flat)
-    pointer_to(e, x + far, y)
+    before = start(FLAT_2X1, flat)
+    drag_scale(e, 1.2)
     scaled = component_edit(e)
     check_true(f"{label}: the value stops at 0.5", scaled["stopped"] and (scaled["value"] == edit["value"]) and (scaled["limit"] == edit["limit"]), str(scaled))
     e.key("enter", [])
@@ -1860,14 +1860,14 @@ def run_inset_limit(e):
 
     # I3. Enter without a move: nothing to commit.
     label = "inset, Enter without a move"
-    x, y, far, before = start(FLAT_2X1, flat)
+    before = start(FLAT_2X1, flat)
     check_true(f"{label}: the topology is in place", geometry_counts(e, FLAT_2X1) != base, "")
     e.key("enter", [])
     wait_idle(e)
     expect(f"{label}: the prism, its selection, no undo entry", (geometry_counts(e, FLAT_2X1), live_entry(e, FLAT_2X1 + " Mesh")["facets"], undo_count(e)), (base, sorted(flat), before))
-    x, y, far, before = start(FLAT_2X1, flat)
-    pointer_to(e, x + 10.0, y)
-    pointer_to(e, x, y)
+    before = start(FLAT_2X1, flat)
+    drag_scale(e, 0.05)
+    drag_scale(e, 0.0)
     e.key("enter", [])
     wait_idle(e)
     expect(f"{label}, moved out and back: no undo entry", (geometry_counts(e, FLAT_2X1), undo_count(e)), (base, before))
@@ -1875,17 +1875,15 @@ def run_inset_limit(e):
     label = "inset with a depth over a fold"
     side = next(facet for facet, normal in enumerate(facet_normals(e, FLAT_2X1)) if normal[1] < -0.9)
     taken = flat + [side]
-    x, y, far, before = start(FLAT_2X1, taken)
-    pointer_to(e, x + 40.0, y)
+    before = start(FLAT_2X1, taken)
+    drag_scale(e, 0.1)
     flat_limit = component_edit(e)
-    hold_control(e, True)
-    expect(f"{label}: Ctrl shows a scale of the depth, of both signs",
-           [(scale["label"], scale["value"], scale["least"] == -scale["greatest"]) for scale in [e.call("get_transform_state")["amount_scale"]]], [("Depth", 0.0, True)])
-    pointer_to(e, x + 10.0, y)
+    expect(f"{label}: the window has a scale of the depth, of both signs",
+           [(scale["label"], scale["value"], scale["least"] == -scale["greatest"]) for scale in [e.call("get_transform_state")["depth_scale"]]], [("Depth", 0.0, True)])
+    drag_scale(e, -0.05, "depth_scale")
     deep = component_edit(e)
-    check_true(f"{label}: Ctrl moves the depth and keeps the thickness", (deep["depth"] < 0.0) and (deep["value"] == flat_limit["value"]) and (flat_limit["depth"] == 0.0), f"{flat_limit} / {deep}")
+    check_true(f"{label}: it moves the depth and keeps the thickness", (deep["depth"] < 0.0) and (deep["value"] == flat_limit["value"]) and (flat_limit["depth"] == 0.0), f"{flat_limit} / {deep}")
     check_true(f"{label}: the depth changes the limit", near([flat_limit["limit"]], [1.0], 1e-5) and (deep["limit"] < 0.99), f"{flat_limit['limit']} / {deep['limit']}")
-    hold_control(e, False)
     held = vertex_positions(e, FLAT_2X1, range(geometry_counts(e, FLAT_2X1)[0]))
     held_normals = shown_normals(e, FLAT_2X1)
     e.key("enter", [])
@@ -1895,15 +1893,13 @@ def run_inset_limit(e):
     differing = differing_normals(held_normals, shown_normals(e, FLAT_2X1))
     check_true(f"{label}: below the limit the commit shows the normals of the drag", differing == "", differing)
     undo_and_check(e, f"{label}, below the limit", FLAT_2X1, base)
-    x, y, far, before = start(FLAT_2X1, taken)
-    pointer_to(e, x + 40.0, y)
-    hold_control(e, True)
-    pointer_to(e, x + 10.0, y)
-    check_true(f"{label}: the same pointer moves give the same values", component_edit(e) == deep, f"{component_edit(e)} / {deep}")
-    hold_control(e, False)
-    pointer_to(e, x + far, y)
+    before = start(FLAT_2X1, taken)
+    drag_scale(e, 0.1)
+    drag_scale(e, -0.05, "depth_scale")
+    check_true(f"{label}: the same drags give the same values", component_edit(e) == deep, f"{component_edit(e)} / {deep}")
+    drag_scale(e, 1.2)
     stopped = component_edit(e)
-    check_true(f"{label}: without Ctrl the thickness goes on and stops at the limit of the depth",
+    check_true(f"{label}: the thickness goes on and stops at the limit of the depth",
                stopped["stopped"] and (stopped["value"] == stopped["limit"] == deep["limit"]) and (stopped["depth"] == deep["depth"]), str(stopped))
     held = unique_places(e, FLAT_2X1)
     e.key("enter", [])
@@ -2056,8 +2052,7 @@ def run_bevel(e):
     before_undo = undo_count(e)
     e.key("b", ["ctrl"])
     expect("Ctrl+B: the bevel topology is in place", geometry_counts(e, BOX), (10, 15, 7))
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 30.0, "y": y, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.1)
     e.key("enter", [])
     wait_idle(e)
     expect("Ctrl+B, move, Enter -> (10, 15, 7)", geometry_counts(e, BOX), (10, 15, 7))
@@ -2077,8 +2072,7 @@ def run_bevel(e):
     e.call("set_mesh_component_mode", {"mode": "face"})
     select_on(e, BOX, facets=[0])
     e.key("b", ["ctrl"])
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 30.0, "y": y, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.1)
     e.key("enter", [])
     wait_idle(e)
     expect("Ctrl+B on a face, move, Enter -> (12, 20, 10)", geometry_counts(e, BOX), (12, 20, 10))
@@ -2098,8 +2092,7 @@ def run_bevel(e):
     select_on(e, BOX, edges=[edge])
     before_undo = undo_count(e)
     e.key("b", ["ctrl"])
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 30.0, "y": y, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.1)
     e.key("w", [])
     expect("Ctrl+B, W (width): the bevel topology is in place", geometry_counts(e, BOX), (10, 15, 7))
     e.key("l", [])
@@ -2118,8 +2111,7 @@ def run_bevel(e):
     select_on(e, BOX, edges=[edge])
     before_undo = undo_count(e)
     e.key("b", ["ctrl"])
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x + 30.0, "y": y, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.1)
     e.key("s", [])
     e.call("mouse_wheel", {"x": x + 30.0, "y": y, "dy": 1.0})
     e.advance(2)
@@ -2252,8 +2244,7 @@ def check_bevel_shading(e, cube, base_style):
         e.key("b", ["ctrl"])
         for _ in range(2):
             e.key("page_up", [])
-        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": place_on_scale(e, viewport, 0.3), "y": y, "frame": 0}]})
-        e.advance(3)
+        drag_scale(e, 0.3)
         expect_smooth(f"{label}, drag", shading_report(e, cube, new_facets_of(e, cube, size * 0.5)))
         e.key("h", [])
         expect_flat(f"{label}, H", shading_report(e, cube, new_facets_of(e, cube, size * 0.5)))
@@ -2353,8 +2344,7 @@ def run_bevel_corner(e):
     e.advance(2)
     end_wide = e.call("get_transform_state")["component_edit"]["limit"]
     check_true("Ctrl+B, R, Ctrl+wheel: a wider spread", near([end_round, end_wide], [end_sharp / 2.0, end_sharp / 2.25], 1e-4 * end_sharp), str((end_sharp, end_round, end_wide)))
-    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": place_on_scale(e, viewport, 0.3), "y": y, "frame": 0}]})
-    e.advance(3)
+    drag_scale(e, 0.3)
     places = vertex_positions(e, cube, range(round_one[0]))
     shown = shown_frames(e, cube)[1]
     e.key("enter", [])
@@ -2375,8 +2365,8 @@ def run_bevel_corner(e):
 
 
 def run_gesture_window(e):
-    """The window of a gesture (doc/editor/mesh_modeling.md "Gesture window"), driven with the pointer: what is clicked in it
-    leaves a bevel, an inset, a slide and a loop cut running, and its buttons end them."""
+    """The window of a gesture (doc/editor/mesh_modeling.md "Gesture window"), driven with the pointer: its sliders, options and
+    buttons, its place, and "Hide Overlays". Neither it nor the view ends a bevel, an inset or an edge slide with a click."""
     cube = "cube"
     place_in_front_of_camera(e, cube, 1.0)
     viewport = e.call("get_viewports")["viewports"][0]
@@ -2385,24 +2375,20 @@ def run_gesture_window(e):
     base = (8, 12, 6)
     facet = e.call("get_mesh_attribute_values", {"scene_name": e.scene, "node_name": cube, "domain": "facet", "indices": [0]})["elements"][0]["vertices"]
 
-    def state():
-        reply = e.call("get_transform_state")
-        edit = reply["component_edit"]
-        return reply["gesture_held"], (edit["value"] if edit else None)
+    def value():
+        edit = component_edit(e)
+        return edit["value"] if edit else None
 
     def window():
         found = [w for w in e.call("get_imgui_windows")["windows"] if ("gesture_window" in w["name"]) and w["active"]]
         return found[0] if found else None
 
-    def move(px, py):
-        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": px, "y": py, "frame": 0}]})
-        e.advance(3)
-
     def start(key, modifiers, share=None):
-        move(x, y)
+        pointer_to(e, x, y)
         e.key(key, modifiers)
+        e.advance(2)
         if share is not None:
-            move(place_on_scale(e, viewport, share), y)
+            drag_scale(e, share)
         check_true(f"window: {key} shows it", window() is not None, "no window")
 
     def click(label):
@@ -2416,9 +2402,12 @@ def run_gesture_window(e):
         click(label)
         wait_idle(e)
         e.advance(2)
-        expect(f"{name}: {label} ends it", (e.call("get_transform_state")["component_edit"], window()), (None, None))
+        expect(f"{name}: {label} ends it", (component_edit(e), window()), (None, None))
         expect(f"{name}: {label}: the mesh", geometry_counts(e, cube), counts)
         expect(f"{name}: {label}: undo entries", undo_count(e) - undo_before, 1 if label == "Commit" else 0)
+
+    def camera():
+        return e.call("get_viewports")["viewports"][0]["camera_world_from_camera"]
 
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "edge"})
@@ -2427,58 +2416,89 @@ def run_gesture_window(e):
         name = f"window: bevel, {finish}"
         select_on(e, cube, edges=two_edges)
         before_undo = undo_count(e)
-        start("b", ["ctrl"], 0.2)
-        held, value = state()
-        check_true(f"{name}: the pointer drives it", (not held) and (value > 0.0), str((held, value)))
+        start("b", ["ctrl"])
+        pointer_to(e, x + 90.0, y + 20.0)
+        expect(f"{name}: the pointer over the view changes nothing", value(), 0.0)
+        drag_scale(e, 0.2)
+        amount = value()
+        check_true(f"{name}: a drag on the scale sets the amount", amount > 0.0, str(amount))
         sharp = geometry_counts(e, cube)
-        bar = rect_of("scale")
-        scale = e.call("get_transform_state")["amount_scale"]
-        move(bar["center_x"], bar["center_y"])
-        held, over_scale = state()
-        move(bar["center_x"], rect_of("Commit")["center_y"])
-        check_true(f"{name}: it follows the pointer over the scale, and holds over the settings", (not held) and (over_scale != value) and (state() == (False, over_scale)), str((value, over_scale, state())))
-        move(place_on_scale(e, viewport, 0.2), y)
-        value = state()[1]
-        # A click where the window has no widget, then widgets: it goes on, and the amount stays.
         area = window()
         e.call("mouse_click", {"x": area["x"] + area["width"] - 4.0, "y": area["y"] + area["height"] - 4.0})
         e.advance(3)
-        expect(f"{name}: a click beside the widgets holds the amount", state(), (True, value))
+        expect(f"{name}: a click beside the widgets changes nothing", value(), amount)
         click("Round Corners")
-        round_counts = geometry_counts(e, cube)
-        expect(f"{name}: Round Corners adds a face, and the amount stays", (round_counts[2], state()), (sharp[2] + 1, (True, value)))
+        expect(f"{name}: Round Corners adds a face, and the amount stays", (geometry_counts(e, cube)[2], value()), (sharp[2] + 1, amount))
         click("Round Corners")
         expect(f"{name}: and back", (geometry_counts(e, cube), undo_count(e)), (sharp, before_undo))
-        move(x + 60.0, viewport["y"] + 40.0)
-        expect(f"{name}: the pointer over the view changes nothing now", state(), (True, value))
-        place = lambda share: [viewport["x"] + scale["zero_place"] + (math.sqrt(share) * (scale["end_place"] - scale["zero_place"])), bar["center_y"]]
-        e.call("mouse_drag", {"from": place(0.2), "to": place(0.5)})
+        before_camera = camera()
+        for button in ("left", "right"):
+            e.call("mouse_click", {"x": viewport["x"] + viewport["width"] - 60.0, "y": viewport["y"] + viewport["height"] - 200.0, "button": button})
+            e.advance(3)
+            expect(f"{name}: a {button} click in the view leaves it running", (value(), geometry_counts(e, cube), window() is not None), (amount, sharp, True))
+        e.call("mouse_drag", {"from": [x + 300.0, y + 300.0], "to": [x + 340.0, y + 300.0], "button": "right"})
         e.advance(3)
-        check_true(f"{name}: a drag on the scale sets the amount", abs(state()[1] - (0.5 * scale["end"])) < (0.02 * scale["end"]), str((state(), scale["end"])))
-        value = state()[1]
-        amount = rect_of("Amount")
-        e.call("mouse_drag", {"from": [amount["center_x"], amount["center_y"]], "to": [amount["center_x"] - 40.0, amount["center_y"]]})
+        check_true(f"{name}: a right drag turns the camera and leaves it running", (camera() != before_camera) and (value() == amount), str(value()))
+        e.call("mouse_drag", {"from": [x + 340.0, y + 300.0], "to": [x + 300.0, y + 300.0], "button": "right"})
         e.advance(3)
-        check_true(f"{name}: a drag of Amount too", 0.0 < state()[1] < value, str(state()))
+        field = rect_of("Amount")
+        e.call("mouse_drag", {"from": [field["center_x"], field["center_y"]], "to": [field["center_x"] - 40.0, field["center_y"]]})
+        e.advance(3)
+        check_true(f"{name}: a drag of Amount sets it too", 0.0 < value() < amount, str(value()))
         end(finish, name, sharp if finish == "Commit" else base, before_undo)
         if finish == "Commit":
             undo_and_check(e, name, cube, base)
+    place_in_front_of_camera(e, cube, 1.0)
 
-    # The view still takes clicks and keys after the window was used.
-    for finish in ("click", "escape"):
-        select_on(e, cube, edges=two_edges)
-        before_undo = undo_count(e)
-        start("b", ["ctrl"], 0.2)
-        click("Smooth")
-        if finish == "click":
-            e.call("mouse_click", {"x": viewport["x"] + viewport["width"] - 60.0, "y": viewport["y"] + viewport["height"] - 200.0})
-        else:
-            e.key("escape", [])
-        wait_idle(e)
-        e.advance(2)
-        expect(f"window: bevel, {finish} after a click in it", (e.call("get_transform_state")["component_edit"], undo_count(e) - before_undo), (None, 1 if finish == "click" else 0))
-        if finish == "click":
-            undo_and_check(e, "window: bevel, click in the view", cube, base)
+    # The window moves by its title bar, stays in the view, and opens where it was left.
+    select_on(e, cube, edges=two_edges)
+    start("b", ["ctrl"])
+    first = window()
+    title = [first["x"] + 40.0, first["y"] + 8.0]
+    e.call("mouse_drag", {"from": title, "to": [title[0] + 150.0, title[1] + 90.0]})
+    e.advance(3)
+    moved = window()
+    expect("window: a drag of its title moves it", (round(moved["x"] - first["x"]), round(moved["y"] - first["y"]), value()), (150, 90, 0.0))
+    drag_scale(e, 0.2)
+    check_true("window: its scale works there", value() > 0.0, str(value()))
+    e.key("escape", [])
+    wait_idle(e)
+    start("b", ["ctrl"])
+    again = window()
+    expect("window: it opens where it was left", (again["x"], again["y"]), (moved["x"], moved["y"]))
+    title = [again["x"] + 40.0, again["y"] + 8.0]
+    e.call("mouse_drag", {"from": title, "to": [viewport["x"] - 200.0, viewport["y"] - 200.0]})
+    e.advance(3)
+    corner = window()
+    check_true("window: it stays in its view", (corner["x"] >= viewport["x"] - 1.0) and (corner["y"] >= viewport["y"] - 1.0), str(corner))
+
+    # Hide Overlays: the picture changes, comes back, and stays hidden for the next gesture only while one runs.
+    drag_scale(e, 0.2)
+    pointer_to(e, viewport["x"] + 30.0, viewport["y"] + viewport["height"] - 30.0)
+
+    def cyan_pixels(tag):
+        path = os.path.join("logs", f"mesh_modeling_overlays_{tag}.png")
+        e.call("capture_screenshot", {"path": path})
+        image = Image.open(os.path.join(run_extrude_along_normals.cwd, path)).convert("RGB")
+        box = (int(viewport["x"] + viewport["width"] * 0.55), int(viewport["y"] + 40), int(viewport["x"] + viewport["width"] * 0.9), int(viewport["y"] + viewport["height"] - 120))
+        return sum(1 for r, g, b in image.crop(box).getdata() if (r < 90) and (g > 170) and (b > 170))
+
+    shown = cyan_pixels("shown")
+    click("Hide Overlays")
+    pointer_to(e, viewport["x"] + 30.0, viewport["y"] + viewport["height"] - 30.0)
+    hidden = cyan_pixels("hidden")
+    check_true("window: Hide Overlays takes the lines from the picture", (shown > 200) and (hidden == 0), f"{shown} / {hidden}")
+    check_true("window: the bevel goes on without them", value() > 0.0, str(value()))
+    e.key("escape", [])
+    wait_idle(e)
+    e.advance(2)
+    check_true("window: the lines are back after the gesture", cyan_pixels("back") > 200, "none")
+    start("b", ["ctrl"])
+    pointer_to(e, viewport["x"] + 30.0, viewport["y"] + viewport["height"] - 30.0)
+    expect("window: the next gesture hides them again", cyan_pixels("again"), 0)
+    click("Hide Overlays")
+    e.key("escape", [])
+    wait_idle(e)
 
     select_on(e, cube, mode="face", facets=[0])
     before_undo = undo_count(e)
@@ -2487,6 +2507,8 @@ def run_gesture_window(e):
     click("Outset")
     counts = geometry_counts(e, cube)
     check_true("window: inset: Outset changes it while it runs", sorted(vertex_positions(e, cube, range(counts[0])).values()) != places, "the same places")
+    drag_scale(e, -0.1, "depth_scale")
+    check_true("window: inset: the second scale sets the depth", component_edit(e)["depth"] < 0.0, str(component_edit(e)))
     end("Commit", "window: inset", counts, before_undo)
     undo_and_check(e, "window: inset", cube, base)
 
@@ -2507,16 +2529,12 @@ def run_gesture_window(e):
 
     before_undo = undo_count(e)
     start("r", ["ctrl"])
-    move(x, y)
     e.call("mouse_click", {"x": x, "y": y})
     e.advance(3)
     click("Even")
-    held = state()[0]
-    slide = rect_of("Slide")
-    e.call("mouse_drag", {"from": [slide["center_x"], slide["center_y"]], "to": [slide["center_x"] + 80.0, slide["center_y"]]})
-    e.advance(3)
-    value = e.call("get_transform_state")["amount_scale"]["value"]
-    check_true("window: slide: a drag of Slide moves the loop", held and (abs(value) > 0.02), str((held, value)))
+    drag_scale(e, 0.3)
+    slid = e.call("get_transform_state")["amount_scale"]["value"]
+    check_true("window: slide: a drag on the scale moves the loop", abs(slid - 0.3) < 0.01, str(slid))
     end("Commit", "window: slide", (12, 20, 10), before_undo)
     undo_and_check(e, "window: slide", cube, base)
 
@@ -2573,7 +2591,7 @@ def run_bevel_limit(e):
         select_on(e, BEVEL_BOX, mode="edge", edges=uprights)
         before = undo_count(e)
         e.key("b", ["ctrl"])
-        return x, y, place_on_scale(e, viewport, 1.2) - x, before
+        return before
 
     def selected_are_edge_facets(label, count):
         entry = live_entry(e, BEVEL_BOX + " Mesh")
@@ -2586,16 +2604,16 @@ def run_bevel_limit(e):
 
     # B1. The uprights of a box of 2: at 1 the sides between them are used up.
     label = "bevel at its limit, Ctrl+B"
-    x, y, far, before = start()
+    before = start()
     expect(f"{label}: at the start the value is 0 and the limit is told",
            [(edit["kind"], edit["value"], round(edit["limit"], 5), edit["cause"], edit["edge_length"], edit["stopped"]) for edit in [component_edit(e)]],
            [("bevel", 0.0, 1.0, "edge", 2.0, False)])
-    pointer_to(e, x + 10.0, y)
+    drag_scale(e, 0.05)
     edit = component_edit(e)
-    check_true(f"{label}: below the limit the value follows the pointer", (0.0 < edit["value"] < 1.0) and not edit["stopped"], str(edit))
-    pointer_to(e, x + far, y)
+    check_true(f"{label}: below the limit the value follows the scale", (0.0 < edit["value"] < 1.0) and not edit["stopped"], str(edit))
+    drag_scale(e, 1.2)
     edit = component_edit(e)
-    check_true(f"{label}: moved far, the value stops at 1", edit["stopped"] and (edit["value"] == edit["limit"] == edit["stop"]) and near([edit["value"]], [1.0], 1e-6)
+    check_true(f"{label}: dragged past the end, the value stops at 1", edit["stopped"] and (edit["value"] == edit["limit"] == edit["stop"]) and near([edit["value"]], [1.0], 1e-6)
                and (edit["text"] == "Bevel 1, limit 1: an edge 2 long is used up"), str(edit))
     e.advance(2)
     e.call("capture_screenshot", {"path": os.path.join(run_extrude_along_normals.cwd, BEVEL_LIMIT_IMAGE)})
@@ -2632,26 +2650,31 @@ def run_bevel_limit(e):
     expect(f"{label}: below the limit nothing is limited", (limit_of(reply, "amount_used"), limit_of(reply, "amount_limit"), reply.get("limited")), (0.3, 1.0, False))
     undo_and_check(e, f"{label}, 0.3", BEVEL_BOX, base)
 
-    # B3. The scale: small amounts have room, only the place along the scale counts, and it starts at 0 under the pointer.
+    # B3. The scale is a slider: only a press or a drag on it sets the amount, and small amounts have room.
     label = "bevel, the amount scale"
     viewport = e.call("get_viewports")["viewports"][0]
-    x, y, far, before = start()
+    x, y = left_of_centre(viewport)
+    before = start()
+    e.advance(2)
     scale = e.call("get_transform_state")["amount_scale"]
-    expect(f"{label}: from 0 under the pointer to the limit",
-           (scale["label"], scale["axis"], scale["kind"], scale["value"], round(scale["end"], 5), scale["least"]), ("Bevel", "horizontal", "amount", 0.0, 1.0, 0.0))
-    check_true(f"{label}: 0 is under the pointer", abs((viewport["x"] + scale["zero_place"]) - x) < 1.0, f"{scale} / {x}")
-    small_place = place_on_scale(e, viewport, 0.01)
-    check_true(f"{label}: a hundredth of the limit is 20 pixels or more from 0", (small_place - x) >= 20.0, f"{small_place - x}")
-    pointer_to(e, small_place, y)
+    expect(f"{label}: from 0 to the limit", (scale["label"], scale["kind"], scale["value"], round(scale["end"], 5), scale["least"]), ("Bevel", "amount", 0.0, 1.0, 0.0))
+    small_place = place_on_scale(e, 0.01)
+    check_true(f"{label}: a hundredth of the limit is 20 pixels or more from 0", (small_place[0] - scale["zero_x"]) >= 20.0, f"{small_place} / {scale}")
+    for place in ([x + 50.0, y + 30.0], [x + 200.0, y], small_place):
+        pointer_to(e, *place)
+        expect(f"{label}: the pointer alone changes nothing, at {place}", component_edit(e)["value"], 0.0)
+    e.call("mouse_click", {"x": small_place[0], "y": small_place[1]})
+    e.advance(3)
     small_edit = component_edit(e)
     check_true(f"{label}: 0.01 can be picked", near([small_edit["value"]], [0.01], 6e-4), str(small_edit))
-    pointer_to(e, small_place, y - 60.0)
-    expect(f"{label}: a move across the scale changes nothing", component_edit(e), small_edit)
-    pointer_to(e, x - 30.0, y)
-    expect(f"{label}: left of 0 is 0", component_edit(e)["value"], 0.0)
-    pointer_to(e, x + far, y)
-    expect(f"{label}: over the limit the scale tells the limit", e.call("get_transform_state")["amount_scale"]["value"], component_edit(e)["stop"])
-    pointer_to(e, place_on_scale(e, viewport, 0.2), y)
+    pointer_to(e, *place_on_scale(e, 0.5))
+    expect(f"{label}: nor does it after a press", component_edit(e), small_edit)
+    e.call("mouse_drag", {"from": small_place, "to": [scale["zero_x"] - 200.0, scale["y"] + 80.0]})
+    e.advance(3)
+    expect(f"{label}: a drag past the left end is 0", component_edit(e)["value"], 0.0)
+    drag_scale(e, 1.2)
+    expect(f"{label}: one past the right end is the limit", e.call("get_transform_state")["amount_scale"]["value"], component_edit(e)["stop"])
+    drag_scale(e, 0.2)
     e.advance(2)
     e.call("capture_screenshot", {"path": os.path.join(run_extrude_along_normals.cwd, SCALE_IMAGE)})
     e.key("escape", [])
@@ -2666,11 +2689,11 @@ def run_bevel_limit(e):
         reply = numeric(amount=0.01, **options)
         limits[name] = reply.get("amount_limit")
         undo_and_check(e, f"{label}, numeric {name}", BEVEL_BOX, base)
-    x, y, far, before = start()
-    pointer_to(e, x + far, y)
+    before = start()
+    drag_scale(e, 1.2)
     e.key("s", [])
     for _ in range(2):
-        e.call("mouse_wheel", {"x": x + far, "y": y, "dy": 1.0})
+        e.call("mouse_wheel", {"x": x, "y": y, "dy": 1.0})
         e.advance(2)
     shown = {"3 segments": component_edit(e)}
     e.key("right bracket", [])
@@ -2680,9 +2703,9 @@ def run_bevel_limit(e):
     e.key("l", [])
     shown["no loop slide"] = component_edit(e)
     expect(f"{label}: the limit after each is that of bevel_mesh_edges with the same options", {name: edit["limit"] for name, edit in shown.items()}, limits)
-    check_true(f"{label}: the value is at the limit, and where the pointer asks once the width has raised the limit",
+    check_true(f"{label}: the value is at the limit, and stays there once the width has raised the limit",
                all(shown[name]["stopped"] and (shown[name]["value"] == shown[name]["limit"]) for name in ("3 segments", "profile 0.55"))
-               and all((not shown[name]["stopped"]) and (1.0 < shown[name]["value"] < shown[name]["limit"]) for name in ("width", "no loop slide")), str(shown))
+               and all((not shown[name]["stopped"]) and (near([shown[name]["value"]], [1.0], 1e-6) and (shown[name]["value"] < shown[name]["limit"])) for name in ("width", "no loop slide")), str(shown))
     check_true(f"{label}: the width has another limit than the offset", limits["width"] != limits["profile 0.55"], str(limits))
     e.key("left bracket", [])
     held = vertex_positions(e, BEVEL_BOX, range(geometry_counts(e, BEVEL_BOX)[0]))
@@ -2697,14 +2720,14 @@ def run_bevel_limit(e):
 
     # Enter without a move, and Escape at the limit: nothing to commit.
     label = "bevel, Enter without a move"
-    x, y, far, before = start()
+    before = start()
     check_true(f"{label}: the topology is in place", geometry_counts(e, BEVEL_BOX) != base, "")
     e.key("enter", [])
     wait_idle(e)
     expect(f"{label}: the box, its selection, no undo entry",
            (geometry_counts(e, BEVEL_BOX), len(live_entry(e, BEVEL_BOX + " Mesh")["edges"]), undo_count(e)), (base, 4, before))
-    x, y, far, before = start()
-    pointer_to(e, x + far, y)
+    before = start()
+    drag_scale(e, 1.2)
     e.key("escape", [])
     wait_idle(e)
     expect("bevel, Escape at the limit: the box, its selection, no undo entry",
@@ -4431,7 +4454,7 @@ def run_stops(e):
     select_on(e, STOP_BOX, mode="edge", edges=opposite)
     before = undo_count(e)
     e.key("b", ["ctrl"])
-    pointer_to(e, x + place_on_scale(e, viewport, 1.2) - x, y)
+    drag_scale(e, 1.2)
     edit = component_edit(e)
     check_true(f"{label}: the drag stops where the commit ends, just short of the limit",
                (edit is not None) and edit["stopped"] and (edit["value"] == edit["stop"]) and near([edit["stop"]], [0.999 * edit["limit"]], 1e-6), str(edit))
@@ -4451,7 +4474,7 @@ def run_stops(e):
     select_on(e, STOP_BOX, mode="face", facets=[0])
     before = undo_count(e)
     e.key("i", [])
-    pointer_to(e, x + 10.0, y)
+    drag_scale(e, 0.05)
     held_edit = component_edit(e)
     check_refused(f"{label}: refused", lambda: e.call("transform_selection", {"space": "global", "translation": [0.0, 0.0, 0.0], "end_edit": True}), "Inset is held")
     e.advance(2)

@@ -7,10 +7,6 @@ namespace editor {
 
 namespace {
 
-constexpr float  c_margin         = 24.0f;  // pixels that a scale keeps from the edge of the viewport
-constexpr float  c_least_length   = 160.0f;
-constexpr float  c_greatest_length = 720.0f;
-constexpr float  c_length_share   = 0.4f;   // of the viewport
 constexpr double c_least_step     = 1.0e-4; // of the end
 
 // A value rounded to the greatest 1, 2 or 5 times a power of ten that is not above the step.
@@ -24,42 +20,13 @@ constexpr double c_least_step     = 1.0e-4; // of the end
     return static_cast<float>((exponent < 0) ? ((count * lead) / std::pow(10.0, -exponent)) : (count * lead * std::pow(10.0, exponent)));
 }
 
-[[nodiscard]] auto get_wanted_length(const float viewport_size) -> float
-{
-    return std::clamp(c_length_share * viewport_size, c_least_length, c_greatest_length);
-}
-
 } // anonymous namespace
-
-auto get_amount_scale_room(const float place, const float viewport_size) -> Amount_scale_room
-{
-    const float wanted = get_wanted_length(viewport_size);
-    const float after  = viewport_size - c_margin - place;
-    const float before = place - c_margin;
-    const bool  is_forward = (after >= (0.6f * wanted)) || (after >= before);
-    return Amount_scale_room{
-        .direction = is_forward ? 1.0f : -1.0f,
-        .length    = std::clamp(is_forward ? after : before, c_least_length, wanted)
-    };
-}
-
-auto get_signed_amount_scale_room(const float place, const float viewport_size) -> Amount_scale_room
-{
-    const float wanted = 0.6f * get_wanted_length(viewport_size);
-    const float room   = std::min(place, viewport_size - place) - c_margin;
-    return Amount_scale_room{.direction = 1.0f, .length = std::clamp(room, std::min(c_least_length, wanted), wanted)};
-}
 
 Amount_scale::Amount_scale(const Amount_scale_parameters& parameters)
     : m_parameters{parameters}
-    , m_is_active {true}
 {
-    m_zero = get_coordinate(parameters.pointer) - (parameters.direction * parameters.length * get_share(parameters.value));
-}
-
-auto Amount_scale::get_coordinate(const glm::vec2 pointer) const -> float
-{
-    return (m_parameters.axis == Amount_scale_axis::horizontal) ? pointer.x : pointer.y;
+    m_low  = get_share(parameters.least);
+    m_unit = parameters.length / (get_share(parameters.greatest) - m_low);
 }
 
 auto Amount_scale::get_share(const float value) const -> float
@@ -70,22 +37,25 @@ auto Amount_scale::get_share(const float value) const -> float
 
 auto Amount_scale::get_place(const float value) const -> float
 {
-    return m_zero + (m_parameters.direction * m_parameters.length * get_share(value));
+    const float along = (get_share(std::clamp(value, m_parameters.least, m_parameters.greatest)) - m_low) * m_unit;
+    return (m_parameters.direction > 0.0f) ? along : (m_parameters.length - along);
 }
 
-auto Amount_scale::get_value(const glm::vec2 pointer) const -> float
+auto Amount_scale::get_value(const float place) const -> float
 {
-    const float place = get_coordinate(pointer);
-    if (place == get_coordinate(m_parameters.pointer)) {
-        return m_parameters.value; // to the bit: a new scale changes nothing until the pointer moves
+    const float along = (m_parameters.direction > 0.0f) ? place : (m_parameters.length - place);
+    if (along <= 0.0f) {
+        return m_parameters.least;
+    }
+    if (along >= m_parameters.length) {
+        return m_parameters.greatest;
     }
     const double end   = m_parameters.end;
-    const double share = static_cast<double>((place - m_zero) * m_parameters.direction) / m_parameters.length;
+    const double share = m_low + (static_cast<double>(along) / m_unit);
     const bool   even  = (m_parameters.kind == Amount_scale_kind::fraction);
     const double value = even ? (end * share) : (end * share * std::abs(share));
-    const double slope = even ? (end / m_parameters.length) : ((2.0 * end * std::abs(share)) / m_parameters.length);
-    const float  rounded = round_to_step(value, std::max(slope, c_least_step * end));
-    return ((m_parameters.least == 0.0f) && !(rounded > 0.0f)) ? 0.0f : rounded;
+    const double slope = even ? (end / m_unit) : ((2.0 * end * std::abs(share)) / m_unit);
+    return std::clamp(round_to_step(value, std::max(slope, c_least_step * end)), m_parameters.least, m_parameters.greatest);
 }
 
 void Amount_scale::get_ticks(std::vector<Amount_tick>& out_ticks) const

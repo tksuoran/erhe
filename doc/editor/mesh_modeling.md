@@ -56,31 +56,36 @@ and tells why (`doc/editor/transform.md` "Limit of a drag").
 
 ## Gesture window
 
-While a bevel, an inset, a slide or a loop cut runs, one window holds its
-scale (`doc/editor/transform.md` "Amount scale"), every option with its value
-and its keys, and the buttons Commit and Cancel
-(`Mesh_component_selection_tool::draw_gesture_window()`). It is beside the
-place where the gesture started, below it where the view has room, so that the
-way into it changes the amount by little. A gesture without a scale (loop cut,
-vertex slide) has it in the upper left corner of the view.
+While a bevel, an inset, a slide or a loop cut runs, one window in its view has
+the sliders (`doc/editor/transform.md` "Amount scale"), every option with its
+value and its keys, "Hide Overlays", and the buttons Commit and Cancel
+(`Mesh_component_selection_tool::draw_gesture_window()`). Its title bar moves
+it; it stays in the view and opens where it was left, at first in the upper left
+corner.
 
-- **The pointer.** Over the view and over the scale it drives the amount; over
-  the rest of the window the amount stays. From the first click in the window
-  on the pointer over the view no longer drives it (`is_held`): then a drag on
-  the scale, or the number field, sets it. A loop cut goes on following the
-  pointer, which picks its edge; over the window it keeps the last one.
+- **The pointer.** A bevel, an inset and an edge slide
+  (`is_slider_gesture()`) take their values from the window and the keys only.
+  The view is free: a click in it ends nothing, and the camera turns, moves and
+  zooms. A vertex slide follows the pointer until the window sets a value, and a
+  loop cut picks its edge with it and keeps the last one while the pointer is
+  over the window; a left and a right click in the view end these two.
 - **Changes** run in `gesture_update()` and not in the ImGui frame
   (`update_gesture_window()`): an amount moves the vertices, an option runs the
   topology step again, as its key does.
-- **The end.** Commit and Cancel do what Enter and Escape do, as do a left and a
-  right click in the view. A click in the window ends nothing. Commit of a loop
+- **The end.** Commit and Cancel do what Enter and Escape do. Commit of a loop
   cut from the window leaves the cuts in the middle; a click in the view goes on
   to the slide of the new loops.
+- **Hide Overlays** (not while a loop cut picks its edge, which its preview
+  lines show) shows the scene alone in that view while the gesture runs: no
+  selection, edge lines, points, outline, handles, labels or grid. The prepare
+  phase of the view records no tools (`Viewport_render_state::is_scene_only`),
+  turns the line and point styles off in its copy of the view's style, and draws
+  with `Render_content::viewport_scene_only`. They are back when the gesture
+  ends; the choice stays for the next one.
 
 The option rows are those of the Operations window
-(`tools/gesture_options_imgui.hpp`). MCP `get_transform_state` has
-`gesture_held`. `scripts/mesh_modeling_verify.py --only gesture_window` drives
-the window.
+(`tools/gesture_options_imgui.hpp`).
+`scripts/mesh_modeling_verify.py --only gesture_window` drives the window.
 
 ## Loop cut
 
@@ -104,8 +109,8 @@ Blender's loop cut (`doc/plans/mesh_modeling.md` section 4.5).
   (grid fill), into a new Geometry swapped in as above. The mode switches to
   edge mode (after the swap, so the dormant pre-cut entry is not converted)
   and the inner edges (the new loops) become the selection. The edge slide
-  of those loops starts at the click position; its confirm (left click,
-  Enter) commits "Loop Cut", its cancel (right click, Escape) restores the
+  of those loops starts in the middle, driven by its slider ("Gesture
+  window"); Enter or Commit commits "Loop Cut", Escape or Cancel restores the
   mesh, the mode and the selection. A seed without a quad facet cuts that
   one edge (its facets fill by the subdivide patterns), selects nothing and
   commits at once without a slide. A click with no edge under the pointer
@@ -165,19 +170,15 @@ is divided: the rim follows its outline, in individual mode too.
 - **Slide.** A `Scalar_edit_kind::inset` edit
   (`Transform_tool::begin_scalar_edit()`) moves each inset vertex to its
   start position plus thickness times its thickness direction plus depth
-  times its depth direction (`Inset_faces_result`). The pointer picks the
-  thickness on a scale (`doc/editor/transform.md` "Amount scale"). With Ctrl
-  held it picks the depth on a scale of its own; a Ctrl press or release starts
-  the other scale with the value reached under the pointer, so neither value
-  jumps. Thickness and limit are in the units of the mesh, whatever the
+  times its depth direction (`Inset_faces_result`). The window has a
+  slider for each ("Gesture window"). Thickness and limit are in the units of the mesh, whatever the
   scale of the node.
 - **Limit.** The thickness stops at `Inset_faces_result::thickness_limit`
   of the topology step (`doc/erhe/geometry.md` "Inset limit"), where the
   faces have no room left, and the scale and the status
   line say why: `Inset 0.5`, `limit 0.5: an edge 1 long is used up`
-  (`doc/editor/transform.md` "Limit of a drag"). The pointer can go on; the
-  value follows it again when it comes back below the limit, or when an
-  option raises the limit. Where the weld at the limit would leave no sound
+  (`doc/editor/transform.md` "Limit of a drag"). An option that
+  raises the limit leaves the value where it stopped. Where the weld at the limit would leave no sound
   mesh the value stops at 0.999 of it, which the mode asks of `inset_faces()`
   when the value first gets that near (`doc/editor/transform.md` "Limit of a
   drag"); the bevel mode does the same. After a depth the
@@ -190,9 +191,9 @@ is divided: the rim follows its outline, in individual mode too.
   individual off). O, I, B, E and R toggle outset, individual, boundary,
   even offset and relative offset; each toggle cancels the running edit
   (the before primitive back) and re-runs the topology step with the new
-  options, keeping the thickness and depth the pointer asks for: the limit
+  options, keeping thickness and depth: the limit
   is that of the new step, and the value obeys it at once.
-- **Confirm / cancel.** Enter or a left click commits one
+- **Confirm / cancel.** Enter or Commit commits one
   `Fork_geometry_operation` "Inset": the step's rebuild re-runs the inset
   from the before geometry with the final thickness and depth and
   `Inset_overlap::clamp`, so the result equals the numeric form's. Below the
@@ -200,8 +201,8 @@ is divided: the rim follows its outline, in individual mode too.
   the limit the clamp welds the vertices that met and drops the facets
   without area: the places are those of the drag, and the selection is the
   inset facets that are left, none where a face is used up as a whole. A
-  thickness and depth of 0 (Enter without a move) cancel.
-  Escape or a right click cancels: the before primitive and the selection
+  thickness and depth of 0 (Enter without a change) cancel.
+  Escape or Cancel cancels: the before primitive and the selection
   come back and nothing is queued.
   Undo and redo decline while the mode runs.
 
@@ -213,8 +214,8 @@ is divided: the rim follows its outline, in individual mode too.
 | `Mesh_component_selection.inset_toggle_boundary` | B | Toggle boundary |
 | `Mesh_component_selection.inset_toggle_relative` | R | Toggle relative offset |
 | `Mesh_component_selection.modal_toggle_even` | E | Toggle even offset |
-| `Mesh_component_selection.modal_confirm` / `modal_confirm_click` | Enter, left press | Commit |
-| `Mesh_component_selection.modal_cancel` / `modal_cancel_click` | Escape, right press | Cancel |
+| `Mesh_component_selection.modal_confirm` | Enter | Commit |
+| `Mesh_component_selection.modal_cancel` | Escape | Cancel |
 
 The keys carry the exact modifier mask 0 and consume their input only while
 they apply: I starts the mode only while it does not run and toggles
@@ -319,8 +320,7 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   (`Bevel_edges_result`; every placement rule, the profile samples
   included, is linear in the amount, so the directions are exact for any
   segments and profile and an amount change never re-runs the topology
-  step). The pointer picks the amount on a scale, as for
-  inset.
+  step). The window has a slider for the amount.
 - **Limit.** The amount stops at `Bevel_edges_result::amount_limit` of the
   topology step, with scale and status line as for inset (`Bevel 1`,
   `limit 1: an edge 2 long is used up`). No amount changes the limit; an
@@ -348,13 +348,13 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   a mesh that shows other ones (a flat shaded cube has one per face) gets on its
   corners what it shows, in the same undo entry
   (`make_bevel_source()`). The angle of Reset By Angle plays no part.
-- **Confirm / cancel.** Enter or a left click commits one
+- **Confirm / cancel.** Enter or Commit commits one
   `Fork_geometry_operation` "Bevel": the step's rebuild re-runs the bevel
   from the before geometry with the final amount and `Bevel_overlap::clamp`,
   so the result equals the numeric form's: below the limit the vertices and
   shown normals of the drag to the bit, at the limit its places with what
   met welded, and the new facets that are left selected with their edges
-  and vertices. An amount of 0 cancels. Escape or a right click cancels: the before primitive and
+  and vertices. An amount of 0 cancels. Escape or Cancel cancels: the before primitive and
   the selection come back and nothing is queued. Undo and redo decline
   while the mode runs.
 
@@ -369,8 +369,8 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
 | `Mesh_component_selection.bevel_more_segments` / `bevel_fewer_segments` | PageUp / PageDown | One segment more / fewer |
 | `Mesh_component_selection.bevel_more_profile` / `bevel_less_profile` | ] / [ | Profile + / - 0.05 |
 | `Mesh_component_selection.bevel_wheel` | wheel (after S), Shift+wheel, Ctrl+wheel | Segments, profile, spread |
-| `Mesh_component_selection.modal_confirm` / `modal_confirm_click` | Enter, left press | Commit |
-| `Mesh_component_selection.modal_cancel` / `modal_cancel_click` | Escape, right press | Cancel |
+| `Mesh_component_selection.modal_confirm` | Enter | Commit |
+| `Mesh_component_selection.modal_cancel` | Escape | Cancel |
 
 W, L, H, R, S, PageUp, PageDown, ] and [ carry the exact modifier mask 0 and
 consume their key only while the mode runs, falling through otherwise (W and
@@ -555,8 +555,8 @@ S, two wheel steps, Enter: the three segment strip and one "Bevel" entry), and
 its limit (the uprights of a box of 2 by Ctrl+B and by `bevel_mesh_edges` at
 3: the stop at 1, the weld, the four edge facets selected; the limit after
 segments, profile, width and loop slide; the commit against the drag) and its
-scale (0 under the pointer, 0.01 of a limit of 1 picked, a move across it,
-left of 0, past the end); the
+slider (the pointer alone changes nothing, 0.01 of a limit of 1 picked by a
+press, drags past both ends); the
 stops (section `stops`: every edge of a box bevelled to an octahedron, two
 opposite edges and an individual inset of a subdivided quadrant stopped at
 0.999 of the limit, `transform_selection` refused during the inset mode, an

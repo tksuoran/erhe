@@ -1738,6 +1738,10 @@ auto Mesh_component_selection_tool::run_modal_action(const Component_modal_actio
         }
         return knife_consumed;
     }
+    // The clicks are those of the view, where the camera turns while the window has the amount.
+    if (is_slider_gesture() && ((action == Component_modal_action::confirm_click) || (action == Component_modal_action::cancel_click))) {
+        return false;
+    }
     // Outside the knife the clicks confirm and cancel.
     const Component_modal_action modal_action =
         (action == Component_modal_action::confirm_click) ? Component_modal_action::confirm :
@@ -3644,74 +3648,7 @@ namespace {
     return (0.5f * static_cast<float>(view.get_projection_viewport().width)) / (pixels_per_world_unit * node_scale);
 }
 
-// From 0 to the limit, or to what the view shows where that is less.
-[[nodiscard]] auto make_amount_scale(
-    const char* const          label,
-    const Viewport_scene_view& view,
-    const glm::vec2            pointer,
-    const float                value,
-    const float                limit,
-    const float                visible_size
-) -> Amount_scale
-{
-    const Amount_scale_room room    = get_amount_scale_room(pointer.x, static_cast<float>(view.get_projection_viewport().width));
-    const float             visible = (visible_size > 0.0f) ? visible_size : std::isfinite(limit) ? limit : 1.0f;
-    const float             least   = std::min(limit, visible);
-    const float             end     = (least > 0.0f) ? least : (visible > 0.0f) ? visible : 1.0f;
-    return Amount_scale{Amount_scale_parameters{
-        .label = label, .pointer = pointer, .value = value, .end = end, .greatest = end, .length = room.length, .direction = room.direction
-    }};
-}
-
-[[nodiscard]] auto make_signed_amount_scale(
-    const char* const          label,
-    const Viewport_scene_view& view,
-    const glm::vec2            pointer,
-    const float                value,
-    const float                visible_size
-) -> Amount_scale
-{
-    const Amount_scale_room room = get_signed_amount_scale_room(pointer.x, static_cast<float>(view.get_projection_viewport().width));
-    const float             end  = (visible_size > 0.0f) ? visible_size : 1.0f;
-    return Amount_scale{Amount_scale_parameters{
-        .label = label, .pointer = pointer, .value = value, .end = end, .least = -end, .greatest = end, .length = room.length, .direction = room.direction
-    }};
-}
-
 } // anonymous namespace
-
-auto Mesh_component_selection_tool::get_amount_scale() const -> const Amount_scale*
-{
-    const Amount_scale* const scale = m_bevel.active ? &m_bevel.scale
-        : m_inset.active                             ? &m_inset.scale
-        : (m_context.transform_tool != nullptr)      ? &m_context.transform_tool->get_slide_scale()
-        :                                              nullptr;
-    return ((scale != nullptr) && scale->is_active()) ? scale : nullptr;
-}
-
-auto Mesh_component_selection_tool::get_amount_scale_state() const -> Amount_scale_state
-{
-    Amount_scale_state state{.limit = std::numeric_limits<float>::infinity()};
-    if (m_context.transform_tool == nullptr) {
-        return state;
-    }
-    if (!m_bevel.active && !m_inset.active) {
-        state.value = m_context.transform_tool->get_slide_factor();
-        return state;
-    }
-    const Component_edit_state* const edit_state = m_context.transform_tool->get_component_edit_state();
-    if (edit_state == nullptr) {
-        return state;
-    }
-    if (m_inset.active && m_inset.depth_mode) {
-        state.value = edit_state->depth; // the limit is that of the thickness
-    } else {
-        state.value      = edit_state->value;
-        state.limit      = edit_state->limit.stop;
-        state.limit_text = edit_state->limit_text.c_str();
-    }
-    return state;
-}
 
 void Mesh_component_selection_tool::apply_inset_values()
 {
@@ -3722,13 +3659,6 @@ void Mesh_component_selection_tool::apply_inset_values()
     input.factor = m_inset.options.thickness;
     input.depth  = m_inset.options.depth;
     m_context.transform_tool->apply_scalar_edit(input);
-}
-
-void Mesh_component_selection_tool::start_inset_scale(const glm::vec2 pointer)
-{
-    m_inset.scale = m_inset.depth_mode
-        ? make_signed_amount_scale("Depth", *m_inset.view, pointer, m_inset.options.depth, m_inset.visible_size)
-        : make_amount_scale("Inset", *m_inset.view, pointer, m_inset.options.thickness, m_inset.step.limit.stop, m_inset.visible_size);
 }
 
 auto Mesh_component_selection_tool::begin_inset() -> bool
@@ -3747,10 +3677,6 @@ auto Mesh_component_selection_tool::begin_inset() -> bool
     if (viewport_scene_view == nullptr) {
         return false;
     }
-    const std::optional<glm::vec2> position = viewport_scene_view->get_position_in_viewport();
-    if (!position.has_value()) {
-        return false;
-    }
     Inset_state state{};
     if (!find_inset_target(state.target, state.facets)) {
         return false;
@@ -3765,7 +3691,6 @@ auto Mesh_component_selection_tool::begin_inset() -> bool
     }
 
     m_inset.visible_size = get_visible_size(*viewport_scene_view, m_inset.step);
-    start_inset_scale(position.value());
 
     // Ready for the length of the mode: the click commands out-rank the other
     // press commands of their buttons.
@@ -3818,35 +3743,6 @@ void Mesh_component_selection_tool::update_inset_drag()
         end_inset();
         return;
     }
-    if (m_gesture_window.is_held) {
-        return;
-    }
-    // The start view is dereferenced only while it is the hovered view.
-    Viewport_scene_view* const view = m_inset.view;
-    if ((view == nullptr) || (get_hover_scene_view() != static_cast<Scene_view*>(view))) {
-        return;
-    }
-    const std::optional<glm::vec2> position = view->get_position_in_viewport();
-    if (!position.has_value()) {
-        return;
-    }
-    const bool depth_mode = (m_context.input_state != nullptr) && m_context.input_state->control;
-    if (m_inset.applied && (m_inset.last_position == position.value()) && (m_inset.depth_mode == depth_mode)) {
-        return; // nothing changed since the last step
-    }
-    if (depth_mode != m_inset.depth_mode) {
-        // The thickness goes on from where its limit left it.
-        const Component_edit_state* const edit_state = transform_tool->get_component_edit_state();
-        if (depth_mode && (edit_state != nullptr)) {
-            m_inset.options.thickness = edit_state->value;
-        }
-        m_inset.depth_mode = depth_mode;
-        start_inset_scale(position.value());
-    }
-    m_inset.applied       = true;
-    m_inset.last_position = position.value();
-    (depth_mode ? m_inset.options.depth : m_inset.options.thickness) = m_inset.scale.get_value(position.value());
-    apply_inset_values();
 }
 
 void Mesh_component_selection_tool::confirm_inset()
@@ -4315,10 +4211,6 @@ auto Mesh_component_selection_tool::begin_bevel() -> bool
     if (viewport_scene_view == nullptr) {
         return false;
     }
-    const std::optional<glm::vec2> position = viewport_scene_view->get_position_in_viewport();
-    if (!position.has_value()) {
-        return false;
-    }
     Bevel_state state{};
     if (!find_bevel_target(state.target, state.edges)) {
         if ((m_mesh_component_selection.get_mode() != Mesh_component_mode::face) || !m_mesh_component_selection.has_live_mode_selection()) {
@@ -4336,8 +4228,7 @@ auto Mesh_component_selection_tool::begin_bevel() -> bool
         return true; // the key was for the bevel: consumed
     }
 
-    const float visible_size = get_visible_size(*viewport_scene_view, m_bevel.step);
-    m_bevel.scale = make_amount_scale("Bevel", *viewport_scene_view, position.value(), 0.0f, m_bevel.step.limit.stop, visible_size);
+    m_bevel.visible_size = get_visible_size(*viewport_scene_view, m_bevel.step);
 
     // Ready for the length of the mode: the click commands out-rank the other
     // press commands of their buttons.
@@ -4479,25 +4370,6 @@ void Mesh_component_selection_tool::update_bevel_drag()
         end_bevel();
         return;
     }
-    if (m_gesture_window.is_held) {
-        return;
-    }
-    // The start view is dereferenced only while it is the hovered view.
-    Viewport_scene_view* const view = m_bevel.view;
-    if ((view == nullptr) || (get_hover_scene_view() != static_cast<Scene_view*>(view))) {
-        return;
-    }
-    const std::optional<glm::vec2> position = view->get_position_in_viewport();
-    if (!position.has_value()) {
-        return;
-    }
-    if (m_bevel.applied && (m_bevel.last_position == position.value())) {
-        return; // nothing changed since the last step
-    }
-    m_bevel.applied        = true;
-    m_bevel.last_position  = position.value();
-    m_bevel.options.amount = m_bevel.scale.get_value(position.value());
-    apply_bevel_values();
 }
 
 void Mesh_component_selection_tool::confirm_bevel()
@@ -4584,9 +4456,30 @@ auto Mesh_component_selection_tool::bevel(
 #pragma endregion Bevel
 
 #pragma region Gesture window
-auto Mesh_component_selection_tool::is_gesture_held() const -> bool
+auto Mesh_component_selection_tool::is_slider_gesture() const -> bool
 {
-    return m_gesture_window.is_held || ((m_context.transform_tool != nullptr) && m_context.transform_tool->is_slide_held());
+    return m_bevel.active || m_inset.active || ((m_context.transform_tool != nullptr) && m_context.transform_tool->is_slide_held());
+}
+
+auto Mesh_component_selection_tool::get_gesture_view() const -> const Scene_view*
+{
+    // One of these can be gone: compared only. That of a loop cut is where the pointer last found an edge.
+    return m_bevel.active  ? m_bevel.view                               :
+        m_inset.active     ? m_inset.view                               :
+        is_slide_active()  ? m_context.transform_tool->get_slide_view() :
+        m_loop_cut.active  ? m_loop_cut_place.scene_view                :
+                             static_cast<const Scene_view*>(nullptr);
+}
+
+auto Mesh_component_selection_tool::is_hiding_overlays(const Scene_view& scene_view) const -> bool
+{
+    // A loop cut shows where it cuts with such lines.
+    return m_gesture_window.hides_overlays && !m_loop_cut.active && (get_gesture_view() == &scene_view);
+}
+
+auto Mesh_component_selection_tool::get_gesture_scales() const -> std::span<const Gesture_scale>
+{
+    return std::span<const Gesture_scale>{m_gesture_window.scales.data(), is_modal_active() ? m_gesture_window.scale_count : std::size_t{0}};
 }
 
 // What the window asked for in the last ImGui frame.
@@ -4594,7 +4487,7 @@ void Mesh_component_selection_tool::update_gesture_window()
 {
     Gesture_window& window = m_gesture_window;
     if (!is_modal_active()) {
-        window = Gesture_window{.options_size = window.options_size};
+        window = Gesture_window{.place = window.place, .hides_overlays = window.hides_overlays};
         return;
     }
     if (m_bevel.active && window.bevel.has_value()) {
@@ -4614,7 +4507,7 @@ void Mesh_component_selection_tool::update_gesture_window()
         }
     }
     if (window.slide.has_value()) {
-        m_context.transform_tool->set_slide_input(window.slide.value(), window.is_held ? Slide_driver::window : Slide_driver::pointer);
+        m_context.transform_tool->set_slide_input(window.slide.value(), Slide_driver::window);
     }
     if (m_loop_cut.active && window.loop_cut.has_value()) {
         m_loop_cut.typed_cuts = 0;
@@ -4633,7 +4526,7 @@ void Mesh_component_selection_tool::update_gesture_window()
     }
 }
 
-void Mesh_component_selection_tool::set_gesture_amount(const float amount)
+void Mesh_component_selection_tool::set_gesture_amount(const std::size_t scale, const float amount)
 {
     if (m_bevel.active) {
         erhe::geometry::operation::Bevel_edges_options options = m_gesture_window.bevel.value_or(m_bevel.options);
@@ -4641,12 +4534,68 @@ void Mesh_component_selection_tool::set_gesture_amount(const float amount)
         m_gesture_window.bevel = options;
     } else if (m_inset.active) {
         erhe::geometry::operation::Inset_faces_options options = m_gesture_window.inset.value_or(m_inset.options);
-        (m_inset.depth_mode ? options.depth : options.thickness) = amount;
+        ((scale == 1) ? options.depth : options.thickness) = amount;
         m_gesture_window.inset = options;
     } else {
-        Scalar_input input = m_context.transform_tool->get_slide_input();
-        input.factor = amount;
+        Scalar_input input = m_gesture_window.slide.value_or(m_context.transform_tool->get_slide_input());
+        input.factor           = amount;
         m_gesture_window.slide = input;
+    }
+}
+
+// From 0 to the limit, or to what the view showed at the start where that is less; a depth goes both ways.
+void Mesh_component_selection_tool::make_gesture_scales()
+{
+    Gesture_window& window = m_gesture_window;
+    const float     length = 26.0f * ImGui::GetFontSize();
+    window.scale_count = 0;
+    if (m_context.transform_tool->is_edge_slide()) {
+        const Slide_range& range = m_context.transform_tool->get_slide_range();
+        window.scales[window.scale_count++] = Gesture_scale{
+            .scale = Amount_scale{Amount_scale_parameters{
+                .label = "Slide", .kind = Amount_scale_kind::fraction, .least = range.least, .greatest = range.greatest, .length = length, .direction = range.direction
+            }},
+            .state = {.value = m_context.transform_tool->get_slide_factor(), .limit = std::numeric_limits<float>::infinity()}
+        };
+        return;
+    }
+    const Component_edit_state* const edit_state = m_context.transform_tool->get_component_edit_state();
+    if ((!m_bevel.active && !m_inset.active) || (edit_state == nullptr)) {
+        return;
+    }
+    const float limit   = edit_state->limit.stop;
+    const float seen    = m_bevel.active ? m_bevel.visible_size : m_inset.visible_size;
+    const float visible = (seen > 0.0f) ? seen : (std::isfinite(limit) && (limit > 0.0f)) ? limit : 1.0f;
+    const float end     = (limit > 0.0f) ? std::min(limit, visible) : visible;
+    window.scales[window.scale_count++] = Gesture_scale{
+        .scale = Amount_scale{Amount_scale_parameters{.label = m_bevel.active ? "Bevel" : "Inset", .end = end, .greatest = end, .length = length}},
+        .state = {.value = edit_state->value, .limit = limit, .limit_text = edit_state->limit_text.c_str()}
+    };
+    if (m_inset.active) {
+        window.scales[window.scale_count++] = Gesture_scale{
+            .scale = Amount_scale{Amount_scale_parameters{.label = "Depth", .end = visible, .least = -visible, .greatest = visible, .length = length}},
+            .state = {.value = edit_state->depth, .limit = std::numeric_limits<float>::infinity()}
+        };
+    }
+}
+
+// As sliders: a press or a drag on one sets its value, and nothing else does.
+void Mesh_component_selection_tool::draw_gesture_scales()
+{
+    make_gesture_scales();
+    for (std::size_t i = 0; i < m_gesture_window.scale_count; ++i) {
+        Gesture_scale& entry = m_gesture_window.scales[i];
+        const ImVec2   min   = ImGui::GetCursorScreenPos();
+        const ImVec2   size  = get_amount_scale_size(entry.scale, entry.state);
+        entry.origin = glm::vec2{min.x + get_amount_scale_inset(), min.y + (0.5f * size.y)};
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::InvisibleButton("scale", size);
+        if (ImGui::IsItemActive()) {
+            set_gesture_amount(i, entry.scale.get_value(ImGui::GetMousePos().x - entry.origin.x));
+        }
+        ImGui::PopID();
+        draw_amount_scale(entry.scale, entry.state, min);
+        entry.state.limit_text = nullptr; // it belongs to the edit
     }
 }
 
@@ -4688,13 +4637,12 @@ void Mesh_component_selection_tool::draw_gesture_options()
         }
         return;
     }
-    Scalar_input        input   = m_context.transform_tool->get_slide_input();
-    const Amount_scale& scale   = m_context.transform_tool->get_slide_scale();
-    const float         least   = scale.is_active() ? scale.get_parameters().least    : 0.0f;
-    const float         most    = scale.is_active() ? scale.get_parameters().greatest : 1.0f;
-    float               percent = 100.0f * input.factor;
+    Scalar_input       input   = m_context.transform_tool->get_slide_input();
+    const bool         is_edge = m_context.transform_tool->is_edge_slide();
+    const Slide_range  range   = is_edge ? m_context.transform_tool->get_slide_range() : Slide_range{.least = 0.0f};
+    float              percent = 100.0f * input.factor;
     bool is_changed = input.clamp
-        ? ImGui::DragFloat("Slide", &percent, 0.25f, 100.0f * least, 100.0f * most, "%.1f %%", ImGuiSliderFlags_AlwaysClamp)
+        ? ImGui::DragFloat("Slide", &percent, 0.25f, 100.0f * range.least, 100.0f * range.greatest, "%.1f %%", ImGuiSliderFlags_AlwaysClamp)
         : ImGui::DragFloat("Slide", &percent, 0.25f, 0.0f, 0.0f, "%.1f %%");
     input.factor = is_changed ? (0.01f * percent) : input.factor;
     is_changed = ImGui::Checkbox("Even", &input.even) || is_changed;
@@ -4702,7 +4650,7 @@ void Mesh_component_selection_tool::draw_gesture_options()
     is_changed = ImGui::Checkbox("Flipped", &input.flipped) || is_changed;
     option_key_imgui(Option_keys::shown, "F");
     is_changed = ImGui::Checkbox("Clamp", &input.clamp) || is_changed;
-    option_key_imgui(Option_keys::shown, "C, Alt");
+    option_key_imgui(Option_keys::shown, is_edge ? "C" : "C, Alt");
     if (is_changed) {
         m_gesture_window.slide = input;
     }
@@ -4710,114 +4658,71 @@ void Mesh_component_selection_tool::draw_gesture_options()
 
 void Mesh_component_selection_tool::draw_gesture_window(const Viewport_scene_view* const viewport_scene_view)
 {
-    const bool is_slide = is_slide_active();
-    if (!m_bevel.active && !m_inset.active && !is_slide && !m_loop_cut.active) {
+    const Scene_view* const gesture_view = get_gesture_view();
+    if ((gesture_view == nullptr) || (gesture_view != viewport_scene_view)) {
         return;
     }
-    // The views are compared only: one can be gone. That of a loop cut is where the pointer last found an edge.
-    const Scene_view* const view_of_gesture =
-        m_bevel.active ? m_bevel.view                               :
-        m_inset.active ? m_inset.view                               :
-        is_slide       ? m_context.transform_tool->get_slide_view() :
-                         m_loop_cut_place.scene_view;
-    if ((view_of_gesture == nullptr) || (view_of_gesture != viewport_scene_view)) {
-        return;
-    }
-    const Viewport_scene_view* const view = viewport_scene_view;
-    const Amount_scale* const scale         = get_amount_scale();
-    const Amount_scale_state  scale_state   = get_amount_scale_state();
-    const bool                is_horizontal = (scale != nullptr) && (scale->get_parameters().axis == Amount_scale_axis::horizontal);
-    const float               font          = ImGui::GetFontSize();
-    const float               padding       = 0.5f * font;
-    const ImVec2              view_min      = ImGui::GetWindowPos();
-    const ImVec2              view_max{view_min.x + ImGui::GetWindowSize().x, view_min.y + ImGui::GetWindowSize().y};
-    const ImVec2              options_size{std::max(m_gesture_window.options_size.x, 20.0f * font), std::max(m_gesture_window.options_size.y, 8.0f * font)};
+    const float  font     = ImGui::GetFontSize();
+    const float  padding  = 0.5f * font;
+    const ImVec2 view_min = ImGui::GetWindowPos();
+    const ImVec2 view_size= ImGui::GetWindowSize();
 
-    // Beside the place where the edit started, so close that the way into the window changes the amount by little; where the view
-    // has no room there, on the other side. Without a scale in the corner of the view.
-    Amount_scale_area area{};
-    ImVec2            position{view_min.x + padding, view_min.y + padding};
-    if (scale != nullptr) {
-        area = get_amount_scale_area(*scale, scale_state, *view);
-        if (!m_gesture_window.start.has_value()) {
-            m_gesture_window.start = glm::vec2{area.start.x, area.start.y};
-        }
-        const glm::vec2 start = m_gesture_window.start.value();
-        const ImVec2    size  = is_horizontal
-            ? ImVec2{std::max(area.size.x, options_size.x) + (2.0f * padding), area.size.y + options_size.y + (3.0f * padding)}
-            : ImVec2{area.size.x + options_size.x + (3.0f * padding), std::max(area.size.y, options_size.y) + (2.0f * padding)};
-        const float     apart = 1.25f * font;
-        const auto get_beside = [apart](const float place, const float extent, const float low, const float high) -> float {
-            const float after  = place + apart;
-            const float before = place - apart - extent;
-            const bool  is_after = ((after + extent) <= high) || ((high - place) >= (place - low));
-            return is_after ? after : before;
-        };
-        const auto get_inside = [](const float place, const float extent, const float low, const float high) -> float {
-            return std::max(low, std::min(place, high - extent));
-        };
-        position = is_horizontal
-            ? ImVec2{get_inside(area.min.x - padding, size.x, view_min.x, view_max.x), get_beside(start.y, size.y, view_min.y, view_max.y)}
-            : ImVec2{get_beside(start.x, size.x, view_min.x, view_max.x), get_inside(area.min.y - padding, size.y, view_min.y, view_max.y)};
-        if (!is_gesture_held()) {
-            draw_amount_scale_pointer(*scale, *view, ImVec2{position.x + padding, position.y + padding});
-        }
-    }
-    ImGui::SetNextWindowPos(position, ImGuiCond_Always);
+    // Where the user left it in the view, at first in the upper left corner.
+    const glm::vec2 place = m_gesture_window.place.value_or(glm::vec2{padding});
+    ImGui::SetNextWindowPos(ImVec2{view_min.x + place.x, view_min.y + place.y}, ImGuiCond_Appearing);
     ImGui::SetNextWindowBgAlpha(0.88f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{padding, padding});
     const ImGuiWindowFlags flags =
-        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-    if (ImGui::Begin("Gesture###gesture_window", nullptr, flags)) {
+    const char* const title =
+        m_bevel.active    ? "Bevel###gesture_window"    :
+        m_inset.active    ? "Inset###gesture_window"    :
+        m_loop_cut.active ? "Loop Cut###gesture_window" :
+                            "Slide###gesture_window";
+    if (ImGui::Begin(title, nullptr, flags)) {
         m_gesture_window.is_hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem | ImGuiHoveredFlags_AllowWhenBlockedByPopup);
-        if (scale != nullptr) {
-            const ImVec2 cursor = ImGui::GetCursorScreenPos();
-            const ImVec2 min    = is_horizontal ? ImVec2{area.min.x, cursor.y} : ImVec2{cursor.x, area.min.y};
-            ImGui::SetCursorScreenPos(min);
-            ImGui::InvisibleButton("scale", area.size);
-            // Over the scale the pointer goes on driving the amount, over the rest of the window it does not.
-            const ImVec2 mouse         = ImGui::GetMousePos();
-            const bool   is_over_scale = m_gesture_window.is_hovered && (is_horizontal ? (mouse.y < (min.y + area.size.y)) : (mouse.x < (min.x + area.size.x)));
-            if (ImGui::IsItemActive() || (!is_gesture_held() && is_over_scale)) {
-                const Amount_scale_parameters& parameters = scale->get_parameters();
-                const float value = scale->get_value(get_amount_scale_pointer(*view, mouse));
-                set_gesture_amount(std::clamp(value, parameters.least, parameters.greatest));
-            }
-            draw_amount_scale(*scale, scale_state, *view, min);
-            if (!is_horizontal) {
-                ImGui::SameLine();
-            }
-        } else {
-            ImGui::TextUnformatted(m_loop_cut.active ? "Loop Cut" : "Slide");
+
+        // It stays in its view.
+        const ImVec2 position = ImGui::GetWindowPos();
+        const ImVec2 size     = ImGui::GetWindowSize();
+        const ImVec2 inside{
+            std::max(view_min.x, std::min(position.x, view_min.x + view_size.x - size.x)),
+            std::max(view_min.y, std::min(position.y, view_min.y + view_size.y - size.y))
+        };
+        if ((inside.x != position.x) || (inside.y != position.y)) {
+            ImGui::SetWindowPos(inside);
         }
-        ImGui::BeginGroup();
+        if (m_gesture_window.place.has_value() || ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            m_gesture_window.place = glm::vec2{inside.x - view_min.x, inside.y - view_min.y};
+        }
+
+        draw_gesture_scales();
         ImGui::PushItemWidth(8.0f * font);
         draw_gesture_options();
         ImGui::PopItemWidth();
         ImGui::Spacing();
+        if (!m_loop_cut.active) {
+            ImGui::Checkbox("Hide Overlays", &m_gesture_window.hides_overlays);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Shows the scene alone while the operation runs: no selection, edges, points, outline, handles or grid");
+            }
+            ImGui::Spacing();
+        }
         const ImVec2 button_size{6.0f * font, 0.0f};
+        const bool   has_clicks = !is_slider_gesture(); // the view takes them as well
         if (ImGui::Button("Commit", button_size)) {
             m_gesture_window.end = Gesture_end::commit;
         }
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Enter, or a click in the view");
+            ImGui::SetTooltip("%s", has_clicks ? "Enter, or a click in the view" : "Enter");
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel", button_size)) {
             m_gesture_window.end = Gesture_end::cancel;
         }
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Esc, or a right click in the view");
-        }
-        ImGui::EndGroup();
-        m_gesture_window.options_size = glm::vec2{ImGui::GetItemRectSize().x, ImGui::GetItemRectSize().y};
-        // A click in the window takes the amount from the pointer. A loop cut goes on following it: the pointer picks the edge.
-        if (m_gesture_window.is_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_loop_cut.active) {
-            m_gesture_window.is_held = true;
-            if (is_slide && !m_gesture_window.slide.has_value()) {
-                m_gesture_window.slide = m_context.transform_tool->get_slide_input();
-            }
+            ImGui::SetTooltip("%s", has_clicks ? "Esc, or a right click in the view" : "Esc");
         }
     }
     ImGui::End();

@@ -8,6 +8,7 @@
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
+#include "tools/mesh_component_selection_tool.hpp"
 #include "tools/selection_tool.hpp"
 #include "windows/item_tree_window.hpp"
 
@@ -84,6 +85,9 @@ auto Viewport_context_menu::get_hover_scene_view() const -> std::shared_ptr<View
 
 auto Viewport_context_menu::try_ready() const -> bool
 {
+    if ((m_context.mesh_component_selection_tool != nullptr) && m_context.mesh_component_selection_tool->is_modal_active()) {
+        return false; // the button belongs to the gesture and the camera
+    }
     return static_cast<bool>(get_hover_scene_view());
 }
 

@@ -102,6 +102,8 @@ public:
     bool                                 is_scene_view_hovered{false};
     std::optional<glm::vec2>             position_in_viewport {};
     bool                                 pick_probe           {false};
+    // The running gesture hides what is not the scene (doc/editor/mesh_modeling.md "Gesture window").
+    bool                                 is_scene_only        {false};
     // The debug / text renderer frame slot the tools recorded this view's
     // lines and labels into; none when the view recorded nothing.
     std::optional<std::size_t>           tools_frame_slot     {};

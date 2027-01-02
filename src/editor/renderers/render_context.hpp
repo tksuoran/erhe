@@ -52,8 +52,14 @@ class Viewport_scene_view;
 enum class Render_content : unsigned int {
     scene_and_editor_aids = 0,
     scene_only,
-    scene_surfaces
+    scene_surfaces,
+    viewport_scene_only // scene_only in a viewport, which goes on with its culling
 };
+
+[[nodiscard]] constexpr auto is_viewport_content(const Render_content content) -> bool
+{
+    return (content == Render_content::scene_and_editor_aids) || (content == Render_content::viewport_scene_only);
+}
 
 // One composition pass's culling view and GPU command selection of a frame,
 // registered before the frame's classification by a view that renders its

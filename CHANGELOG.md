@@ -82,8 +82,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   in the **Select** menu of the viewport toolbar selects these edges, in edge mode, for a bevel, a slide or a crease.
 - **Bevel** is smooth: the new faces look round, without hard edges between them, in the corners or to the faces beside them, which stay as
   they are, also on a flat shaded mesh. **H** during Ctrl+B, or **Smooth** under the **Bevel** button, makes each new face flat.
-- **Bevel**, **Inset**, slides and **Loop cut** have one window in the viewport with the scale, every setting with its keys, and **Commit** and
-  **Cancel**. The operation goes on while settings are changed in it; the amount can be dragged on the scale or typed.
+- **Bevel**, **Inset**, slides and **Loop cut** have one window in the viewport with every setting and its keys, and **Commit** and **Cancel**.
+  The amount is a slider in it: only a drag on it changes the amount, so the camera can be moved meanwhile. The inset has a second one for the
+  depth, in place of holding Ctrl. The window can be moved, and **Hide Overlays** (not for a loop cut) shows the mesh without selection, edges, handles and grid.
 - **Bevel** selects all its new faces, those at the corners too.
 - **Bevel** has round corners: two bevelled edges that meet at a corner join round in place of in a crease, and three in a part of a sphere.
   **R** during Ctrl+B changes between sharp and round and Ctrl+wheel how wide the join is; **Round Corners** and **Spread** are under the

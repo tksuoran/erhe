@@ -245,7 +245,7 @@ a G slide deletes nothing.
 
 ### Slide keys
 
-G starts a pointer slide of the live component selection
+G starts a slide of the live component selection
 (`doc/editor/transform.md` "Scalar edits"): vertex slide in vertex mode,
 edge slide in edge and face mode. The gizmo is the grab, so the plain G is
 the slide (Blender's G G). While the slide runs, the modal commands below
@@ -253,17 +253,17 @@ consume their input; otherwise they decline and the key falls through
 (Escape also cancels the mesh component edit of a gizmo drag). The keys are
 bound with the exact modifier mask 0, so they dispatch before the mask-less
 bindings of the same keys (fly camera E, frame F, paint gesture C, the log
-window's Escape). The click commands are Ready for the length of the slide,
-which ranks them above the other press commands of their buttons; the
+window's Escape). The click commands are Ready for the length of a vertex
+slide, which ranks them above the other press commands of their buttons; the
 component click, box, paint and loop select gestures stand down meanwhile.
 
 | Command | Key | Action |
 |---------|-----|--------|
 | `Mesh_component_selection.slide` | G | Start the slide at the pointer |
 | `Mesh_component_selection.modal_confirm` | Enter / Numpad Enter | Confirm (one undo entry) |
-| `Mesh_component_selection.modal_confirm_click` | Left press | Confirm |
+| `Mesh_component_selection.modal_confirm_click` | Left press | Confirm (vertex slide) |
 | `Mesh_component_selection.modal_cancel` | Escape | Cancel (positions back, no undo entry) |
-| `Mesh_component_selection.modal_cancel_click` | Right press | Cancel |
+| `Mesh_component_selection.modal_cancel_click` | Right press | Cancel (vertex slide) |
 | `Mesh_component_selection.modal_toggle_even` | E | Toggle even |
 | `Mesh_component_selection.modal_toggle_flipped` | F | Toggle flipped |
 | `Mesh_component_selection.modal_toggle_clamp` | C | Toggle clamp (Alt held: unclamped while held) |
@@ -298,8 +298,7 @@ are in `doc/editor/mesh_modeling.md`.
 
 I (`Mesh_component_selection.inset`, mask 0) starts the inset mode on the
 live face selection in face mode; while it runs O / I / B / R toggle
-outset / individual / boundary / relative offset, E even offset, Ctrl held
-drags the depth, and the modal commands above confirm and cancel. The whole
+outset / individual / boundary / relative offset, E even offset, and the modal commands above confirm and cancel. The whole
 list and the gesture are in `doc/editor/mesh_modeling.md`.
 
 The toolbar's Select menu has All, None, Invert and Linked (the

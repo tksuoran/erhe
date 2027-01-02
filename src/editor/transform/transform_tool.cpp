@@ -3876,38 +3876,33 @@ auto Transform_tool::begin_scalar_drag(
         c_str(kind),
         m_component_transform.get_slide_vertex_count()
     );
+    if (kind == Scalar_edit_kind::edge_slide) {
+        m_scalar_drag.is_edge = true;
+        m_scalar_drag.range   = get_slide_range_in(view);
+        set_slide_input(Scalar_input{}, Slide_driver::window);
+        return true;
+    }
     update_scalar_drag();
     return true;
 }
 
-// Along the axis of the screen that the slide of the active vertex follows most, so that the edges go with the pointer.
-auto Transform_tool::make_slide_scale(const Viewport_scene_view& view) -> bool
+auto Transform_tool::get_slide_range_in(const Viewport_scene_view& view) const -> Slide_range
 {
     Slide_screen_frame frame{};
     if (!m_component_transform.get_active_slide_screen_frame(view, frame)) {
-        return false;
+        return {};
     }
-    const glm::vec2 side_a        = frame.side_a - frame.origin;
-    const glm::vec2 side_b        = frame.side_b - frame.origin;
-    const glm::vec2 across        = glm::abs(side_a - side_b);
-    const bool      is_horizontal = (across.x >= across.y);
-    const float     along_a       = is_horizontal ? side_a.x : side_a.y;
-    const float     along_b       = is_horizontal ? side_b.x : side_b.y;
-    const float     viewport_size = static_cast<float>(is_horizontal ? view.get_projection_viewport().width : view.get_projection_viewport().height);
-    const bool      has_a         = (side_a != glm::vec2{0.0f});
-    const bool      has_b         = (side_b != glm::vec2{0.0f});
-    constexpr float c_least_length = 120.0f;
-    m_scalar_drag.scale = Amount_scale{Amount_scale_parameters{
-        .label     = "Slide",
-        .axis      = is_horizontal ? Amount_scale_axis::horizontal : Amount_scale_axis::vertical,
-        .kind      = Amount_scale_kind::fraction,
-        .pointer   = m_scalar_drag.start_position,
+    const glm::vec2 side_a = frame.side_a - frame.origin;
+    const glm::vec2 side_b = frame.side_b - frame.origin;
+    const glm::vec2 along  = side_a - side_b;
+    const bool      has_a  = (side_a != glm::vec2{0.0f});
+    const bool      has_b  = (side_b != glm::vec2{0.0f});
+    const float     up     = (view.get_framebuffer_origin() == erhe::math::Framebuffer_origin::bottom_left) ? along.y : -along.y;
+    return Slide_range{
         .least     = (has_b || !has_a) ? -1.0f : 0.0f,
         .greatest  = (has_a || !has_b) ?  1.0f : 0.0f,
-        .length    = std::clamp(std::max(std::abs(along_a), std::abs(along_b)), c_least_length, std::max(c_least_length, 0.4f * viewport_size)),
-        .direction = ((along_a - along_b) >= 0.0f) ? 1.0f : -1.0f
-    }};
-    return true;
+        .direction = (((std::abs(along.x) >= std::abs(along.y)) ? along.x : up) >= 0.0f) ? 1.0f : -1.0f
+    };
 }
 
 void Transform_tool::update_scalar_drag()
@@ -3942,30 +3937,17 @@ void Transform_tool::update_scalar_drag()
     m_scalar_drag.last_clamp    = clamp;
 
     const glm::vec2        delta = position.value() - m_scalar_drag.start_position;
-    const Scalar_edit_kind kind  = m_component_transform.get_scalar_kind();
-    if ((kind == Scalar_edit_kind::vertex_slide) && clamp) {
+    if (clamp) {
         m_component_transform.pick_vertex_slide_neighbours(*view, delta);
     }
-    // Vertex slide: the drag projected on the edge toward the chosen neighbour, 1 at the neighbour. Edge slide: the value of
-    // the scale, positive toward side a.
-    float factor = 0.0f;
-    if (kind == Scalar_edit_kind::vertex_slide) {
-        Slide_screen_frame frame{};
-        if (!m_component_transform.get_active_slide_screen_frame(*view, frame)) {
-            return;
-        }
-        const glm::vec2 rail           = frame.side_a - frame.origin;
-        const float     length_squared = glm::dot(rail, rail);
-        factor = (length_squared > 1e-6f) ? (glm::dot(delta, rail) / length_squared) : 0.0f;
-    } else {
-        if (!m_scalar_drag.scale.is_active() && !make_slide_scale(*view)) {
-            return;
-        }
-        factor = m_scalar_drag.scale.get_value(position.value());
-        if (clamp) {
-            factor = std::clamp(factor, m_scalar_drag.scale.get_parameters().least, m_scalar_drag.scale.get_parameters().greatest);
-        }
+    // The drag projected on the edge toward the chosen neighbour, 1 at the neighbour.
+    Slide_screen_frame frame{};
+    if (!m_component_transform.get_active_slide_screen_frame(*view, frame)) {
+        return;
     }
+    const glm::vec2 rail           = frame.side_a - frame.origin;
+    const float     length_squared = glm::dot(rail, rail);
+    const float     factor         = (length_squared > 1e-6f) ? (glm::dot(delta, rail) / length_squared) : 0.0f;
     m_scalar_drag.factor = factor;
 
     Scalar_input input{};

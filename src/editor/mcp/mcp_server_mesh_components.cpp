@@ -3077,25 +3077,29 @@ auto Mcp_server::query_transform_state(const json& args) -> std::string
     };
     result["component_edit"] = component_edit_state_to_json(m_context.transform_tool->get_component_edit_state());
     const Mesh_component_selection_tool* const selection_tool = m_context.mesh_component_selection_tool;
-    const Amount_scale* const                  amount_scale   = (selection_tool != nullptr) ? selection_tool->get_amount_scale() : nullptr;
-    if (amount_scale == nullptr) {
-        result["amount_scale"] = nullptr;
-    } else {
-        const Amount_scale_parameters& parameters = amount_scale->get_parameters();
-        result["amount_scale"] = {
+    const std::span<const Mesh_component_selection_tool::Gesture_scale> scales =
+        (selection_tool != nullptr) ? selection_tool->get_gesture_scales() : std::span<const Mesh_component_selection_tool::Gesture_scale>{};
+    const auto to_json = [&scales](const std::size_t index) -> json {
+        if (index >= scales.size()) {
+            return json(nullptr);
+        }
+        const Mesh_component_selection_tool::Gesture_scale& entry      = scales[index];
+        const Amount_scale_parameters&                      parameters = entry.scale.get_parameters();
+        return json{
             {"label",      parameters.label},
-            {"axis",       (parameters.axis == Amount_scale_axis::horizontal) ? "horizontal" : "vertical"},
             {"kind",       (parameters.kind == Amount_scale_kind::amount) ? "amount" : "fraction"},
-            {"value",      selection_tool->get_amount_scale_state().value},
+            {"value",      entry.state.value},
             {"end",        parameters.end},
             {"least",      parameters.least},
             {"greatest",   parameters.greatest},
-            {"zero_place", amount_scale->get_place(0.0f)},
-            {"end_place",  amount_scale->get_place(parameters.end)}
+            {"zero_x",     entry.origin.x + entry.scale.get_place(0.0f)},
+            {"least_x",    entry.origin.x + entry.scale.get_place(parameters.least)},
+            {"greatest_x", entry.origin.x + entry.scale.get_place(parameters.greatest)},
+            {"y",          entry.origin.y}
         };
-    }
-    result["gesture_held"] = (selection_tool != nullptr) && selection_tool->is_gesture_held();
-
+    };
+    result["amount_scale"] = to_json(0);
+    result["depth_scale"]  = to_json(1);
     return make_json_content(result).dump();
 }
 

@@ -234,6 +234,16 @@ void Viewport_scene_view::prepare_render(erhe::graphics::Command_buffer& upload_
         ERHE_PROFILE_SCOPE("prepare_render snapshot_render_view");
         snapshot_render_view(state.camera.get());
         get_render_view().mesh_form = state.mesh_form;
+        state.is_scene_only = (m_context.mesh_component_selection_tool != nullptr) && m_context.mesh_component_selection_tool->is_hiding_overlays(*this);
+        if (state.is_scene_only) {
+            Viewport_config& viewport_config = get_render_view().viewport_config; // the frame's copy
+            for (Render_style_data* const style : {&viewport_config.render_style_not_selected, &viewport_config.render_style_selected}) {
+                style->edge_lines        = false;
+                style->solid_wireframe   = false;
+                style->corner_points     = false;
+                style->polygon_centroids = false;
+            }
+        }
     }
 
     // The same gates as execute_rendergraph_node(): a disabled node is not
@@ -302,8 +312,10 @@ void Viewport_scene_view::prepare_render(erhe::graphics::Command_buffer& upload_
         );
     }
 
-    m_context.tools        ->render_viewport_tools(context);
-    m_context.app_rendering->render_viewport_renderables(context);
+    if (!state.is_scene_only) {
+        m_context.tools        ->render_viewport_tools(context);
+        m_context.app_rendering->render_viewport_renderables(context);
+    }
 }
 
 void Viewport_scene_view::prepare_composition(const uint64_t frame_index, const std::size_t frames_in_flight, const int64_t host_system_time_ns)
@@ -351,6 +363,7 @@ void Viewport_scene_view::prepare_composition(const uint64_t frame_index, const 
         .shader_debug_range  = state.shader_debug_range,
         .views               = std::span<const erhe::scene_renderer::Camera_view_input>(&single_view_input, 1),
         .overdraw            = to_overdraw_count(state.overdraw),
+        .content             = state.is_scene_only ? Render_content::viewport_scene_only : Render_content::scene_and_editor_aids,
         .mesh_form           = state.mesh_form
     };
 
@@ -437,6 +450,7 @@ void Viewport_scene_view::pre_execute_rendergraph_node(erhe::graphics::Command_b
                 ? std::span<const erhe::scene_renderer::Camera_view_input>(&m_frame_view_input, 1)
                 : std::span<const erhe::scene_renderer::Camera_view_input>{},
             .overdraw            = to_overdraw_count(state.overdraw),
+            .content             = state.is_scene_only ? Render_content::viewport_scene_only : Render_content::scene_and_editor_aids,
             .mesh_form           = state.mesh_form
         }
     );

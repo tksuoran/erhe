@@ -27,6 +27,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -675,9 +676,16 @@ public:
         std::string&                                          error
     ) -> bool;
 
-    // The scale of the running inset, bevel or slide, null without one, and what the edit has on it.
-    [[nodiscard]] auto get_amount_scale      () const -> const Amount_scale*;
-    [[nodiscard]] auto get_amount_scale_state() const -> Amount_scale_state;
+    // A slider in the window of a gesture, as the last frame drew it.
+    class Gesture_scale
+    {
+    public:
+        Amount_scale       scale {};
+        Amount_scale_state state {};
+        glm::vec2          origin{0.0f}; // of its left end on the screen, in the middle of its height
+    };
+    // That of the amount, and of an inset that of the depth.
+    [[nodiscard]] auto get_gesture_scales() const -> std::span<const Gesture_scale>;
 
     // Bevel (doc/editor/mesh_modeling.md). begin_bevel() (Ctrl+B) starts the
     // bevel mode on the live edge selection (vertex mode: the edges between
@@ -832,8 +840,8 @@ public:
     // window's ImGui draw list. Called by Viewport_window::imgui().
     void draw_gesture_overlay(const Viewport_scene_view* viewport_scene_view);
 
-    // True once the window of the running gesture was used: the pointer over the view no longer drives the amount.
-    [[nodiscard]] auto is_gesture_held() const -> bool;
+    // True while the window of the gesture in this view has "Hide Overlays" on.
+    [[nodiscard]] auto is_hiding_overlays(const Scene_view& scene_view) const -> bool;
 
 private:
     // Build and submit an id-buffer scan request for the current box rectangle
@@ -1022,14 +1030,8 @@ private:
         std::set<GEO::index_t>                         facets        {};
         Scalar_topology_step                           step          {};
         Viewport_scene_view*                           view          {nullptr};
-        Amount_scale                                   scale         {}; // of the thickness, or with Ctrl held of the depth
-        bool                                           depth_mode    {false};
-        bool                                           applied       {false};
-        glm::vec2                                      last_position {0.0f};
         float                                          visible_size  {0.0f};
     };
-    // A new scale with the thickness or the depth at the pointer.
-    void start_inset_scale(glm::vec2 pointer);
     // Builds the inset of `facets` with `options` into a new Geometry, swaps
     // its primitive in and installs the inset facets as the selection; fills
     // out_step (with the inset directions and the rebuild) and out_result.
@@ -1078,7 +1080,6 @@ private:
     class Gesture_window
     {
     public:
-        bool                                                          is_held       {false};
         bool                                                          is_hovered    {false};
         Gesture_end                                                   end           {Gesture_end::none};
         bool                                                          has_new_options{false}; // of bevel or inset, besides the amount
@@ -1086,13 +1087,22 @@ private:
         std::optional<erhe::geometry::operation::Inset_faces_options> inset         {};
         std::optional<Scalar_input>                                   slide         {};
         std::optional<Loop_cut_values>                                loop_cut      {};
-        std::optional<glm::vec2>                                      start         {}; // on the screen, of the first scale
-        glm::vec2                                                     options_size  {0.0f}; // of the rows and buttons in the last frame, kept between gestures
+        std::array<Gesture_scale, 2>                                  scales        {};
+        std::size_t                                                   scale_count   {0};
+        // Kept between gestures.
+        std::optional<glm::vec2>                                      place         {}; // in the view
+        bool                                                          hides_overlays{false};
     };
     void update_gesture_window();
     void draw_gesture_window  (const Viewport_scene_view* viewport_scene_view);
     void draw_gesture_options ();
-    void set_gesture_amount   (float amount); // from the scale in the window
+    void draw_gesture_scales  ();
+    void make_gesture_scales  ();
+    void set_gesture_amount   (std::size_t scale, float amount);
+    // The view of the running gesture, to be compared only; null for a knife.
+    [[nodiscard]] auto get_gesture_view() const -> const Scene_view*;
+    // Only what the window and the keys say changes the amount, and clicks in the view do not end it.
+    [[nodiscard]] auto is_slider_gesture() const -> bool;
     Gesture_window m_gesture_window;
 
     class Bevel_state
@@ -1105,9 +1115,7 @@ private:
         std::set<std::pair<GEO::index_t, GEO::index_t>> edges          {};
         Scalar_topology_step                            step           {};
         Viewport_scene_view*                            view           {nullptr};
-        Amount_scale                                    scale          {};
-        bool                                            applied        {false};
-        glm::vec2                                       last_position  {0.0f};
+        float                                           visible_size   {0.0f};
     };
     // Builds the bevel of `edges` with `options` into a new Geometry, swaps
     // its primitive in and installs the new facets as the selection; fills

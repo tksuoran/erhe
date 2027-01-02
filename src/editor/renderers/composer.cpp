@@ -71,7 +71,7 @@ auto is_drawn_for_content(const Composition_pass& composition_pass, const Render
     // The occlusion test runs in the viewports only (doc/plans/
     // occlusion_culling.md); a scene image render leaves it out.
     if (
-        (content != Render_content::scene_and_editor_aids) &&
+        !is_viewport_content(content) &&
         (composition_pass.data.kind == Composition_pass_kind::occlusion_test)
     ) {
         return false;
@@ -290,7 +290,7 @@ void Composer::prepare_pvs_query(const Render_context& context, Composer_prepare
     out.pvs_query_max = glm::vec3{-1.0f};
     if (
         (context.viewport_scene_view == nullptr) ||
-        (context.content != Render_content::scene_and_editor_aids) ||
+        !is_viewport_content(context.content) ||
         (context.views.size() != 1) ||
         (context.views.front().camera == nullptr) ||
         context.views.front().camera->projection().is_orthographic()

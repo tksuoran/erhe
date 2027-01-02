@@ -94,7 +94,6 @@ auto inset_options_imgui(erhe::geometry::operation::Inset_faces_options& options
 {
     Option_changes changes{.amount = amount_imgui("Thickness", options.thickness, limit)};
     changes.amount = ImGui::DragFloat("Depth", &options.depth, std::isfinite(limit) ? (0.002f * limit) : 0.001f, -c_most_amount, c_most_amount, "%.4f") || changes.amount;
-    option_key_imgui(keys, "Ctrl");
     changes.options = ImGui::Checkbox("Boundary",        &options.boundary)        || changes.options;
     option_key_imgui(keys, "B");
     changes.options = ImGui::Checkbox("Even Offset",     &options.even_offset)     || changes.options;

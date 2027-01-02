@@ -199,7 +199,7 @@ normals, inset and bevel.
   in the text.
 - **Where it shows.** The drag readout of a translate handle has the limit and
   the turned walls under the yellow travel; an edit without a handle (inset,
-  bevel) has them on its scale ("Amount scale"). The status line
+  bevel) has them on its slider ("Amount scale"). The status line
   (`windows/status_line.cpp`; in the headset at the top of Scene Control) has
   label, value and both texts: `Extrude (Group Normal) -1.998, limit -1.998:
   face 3 is reached`, `Inset 0.5, depth -0.12, limit 0.5: an edge 1 long is
@@ -478,38 +478,33 @@ or dragged one. `scripts/normal_edit_verify.py --only tip` checks this section.
 
 ## Amount scale
 
-A modal edit that the pointer gives an amount draws a scale in the viewport
-and reads the amount from it: the bevel, the thickness of the inset, its depth
-(Ctrl held), the edge slide and the slide of a loop cut. `Amount_scale`
-(`transform/amount_scale.hpp`, without ImGui, tests in `transform/test/`) turns
-a pointer place into a value and back and gives the ticks; `draw_amount_scale()`
-draws it in the window of the gesture, with the options below it
-(`doc/editor/mesh_modeling.md` "Gesture window").
+A modal edit whose amount has a range shows it as a slider in the window of the
+gesture (`doc/editor/mesh_modeling.md` "Gesture window"): the amount of a bevel,
+the thickness and the depth of an inset, and the edge slide, also that of a loop
+cut. `Amount_scale` (`transform/amount_scale.hpp`, without ImGui, tests in
+`transform/test/`) turns a pixel from its left end into a value and back and
+gives the ticks; `draw_amount_scale()` draws it.
 
-- **One axis.** Only the pointer's place along the scale counts; a move across
-  it changes nothing. The scale of a bevel and an inset is horizontal. That of
-  an edge slide is horizontal or vertical, whichever the edges follow more on
-  the screen, and its signs are so that the edges go with the pointer.
-- **Where it starts.** The value of the edit is under the pointer when the
-  scale appears: 0 at the start, the value reached when Ctrl changes between
-  thickness and depth. The scale of a bevel or a thickness goes to the right,
-  or to the left where the right has no room; left of 0 is 0. The scale stays
-  where it is for the whole edit.
+- **A slider.** A press or a drag on it sets the value, and nothing else does:
+  the pointer over the view changes nothing. Past an end it stays at the end.
 - **Amounts** go from 0 to the limit of the edit, or to half the width of the
-  view in units of the mesh where that is less. The value grows with the square of the
-  distance from 0: a hundredth of the end is a tenth of the way, so small
-  amounts have room. A value is rounded to a step of 1, 2 or 5 times a power of
-  ten that is not above what one pixel changes. The depth has both signs.
-  An edge slide has even steps in percent of the way to the next edge, over the
-  length of that way on the screen.
+  view at the start in units of the mesh where that is less. An option that
+  changes the limit changes the scale, and the value stays where the limit
+  allows it. The value grows with the square of the distance from 0: a
+  hundredth of the end is a tenth of the way, so small amounts have room. A
+  value is rounded to a step of 1, 2 or 5 times a power of ten that is not above
+  what one pixel changes. The depth goes both ways.
+- **An edge slide** has even steps in percent of the way to the next edge. Its
+  direction is so that the edges go right as the slider does, or up where they
+  follow that more.
 - **What it shows.** Ticks with labels, a marker with the value that the edit
-  has, a line from the pointer, and the text of the limit. An option that lowers
-  the limit leaves the scale as it is and draws the part over the limit in red.
-  The pointer can go past the end: the value stops at the limit.
-- MCP `get_transform_state` gives `amount_scale`: label, axis, kind, value, the
-  ends and the places of 0 and of the end in viewport pixels, from which a script
-  computes where to put the pointer (`place_on_scale()` in
-  `scripts/mesh_modeling_verify.py`).
+  has, and the text of the limit.
+- MCP `get_transform_state` gives `amount_scale` and `depth_scale`: label, kind,
+  value, the ends, and the window pixels of 0 and of the ends, from which a
+  script finds where to press.
+
+A vertex slide has no such range: the pointer drives it until its window sets
+the value.
 
 ## Scalar edits
 
@@ -583,15 +578,15 @@ the first step that moves a vertex, as for a move.
   component tool's G key (`Mesh_component_selection.slide`,
   `doc/editor/mesh_component_selection.md`) calls it: vertex slide in vertex
   mode, edge slide in edge and face mode, in every transform mode. The
-  active slide vertex is the one projecting nearest to the pointer. Each
-  frame, while the drag runs and only when the pointer or an option
-  changed, `update_scalar_drag()` reads the factor: edge slide from its scale
-  ("Amount scale"), vertex slide from the drag since the start, projected on
-  the edge toward the chosen neighbour (re-picked by the drag direction on
-  screen while clamped), so it has no scale. The
-  start view is dereferenced only while it is the hovered view. Enter or a
-  left click confirms (`confirm_scalar_drag()` commits); Escape or a right
-  click cancels; E, F and C toggle even, flipped and clamp, and Alt held
+  active slide vertex is the one projecting nearest to the pointer. An
+  edge slide starts at 0 and takes its factor from its slider only
+  ("Amount scale"). For a vertex slide `update_scalar_drag()` reads it each
+  frame in which the pointer or an option changed: the drag since the start,
+  projected on the edge toward the chosen neighbour (re-picked by the drag
+  direction on screen while clamped). The
+  start view is dereferenced only while it is the hovered view. Enter
+  confirms (`confirm_scalar_drag()` commits) and Escape cancels, a left and a
+  right click do so for a vertex slide; E, F and C toggle even, flipped and clamp, and Alt held
   unclamps. While the drag runs the gizmo drag, the component click, box and
   paint gestures and the loop select stand down.
 - **Cancel**: `Mesh_component_transform::cancel()` writes the start
