@@ -1688,8 +1688,8 @@ def check_host_window_of_an_observer(host):
     host.play(click("Host Game", "Menu"), {"wait": {"item": {"item": "Open Lobby"}}})
     check(has_item(host, "Your Name", "Host Game"), "a host that plays has a name")
     first = host.view["host_map"]
-    check(first["choice"] == "free_form" and 0.25 <= first["water_share"] <= 0.6 and first["width"] == 96 and first["placed_cities"] == [20, 30], f"Free Form with its cities is the default: {first}")
-    for size, width, cities in (("128x72", 128, [36, 53]), ("64x36", 64, [9, 13])):
+    check(first["choice"] == "free_form" and 0.25 <= first["water_share"] <= 0.6 and first["width"] == 50 and first["placed_cities"] == [11, 22], f"Free Form with its cities is the default: {first}")
+    for size, width, cities in (("128x72", 128, [36, 53]), ("96x54", 96, [20, 30]), ("64x36", 64, [9, 13])):
         shown = host.play(click("Map Size", "Host Game"), {"wait": {"item": size}}, click(size))["host_map"]
         check(shown["width"] == width and shown["placed_cities"] == cities, f"a map of {size} has the cities for its size: {shown['placed_cities']}")
     host.play(click("Observe", "Host Game"), {"wait": {"item": {"item": "Map", "window": "Host Game"}}})

@@ -47,9 +47,17 @@ public:
     int         width;
     int         height;
     const char* name;
+    int         coastal_city_count; // the defaults of a generated map of this size
+    int         land_city_count;
+    int         starting_city_count;
 };
 
-constexpr std::array<Land_map_dimensions, 3> c_land_map_sizes{{{64, 36, "64x36"}, {96, 54, "96x54"}, {128, 72, "128x72"}}}; // in the order of Land_map_size
+constexpr std::array<Land_map_dimensions, 4> c_land_map_sizes{{ // in the order of Land_map_size
+    { 64, 36, "64x36",   9, 13, 2},
+    { 50, 50, "50x50",  11, 22, 4}, // 11 and 22 fit every generated map (doc/power_deluxe.md "City sites")
+    { 96, 54, "96x54",  20, 30, 5},
+    {128, 72, "128x72", 36, 53, 9}
+}};
 
 constexpr std::array<const char*, 3> c_map_choices{"Map from the Map Editor", "One Land Mass", "Free Form"}; // in the order of Map_choice
 constexpr std::array<const char*, 3> c_map_choice_names{"map_editor", "one_land_mass", "free_form"}; // for scripts
@@ -81,23 +89,15 @@ constexpr std::array<Map_water_choice, 4> c_map_waters{{{0.0f, "From Seed", "fro
     return (role == Host_role::observer) ? 2 : Game_parameters{}.protection_turn_count;
 }
 
-// Cities by the area of the map; Game_parameters has the numbers for 96x54
-[[nodiscard]] auto scale_city_count(const int count, const Land_map_size size) -> int
-{
-    const Land_map_dimensions& of_default = c_land_map_sizes[static_cast<std::size_t>(Land_map_size::size_96x54)];
-    const Land_map_dimensions& dimensions = c_land_map_sizes[static_cast<std::size_t>(size)];
-    const int                  area       = of_default.width * of_default.height;
-    return ((count * dimensions.width * dimensions.height) + (area / 2)) / area;
-}
-
 [[nodiscard]] auto get_default_parameters(const Map_choice choice, const Land_map_size size) -> Game_parameters
 {
     Game_parameters parameters;
     if (choice != Map_choice::map_editor) {
         parameters.minimum_city_distance = 5;
-        parameters.coastal_city_count    = scale_city_count(parameters.coastal_city_count,  size);
-        parameters.land_city_count       = scale_city_count(parameters.land_city_count,     size);
-        parameters.starting_city_count   = scale_city_count(parameters.starting_city_count, size);
+        const Land_map_dimensions& dimensions = c_land_map_sizes[static_cast<std::size_t>(size)];
+        parameters.coastal_city_count    = dimensions.coastal_city_count;
+        parameters.land_city_count       = dimensions.land_city_count;
+        parameters.starting_city_count   = dimensions.starting_city_count;
     }
     return parameters;
 }
