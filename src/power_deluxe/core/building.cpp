@@ -50,7 +50,7 @@ constexpr std::array<Building_info, building_count> c_buildings{{
         .name         = "bridge",
         .unit_flag    = 1u << Unit_flags::bit_can_build_bridge,
         .terrain_flag = 1u << Terrain_flags::bit_can_place_bridge,
-        .terrain      = Terrain_bridges[0],
+        .terrain      = Terrain_bridge,
         .turns        = 3,
         .rough_turns = 3
     },
@@ -206,16 +206,9 @@ auto find_building_terrain(const Tiles& tiles, const Map& map, const Tile_coordi
     const auto is_end = [&tiles, &map, position](const direction_t direction) -> bool {
         return (get_terrain_type_at(tiles, map, map.neighbor(position, direction)).flags & (1u << Terrain_flags::bit_connects_to_bridge)) != 0u;
     };
-    // One that connects two ends is better than the first one with an end
-    constexpr direction_t half_turn = direction_count / 2;
-    for (direction_t direction = direction_first; direction < half_turn; ++direction) {
-        if (is_end(direction) && is_end(direction + half_turn)) {
-            return Terrain_bridges[direction];
-        }
-    }
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         if (is_end(direction)) {
-            return Terrain_bridges[direction];
+            return Terrain_bridge;
         }
     }
     return std::nullopt;

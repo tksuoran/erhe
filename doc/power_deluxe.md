@@ -172,7 +172,7 @@ Light AA and Coast Gun plain; only Engineers build roads, fields and bridges. Ro
 (rule R25, key M or the button Demolish, then a click on their own hex or a neighbor hex; M again takes the own hex, Escape cancels; or Shift and a right click: while Shift is held, each of those hexes that they can demolish now has a violet dot, and Hex Info shows what the pointed hex becomes, "Demolish: road -> broken road", or why it can not be demolished, in place of the odds of a shot. A unit that can fire keeps Shift for firing; a right click on another hex demolishes nothing and the message says why): the road, field or plain of that hex is broken at once, as by a shot, forest becomes broken plain, and a fortress becomes plain. A city is never demolished, and neither is a hex where a unit, own or enemy, could not stay on what is left: a bridge comes down only from the bank, with nobody on it. Players who see the hex see the change. Building and demolishing cost no move
 points. A unit that builds is not asked for orders; hiding and sentry go with it, and moving, attacking, firing, being loaded, capturing or building something else ends the work. Reports tell
 the owner when it is done, when it was ended, and why it could not be finished. A road costs few move points, a fortress doubles the defense of ground units, and a bridge on coast lets heavy ground units pass. A bridge needs a road, city,
-fortress or bridge in a neighbor hex, which gives its direction; two of them opposite to each other come first. Nothing is built in a hex where another unit, such as a ship under a bridge, could not stay.
+fortress or bridge in a neighbor hex. The deck joins every such neighbor and changes shape when a connection is built or lost. Nothing is built in a hex where another unit, such as a ship under a bridge, could not stay.
 
 Disband in the Selection window asks first, and then removes the unit for good with its cargo. It frees a place at the limit of 240 units.
 
@@ -307,7 +307,7 @@ something is being built, is told to the owner only: `Unit::building` is in no `
 the reason as the cause) are seen by the owner alone. An enemy sees also the new shape of a visible road that joins one out of its sight.
 
 `core/building.hpp` has the rule and the one table of what is built: the flags, the turns and the terrain; `change_terrain()` is the one place where the terrain of a running game changes, for buildings and for damage. `place_terrain()` (`core/tiles.hpp`) puts the terrain into the map with the shape that its terrain
-group has for the neighbors, the same one that the map editor makes, and fits those neighbors whose link to the hex changes: roads join roads, cities, fortresses and bridges, also over the edge of the map,
+group has for the neighbors, the same one that the map editor makes, and fits those neighbors whose link to the hex changes: roads and bridges join roads, cities, fortresses and bridges, also over the edge of the map,
 and a forest closes where a part of it was cleared. Only shapes change there, so no neighbor becomes another terrain, unlike in `update_group_terrain()` of the editor, which can make a peak of a mountain.
 
 The client checks what the host sends as the host checks its clients: `apply_view_update()` refuses an update after which
@@ -1382,7 +1382,7 @@ now (protection, no move points, the turn of another player) still shows its odd
 ## Drawing the map
 
 The terrain has a set of its own, the directory `res/power_deluxe/tilesets/<name>/` with `tileset.json` (`name`, `scales`) and `terrain_<scale>.png`
-for each scale: the 63 rows of terrain tiles of the sheet. At scale S a tile has 14 S x 12 S pixels, 8 in a row, with alpha 255 inside
+for each scale: 71 rows of terrain tiles. At scale S a tile has 14 S x 12 S pixels, 8 in a row, with alpha 255 inside
 the hexagon with the corners (3,0) (11,0) (14,6) (11,12) (3,12) (0,6) times S, sampled at the centers of the pixels, and 0 outside. The scales are 1, 2, 4, ...: each is twice the one before it, and the loader refuses
 other lists. `Tile_renderer::load_terrain_set()` loads one by name into a texture for each scale; a
 name with no readable set gives `classic`, with a line in the log.
@@ -1411,7 +1411,8 @@ The images of terrain in the windows (`Tile_renderer::terrain_image()`) come fro
 [Classic 2x terrain](power_deluxe_tilesets.md) describes the custom generator, the Space shortcut in the map editor and how to check changes on the map.
 
 Scale 1 of the set `classic` is made by `scripts/power_deluxe_tileset/classic.py`
-from `power_deluxe.png`; `scripts/power_deluxe_tileset/enlarge.py <source> <target> --scales 1 2 4 8 [--out <directory of sets>]` makes a set whose scale S is
+from the first 63 rows of `power_deluxe.png` with the connecting bridge brush in slot 14 and eight generated rows of bridges appended.
+`scripts/power_deluxe_tileset/enlarge.py <source> <target> --scales 1 2 4 8 [--out <directory of sets>]` makes a set whose scale S is
 scale 1 of the source enlarged S times with the nearest texel; with `--mark` each scale is one color of its own (`MARK_COLORS`). Terrain is sampled from the terrain texture (`Tile_texture::terrain`, `blit_terrain()`),
 every other image of the tileset (units, extras, explosions, fog, markers) from the texture of the sheet. `Tile_renderer` records the quads of a frame
 as runs of one texture and draws a run with one call, so `render_texels()` draws all the terrain first.
@@ -1660,8 +1661,8 @@ Each is at the same side and height as on an upright screen, as far as the ring 
 
 Engineers have twelve, which is the most. With other rules a type can have both commands of a shared place; the second one then takes a free place, and a type with more than twelve would lack one.
 
-A button that builds shows, in place of an icon, the terrain tile that the hex would have (`find_building_terrain()`, `get_placed_tile()`): the bridge in the direction of its end, the road with the shape that fits its neighbors. A bridge
-without an end shows one from north to south. The tile is a bit dimmed, and darker and mixed with the grey fill when the building is not possible now. Demolish has its hammer. Disband is dark red with a red outline on every screen (`get_disband_colors()`).
+A button that builds shows, in place of an icon, the terrain tile that the hex would have (`find_building_terrain()`, `get_placed_tile()`): roads and bridges show the shape that fits their neighbors. A bridge
+without an end shows an isolated deck. The tile is a bit dimmed, and darker and mixed with the grey fill when the building is not possible now. Demolish has its hammer. Disband is dark red with a red outline on every screen (`get_disband_colors()`).
 
 A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. With the panel at the right a command that is not possible now is grey and
 tells why in the notice when it is tapped (`Command_state::reason`, made by `Touch_panel::update_orders()` when the view or the selection changes).

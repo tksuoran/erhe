@@ -57,11 +57,11 @@ R17. Building. A unit builds in its own hex, when not carried, by the flag of it
 | road | `can_build_road` | `can_place_plain` (the original has one range for both; no terrain has `can_place_road`) | 0 |
 | field | `can_build_field` | `can_place_field` | 1; 3 on terrain without `can_place_fortress` |
 | fortress | `can_build_fortress` | `can_place_fortress` | 2 |
-| bridge | `can_build_bridge` | `can_place_bridge`, and a neighbor hex with `connects_to_bridge`, which gives its direction | 3 |
+| bridge | `can_build_bridge` | `can_place_bridge`, and a neighbor hex with `connects_to_bridge` | 3 |
 
 0 turns is at once; otherwise each start of an own turn counts one down, and the last one changes the terrain. Building costs no move points.
 Moving, attacking, firing, being loaded, capturing and another build order end it; the terrain is checked again when it is done. Terrain
-that has shapes (roads) is fitted to its neighbors. Building what is already there is refused.
+that has shapes (roads and bridges) is fitted to its neighbors. Building what is already there is refused.
 
 R18. Disband (`Suicide Kill`): a player removes an own unit in its own turn, with its cargo. A city can not be disbanded. R13 applies.
 

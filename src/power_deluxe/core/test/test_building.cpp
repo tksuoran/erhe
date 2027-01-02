@@ -8,7 +8,6 @@
 #include "view_update.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -20,7 +19,6 @@ constexpr terrain_t coast          = 6;
 constexpr terrain_t broken_bridge  = 10;
 constexpr terrain_t bridge_ns      = 11;
 constexpr terrain_t bridge_ne_sw   = 12;
-constexpr terrain_t bridge_se_nw   = 13;
 constexpr terrain_t broken_road    = 22;
 constexpr terrain_t rough          = 23; // a field, and no fortress
 constexpr terrain_t other_plain    = 33;
@@ -513,26 +511,49 @@ TEST_F(Buildings, a_bridge_lets_heavy_ground_units_pass)
     end_turns();
     EXPECT_EQ(get_terrain(water), coast);
     end_turns();
-    EXPECT_EQ(get_terrain(water), bridge_se_nw); // toward the road in the north west
+    EXPECT_EQ(get_terrain(water), Terrain_bridge);
+    EXPECT_EQ(get_shape(water), bit(direction_north_west));
     EXPECT_NE(get_shape(hex) & bit(direction_south_east), 0u);
     EXPECT_EQ(build(engineers, Building::bridge), Command_result::already_built);
     ASSERT_EQ(send(0, Move_command{.unit = engineers, .target = next_to(water, direction_north)}), Command_result::ok);
     EXPECT_EQ(send(0, Move_command{.unit = panzer, .target = water}), Command_result::ok);
 }
 
-TEST_F(Buildings, the_direction_of_a_bridge_comes_from_its_ends)
+TEST_F(Buildings, bridge_shapes_follow_all_six_neighbors)
 {
-    constexpr std::array<terrain_t, direction_count> bridges{bridge_ns, bridge_ne_sw, bridge_se_nw, bridge_ns, bridge_ne_sw, bridge_se_nw};
-    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+    const Tiles& tiles = get_tiles();
+    const int group = tiles.get_terrain_type(Terrain_bridge).group;
+    ASSERT_GE(group, 0);
+    for (unsigned int mask = 0; mask <= direction_mask_all; ++mask) {
         Map map = make_map(20, 16, coast);
-        EXPECT_FALSE(find_building_terrain(get_tiles(), map, hex, Building::bridge).has_value());
-        place_terrain(get_tiles(), map, map.neighbor(hex, direction), Terrain_road);
-        EXPECT_EQ(find_building_terrain(get_tiles(), map, hex, Building::bridge), bridges.at(static_cast<std::size_t>(direction)));
-        // Two ends opposite to each other are better than any other one
-        place_terrain(get_tiles(), map, map.neighbor(hex, direction_south_east), Terrain_fortress);
-        place_terrain(get_tiles(), map, map.neighbor(hex, direction_north_west), bridge_ns);
-        EXPECT_EQ(find_building_terrain(get_tiles(), map, hex, Building::bridge), bridge_se_nw);
+        place_terrain(tiles, map, hex, Terrain_bridge);
+        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+            if ((mask & bit(direction)) != 0u) {
+                place_terrain(tiles, map, map.neighbor(hex, direction), Terrain_bridge);
+            }
+        }
+        EXPECT_EQ(find_building_terrain(tiles, map, hex, Building::bridge).has_value(), mask != 0u);
+        EXPECT_EQ(map.get_terrain_tile(hex), tiles.get_terrain_group_tile(group, mask));
+        EXPECT_EQ(tiles.get_terrain_from_tile(map.get_terrain_tile(hex)), Terrain_bridge);
+        map.set_terrain_tile(hex, Terrain_bridge);
+        update_group_terrain(tiles, map, hex);
+        EXPECT_EQ(map.get_terrain_tile(hex), tiles.get_terrain_group_tile(group, mask));
     }
+}
+
+TEST_F(Buildings, a_bridge_bends_branches_and_disconnects_when_an_end_breaks)
+{
+    const Tiles& tiles = get_tiles();
+    const Tile_coordinate end = next_to(hex, direction_north);
+    place_terrain(tiles, state.map, end, Terrain_road);
+    place_terrain(tiles, state.map, next_to(hex, direction_south_east), Terrain_fortress);
+    place_terrain(tiles, state.map, hex, Terrain_bridge);
+    EXPECT_EQ(get_shape(hex), bit(direction_north) | bit(direction_south_east));
+    EXPECT_EQ(get_shape(end), bit(direction_south));
+    place_terrain(tiles, state.map, next_to(hex, direction_south_west), find_city_terrain(2));
+    EXPECT_EQ(get_shape(hex), bit(direction_north) | bit(direction_south_east) | bit(direction_south_west));
+    place_terrain(tiles, state.map, end, broken_road);
+    EXPECT_EQ(get_shape(hex), bit(direction_south_east) | bit(direction_south_west));
 }
 
 TEST_F(Buildings, a_bridge_that_lost_its_end_is_not_built_and_the_owner_is_told_why)

@@ -272,7 +272,7 @@ void Tile_renderer::compose_tileset_texture(erhe::graphics::Command_buffer& comm
             );
         }
     }
-    ty_offset += Tile_group::count * Tile_group::height;
+    ty_offset += Tile_group::sheet_count * Tile_group::height;
 
     // Extra tiles
     //const int ty0_extra_tiles = ty_offset;

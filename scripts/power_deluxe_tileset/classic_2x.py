@@ -12,6 +12,7 @@ PEAK_TILES = range(BASE_COUNT + 64, BASE_COUNT + 2 * 64)
 FOREST_START = BASE_COUNT + 2 * 64
 MOUNTAIN_START = BASE_COUNT + 3 * 64
 WATER_START = BASE_COUNT + 5 * 64
+BRIDGE_START = BASE_COUNT + 7 * 64
 
 
 def inset(y):
@@ -763,9 +764,7 @@ def curve_road(directions, pavement, verge, markings):
             markings.add((int(x + offset * u / scale + 0.5), int(y + offset * v / scale + 0.5)))
 
 
-def draw_road(tile, result, mask):
-    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
-    dst = result.load()
+def road_shape(mask):
     pavement, verge, markings = set(), set(), set()
     for direction, (deck, edge, stripes) in enumerate(ROAD_ARMS):
         if mask & (1 << direction):
@@ -798,8 +797,20 @@ def draw_road(tile, result, mask):
                 if any((x, sample_y) in ROAD_ARMS[d][2] for d in (axis, axis + 3)):
                     markings.add((x, y))
 
+    return pavement, verge, markings
+
+
+def draw_road(tile, result, mask, *, bridge=False):
+    palette = {c[0]: c for _, c in tile.getcolors() if c[3]}
+    dst = result.load()
+    pavement, verge, markings = road_shape(mask)
+    if bridge:
+        shadow = {(x + 2, y + 2) for x, y in pavement | verge}
+        for y in range(24):
+            for x in range(inset(y), 28 - inset(y)):
+                dst[x, y] = palette[22 if (x, y) in shadow else 50]
     for p in verge:
-        dst[p] = palette[64 if mask else 48]
+        dst[p] = palette[64 if mask or bridge else 48]
     for p in pavement:
         dst[p] = palette[192 if p in markings else 0]
 
@@ -946,6 +957,14 @@ def enlarge(tile, index, baseline):
     result = nearest_hex(tile)
     src, dst = tile.load(), result.load()
 
+    if index == 14 or index >= BRIDGE_START:
+        mask = 21 if index == 14 else index - BRIDGE_START
+        if mask in (9, 18, 36):
+            draw_bridge(tile, result, 11 + (9, 18, 36).index(mask))
+        else:
+            draw_road(tile, result, mask, bridge=True)
+        return result
+
     if index == 19:
         draw_fortress(tile, result)
         return result
@@ -1002,13 +1021,13 @@ def main():
     args = parser.parse_args()
     source = SETS / "classic/terrain_1.png"
     sheet = Image.open(source).convert("RGBA")
-    assert sheet.size == (112, 756)
-    output = Image.new("RGBA", (224, 1512))
-    for index in range(504):
+    assert sheet.size == (112, (BRIDGE_START + 64) // 8 * 12)
+    output = Image.new("RGBA", (sheet.width * 2, sheet.height * 2))
+    for index in range(BRIDGE_START + 64):
         x, y = index % 8 * 14, index // 8 * 12
         tile = sheet.crop((x, y, x + 14, y + 12))
         colors = {color for _, color in tile.getcolors()}
-        if index >= WATER_START:
+        if WATER_START <= index < BRIDGE_START:
             assert len(colors) <= 3
         result = enlarge(tile, index, args.baseline)
         assert all(color in colors for _, color in result.getcolors())
