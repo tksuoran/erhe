@@ -97,8 +97,12 @@ void follow_weld(const Edit_mesh& edit_mesh, std::span<const Limit_piece> pieces
 // Whether a weld left a mesh to go on with: what changed has area, is closed where the source is, has no edge of more
 // than two facets that the source has none of, no two facets that lie on each other at an edge, and no two vertices at
 // one place, which are surfaces that met and were not joined. is_changed is by facet of welded: the facets that the
-// operation moved or made. Both meshes have edges.
-[[nodiscard]] auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::vector<bool>& is_changed) -> bool;
+// operation moved or made. Both meshes have edges. False: out_facet, where given, is a facet of welded at the fault.
+enum class Weld_fins : unsigned int {
+    as_source, // an edge of more than two facets is a fault where the source has none
+    allowed    // the caller has looked at those edges itself
+};
+[[nodiscard]] auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::vector<bool>& is_changed, GEO::index_t* out_facet = nullptr, Weld_fins fins = Weld_fins::as_source) -> bool;
 
 // The clamp stops at this share of a limit whose weld leaves no sound mesh, and of a reach, so that every facet keeps an area.
 inline constexpr float c_limit_stop = 0.999f;

@@ -861,6 +861,7 @@ void extrude_faces(
         result->reach       = (is_cut && has_reach) ? static_cast<float>(reach.amount) : std::numeric_limits<float>::infinity();
         result->reach_facet = (is_cut && has_reach) ? reach.facet : GEO::NO_INDEX;
         result->cut_state   = Extrude_cut_state::none;
+        result->cut_facet   = GEO::NO_INDEX;
     }
 
     // Beyond the room: the result of the room, welded, where that is a mesh to go on with; else just short of it.
@@ -920,15 +921,15 @@ void extrude_faces(
     }
     if (is_cut) {
         const Extrude_cut_input cut_input{.source = source, .walls = destination, .facets = facets, .inward_facets = inward_facets, .detached = detached};
-        result->cut_state = cut_extruded(cut_input, destination, *result);
-        if (result->cut_state != Extrude_cut_state::cut) {
+        const Extrude_cut_outcome outcome = cut_extruded(cut_input, destination, *result);
+        if (outcome.state != Extrude_cut_state::cut) {
             // No cut: the walls as they are without it, which a reach limits.
-            const Extrude_cut_state state = result->cut_state;
-            Extrude_faces_options   walls = options;
+            Extrude_faces_options walls = options;
             walls.inward = Extrude_inward::walls;
             extrude_faces(source, destination, selected_facets, walls, result);
-            result->cut_state = state;
         }
+        result->cut_state = outcome.state;
+        result->cut_facet = outcome.facet;
     }
 }
 

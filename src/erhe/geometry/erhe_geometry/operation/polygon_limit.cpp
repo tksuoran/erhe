@@ -321,21 +321,27 @@ namespace {
 
 } // anonymous namespace
 
-auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::vector<bool>& is_changed) -> bool
+auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::vector<bool>& is_changed, GEO::index_t* const out_facet, const Weld_fins fins) -> bool
 {
     const GEO::Mesh& source_mesh = source.get_mesh();
     const GEO::Mesh& mesh        = welded.get_mesh();
     if (mesh.facets.nb() == 0) {
         return false;
     }
+    const auto fail_at = [out_facet](const GEO::index_t facet) -> bool {
+        if (out_facet != nullptr) {
+            *out_facet = facet;
+        }
+        return false;
+    };
     bool is_open  = false;
-    bool has_fins = false;
+    bool has_fins = (fins == Weld_fins::allowed);
     for (GEO::index_t edge = 0, end = source_mesh.edges.nb(); edge < end; ++edge) {
         const std::size_t count = source.get_edge_facets(edge).size();
         is_open  = is_open  || (count < 2);
         has_fins = has_fins || (count > 2);
     }
-    std::vector<bool>                            is_listed(mesh.vertices.nb(), false);
+    std::vector<GEO::index_t>                    listed_in(mesh.vertices.nb(), GEO::NO_INDEX); // by vertex: the first changed facet with it
     std::vector<std::pair<double, GEO::index_t>> places; // along a line that no edge of a regular solid is square to
     double                                       place_size = 0.0;
     const glm::dvec3                             line{0.3717, 0.6015, 0.7074};
@@ -345,24 +351,24 @@ auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::ve
         }
         const glm::dvec3 normal = get_normal_or_zero(mesh, facet);
         if (normal == glm::dvec3{0.0}) {
-            return false;
+            return fail_at(facet);
         }
         for (const GEO::index_t corner : mesh.facets.corners(facet)) {
             const GEO::index_t a    = mesh.facet_corners.vertex(corner);
-            if (!is_listed[a]) {
+            if (listed_in[a] == GEO::NO_INDEX) {
                 const glm::dvec3 place = get_position(mesh, a);
-                is_listed[a] = true;
+                listed_in[a] = facet;
                 place_size   = std::max(place_size, glm::length(place));
                 places.emplace_back(glm::dot(place, line), a);
             }
             const GEO::index_t b    = mesh.facet_corners.vertex(get_next_corner(mesh, facet, corner));
             const GEO::index_t edge = welded.get_edge(a, b);
             if (edge == GEO::NO_EDGE) {
-                return false;
+                return fail_at(facet);
             }
             const std::span<const GEO::index_t> edge_facets = welded.get_edge_facets(edge);
             if (((edge_facets.size() < 2) && !is_open) || ((edge_facets.size() > 2) && !has_fins)) {
-                return false;
+                return fail_at(facet);
             }
             if ((edge_facets.size() != 2) || (edge_facets[0] == edge_facets[1])) {
                 continue;
@@ -370,7 +376,7 @@ auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::ve
             const GEO::index_t other        = (edge_facets[0] == facet) ? edge_facets[1] : edge_facets[0];
             const glm::dvec3   other_normal = get_normal_or_zero(mesh, other);
             if (is_directed_in_facet(mesh, other, b, a) && (other_normal != glm::dvec3{0.0}) && (get_angle_degrees(normal, other_normal) > (180.0 - selection_angle_slack_degrees))) {
-                return false; // back to back
+                return fail_at(facet); // back to back
             }
         }
     }
@@ -379,7 +385,7 @@ auto is_sound_weld(const Geometry& source, const Geometry& welded, const std::ve
     for (std::size_t i = 0; i < places.size(); ++i) {
         for (std::size_t j = i + 1; (j < places.size()) && !((places[j].first - places[i].first) > met); ++j) {
             if (!(glm::length(get_position(mesh, places[j].second) - get_position(mesh, places[i].second)) > met)) {
-                return false;
+                return fail_at(listed_in[places[i].second]);
             }
         }
     }

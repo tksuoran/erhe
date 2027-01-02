@@ -735,7 +735,8 @@ of the result); the cases are `CutCases.*` of `erhe_geometry_tests`, each as bui
   the bit, though Geogram works on all its threads.
 - **Operands.** `extrude_faces()` first builds the walls as without the cut, at the distance of the cut. The triangles
   of that mesh go to Geogram's `MeshSurfaceIntersection` as one mesh (`Cut_operands`): operand 0 is the solid (the
-  facets that stay, the facets that move out and their walls, and the facets that move in where the source has them),
+  facets that stay, the facets that move out and their walls, and the facets that move in where the source has them;
+  of a source of several parts only the parts that a swept volume can meet, see "Parts"),
   and each set of facets that move in joined (in `individual` each face) is one swept volume: the facets where the source
   has them (the cap), their walls, and the facets where the distance puts them (the floor), all facing out of it. The
   expression is `x0 - (x1 + x2 + ..)`. Each volume is an operand of its own, since within one operand Geogram counts the
@@ -744,7 +745,12 @@ of the result); the cases are `CutCases.*` of `erhe_geometry_tests`, each as bui
   reach, so that the pits of a turned solid stay apart. More than 31 operands of volumes give the walls
   (`Extrude_cut_state::too_many_volumes`). A facet is given as the triangles of `surface::triangulate_facet()` with a
   least turn of 0.001: vertices along one edge of a facet give no triangle without area, which Geogram would cut
-  against its neighbours.
+  against its neighbours. A facet that is not planar (a vertex farther than the weld distance from the plane of its
+  normal) is those triangles for the cut too: a second facet attribute numbers them, and the pieces of each stay
+  apart, so that the result has the surface that the source is drawn with.
+- **Parts.** The facets that are joined by edges are a part. A part is met when it has a facet that moves in, or when
+  its box meets the box of a swept volume, each volume in a frame of its own (its normal and its longest cap edge).
+  The facets of a part that is not met do not go to the intersection: they are facets of the result as they are.
 - **What lies on the solid by construction** is what would leave skins, since a turned solid has no plane that is exact
   in float:
   - The cap is given once, as a triangle of the solid and of its volume both: the mouth of a pit is exact anywhere.
@@ -753,6 +759,12 @@ of the result); the cases are `CutCases.*` of `erhe_geometry_tests`, each as bui
     0.4 of the weld distance, each by the least move that keeps the planes of its floors and of the walls that stay as
     they are (`Cut_operands::lean_walls()`). The face beside is then cut by the floor alone, in general position, and the
     wall is outside the solid and goes.
+  - A wall that lies on a face elsewhere (found by `Facet_grid`, a hash of the boxes of the facets; a facet that is not
+    planar counts by its triangles) leans the same way along the normal of that face: a face of the solid (a side of a
+    pocket in the plane of a side of the tunnel it opens into), a floor of another swept volume, and of two walls of
+    two volumes the one of the higher facet. Where it lies on a face with air behind the wall (the side of a pit on the
+    other side of it) it leans through that face alone, since there the volume has to come out. Without the lean the
+    line of the cut wanders over the common plane by the rounding, and the face is divided anew at each placement.
   - In `vector` a facet that moves in can be joined to one that moves out: at their edge the solid has the wall of the
     facet that moves out, which is in no mesh, and the volume has the same wall, leaning out through it.
   - A distance within the margin of the reach is the reach plus the margin: a floor that lands on the far side goes
@@ -760,12 +772,17 @@ of the result); the cases are `CutCases.*` of `erhe_geometry_tests`, each as bui
 - **Origins.** A facet attribute names for each triangle the facet of the walls it comes from, and Geogram copies it to
   the pieces. A triangle of several operands has the origin of any one of them, which differs from run to run: it is the
   solid's where the solid is among them, and else of the lowest facet of the volumes that holds its middle
-  (`Origin_finder`, a pass over the facets at the first such triangle).
+  (`Origin_finder`, a search in a `Facet_grid` of the walls).
 - **Rebuild** (`rebuild_cut()`). The places of Geogram's vertices are read as floats, since its double of one point
   differs in the last bits from run to run. Vertices within the weld distance, 1e-5 of the largest coordinate of the
   mesh (`c_cut_weld`), are one vertex: the vertex of the walls nearest to them within that distance, else a new one at
   the least of their places. The triangles of one origin that are joined by edges are one piece, and their outline is
-  the facet where it is one loop, concave or not. A new vertex that every outline passes straight goes. A piece with a
+  the facet where it is one loop, concave or not. A vertex that the cut put within the weld distance of an edge of an
+  outline, between its ends, is a vertex of that edge (`Cut_pieces::split_edges()`): two planes that agree within the
+  rounding meet in a line that runs along an edge of the solid, and what the two outlines then run along both ways
+  encloses nothing and goes. A new vertex that every outline passes straight goes. A triangle that has two of its
+  edges on one other piece is a fin and goes with them (`remove_fins()`). A facet that is not planar and has all its
+  triangles as they were given is the facet again, corner for corner. A piece with a
   hole, or whose outline meets itself in a vertex, becomes convex pieces over its own vertices (`triangulate_planar()`
   and `Planar_half_edges::join_convex()`, as "Dividing concave facets"). Facets are in the order of the walls: the
   facets of the source, a floor in the place of its facet, then the walls; the pieces of one facet by their vertices,
@@ -779,29 +796,53 @@ of the result); the cases are `CutCases.*` of `erhe_geometry_tests`, each as bui
   element that has one source, also those the library does not know (`kit_slot`), and gives a blended element the
   unknown attributes of its heaviest source. An edge of a piece of the solid that lies on an edge of its facet has the
   sharpness of that edge; the edges that the cut makes, and those of floors and walls, have none.
-- **When there is no cut.** A source that is not closed (an edge without two facets) has no inside
-  (`Extrude_cut_state::open_source`). A result that is not closed, that fails `is_sound_weld()` for the facets that the
-  cut moved, made or cut, whose piece faces the other way than its facet, or that keeps a piece of a cap, is not given
-  (`unsound`); neither is one with a leftover of the weld: a vertex of a corner that the cut made within 5 weld
-  distances of another vertex, or a facet with such a corner that is narrower than that. `is_sound_weld()` alone looks
-  for vertices within a tenth of the weld distance of the cut. The reason goes to the log of the operations at the level
-  debug ("extrude cut: ..."). In each case the destination and the result are those of `Extrude_inward::walls`, with the state in
-  `Extrude_faces_result::cut_state`. A position that is not finite throws `Geogram_input_error`, as the Booleans do.
+- **When there is no cut.** The destination and the result are those of `Extrude_inward::walls`, with the cause in
+  `Extrude_faces_result::cut_state` and, where the cause has a place, the facet of the source at it in `cut_facet`
+  (for the text of a node: "near face 12"). The reason goes to the log of the operations at the level debug
+  ("extrude cut: ..."). A position that is not finite throws `Geogram_input_error`, as the Booleans do.
+  - `open_source`: the source has no inside. Closed is: every edge has two facets, or it is an edge that parts touch
+    along (an even number of facets that run along it one way and the other in turn around it, no two on each other;
+    two boxes with one edge in common, a pit whose edge lies on an edge of a tunnel). `cut_facet` is a facet at the edge.
+  - `inside_out_source`: a part has its facets the other way round, so a facet that moves in has no solid behind it
+    (the winding number of the part and the parts around it, a weld distance behind its largest facet that moves in,
+    is not 1). A cavity is a part inside out within its solid and is cut as any face.
+  - `crossing_source`: among the parts that are met, two facets of the solid go through each other or lie on each
+    other (parts that overlap, a solid that an earlier extrude led through itself, parts that touch with a face).
+    The intersection would take both sides of such a place for the solid. A pit in a part that is clear of the others
+    is cut.
+  - `crossing_sweep`: two facets of one swept volume go through each other: the facets fold past their room, or the
+    walls of a region on a curved solid meet.
+  - `too_many_volumes`: more than 31 operands of volumes.
+  - `unsound`: the result is not closed, fails `is_sound_weld()` for the facets that the cut moved, made or cut, has a
+    piece that faces the other way than its facet, keeps a piece of a cap, has a changed facet that lies on another
+    facet (a sheet without thickness: the middle of a triangle of one in a triangle of the other), or has a leftover
+    of the weld: a vertex of a corner that the cut made within 10 weld distances of another vertex, or a facet with
+    such a corner that is narrower than that. 10 is what the lean can leave where three or more walls of several
+    volumes lie in one plane (8.6 was seen); `is_sound_weld()` alone looks within a tenth of the weld distance.
 - **Limits.** The reach is no limit: `Extrude_faces_result::reach` names it, with `reach_facet`, and `distance_limit`
   is the room alone. With `Extrude_overlap::clamp` a distance over 0.999 of the room stops there and nothing is
   welded. Turned walls are what the cut is for; `turned_wall_count` counts them as without it.
 - **Result.** `cut_state` is `cut`; `facet_sources` names the source facet of every piece, `corner_sources` the source
   corner of a corner that is one and none at a corner that the cut made, `wall_facets` the pieces of walls that are
   left. `moved_vertices` and `move_directions` are empty, as the topology follows the distance.
-- **What it does not do.** Parts that meet outside the solid still overlap, which is the work of the Booleans. Where
-  two planes agree within the rounding of float but not exactly (a pocket flush with a tunnel, a wall along the edge
-  of a panel on the far side), the line of the cut crosses an edge of the solid at a place that the rounding chooses:
-  a vertex there stays as a straight vertex of the two facets at the edge where a piece without area was beside it,
-  and what the weld does not join fails the checks and gives the walls. Of the 26 cases of `CutCases` at 64 random
-  turns with moves of up to 20, 9 of 1664 runs give the walls (a pocket into a tunnel 8, a floor level with an older
-  one 1), one has an edge of 0.0007, and the hole through a paneled box has such a vertex in 21 of 64.
+- **What it does not do.** Parts that meet outside the solid still overlap, which is the work of the Booleans, and a
+  source that crosses itself or has parts on each other is refused where a volume meets it. A result can have an edge
+  of four facets where an edge of a pit lies on an edge of the solid; the next cut takes it, other operations may take
+  it for open. A pit whose edge lies in a face of the solid touches that face along a line and leaves it whole. A wall
+  in the plane of one triangle of a facet that is not planar leans through that triangle and meets the other one near
+  the diagonal: with a bend of less than some 20 degrees the vertex there is a leftover, and the walls are given. A
+  triangle of a triangulated box with an edge on an edge of the box is cut as built and gives the walls when turned
+  (two faces back to back at that edge). Results at the clamp of the room have the slivers of the walls there.
+  In a Debug build of Geogram an assertion of the intersection ends the program; it was seen in 4 of 4464 random cases
+  (`doc/erhe/geogram.md`).
+- **The sweep.** `CutSweep.turned_placements` runs every case at 32 random turns with moves of up to 20 and fails on
+  any wrong result and on more than 1 % of runs that give the walls (1 of 1376). The 31 runs of the wish at 64 turns
+  give no walls and no leftover in 1984 runs (before the near contacts were treated: the walls in 9, an edge of
+  0.0007 in 1, a needless straight vertex in 21), and the same at 64 turns not used during the work.
 - **Cost.** The intersection runs on the whole mesh. Debug build, a box of 10,086 quads with a block of 441 sunk:
-  470 to 520 ms, for 29 to 35 ms of the walls.
+  490 to 570 ms, for 28 to 30 ms of the walls; of it the intersection 370 to 420 ms, the rebuild 60 ms, the search
+  for crossings 13 ms, all else under 15 ms. 200 faces sunk through an older pit in 9,600 quads, where 1,198 of
+  20,642 triangles are shared: 510 to 530 ms.
 
 ## Shell
 

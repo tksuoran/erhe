@@ -230,45 +230,25 @@ public:
     // The lowest facet, of the solid or of the swept volumes, that holds the point and faces along the normal.
     [[nodiscard]] auto find(const glm::dvec3& point, const glm::dvec3& normal, const bool is_of_solid) -> GEO::index_t
     {
-        if (m_boxes.empty()) {
-            read_facets();
+        if (!m_grid.has_value()) {
+            m_grid.emplace(m_walls_mesh, m_slack);
         }
-        for (const GEO::index_t facet : m_walls_mesh.facets) {
-            const Facet_box& box = m_boxes[facet];
-            if ((m_is_solid[facet] == is_of_solid) && glm::all(glm::greaterThanEqual(point, box.min)) && glm::all(glm::lessThanEqual(point, box.max)) && holds(facet, box.normal, point, normal)) {
-                return facet;
+        m_grid.value().find(point, point, m_facets);
+        GEO::index_t found = GEO::NO_INDEX;
+        for (const GEO::index_t facet : m_facets) {
+            if ((facet < found) && (m_is_solid[facet] == is_of_solid) && holds(facet, point, normal)) {
+                found = facet;
             }
         }
-        return GEO::NO_INDEX;
+        return found;
     }
 
 private:
-    class Facet_box
-    {
-    public:
-        glm::dvec3 min{std::numeric_limits<double>::max()};
-        glm::dvec3 max{std::numeric_limits<double>::lowest()};
-        glm::dvec3 normal{0.0};
-    };
-
-    void read_facets()
-    {
-        m_boxes.resize(m_walls_mesh.facets.nb());
-        for (const GEO::index_t facet : m_walls_mesh.facets) {
-            Facet_box& box = m_boxes[facet];
-            box.normal = get_unit_normal(m_walls_mesh, facet);
-            for (const GEO::index_t corner : m_walls_mesh.facets.corners(facet)) {
-                const glm::dvec3 place = get_position(m_walls_mesh, m_walls_mesh.facet_corners.vertex(corner));
-                box.min = glm::min(box.min, place - glm::dvec3{m_slack});
-                box.max = glm::max(box.max, place + glm::dvec3{m_slack});
-            }
-        }
-    }
-
     // In the plane of the facet, and its outline goes around the point once.
-    [[nodiscard]] auto holds(const GEO::index_t facet, const glm::dvec3& facet_normal, const glm::dvec3& point, const glm::dvec3& normal) const -> bool
+    [[nodiscard]] auto holds(const GEO::index_t facet, const glm::dvec3& point, const glm::dvec3& normal) const -> bool
     {
-        const glm::dvec3 first = get_position(m_walls_mesh, m_walls_mesh.facets.vertex(facet, 0));
+        const glm::dvec3 facet_normal = get_unit_normal(m_walls_mesh, facet);
+        const glm::dvec3 first        = get_position(m_walls_mesh, m_walls_mesh.facets.vertex(facet, 0));
         if (!(glm::dot(facet_normal, normal) > 0.0) || (get_angle_degrees(facet_normal, normal) > selection_angle_slack_degrees) || (std::abs(glm::dot(point - first, facet_normal)) > m_slack)) {
             return false;
         }
@@ -281,10 +261,11 @@ private:
         return turns > 3.0;
     }
 
-    const GEO::Mesh&         m_walls_mesh;
-    const std::vector<bool>& m_is_solid;
-    double                   m_slack;
-    std::vector<Facet_box>   m_boxes; // by facet of the walls, made at the first use
+    const GEO::Mesh&          m_walls_mesh;
+    const std::vector<bool>&  m_is_solid;
+    double                    m_slack;
+    std::optional<Facet_grid> m_grid; // made at the first use
+    std::vector<GEO::index_t> m_facets;
 };
 
 class Cut_triangle
@@ -293,6 +274,7 @@ public:
     [[nodiscard]] auto operator<=>(const Cut_triangle& other) const = default;
 
     GEO::index_t                origin{GEO::NO_INDEX}; // a facet of the walls
+    GEO::index_t                part  {0};             // of a facet that is not planar: 1 + the triangle of it that was given
     std::array<GEO::index_t, 3> vertices{};            // of the result, the least first
 };
 
@@ -303,6 +285,7 @@ public:
 
     GEO::index_t              origin{GEO::NO_INDEX};
     std::vector<GEO::index_t> corners; // vertices of the result, the least first
+    GEO::index_t              part{0};
 };
 
 // The outline of the triangles of one facet that are joined by edges.
@@ -310,6 +293,7 @@ class Cut_outline
 {
 public:
     GEO::index_t          origin{GEO::NO_INDEX};
+    GEO::index_t          part  {0};
     std::vector<Cut_edge> edges; // sorted
 };
 
@@ -325,40 +309,61 @@ public:
     {
     }
 
-    [[nodiscard]] auto build(const GEO::Mesh& cut_mesh, const std::vector<bool>& is_solid) -> bool
+    [[nodiscard]] auto build(const GEO::Mesh& cut_mesh, const Cut_facets& facets) -> bool
     {
-        if (!read_triangles(cut_mesh, is_solid) || !find_outlines()) {
+        if (!read_triangles(cut_mesh, facets.is_solid) || !find_outlines()) {
             return false;
         }
+        split_edges();
         find_corners();
+        for (const GEO::index_t facet : m_walls_mesh.facets) {
+            if (facets.is_kept[facet]) {
+                std::vector<GEO::index_t> corners;
+                for (const GEO::index_t corner : m_walls_mesh.facets.corners(facet)) {
+                    corners.push_back(m_walls_mesh.facet_corners.vertex(corner));
+                }
+                add_piece(facet, std::move(corners));
+            }
+        }
         for (Cut_outline& outline : m_outlines) {
             if (!add_pieces(outline)) {
                 log_operation->debug("extrude cut: a piece of facet {} has no outline to divide", outline.origin);
+                fault_origin = outline.origin;
                 return false;
             }
         }
+        remove_fins();
+        join_whole_facets();
         std::ranges::sort(pieces);
         for (const Cut_piece& piece : pieces) {
             if (!is_facing_as_origin(piece)) {
                 log_operation->debug("extrude cut: a piece of facet {} is turned over", piece.origin);
+                fault_origin = piece.origin;
                 return false;
             }
+        }
+        if (pieces.empty()) {
+            log_operation->debug("extrude cut: nothing of the solid is left");
         }
         return !pieces.empty();
     }
 
-    std::vector<Cut_piece> pieces; // by origin, then by their corners
+    std::vector<Cut_piece> pieces;                      // by origin, then by their corners
+    GEO::index_t           fault_origin{GEO::NO_INDEX}; // after a build that failed: the facet of the walls it failed at
 
 private:
     [[nodiscard]] auto read_triangles(const GEO::Mesh& cut_mesh, const std::vector<bool>& is_solid) -> bool;
     [[nodiscard]] auto find_outlines() -> bool;
+    void split_edges();
     [[nodiscard]] auto is_straight(GEO::index_t before, GEO::index_t at, GEO::index_t after) const -> bool;
     [[nodiscard]] auto is_kept(const GEO::index_t vertex) const -> bool { return !m_vertices.is_new(vertex) || m_is_corner[vertex - m_walls_mesh.vertices.nb()]; }
     [[nodiscard]] auto add_pieces(Cut_outline& outline) -> bool;
     [[nodiscard]] auto divide(const Cut_outline& outline) -> bool;
     [[nodiscard]] auto is_facing_as_origin(const Cut_piece& piece) const -> bool;
     void find_corners();
-    void add_piece(GEO::index_t origin, std::vector<GEO::index_t>&& corners);
+    void remove_fins();
+    void join_whole_facets();
+    void add_piece(GEO::index_t origin, std::vector<GEO::index_t>&& corners, GEO::index_t part = 0);
 
     const GEO::Mesh&          m_walls_mesh;
     const Cut_vertices&       m_vertices;
@@ -373,9 +378,10 @@ auto Cut_pieces::read_triangles(const GEO::Mesh& cut_mesh, const std::vector<boo
 {
     const GEO::Attribute<GEO::index_t> operands{cut_mesh.facets.attributes(), c_cut_operand_attribute};
     const GEO::Attribute<GEO::index_t> origins {cut_mesh.facets.attributes(), c_cut_origin_attribute};
+    const GEO::Attribute<GEO::index_t> parts   {cut_mesh.facets.attributes(), c_cut_part_attribute};
     Origin_finder                      finder{m_walls_mesh, is_solid, m_weld_distance};
     for (const GEO::index_t facet : cut_mesh.facets) {
-        Cut_triangle triangle{.origin = origins[facet], .vertices = {m_vertices.get(cut_mesh.facets.vertex(facet, 0)), m_vertices.get(cut_mesh.facets.vertex(facet, 1)), m_vertices.get(cut_mesh.facets.vertex(facet, 2))}};
+        Cut_triangle triangle{.origin = origins[facet], .part = parts[facet], .vertices = {m_vertices.get(cut_mesh.facets.vertex(facet, 0)), m_vertices.get(cut_mesh.facets.vertex(facet, 1)), m_vertices.get(cut_mesh.facets.vertex(facet, 2))}};
         if ((triangle.vertices[0] == triangle.vertices[1]) || (triangle.vertices[1] == triangle.vertices[2]) || (triangle.vertices[0] == triangle.vertices[2])) {
             continue; // used up by the weld
         }
@@ -386,6 +392,7 @@ auto Cut_pieces::read_triangles(const GEO::Mesh& cut_mesh, const std::vector<boo
             const glm::dvec3   area  = glm::cross(b - a, c - a);
             const GEO::index_t found = (glm::length(area) > 0.0) ? finder.find((a + b + c) / 3.0, glm::normalize(area), (operands[facet] & 1u) != 0) : GEO::NO_INDEX;
             triangle.origin = (found != GEO::NO_INDEX) ? found : triangle.origin;
+            triangle.part   = (found != GEO::NO_INDEX) ? 0 : triangle.part; // the finder finds planar facets alone
         }
         if (triangle.origin == c_cut_no_origin) {
             log_operation->debug("extrude cut: a piece of a cap or of a joint wall is left");
@@ -422,7 +429,7 @@ auto Cut_pieces::find_outlines() -> bool
     std::vector<std::size_t> outline_of(m_triangles.size(), std::numeric_limits<std::size_t>::max());
     for (std::size_t first = 0, end = 0; first < m_triangles.size(); first = end) {
         sides.clear();
-        for (end = first; (end < m_triangles.size()) && (m_triangles[end].origin == m_triangles[first].origin); ++end) {
+        for (end = first; (end < m_triangles.size()) && (m_triangles[end].origin == m_triangles[first].origin) && (m_triangles[end].part == m_triangles[first].part); ++end) {
             for (std::size_t i = 0; i < 3; ++i) {
                 sides.push_back(Side{.edge = {m_triangles[end].vertices[i], m_triangles[end].vertices[(i + 1) % 3]}, .triangle = end});
             }
@@ -435,6 +442,7 @@ auto Cut_pieces::find_outlines() -> bool
         for (std::size_t i = 0; i < sides.size(); ++i) {
             if ((i > 0) && (sides[i].edge == sides[i - 1].edge)) {
                 log_operation->debug("extrude cut: pieces of facet {} lie on each other", m_triangles[first].origin);
+                fault_origin = m_triangles[first].origin;
                 return false;
             }
             if (const Side* const twin = find_twin(sides[i].edge); twin != nullptr) {
@@ -446,7 +454,7 @@ auto Cut_pieces::find_outlines() -> bool
             std::size_t& outline = outline_of[find_part(triangle)];
             if (outline == std::numeric_limits<std::size_t>::max()) {
                 outline = m_outlines.size();
-                m_outlines.push_back(Cut_outline{.origin = m_triangles[first].origin});
+                m_outlines.push_back(Cut_outline{.origin = m_triangles[first].origin, .part = m_triangles[first].part});
             }
         }
         for (const Side& side : sides) {
@@ -456,6 +464,99 @@ auto Cut_pieces::find_outlines() -> bool
         }
     }
     return true;
+}
+
+// A vertex within the weld distance of an edge of an outline, between its ends, is a vertex of that edge: the cut put
+// it there, on a line that runs along the edge within the rounding (doc/erhe/geometry.md "Extrude cut").
+void Cut_pieces::split_edges()
+{
+    // The vertices that the cut put somewhere: the new ones, and those of the walls in an outline of a facet that has them not.
+    std::vector<GEO::index_t> asked;
+    for (const Cut_outline& outline : m_outlines) {
+        for (const Cut_edge& edge : outline.edges) {
+            bool is_put = m_vertices.is_new(edge.first);
+            if (!is_put) {
+                is_put = true;
+                for (const GEO::index_t corner : m_walls_mesh.facets.corners(outline.origin)) {
+                    is_put = is_put && (m_walls_mesh.facet_corners.vertex(corner) != edge.first);
+                }
+            }
+            if (is_put) {
+                asked.push_back(edge.first);
+            }
+        }
+    }
+    if (asked.empty()) {
+        return;
+    }
+    std::ranges::sort(asked);
+    asked.erase(std::unique(asked.begin(), asked.end()), asked.end());
+
+    class Split
+    {
+    public:
+        [[nodiscard]] auto operator<=>(const Split& other) const = default;
+        std::size_t  outline{0};
+        Cut_edge     edge;
+        double       along{0.0};
+        GEO::index_t vertex{GEO::NO_INDEX};
+    };
+    std::vector<std::size_t> first_outline(m_walls_mesh.facets.nb() + 1, m_outlines.size()); // by origin; the outlines are in the order of their origins
+    for (std::size_t outline = m_outlines.size(); outline-- > 0;) {
+        first_outline[m_outlines[outline].origin] = outline;
+    }
+    Facet_grid                grid{m_walls_mesh, m_weld_distance};
+    std::vector<GEO::index_t> near_facets;
+    std::vector<Split>        splits;
+    for (const GEO::index_t vertex : asked) {
+        const glm::dvec3 place = m_vertices.get_position(vertex);
+        grid.find(place, place, near_facets);
+        for (const GEO::index_t origin : near_facets) {
+            for (std::size_t outline = first_outline[origin]; (outline < m_outlines.size()) && (m_outlines[outline].origin == origin); ++outline) {
+                for (const Cut_edge& edge : m_outlines[outline].edges) {
+                    if ((edge.first == vertex) || (edge.second == vertex)) {
+                        continue;
+                    }
+                    const glm::dvec3 from   = m_vertices.get_position(edge.first);
+                    const glm::dvec3 to     = m_vertices.get_position(edge.second);
+                    const double     length = glm::distance(from, to);
+                    const double     along  = (length > 0.0) ? (glm::dot(place - from, to - from) / length) : 0.0;
+                    if ((along > 0.0) && (along < length) && !(glm::distance(place, from + ((along / length) * (to - from))) > m_weld_distance)) {
+                        splits.push_back(Split{.outline = outline, .edge = edge, .along = along, .vertex = vertex});
+                    }
+                }
+            }
+        }
+    }
+    std::ranges::sort(splits);
+    for (std::size_t first = 0, end = 0; first < splits.size(); first = end) {
+        std::vector<Cut_edge>& edges = m_outlines[splits[first].outline].edges;
+        std::erase(edges, splits[first].edge);
+        GEO::index_t from = splits[first].edge.first;
+        for (end = first; (end < splits.size()) && (splits[end].outline == splits[first].outline) && (splits[end].edge == splits[first].edge); ++end) {
+            edges.emplace_back(from, splits[end].vertex);
+            from = splits[end].vertex;
+        }
+        edges.emplace_back(from, splits[first].edge.second);
+    }
+    for (std::size_t first = 0; first < splits.size(); ++first) {
+        if ((first == 0) || (splits[first].outline != splits[first - 1].outline)) {
+            // What runs along an edge both ways encloses nothing
+            std::vector<Cut_edge>& edges = m_outlines[splits[first].outline].edges;
+            std::ranges::sort(edges);
+            std::vector<Cut_edge> kept;
+            for (std::size_t i = 0; i < edges.size(); ++i) {
+                const std::size_t same    = static_cast<std::size_t>(std::ranges::upper_bound(edges, edges[i]) - std::ranges::lower_bound(edges, edges[i]));
+                const Cut_edge    back{edges[i].second, edges[i].first};
+                const std::size_t reverse = static_cast<std::size_t>(std::ranges::upper_bound(edges, back) - std::ranges::lower_bound(edges, back));
+                const std::size_t index   = i - static_cast<std::size_t>(std::ranges::lower_bound(edges, edges[i]) - edges.begin());
+                if (index >= std::min(same, reverse)) { // of the ones that run the same way, those without one the other way
+                    kept.push_back(edges[i]);
+                }
+            }
+            edges = std::move(kept);
+        }
+    }
 }
 
 auto Cut_pieces::is_straight(const GEO::index_t before, const GEO::index_t at, const GEO::index_t after) const -> bool
@@ -483,11 +584,111 @@ void Cut_pieces::find_corners()
     }
 }
 
-void Cut_pieces::add_piece(const GEO::index_t origin, std::vector<GEO::index_t>&& corners)
+void Cut_pieces::add_piece(const GEO::index_t origin, std::vector<GEO::index_t>&& corners, const GEO::index_t part)
 {
     if (corners.size() >= 3) {
         std::ranges::rotate(corners, std::ranges::min_element(corners));
-        pieces.push_back(Cut_piece{.origin = origin, .corners = std::move(corners)});
+        pieces.push_back(Cut_piece{.origin = origin, .corners = std::move(corners), .part = part});
+    }
+}
+
+// A facet that is not planar and has all its triangles as they were given is the facet.
+void Cut_pieces::join_whole_facets()
+{
+    std::ranges::sort(pieces);
+    std::vector<Cut_piece> joined;
+    for (std::size_t first = 0, end = 0; first < pieces.size(); first = end) {
+        const GEO::index_t origin = pieces[first].origin;
+        bool               is_whole = (pieces[first].part != 0);
+        for (end = first; (end < pieces.size()) && (pieces[end].origin == origin); ++end) {
+            is_whole = is_whole && (pieces[end].part != 0) && (pieces[end].corners.size() == 3);
+            for (const GEO::index_t vertex : pieces[end].corners) {
+                bool is_of_origin = false;
+                for (const GEO::index_t corner : m_walls_mesh.facets.corners(origin)) {
+                    is_of_origin = is_of_origin || (m_walls_mesh.facet_corners.vertex(corner) == vertex);
+                }
+                is_whole = is_whole && is_of_origin;
+            }
+        }
+        if (!is_whole || ((end - first) != (m_walls_mesh.facets.nb_vertices(origin) - 2))) {
+            continue;
+        }
+        for (std::size_t piece = first; piece < end; ++piece) {
+            pieces[piece].corners.clear();
+        }
+        Cut_piece whole{.origin = origin};
+        for (const GEO::index_t corner : m_walls_mesh.facets.corners(origin)) {
+            whole.corners.push_back(m_walls_mesh.facet_corners.vertex(corner));
+        }
+        std::ranges::rotate(whole.corners, std::ranges::min_element(whole.corners));
+        joined.push_back(std::move(whole));
+    }
+    if (!joined.empty()) {
+        std::erase_if(pieces, [](const Cut_piece& piece) { return piece.corners.empty(); });
+        pieces.insert(pieces.end(), std::make_move_iterator(joined.begin()), std::make_move_iterator(joined.end()));
+    }
+}
+
+// A triangle with two of its edges on one other piece lies on the corner of that piece, with no volume between the two:
+// the triangle goes, and the piece loses the corner (doc/erhe/geometry.md "Extrude cut").
+void Cut_pieces::remove_fins()
+{
+    const auto get_key = [](const GEO::index_t from, const GEO::index_t to) -> uint64_t {
+        return (static_cast<uint64_t>(from) << 32u) | static_cast<uint64_t>(to);
+    };
+    std::ranges::sort(pieces);
+    std::unordered_map<uint64_t, std::size_t> piece_of_edge;
+    std::vector<std::size_t>                  triangles;
+    for (std::size_t piece = pieces.size(); piece-- > 0;) {
+        const std::vector<GEO::index_t>& corners = pieces[piece].corners;
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            piece_of_edge[get_key(corners[i], corners[(i + 1) % corners.size()])] = piece; // of two along one edge the lower
+        }
+        if (corners.size() == 3) {
+            triangles.push_back(piece); // the lowest is taken first
+        }
+    }
+    bool is_changed = false;
+    while (!triangles.empty()) {
+        const std::size_t fin = triangles.back();
+        triangles.pop_back();
+        std::vector<GEO::index_t>& corners = pieces[fin].corners;
+        for (std::size_t i = 0; (i < 3) && (corners.size() == 3); ++i) {
+            const GEO::index_t a = corners[i];
+            const GEO::index_t b = corners[(i + 1) % 3];
+            const GEO::index_t c = corners[(i + 2) % 3];
+            const std::unordered_map<uint64_t, std::size_t>::const_iterator first  = piece_of_edge.find(get_key(b, a));
+            const std::unordered_map<uint64_t, std::size_t>::const_iterator second = piece_of_edge.find(get_key(c, b));
+            if ((first == piece_of_edge.end()) || (second == piece_of_edge.end()) || (first->second != second->second) || (first->second == fin)) {
+                continue;
+            }
+            const std::size_t          beside = first->second;
+            std::vector<GEO::index_t>& ring   = pieces[beside].corners;
+            const std::vector<GEO::index_t>::iterator at = std::ranges::find(ring, b);
+            if ((std::ranges::count(ring, b) != 1) || (ring[(static_cast<std::size_t>(at - ring.begin()) + 1) % ring.size()] != a)) {
+                continue;
+            }
+            for (const uint64_t key : {get_key(a, b), get_key(b, c), get_key(c, a), get_key(b, a), get_key(c, b)}) {
+                piece_of_edge.erase(key);
+            }
+            ring.erase(at);
+            corners.clear();
+            is_changed = true;
+            if (ring.size() < 3) {
+                ring.clear(); // two triangles on each other: both go
+            } else {
+                piece_of_edge[get_key(c, a)] = beside;
+                if (ring.size() == 3) {
+                    triangles.push_back(beside);
+                }
+            }
+        }
+    }
+    if (is_changed) {
+        std::erase_if(pieces, [](const Cut_piece& piece) { return piece.corners.empty(); });
+        for (Cut_piece& piece : pieces) {
+            std::ranges::rotate(piece.corners, std::ranges::min_element(piece.corners));
+        }
     }
 }
 
@@ -526,7 +727,7 @@ auto Cut_pieces::add_pieces(Cut_outline& outline) -> bool
         corners.push_back(vertex);
     }
     if (is_loop && (corners.size() == outline.edges.size())) {
-        add_piece(outline.origin, std::move(corners));
+        add_piece(outline.origin, std::move(corners), outline.part);
         return true;
     }
     return divide(outline);
@@ -597,7 +798,7 @@ auto Cut_pieces::divide(const Cut_outline& outline) -> bool
             half_edges.is_gone[i] = true;
             corners.push_back(vertices[half_edges.origin[i]]);
         }
-        add_piece(outline.origin, std::move(corners));
+        add_piece(outline.origin, std::move(corners), outline.part);
     }
     return true;
 }
@@ -823,19 +1024,21 @@ void Cut_rebuild::build(const std::span<const Cut_piece> pieces, std::vector<GEO
 auto rebuild_cut(
     const Geometry&            walls,
     const GEO::Mesh&           cut_mesh,
-    const std::vector<bool>&   is_solid,
+    const Cut_facets&          facets,
     const double               weld_distance,
     Geometry&                  destination,
     std::vector<GEO::index_t>& out_facet_origins,
-    std::vector<GEO::index_t>& out_corner_origins
+    std::vector<GEO::index_t>& out_corner_origins,
+    GEO::index_t&              out_fault_origin
 ) -> bool
 {
     const Cut_vertices vertices{walls.get_mesh(), cut_mesh, weld_distance};
     Cut_pieces         pieces{walls.get_mesh(), vertices, weld_distance};
-    if (!pieces.build(cut_mesh, is_solid)) {
+    if (!pieces.build(cut_mesh, facets)) {
+        out_fault_origin = pieces.fault_origin;
         return false;
     }
-    Cut_rebuild rebuild{walls, destination, vertices, is_solid, weld_distance};
+    Cut_rebuild rebuild{walls, destination, vertices, facets.is_solid, weld_distance};
     rebuild.build(pieces.pieces, out_facet_origins, out_corner_origins);
     return true;
 }

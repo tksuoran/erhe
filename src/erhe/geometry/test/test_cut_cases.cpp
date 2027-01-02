@@ -5,6 +5,7 @@
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/facet_tags.hpp"
 #include "erhe_geometry/operation/extrude_faces.hpp"
+#include "erhe_geometry/operation/subdivision/catmull_clark_subdivision.hpp"
 
 #include <geogram/mesh/mesh.h>
 
@@ -16,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <tuple>
@@ -202,6 +204,12 @@ public:
     Extrude_faces_result      report;
 };
 
+// In the sweep a case that expects the cut and is given the walls ends here and is counted.
+class Walls_given
+{
+};
+bool g_is_sweep{false};
+
 // extrude_faces() with `cut`.
 [[nodiscard]] auto cut_extrude(const Geometry& source, const Facet_set& facets, const Cut_options& options) -> Cut_run
 {
@@ -218,6 +226,9 @@ public:
         },
         &run.report
     );
+    if (g_is_sweep && (options.state == Extrude_cut_state::cut) && (run.report.cut_state == Extrude_cut_state::unsound)) {
+        throw Walls_given{};
+    }
     if (options.state.has_value()) {
         EXPECT_EQ(run.report.cut_state, options.state.value());
     }
@@ -443,11 +454,227 @@ void expect_same(const Shape& result, const Shape& expected)
     return facets;
 }
 
+// The two as one mesh of two parts; the second moved, its tags with the prefix.
+[[nodiscard]] auto joined(const Shape& first, const Shape& second, const Vec3& move, const std::string& prefix) -> Shape
+{
+    Shape     shape = first;
+    const int base  = static_cast<int>(first.points.size());
+    for (const Vec3& p : second.points) {
+        shape.points.push_back(p + move);
+    }
+    for (std::size_t f = 0; f < second.facets.size(); ++f) {
+        std::vector<int> facet;
+        for (const int vertex : second.facets[f]) {
+            facet.push_back(vertex + base);
+        }
+        shape.add(facet, prefix + *second.tags[f].begin());
+    }
+    return shape;
+}
+
+[[nodiscard]] auto inside_out(Shape shape) -> Shape
+{
+    for (std::vector<int>& facet : shape.facets) {
+        std::ranges::reverse(facet);
+    }
+    return shape;
+}
+
+// Radius 1 about the origin: triangles at the poles, quads between.
+[[nodiscard]] auto make_uv_sphere(const int slices, const int stacks) -> Shape
+{
+    const double pi = 3.14159265358979323846;
+    Shape        shape;
+    shape.points.push_back(Vec3{0.0, 0.0, 1.0});
+    for (int j = 1; j < stacks; ++j) {
+        for (int i = 0; i < slices; ++i) {
+            const double a = (2.0 * pi * i) / slices;
+            const double b = (pi * j) / stacks;
+            shape.points.push_back(Vec3{std::sin(b) * std::cos(a), std::sin(b) * std::sin(a), std::cos(b)});
+        }
+    }
+    shape.points.push_back(Vec3{0.0, 0.0, -1.0});
+    const int  last   = static_cast<int>(shape.points.size()) - 1;
+    const auto vertex = [slices](const int i, const int j) -> int { return 1 + ((j - 1) * slices) + (i % slices); };
+    for (int i = 0; i < slices; ++i) {
+        shape.add({0, vertex(i, 1), vertex(i + 1, 1)}, "q");
+    }
+    for (int j = 1; (j + 1) < stacks; ++j) {
+        for (int i = 0; i < slices; ++i) {
+            shape.add({vertex(i, j), vertex(i, j + 1), vertex(i + 1, j + 1), vertex(i + 1, j)}, "q");
+        }
+    }
+    for (int i = 0; i < slices; ++i) {
+        shape.add({last, vertex(i + 1, stacks - 1), vertex(i, stacks - 1)}, "q");
+    }
+    return shape;
+}
+
+// About z: quads that are not planar.
+[[nodiscard]] auto make_torus(const int major_count, const int minor_count, const double major_radius, const double minor_radius) -> Shape
+{
+    const double pi = 3.14159265358979323846;
+    Shape        shape;
+    for (int i = 0; i < major_count; ++i) {
+        for (int j = 0; j < minor_count; ++j) {
+            const double a = (2.0 * pi * i) / major_count;
+            const double b = (2.0 * pi * j) / minor_count;
+            const double r = major_radius + (minor_radius * std::cos(b));
+            shape.points.push_back(Vec3{r * std::cos(a), r * std::sin(a), minor_radius * std::sin(b)});
+        }
+    }
+    const auto vertex = [major_count, minor_count](const int i, const int j) -> int { return ((i % major_count) * minor_count) + (j % minor_count); };
+    for (int i = 0; i < major_count; ++i) {
+        for (int j = 0; j < minor_count; ++j) {
+            shape.add({vertex(i, j), vertex(i + 1, j), vertex(i + 1, j + 1), vertex(i, j + 1)}, "q");
+        }
+    }
+    return shape;
+}
+
+// A box of side 2 after two steps of Catmull-Clark: 96 quads that are not planar.
+[[nodiscard]] auto make_subdivided_box() -> Shape
+{
+    const std::unique_ptr<Geometry> box = to_geometry(make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon));
+    Geometry                        one{"one"};
+    Geometry                        two{"two"};
+    erhe::geometry::operation::catmull_clark_subdivision(*box, one, nullptr, nullptr, edge_flags, 0);
+    erhe::geometry::operation::catmull_clark_subdivision(one, two, nullptr, nullptr, edge_flags, 0);
+    Shape shape = to_shape(two);
+    for (std::set<std::string>& tags : shape.tags) {
+        tags = {"q"};
+    }
+    return shape;
+}
+
+// A box of side 2 with n x n quads a side, all vertices shared.
+[[nodiscard]] auto make_grid_box(const int n) -> Shape
+{
+    Shape                                    shape;
+    std::map<std::tuple<int, int, int>, int> index;
+    const double                             cell   = 2.0 / n;
+    const auto                               vertex = [&shape, &index, cell](const int x, const int y, const int z) -> int {
+        const std::map<std::tuple<int, int, int>, int>::const_iterator i = index.find({x, y, z});
+        if (i != index.end()) {
+            return i->second;
+        }
+        shape.points.push_back(Vec3{cell * x, cell * y, cell * z});
+        index.emplace(std::tuple<int, int, int>{x, y, z}, static_cast<int>(shape.points.size()) - 1);
+        return static_cast<int>(shape.points.size()) - 1;
+    };
+    for (int a = 0; a < n; ++a) {
+        for (int b = 0; b < n; ++b) {
+            shape.add({vertex(a, b, n), vertex(a + 1, b, n), vertex(a + 1, b + 1, n), vertex(a, b + 1, n)}, "top");
+            shape.add({vertex(a, b, 0), vertex(a, b + 1, 0), vertex(a + 1, b + 1, 0), vertex(a + 1, b, 0)}, "bottom");
+            shape.add({vertex(a, 0, b), vertex(a + 1, 0, b), vertex(a + 1, 0, b + 1), vertex(a, 0, b + 1)}, "s0");
+            shape.add({vertex(a, n, b), vertex(a, n, b + 1), vertex(a + 1, n, b + 1), vertex(a + 1, n, b)}, "s2");
+            shape.add({vertex(n, a, b), vertex(n, a + 1, b), vertex(n, a + 1, b + 1), vertex(n, a, b + 1)}, "s1");
+            shape.add({vertex(0, a, b), vertex(0, a, b + 1), vertex(0, a + 1, b + 1), vertex(0, a + 1, b)}, "s3");
+        }
+    }
+    return shape;
+}
+
+// The facet and the facets around it, breadth first, `count` in all.
+[[nodiscard]] auto patch_of(const Shape& shape, const std::size_t start, const std::size_t count) -> Facet_set
+{
+    std::map<std::pair<int, int>, std::size_t> facet_of_edge;
+    for (std::size_t f = 0; f < shape.facets.size(); ++f) {
+        const std::vector<int>& facet = shape.facets[f];
+        for (std::size_t i = 0; i < facet.size(); ++i) {
+            facet_of_edge[{facet[i], facet[(i + 1) % facet.size()]}] = f;
+        }
+    }
+    Facet_set                taken{static_cast<GEO::index_t>(start)};
+    std::vector<std::size_t> rim{start};
+    for (std::size_t k = 0; (k < rim.size()) && (taken.size() < count); ++k) {
+        const std::vector<int>& facet = shape.facets[rim[k]];
+        for (std::size_t i = 0; (i < facet.size()) && (taken.size() < count); ++i) {
+            const std::map<std::pair<int, int>, std::size_t>::const_iterator beside = facet_of_edge.find({facet[(i + 1) % facet.size()], facet[i]});
+            if ((beside != facet_of_edge.end()) && taken.insert(static_cast<GEO::index_t>(beside->second)).second) {
+                rim.push_back(beside->second);
+            }
+        }
+    }
+    return taken;
+}
+
+// Closed where parts may touch along an edge: every edge has as many facets one way as the other.
+[[nodiscard]] auto check_balanced(const Shape& shape) -> Problems
+{
+    std::map<std::pair<int, int>, int> count;
+    for (const std::vector<int>& facet : shape.facets) {
+        for (std::size_t i = 0; i < facet.size(); ++i) {
+            ++count[{facet[i], facet[(i + 1) % facet.size()]}];
+        }
+    }
+    Problems problems;
+    for (const std::pair<const std::pair<int, int>, int>& entry : count) {
+        const std::map<std::pair<int, int>, int>::const_iterator back = count.find({entry.first.second, entry.first.first});
+        if ((back == count.end()) || (back->second != entry.second)) {
+            problems.push_back("edge " + std::to_string(entry.first.first) + " " + std::to_string(entry.first.second) + " is open");
+        }
+    }
+    return problems;
+}
+
+// The facets of a tag that begins with the prefix are whole facets of the result.
+void expect_whole(const Cut_run& run, const Shape& source, const std::string& prefix)
+{
+    const Facet_set                 expected = facets_of(source, prefix);
+    const std::vector<GEO::index_t> whole    = whole_facets(run);
+    std::size_t                     found    = 0;
+    for (const GEO::index_t facet : whole) {
+        found += expected.contains(run.report.facet_sources[facet]) ? 1 : 0;
+    }
+    EXPECT_EQ(found, expected.size()) << "whole facets of " << prefix;
+}
+
+// A cut that is not given: the walls, to the bit.
+void expect_walls(const Cut_run& run, const Shape& source, const Facet_set& facets, const Cut_options& options)
+{
+    const std::unique_ptr<Geometry> geometry = to_geometry(source);
+    Geometry                        walls{"walls"};
+    erhe::geometry::operation::extrude_faces(
+        *geometry, walls, facets,
+        Extrude_faces_options{
+            .mode      = options.mode,
+            .distance  = static_cast<float>(options.distance),
+            .direction = GEO::vec3f{static_cast<float>(options.direction.x), static_cast<float>(options.direction.y), static_cast<float>(options.direction.z)},
+            .overlap   = options.overlap
+        }
+    );
+    expect_same(run.result, to_shape(walls));
+}
+
+class Cut_case
+{
+public:
+    const char* name{nullptr};
+    void      (*run)(Placement){nullptr};
+};
+
+[[nodiscard]] auto get_cut_cases() -> std::vector<Cut_case>&
+{
+    static std::vector<Cut_case> cases;
+    return cases;
+}
+
+class Cut_case_entry
+{
+public:
+    Cut_case_entry(const char* const name, void (*const run)(Placement))
+    {
+        get_cut_cases().push_back(Cut_case{.name = name, .run = run});
+    }
+};
+
 } // anonymous namespace
 
 // Each case twice: as it is built, and turned and moved so that no plane is exact in float.
 #define CUT_CASE(name) \
     void cut_case_##name(Placement placement); \
+    const Cut_case_entry cut_case_entry_##name{#name, &cut_case_##name}; \
     TEST(CutCases, name)          { cut_case_##name(Placement::aligned); } \
     TEST(CutCases, name##_turned) { cut_case_##name(Placement::turned); } \
     void cut_case_##name([[maybe_unused]] const Placement placement)
@@ -819,7 +1046,7 @@ CUT_CASE(rule_5_equal_runs)
     for (const Input& input : inputs) {
         const std::unique_ptr<Geometry> source = to_geometry(input.shape);
         const Cut_run                   first  = cut_extrude(*source, input.facets, input.options);
-        for (int i = 1; i < 40; ++i) {
+        for (int i = 1, end = g_is_sweep ? 2 : 40; i < end; ++i) {
             const Cut_run run = cut_extrude(*source, input.facets, input.options);
             expect_same(run.result, first.result);
             EXPECT_EQ(run.report.facet_sources, first.report.facet_sources);
@@ -904,4 +1131,284 @@ CUT_CASE(folded_sweeps_give_a_solid_or_the_walls)
             expect_same(run.result, to_shape(walls));
         }
     }
+}
+
+// ---------------------------------------------------------------- sources the wish does not have
+
+// Two closed parts apart: the cut of one, and the other whole. Toward the other part the volume ends in its own.
+CUT_CASE(S1_parts_apart)
+{
+    const Shape source = placed(joined(make_paneled_box(), make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon), Vec3{3.0, 0.0, 0.0}, "b"), placement);
+    for (const char* const panel : {"p3", "p1"}) {
+        const Cut_run pocket = cut_extrude(source, facets_of(source, panel), {.distance = -0.5});
+        EXPECT_NONE(check_closed(pocket.result));
+        EXPECT_NEAR(volume(pocket.result), 15.5, 1e-3);
+        expect_whole(pocket, source, "b");
+    }
+    const Cut_run through = cut_extrude(source, facets_of(source, "p0"), {.distance = -3.0});
+    EXPECT_NONE(check_closed(through.result));
+    EXPECT_NEAR(volume(through.result), 14.0, 1e-3);
+    expect_whole(through, source, "b");
+}
+
+// Two parts through each other: a pit that stays clear of where they cross is cut, and the other part stays whole.
+// A part that is met where it crosses another is refused, and the facet says where.
+CUT_CASE(S2_parts_overlap)
+{
+    const Shape source = placed(joined(make_paneled_box(), make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon), Vec3{1.5, 0.3, 0.3}, "b"), placement);
+    const Cut_run clear = cut_extrude(source, facets_of(source, "p3"), {.distance = -0.5});
+    EXPECT_NONE(check_closed(clear.result));
+    EXPECT_NEAR(volume(clear.result), 15.5, 1e-3);
+    expect_whole(clear, source, "b");
+    EXPECT_EQ(clear.report.cut_facet, GEO::NO_INDEX);
+    for (const Cut_options& options : {Cut_options{.distance = -1.8, .state = Extrude_cut_state::crossing_source}, Cut_options{.distance = -0.5, .state = Extrude_cut_state::crossing_source}}) {
+        const Facet_set taken = (options.distance < -1.0) ? facets_of(source, "p3") : facets_of(source, "top");
+        const Cut_run   run   = cut_extrude(source, taken, options);
+        EXPECT_LT(run.report.cut_facet, source.facets.size());
+        expect_walls(run, source, taken, options);
+    }
+}
+
+// A closed mesh with its facets the other way round has no solid behind a face that moves in.
+CUT_CASE(S3_inside_out)
+{
+    const Shape     source = placed(inside_out(make_paneled_box()), placement);
+    const Facet_set taken  = facets_of(source, "p0");
+    const Cut_options in{.distance = -0.5, .state = Extrude_cut_state::inside_out_source};
+    const Cut_run   run    = cut_extrude(source, taken, in);
+    EXPECT_TRUE(taken.contains(run.report.cut_facet));
+    expect_walls(run, source, taken, in);
+    const Cut_run out = cut_extrude(source, taken, {.distance = 0.5, .state = Extrude_cut_state::none});
+    EXPECT_EQ(out.report.cut_facet, GEO::NO_INDEX);
+}
+
+// A source that goes through itself: the walls of a pit sunk past the far side without the cut.
+CUT_CASE(S4_source_crosses_itself)
+{
+    const Shape                     box       = placed(make_paneled_box(), placement);
+    const std::unique_ptr<Geometry> geometry  = to_geometry(box);
+    const Vec3                      direction = placed(unit(Vec3{-1.0, 0.0, 0.2}), placement);
+    Geometry                        crossing{"crossing"};
+    erhe::geometry::operation::extrude_faces(
+        *geometry, crossing, facets_of(box, "p1"),
+        Extrude_faces_options{.mode = Extrude_mode::vector, .distance = 3.0f, .direction = GEO::vec3f{static_cast<float>(direction.x), static_cast<float>(direction.y), static_cast<float>(direction.z)}}
+    );
+    const Shape source = to_shape(crossing);
+    for (const char* const tag : {"p0", "top"}) {
+        const Facet_set   taken = facets_of(box, tag); // extrude_faces() keeps the facets of the source first
+        const Cut_options options{.distance = -0.5, .state = Extrude_cut_state::crossing_source};
+        const Cut_run     run   = cut_extrude(source, taken, options);
+        EXPECT_LT(run.report.cut_facet, source.facets.size());
+        expect_walls(run, source, taken, options);
+    }
+}
+
+// Two boxes with one edge in common, which four facets share: closed, and cut as any solid.
+CUT_CASE(S5_edge_of_four_facets)
+{
+    const Shape box    = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    Shape       source = joined(box, box, Vec3{2.0, 0.0, 2.0}, "b");
+    for (std::vector<int>& facet : source.facets) {
+        for (int& vertex : facet) {
+            vertex = (vertex == 8) ? 5 : ((vertex == 11) ? 6 : vertex); // the edge x = 2, z = 2 of both
+        }
+    }
+    source = placed(source, placement);
+    for (const char* const tag : {"top", "s3", "bottom"}) {
+        const Cut_run run = cut_extrude(source, facets_of(source, tag), {.distance = -0.5});
+        EXPECT_NONE(check_balanced(run.result));
+        EXPECT_NONE(check_no_leftovers(run.result));
+        EXPECT_NEAR(volume(run.result), 14.0, 1e-3);
+    }
+}
+
+// A pit whose edge comes to lie on an edge of an older tunnel leaves an edge of four facets, the solid on two sides
+// of it, and the next cut takes that as its source.
+CUT_CASE(S5_cut_leaves_an_edge_of_four_facets)
+{
+    // The facet of the tag with its middle at the place, which is given as the box is built.
+    const auto cell = [placement](const Shape& shape, const char* const tag, const Vec3& middle) -> Facet_set {
+        const Vec3 place = (placement == Placement::turned) ? (turn(middle) + g_turn_move) : middle;
+        return facets_where(shape, [&place](const Vec3& c) { return GEO::length(c - place) < 0.1; }, tag);
+    };
+    const Shape   box    = placed(make_grid_box(4), placement);
+    const Cut_run tunnel = cut_extrude(box, cell(box, "s1", Vec3{2.0, 0.75, 0.75}), {.distance = -3.0});
+    const Cut_run pit    = cut_extrude(*tunnel.geometry, cell(tunnel.result, "top", Vec3{0.75, 1.25, 2.0}), {.distance = -1.0});
+    EXPECT_NONE(check_balanced(pit.result));
+    if (placement == Placement::aligned) {
+        EXPECT_FALSE(check_closed(pit.result).empty()); // the edge of four; turned, the two edges may end up apart
+    }
+    EXPECT_NEAR(volume(pit.result), 8.0 - 0.5 - 0.25, 1e-3);
+    const Cut_run next = cut_extrude(*pit.geometry, cell(pit.result, "top", Vec3{0.25, 0.25, 2.0}), {.distance = -0.5});
+    EXPECT_NONE(check_balanced(next.result));
+    EXPECT_NEAR(volume(next.result), 8.0 - 0.5 - 0.25 - 0.125, 1e-3);
+}
+
+// Parts that touch with a face: a pit in one alone is cut. Where both are met the source lies on itself and is refused.
+CUT_CASE(S6_parts_that_touch)
+{
+    const Shape source = placed(joined(make_paneled_box(), make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon), Vec3{0.0, 0.0, 2.0}, "b"), placement);
+    const Cut_run low = cut_extrude(source, facets_of(source, "p3"), {.distance = -0.5});
+    EXPECT_NONE(check_closed(low.result));
+    EXPECT_NEAR(volume(low.result), 15.5, 1e-3);
+    expect_whole(low, source, "b");
+    const Facet_set   taken = both(facets_of(source, "s1"), facets_of(source, "bs1"));
+    const Cut_options options{.distance = -0.5, .state = Extrude_cut_state::crossing_source};
+    const Cut_run     run   = cut_extrude(source, taken, options);
+    EXPECT_LT(run.report.cut_facet, source.facets.size());
+    expect_walls(run, source, taken, options);
+}
+
+// A cavity is a part inside out within its solid: a pit short of it, a pit into it, and a wall of the cavity moved in.
+CUT_CASE(S7_cavity)
+{
+    const Shape source = placed(joined(make_paneled_box(), inside_out(make_prism(rectangle(1.0, 1.0), 1.0, Caps::ngon)), Vec3{0.5, 0.5, 0.5}, "c"), placement);
+    const Cut_run shallow = cut_extrude(source, facets_of(source, "p0"), {.distance = -0.25});
+    EXPECT_NONE(check_closed(shallow.result));
+    EXPECT_NEAR(volume(shallow.result), 6.75, 1e-3);
+    expect_whole(shallow, source, "c");
+    const Cut_run into = cut_extrude(source, facets_of(source, "p0"), {.distance = -0.75});
+    EXPECT_NONE(check_closed(into.result));
+    EXPECT_NEAR(volume(into.result), 6.5, 1e-3);
+    EXPECT_EQ(euler(into.result), 2);
+    const Cut_run wider = cut_extrude(source, facets_of(source, "cs0"), {.distance = -0.25});
+    EXPECT_NONE(check_closed(wider.result));
+    EXPECT_NEAR(volume(wider.result), 6.75, 1e-3);
+}
+
+// Curved solids, with quads that are planar (sphere) and not (torus, subdivided box): a pit of one facet and of a
+// patch is the walls in closed form, and through the solid it is closed and the same each run.
+CUT_CASE(S8_curved_solids)
+{
+    const std::vector<Shape> shapes{make_uv_sphere(12, 8), make_torus(10, 8, 1.0, 0.4), make_subdivided_box(), triangulated(make_paneled_box())};
+    for (const Shape& shape : shapes) {
+        const Shape                     source   = placed(shape, placement);
+        const std::unique_ptr<Geometry> geometry = to_geometry(source);
+        const Facet_set                 panel    = facets_of(source, "p0"); // of the triangulated box: a triangle clear of the edges of the box
+        const std::size_t               middle   = panel.empty() ? ((source.facets.size() / 2) + 1) : *panel.begin();
+        SCOPED_TRACE("shape of " + std::to_string(source.facets.size()) + " facets");
+        for (const std::size_t count : {std::size_t{1}, std::size_t{5}}) {
+            const Facet_set taken = patch_of(source, middle, count);
+            const Cut_run   pit   = cut_extrude(*geometry, taken, {.distance = -0.15});
+            EXPECT_NONE(check_balanced(pit.result));
+            EXPECT_NONE(check_no_leftovers(pit.result));
+            EXPECT_NEAR(volume(pit.result), volume(walls_of(source, taken, Extrude_mode::region, -0.15)), 1e-3);
+        }
+        const Cut_run through = cut_extrude(*geometry, Facet_set{static_cast<GEO::index_t>(middle)}, {.distance = -3.0});
+        const Cut_run again   = cut_extrude(*geometry, Facet_set{static_cast<GEO::index_t>(middle)}, {.distance = -3.0});
+        EXPECT_NONE(check_balanced(through.result));
+        EXPECT_NONE(check_no_leftovers(through.result));
+        EXPECT_LT(volume(through.result), volume(source));
+        EXPECT_GT(volume(through.result), 0.5 * volume(source));
+        expect_same(again.result, through.result);
+    }
+}
+
+// A facet that is not planar is cut as the triangles it is drawn with: the top of a box with one corner up. Its pieces
+// stay on its two triangles, whether it moves in itself or a pit beside it takes a part of it.
+CUT_CASE(S9_facets_that_are_not_planar)
+{
+    Shape bent = make_prism(rectangle(2.0, 2.0), 2.0, Caps::ngon);
+    bent.points[6] = bent.points[6] + Vec3{0.0, 0.0, 0.8};
+    const Shape source = placed(bent, placement);
+    for (const char* const tag : {"top", "s1"}) {
+        SCOPED_TRACE(tag);
+        const Cut_run run = cut_extrude(source, facets_of(source, tag), {.distance = -0.25});
+        EXPECT_NONE(check_closed(run.result));
+        EXPECT_NONE(check_no_leftovers(run.result));
+        EXPECT_GT(volume(run.result), 7.0);
+        EXPECT_LT(volume(run.result), volume(source) - 0.5);
+    }
+    // A bent facet that the cut does not meet is the facet of the source, corner for corner.
+    const Cut_run low = cut_extrude(source, facets_of(source, "bottom"), {.distance = -0.5});
+    EXPECT_NONE(check_closed(low.result));
+    expect_whole(low, source, "top");
+}
+
+// A swept volume that goes through itself is refused: a patch of a sphere sunk past where its walls meet.
+CUT_CASE(swept_volume_crosses_itself)
+{
+    const Shape       source = placed(make_uv_sphere(12, 8), placement);
+    const Facet_set   taken  = patch_of(source, (source.facets.size() / 2) + 1, 5);
+    const Cut_options options{.distance = -3.0, .state = Extrude_cut_state::crossing_sweep};
+    const Cut_run     run    = cut_extrude(source, taken, options);
+    EXPECT_LT(run.report.cut_facet, source.facets.size());
+    expect_walls(run, source, taken, options);
+}
+
+// An unsound result names the facet of the source near its first fault, and a cut names none.
+CUT_CASE(cut_facet_is_near_the_fault)
+{
+    // The walls of a hole through without the cut go through the far panel; a pocket beside them meets both.
+    const Shape                     box      = placed(make_paneled_box(), placement);
+    const std::unique_ptr<Geometry> geometry = to_geometry(box);
+    Geometry                        crossing{"crossing"};
+    erhe::geometry::operation::extrude_faces(*geometry, crossing, facets_of(box, "p0"), Extrude_faces_options{.distance = -3.0f});
+    const Shape       source = to_shape(crossing);
+    const Facet_set   taken  = facets_of(box, "p1");
+    const Cut_options options{.distance = -0.5, .state = std::nullopt};
+    const Cut_run     run    = cut_extrude(source, taken, options);
+    EXPECT_NE(run.report.cut_state, Extrude_cut_state::cut);
+    EXPECT_NE(run.report.cut_state, Extrude_cut_state::none);
+    ASSERT_LT(run.report.cut_facet, source.facets.size());
+    expect_walls(run, source, taken, options);
+    const Cut_run sound = cut_extrude(box, taken, {.distance = -0.5});
+    EXPECT_EQ(sound.report.cut_facet, GEO::NO_INDEX);
+}
+
+// Faces sunk in a mesh of 9600 facets, through an older pit: many triangles of the caps are shared, and the facets
+// they are of are found by place.
+TEST(CutCases, faces_in_a_large_mesh)
+{
+    const Shape box  = make_grid_box(40);
+    const auto  take = [&box](const char* const tag, const std::function<bool(const Vec3&)>& is_taken) -> Facet_set {
+        return facets_where(box, is_taken, tag);
+    };
+    const Facet_set top  = take("top", [](const Vec3& c) { return (c.x > 0.5) && (c.x < 1.5) && (c.y > 0.5) && (c.y < 1.5); });
+    const Facet_set side = take("s1",  [](const Vec3& c) { return (c.y > 0.5) && (c.y < 1.5) && (c.z > 1.0) && (c.z < 1.5); });
+    ASSERT_EQ(top.size(), 400u);
+    ASSERT_EQ(side.size(), 200u);
+    const std::unique_ptr<Geometry> source = to_geometry(box);
+    Geometry                        pit{"pit"};
+    erhe::geometry::operation::extrude_faces(*source, pit, top, Extrude_faces_options{.distance = -1.0f});
+    const Cut_run run = cut_extrude(pit, side, {.distance = -1.5});
+    EXPECT_NONE(check_closed(run.result));
+    EXPECT_NEAR(volume(run.result), 8.0 - 1.0 - 0.25, 1e-3);
+}
+
+// The gate of the near contacts: every case at placements of fixed seeds. No unsound result is given (the checks of
+// the cases), and the walls in at most 1 % of the runs.
+TEST(CutSweep, turned_placements)
+{
+    const Vec3   axis  = g_turn_axis;
+    const double angle = g_turn_angle;
+    const Vec3   move  = g_turn_move;
+    int          runs  = 0;
+    int          walls = 0;
+    std::string  given;
+    g_is_sweep = true;
+    for (unsigned int seed = 1; (seed <= 32) && !testing::Test::HasFailure(); ++seed) {
+        std::mt19937                           engine{seed};
+        std::uniform_real_distribution<double> range{-1.0, 1.0};
+        g_turn_axis  = Vec3{range(engine), range(engine), range(engine)};
+        g_turn_angle = 3.0 * range(engine);
+        g_turn_move  = Vec3{20.0 * range(engine), 20.0 * range(engine), 20.0 * range(engine)};
+        for (const Cut_case& cut_case : get_cut_cases()) {
+            SCOPED_TRACE(std::string{cut_case.name} + " at seed " + std::to_string(seed));
+            ++runs;
+            try {
+                cut_case.run(Placement::turned);
+            } catch (const Walls_given&) {
+                ++walls;
+                given += std::string{" "} + cut_case.name + "@" + std::to_string(seed);
+            }
+        }
+    }
+    g_is_sweep   = false;
+    g_turn_axis  = axis;
+    g_turn_angle = angle;
+    g_turn_move  = move;
+    RecordProperty("walls", walls);
+    RecordProperty("runs", runs);
+    EXPECT_LE(100 * walls, runs) << walls << " of " << runs << " runs gave the walls:" << given;
 }

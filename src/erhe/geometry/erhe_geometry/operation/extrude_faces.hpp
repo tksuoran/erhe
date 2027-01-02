@@ -85,9 +85,12 @@ enum class Extrude_inward : unsigned int {
 enum class Extrude_cut_state : unsigned int {
     none = 0,         // not asked for, or no facet moves in
     cut,              // the swept volumes are taken out
-    open_source,      // walls: the source is not closed
-    too_many_volumes, // walls: more swept volumes overlap than the intersection has operands
-    unsound           // walls: the cut left surfaces on each other, or a piece without a facet it comes from
+    open_source,       // walls: the source is not closed: an edge has one facet, or more than two that are not parts touching along it
+    too_many_volumes,  // walls: more swept volumes overlap than the intersection has operands
+    unsound,           // walls: the cut left surfaces on each other, or a piece without a facet it comes from
+    inside_out_source, // walls: a facet that moves in has no solid behind it
+    crossing_source,   // walls: the solid goes through itself or lies on itself where a swept volume can meet it
+    crossing_sweep     // walls: what the facets that move in sweep goes through itself: the facets fold, or their walls twist
 };
 
 class Extrude_faces_options
@@ -129,6 +132,7 @@ public:
     float                                 reach               {std::numeric_limits<float>::infinity()}; // Extrude_inward::cut alone
     GEO::index_t                          reach_facet         {GEO::NO_INDEX};
     Extrude_cut_state                     cut_state           {Extrude_cut_state::none};
+    GEO::index_t                          cut_facet           {GEO::NO_INDEX}; // with a state that gives the walls: the source facet the cause is at, none where it has no place
 };
 
 // source has edges and is not changed. Its facets keep their indices in the destination, but for a clamp that welds

@@ -109,8 +109,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::geometry`: `operation::extrude_faces()` takes `Extrude_faces_options::inward` = `Extrude_inward::cut`: the facets that
   move into the solid take their swept volume out of it, by Geogram's intersection, and the result keeps the facets, attributes,
   tags and order of the source (`doc/erhe/geometry.md` "Extrude cut"). `Extrude_faces_result::cut_state`
-  (`Extrude_cut_state`) says whether the cut was made, and why the walls are given in its place (an open source, more than 31
-  swept volumes that overlap, a result that is not sound); `reach` and `reach_facet` name the distance at which a face leaves the
+  (`Extrude_cut_state`) says whether the cut was made, and why the walls are given in its place (an open source, a source
+  that is inside out or crosses itself, a swept volume that crosses itself, more than 31 swept volumes that overlap, a result
+  that is not sound), and `cut_facet` the facet of the source at the cause; `is_sound_weld()` names the facet at a fault and
+  takes `Weld_fins`; `reach` and `reach_facet` name the distance at which a face leaves the
   solid, which is no limit of a cut. `surface::carry_attributes()` and `surface::triangulate_facet()`
   (`operation/surface_tools.hpp`) are shared by the operations.
 

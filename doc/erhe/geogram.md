@@ -142,6 +142,11 @@ the mesh once and throws `Geogram_input_error`, whose text is for the user:
   intersection code drop or join these, which is the work of `repair()`. For a
   facet with a repeated vertex, a debug build of Geogram asserts in the
   booleans and remesh, where a release build gives the result.
+- **Kept from Geogram by the extrude cut**: facets of the solid that go through each other or lie on each other
+  (`Extrude_cut_state::crossing_source`, `doc/erhe/geometry.md` "Extrude cut"). Two faces of one operand on each
+  other make the radial sort of the intersection fail ("Did not manage to sort a bundle"), which is an assertion
+  in every build. Input in general position can still fail an assertion of a debug build of Geogram
+  (`orient2d(v1,v2,v3) != ZERO` in `MeshInTriangle::commit`, `!Q.empty()`): 4 of 4464 random cuts.
 - **Kept from Geogram by the atlas** (`Atlas_input` in `make_atlas.cpp`): a
   facet without area, and a corner that repeats the vertex before it.
   Geogram's `ParamValidator` divides by the size of a chart, which is zero for
