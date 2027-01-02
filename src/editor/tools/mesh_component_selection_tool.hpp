@@ -12,6 +12,8 @@
 #include "tools/selection_snapshot.hpp"
 #include "tools/vertex_walk.hpp"
 #include "tools/weld_state_cache.hpp"
+#include "transform/amount_scale.hpp"
+#include "transform/amount_scale_draw.hpp" // Amount_scale_state
 #include "transform/mesh_component_transform.hpp" // Scalar_input, Scalar_topology_step
 #include "erhe_commands/command.hpp"
 #include "erhe_geometry/operation/bevel_edges.hpp"
@@ -660,6 +662,10 @@ public:
         std::string&                                          error
     ) -> bool;
 
+    // The scale of the running inset, bevel or slide, null without one, and what the edit has on it.
+    [[nodiscard]] auto get_amount_scale      () const -> const Amount_scale*;
+    [[nodiscard]] auto get_amount_scale_state() const -> Amount_scale_state;
+
     // Bevel (doc/editor/mesh_modeling.md). begin_bevel() (Ctrl+B) starts the
     // bevel mode on the live edge selection (vertex mode: the edges between
     // selected vertices; face mode: the edges where the selected faces end) of
@@ -989,14 +995,14 @@ private:
         std::set<GEO::index_t>                         facets        {};
         Scalar_topology_step                           step          {};
         Viewport_scene_view*                           view          {nullptr};
-        glm::vec2                                      press_position{0.0f};
-        glm::vec2                                      segment_start {0.0f};
-        float                                          segment_base  {0.0f};
+        Amount_scale                                   scale         {}; // of the thickness, or with Ctrl held of the depth
         bool                                           depth_mode    {false};
         bool                                           applied       {false};
         glm::vec2                                      last_position {0.0f};
-        float                                          units_per_pixel{0.0f};
+        float                                          visible_size  {0.0f};
     };
+    // A new scale with the thickness or the depth at the pointer.
+    void start_inset_scale(glm::vec2 pointer);
     // Builds the inset of `facets` with `options` into a new Geometry, swaps
     // its primitive in and installs the inset facets as the selection; fills
     // out_step (with the inset directions and the rebuild) and out_result.
@@ -1038,10 +1044,9 @@ private:
         std::set<std::pair<GEO::index_t, GEO::index_t>> edges          {};
         Scalar_topology_step                            step           {};
         Viewport_scene_view*                            view           {nullptr};
-        glm::vec2                                       press_position {0.0f};
+        Amount_scale                                    scale          {};
         bool                                            applied        {false};
         glm::vec2                                       last_position  {0.0f};
-        float                                           units_per_pixel{0.0f};
     };
     // Builds the bevel of `edges` with `options` into a new Geometry, swaps
     // its primitive in and installs the edge facets as the selection; fills

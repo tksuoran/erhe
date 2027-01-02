@@ -1438,6 +1438,10 @@ erhe_target_sources_grouped(
     transform/channel_locks.hpp
     transform/handle_visualizations.cpp
     transform/handle_visualizations.hpp
+    transform/amount_scale.cpp
+    transform/amount_scale.hpp
+    transform/amount_scale_draw.cpp
+    transform/amount_scale_draw.hpp
     transform/component_edit_limit.hpp
     transform/mesh_component_extrude.cpp
     transform/mesh_component_extrude.hpp

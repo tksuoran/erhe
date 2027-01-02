@@ -1182,6 +1182,9 @@ def run_slide(e):
         largest = max(distance(live[v], p[v]) for v in loop_vertices)
         check_true(f"{label}: the G slide moves the loop with the pointer", largest > 1e-5,
                    f"largest displacement {largest:.5f}")
+        scale = e.call("get_transform_state")["amount_scale"]
+        check_true(f"{label}: the slide has a scale of both sides", (scale["label"], scale["kind"], scale["least"], scale["greatest"]) == ("Slide", "fraction", -1.0, 1.0)
+                   and (0.0 < abs(scale["value"]) < 1.0), str(scale))
 
     before_undo = undo_count(e)
     start_g_slide("cancel_component_edit")
@@ -1616,6 +1619,7 @@ FLAT_2X1 = "mm_2x1"
 THIN_PRISM = "mm_thin"
 INSET_LIMIT_IMAGE = os.path.join("logs", "mesh_modeling_inset_limit.png")
 BEVEL_LIMIT_IMAGE = os.path.join("logs", "mesh_modeling_bevel_limit.png")
+SCALE_IMAGE = os.path.join("logs", "mesh_modeling_amount_scale.png")
 
 
 def scene_has(e, node_name):
@@ -1670,6 +1674,14 @@ def pointer_to(e, x, y):
     e.advance(3)
 
 
+def place_on_scale(e, viewport, share):
+    """The window coordinate, along its axis, at which the scale of the running edit has a share of its end value
+    (doc/editor/transform.md "Amount scale")."""
+    scale = e.call("get_transform_state")["amount_scale"]
+    way = share if scale["kind"] == "fraction" else math.copysign(math.sqrt(abs(share)), share)
+    return viewport["x" if scale["axis"] == "horizontal" else "y"] + scale["zero_place"] + (way * (scale["end_place"] - scale["zero_place"]))
+
+
 def run_inset_limit(e):
     """The inset stops at the limit of inset_faces() and commits with its clamp (doc/editor/transform.md "Limit of a
     drag", doc/editor/mesh_modeling.md "Inset")."""
@@ -1690,7 +1702,7 @@ def run_inset_limit(e):
         select_on(e, node_name, mode="face", facets=facets)
         before = undo_count(e)
         e.key("i", [])
-        return x, y, min(300.0, viewport["width"] * 0.4), before
+        return x, y, place_on_scale(e, viewport, 1.2) - x, before
 
     def put_back(node_name, translation):
         e.call("set_node_transform", {"scene_name": e.scene, "node_name": node_name, "translation": translation, "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
@@ -1866,6 +1878,8 @@ def run_inset_limit(e):
     pointer_to(e, x + 40.0, y)
     flat_limit = component_edit(e)
     hold_control(e, True)
+    expect(f"{label}: Ctrl shows a scale of the depth, of both signs",
+           [(scale["label"], scale["value"], scale["least"] == -scale["greatest"]) for scale in [e.call("get_transform_state")["amount_scale"]]], [("Depth", 0.0, True)])
     pointer_to(e, x + 10.0, y)
     deep = component_edit(e)
     check_true(f"{label}: Ctrl moves the depth and keeps the thickness", (deep["depth"] < 0.0) and (deep["value"] == flat_limit["value"]) and (flat_limit["depth"] == 0.0), f"{flat_limit} / {deep}")
@@ -2162,7 +2176,7 @@ def run_bevel_limit(e):
         select_on(e, BEVEL_BOX, mode="edge", edges=uprights)
         before = undo_count(e)
         e.key("b", ["ctrl"])
-        return x, y, min(300.0, viewport["width"] * 0.4), before
+        return x, y, place_on_scale(e, viewport, 1.2) - x, before
 
     def selected_are_edge_facets(label, count):
         entry = live_entry(e, BEVEL_BOX + " Mesh")
@@ -2220,6 +2234,32 @@ def run_bevel_limit(e):
     reply = numeric(amount=0.3)
     expect(f"{label}: below the limit nothing is limited", (limit_of(reply, "amount_used"), limit_of(reply, "amount_limit"), reply.get("limited")), (0.3, 1.0, False))
     undo_and_check(e, f"{label}, 0.3", BEVEL_BOX, base)
+
+    # B3. The scale: small amounts have room, only the place along the scale counts, and it starts at 0 under the pointer.
+    label = "bevel, the amount scale"
+    viewport = e.call("get_viewports")["viewports"][0]
+    x, y, far, before = start()
+    scale = e.call("get_transform_state")["amount_scale"]
+    expect(f"{label}: from 0 under the pointer to the limit",
+           (scale["label"], scale["axis"], scale["kind"], scale["value"], round(scale["end"], 5), scale["least"]), ("Bevel", "horizontal", "amount", 0.0, 1.0, 0.0))
+    check_true(f"{label}: 0 is under the pointer", abs((viewport["x"] + scale["zero_place"]) - x) < 1.0, f"{scale} / {x}")
+    small_place = place_on_scale(e, viewport, 0.01)
+    check_true(f"{label}: a hundredth of the limit is 20 pixels or more from 0", (small_place - x) >= 20.0, f"{small_place - x}")
+    pointer_to(e, small_place, y)
+    small_edit = component_edit(e)
+    check_true(f"{label}: 0.01 can be picked", near([small_edit["value"]], [0.01], 6e-4), str(small_edit))
+    pointer_to(e, small_place, y - 60.0)
+    expect(f"{label}: a move across the scale changes nothing", component_edit(e), small_edit)
+    pointer_to(e, x - 30.0, y)
+    expect(f"{label}: left of 0 is 0", component_edit(e)["value"], 0.0)
+    pointer_to(e, x + far, y)
+    expect(f"{label}: over the limit the scale tells the limit", e.call("get_transform_state")["amount_scale"]["value"], component_edit(e)["stop"])
+    pointer_to(e, place_on_scale(e, viewport, 0.2), y)
+    e.advance(2)
+    e.call("capture_screenshot", {"path": os.path.join(run_extrude_along_normals.cwd, SCALE_IMAGE)})
+    e.key("escape", [])
+    wait_idle(e)
+    expect(f"{label}: no scale after the edit", e.call("get_transform_state")["amount_scale"], None)
 
     # B2. Segments and profile run the topology step again: the value stays at the limit of the new step.
     label = "bevel options at the limit"
@@ -3994,7 +4034,7 @@ def run_stops(e):
     select_on(e, STOP_BOX, mode="edge", edges=opposite)
     before = undo_count(e)
     e.key("b", ["ctrl"])
-    pointer_to(e, x + min(300.0, viewport["width"] * 0.4), y)
+    pointer_to(e, x + place_on_scale(e, viewport, 1.2) - x, y)
     edit = component_edit(e)
     check_true(f"{label}: the drag stops where the commit ends, just short of the limit",
                (edit is not None) and edit["stopped"] and (edit["value"] == edit["stop"]) and near([edit["stop"]], [0.999 * edit["limit"]], 1e-6), str(edit))

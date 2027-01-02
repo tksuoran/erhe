@@ -1,5 +1,6 @@
 #pragma once
 
+#include "transform/amount_scale.hpp"
 #include "transform/handle_enums.hpp"
 #include "transform/handle_visualizations.hpp"
 #include "transform/transform_tool_settings.hpp"
@@ -506,6 +507,10 @@ public:
     void confirm_scalar_drag      ();
     auto toggle_scalar_drag_option(Scalar_drag_option option) -> bool;
     [[nodiscard]] auto is_scalar_drag_active() const -> bool { return m_scalar_drag.active; }
+    // Of the pointer drag of an edge slide; not active otherwise.
+    [[nodiscard]] auto get_slide_scale () const -> const Amount_scale&        { return m_scalar_drag.scale; }
+    [[nodiscard]] auto get_slide_factor() const -> float                      { return m_scalar_drag.factor; }
+    [[nodiscard]] auto get_slide_view  () const -> const Viewport_scene_view* { return m_scalar_drag.view; }
     // Cancels the active mesh component or point set edit - the pointer
     // scalar drag, or the edit of a gizmo drag - restoring its start state
     // and queueing no operation. False when no such edit is active.
@@ -607,7 +612,6 @@ private:
     // initial/current anchor scale under the gizmo. Rotation feedback is drawn
     // by Rotate_tool::render() (angle readout at the protractor ring).
     void render_drag_readout(const Render_context& context);
-    std::string m_edit_readout; // scratch of render_drag_readout(), empty between uses
     // When the gizmo anchor is outside the view frustum of the scene view's
     // whole-view camera (Scene_view::get_camera(): the viewport camera on
     // desktop, in XR the union of both eye frusta), draws a yellow x-ray
@@ -729,12 +733,14 @@ private:
         glm::vec2            last_position {0.0f};
         bool                 applied       {false}; // last_position / last_clamp are valid
         bool                 last_clamp    {true};
-        unsigned int         last_side     {0};     // edge slide: side of the last clamped step
+        Amount_scale         scale;                 // edge slide
+        float                factor        {0.0f};  // of the last step
         bool                 even          {false};
         bool                 flipped       {false};
         bool                 clamp         {true};
     };
     Scalar_drag m_scalar_drag;
+    [[nodiscard]] auto make_slide_scale(const Viewport_scene_view& view) -> bool;
 
     // Interactive FABRIK IK for a translate drag of a bone. Chain discovery
     // runs lazily on the first adjust_translation() of a drag (attempted

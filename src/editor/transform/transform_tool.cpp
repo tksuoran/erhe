@@ -3248,25 +3248,7 @@ void Transform_tool::render_drag_readout(const Render_context& context)
         return;
     }
     if (m_active_handle == Handle::e_handle_none) {
-        // An edit without a handle (inset, bevel): value and limit beside the pointer, above the hover text.
-        const Component_edit_state* const edit_state = m_component_transform.is_scalar_active() ? get_component_edit_state() : nullptr;
-        const std::optional<glm::vec2>    pointer    = context.viewport_scene_view->get_position_in_viewport();
-        if ((edit_state == nullptr) || !pointer.has_value()) {
-            return;
-        }
-        const bool  top_left = context.scene_view.get_framebuffer_origin() == erhe::math::Framebuffer_origin::top_left;
-        const float step     = (top_left ? 1.0f : -1.0f) * 1.5f * text_renderer->font_size();
-        const float x        = pointer.value().x + (3.5f * text_renderer->font_size());
-        fmt::format_to(std::back_inserter(m_edit_readout), "{} {:.4g}", edit_state->label, edit_state->value);
-        if (edit_state->depth != 0.0f) {
-            fmt::format_to(std::back_inserter(m_edit_readout), ", depth {:.4g}", edit_state->depth);
-        }
-        text_renderer->print(vec3{x, pointer.value().y - (2.0f * step), -0.5f}, 0xffffffffu, m_edit_readout);
-        m_edit_readout.clear();
-        if (!edit_state->limit_text.empty()) {
-            text_renderer->print(vec3{x, pointer.value().y - step, -0.5f}, 0xff00ffffu, edit_state->limit_text);
-        }
-        return;
+        return; // a modal edit has its scale (doc/editor/transform.md "Amount scale")
     }
 
     std::string initial_line;
@@ -3897,6 +3879,36 @@ auto Transform_tool::begin_scalar_drag(
     return true;
 }
 
+// Along the axis of the screen that the slide of the active vertex follows most, so that the edges go with the pointer.
+auto Transform_tool::make_slide_scale(const Viewport_scene_view& view) -> bool
+{
+    Slide_screen_frame frame{};
+    if (!m_component_transform.get_active_slide_screen_frame(view, frame)) {
+        return false;
+    }
+    const glm::vec2 side_a        = frame.side_a - frame.origin;
+    const glm::vec2 side_b        = frame.side_b - frame.origin;
+    const glm::vec2 across        = glm::abs(side_a - side_b);
+    const bool      is_horizontal = (across.x >= across.y);
+    const float     along_a       = is_horizontal ? side_a.x : side_a.y;
+    const float     along_b       = is_horizontal ? side_b.x : side_b.y;
+    const float     viewport_size = static_cast<float>(is_horizontal ? view.get_projection_viewport().width : view.get_projection_viewport().height);
+    const bool      has_a         = (side_a != glm::vec2{0.0f});
+    const bool      has_b         = (side_b != glm::vec2{0.0f});
+    constexpr float c_least_length = 120.0f;
+    m_scalar_drag.scale = Amount_scale{Amount_scale_parameters{
+        .label     = "Slide",
+        .axis      = is_horizontal ? Amount_scale_axis::horizontal : Amount_scale_axis::vertical,
+        .kind      = Amount_scale_kind::fraction,
+        .pointer   = m_scalar_drag.start_position,
+        .least     = (has_b || !has_a) ? -1.0f : 0.0f,
+        .greatest  = (has_a || !has_b) ?  1.0f : 0.0f,
+        .length    = std::clamp(std::max(std::abs(along_a), std::abs(along_b)), c_least_length, std::max(c_least_length, 0.4f * viewport_size)),
+        .direction = ((along_a - along_b) >= 0.0f) ? 1.0f : -1.0f
+    }};
+    return true;
+}
+
 void Transform_tool::update_scalar_drag()
 {
     if (!m_scalar_drag.active) {
@@ -3930,30 +3942,27 @@ void Transform_tool::update_scalar_drag()
     if ((kind == Scalar_edit_kind::vertex_slide) && clamp) {
         m_component_transform.pick_vertex_slide_neighbours(*view, delta);
     }
-    Slide_screen_frame frame{};
-    if (!m_component_transform.get_active_slide_screen_frame(*view, frame)) {
-        return;
-    }
-
-    // The factor is the drag projected on the active vertex's projected rail:
-    // edge slide toward side a (positive) or side b (negative), vertex slide
-    // toward the chosen neighbour (1 at the neighbour).
-    const glm::vec2 rail_a = frame.side_a - frame.origin;
-    const glm::vec2 rail_b = frame.side_b - frame.origin;
-    const auto along = [&delta](const glm::vec2 rail) -> float {
-        const float length_squared = glm::dot(rail, rail);
-        return (length_squared > 1e-6f) ? (glm::dot(delta, rail) / length_squared) : 0.0f;
-    };
+    // Vertex slide: the drag projected on the edge toward the chosen neighbour, 1 at the neighbour. Edge slide: the value of
+    // the scale, positive toward side a.
     float factor = 0.0f;
     if (kind == Scalar_edit_kind::vertex_slide) {
-        factor = along(rail_a);
-    } else if (clamp) {
-        m_scalar_drag.last_side = (glm::dot(delta, rail_a - rail_b) >= 0.0f) ? 0u : 1u;
-        factor = (m_scalar_drag.last_side == 0u) ? along(rail_a) : -along(rail_b);
+        Slide_screen_frame frame{};
+        if (!m_component_transform.get_active_slide_screen_frame(*view, frame)) {
+            return;
+        }
+        const glm::vec2 rail           = frame.side_a - frame.origin;
+        const float     length_squared = glm::dot(rail, rail);
+        factor = (length_squared > 1e-6f) ? (glm::dot(delta, rail) / length_squared) : 0.0f;
     } else {
-        // Unclamped: measured along the side of the last clamped step.
-        factor = (m_scalar_drag.last_side == 0u) ? along(rail_a) : -along(rail_b);
+        if (!m_scalar_drag.scale.is_active() && !make_slide_scale(*view)) {
+            return;
+        }
+        factor = m_scalar_drag.scale.get_value(position.value());
+        if (clamp) {
+            factor = std::clamp(factor, m_scalar_drag.scale.get_parameters().least, m_scalar_drag.scale.get_parameters().greatest);
+        }
     }
+    m_scalar_drag.factor = factor;
 
     Scalar_input input{};
     input.factor  = factor;

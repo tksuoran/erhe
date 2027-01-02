@@ -137,25 +137,23 @@ is divided: the rim follows its outline, in individual mode too.
 - **Slide.** A `Scalar_edit_kind::inset` edit
   (`Transform_tool::begin_scalar_edit()`) moves each inset vertex to its
   start position plus thickness times its thickness direction plus depth
-  times its depth direction (`Inset_faces_result`). The pointer drives the
-  thickness: the change of its distance from the press position times the
-  mesh units per pixel at the centroid of the inset vertices (one world
-  unit along the camera's right axis, projected; divided by the node's mean
-  scale), never below 0. With Ctrl held it drives the depth instead; a Ctrl
-  press or release starts a new segment from the value reached, so neither
-  value jumps. Thickness and limit are in the units of the mesh, whatever the
+  times its depth direction (`Inset_faces_result`). The pointer picks the
+  thickness on a scale (`doc/editor/transform.md` "Amount scale"). With Ctrl
+  held it picks the depth on a scale of its own; a Ctrl press or release starts
+  the other scale with the value reached under the pointer, so neither value
+  jumps. Thickness and limit are in the units of the mesh, whatever the
   scale of the node.
 - **Limit.** The thickness stops at `Inset_faces_result::thickness_limit`
   of the topology step (`doc/erhe/geometry.md` "Inset limit"), where the
-  faces have no room left, and the readout beside the pointer and the status
+  faces have no room left, and the scale and the status
   line say why: `Inset 0.5`, `limit 0.5: an edge 1 long is used up`
   (`doc/editor/transform.md` "Limit of a drag"). The pointer can go on; the
   value follows it again when it comes back below the limit, or when an
   option raises the limit. Where the weld at the limit would leave no sound
   mesh the value stops at 0.999 of it, which the mode asks of `inset_faces()`
   when the value first gets that near (`doc/editor/transform.md` "Limit of a
-  drag"); the bevel mode does the same. The thickness of a new segment starts from the
-  value shown. Where the depth moves the inset vertices of a region in more than one
+  drag"); the bevel mode does the same. After a depth the
+  thickness goes on from the value shown. Where the depth moves the inset vertices of a region in more than one
   direction (a region over a fold) it changes the limit: each new depth runs
   `inset_faces()` once more at thickness 0 for its report (about 85 ms in a
   Debug build for 3362 of 10086 facets; a flat region asks nothing).
@@ -294,11 +292,10 @@ The rules are in `doc/erhe/geometry.md` "Bevel edges".
   (`Bevel_edges_result`; every placement rule, the profile samples
   included, is linear in the amount, so the directions are exact for any
   segments and profile and an amount change never re-runs the topology
-  step). The pointer drives the amount: the pointer's
-  distance from the press position times the mesh units per pixel at the
-  centroid of the new vertices, as for inset.
+  step). The pointer picks the amount on a scale, as for
+  inset.
 - **Limit.** The amount stops at `Bevel_edges_result::amount_limit` of the
-  topology step, with readout and status line as for inset (`Bevel 1`,
+  topology step, with scale and status line as for inset (`Bevel 1`,
   `limit 1: an edge 2 long is used up`). No amount changes the limit; an
   option does, and the value obeys the limit of the new step at once (the
   width of a right angle has 1.41 times the room of its offset).
@@ -513,7 +510,9 @@ viewport (move + Enter: one "Bevel" entry; W, L, Escape: unchanged, no entry;
 S, two wheel steps, Enter: the three segment strip and one "Bevel" entry), and
 its limit (the uprights of a box of 2 by Ctrl+B and by `bevel_mesh_edges` at
 3: the stop at 1, the weld, the four edge facets selected; the limit after
-segments, profile, width and loop slide; the commit against the drag); the
+segments, profile, width and loop slide; the commit against the drag) and its
+scale (0 under the pointer, 0.01 of a limit of 1 picked, a move across it,
+left of 0, past the end); the
 stops (section `stops`: every edge of a box bevelled to an octahedron, two
 opposite edges and an individual inset of a subdivided quadrant stopped at
 0.999 of the limit, `transform_selection` refused during the inset mode, an

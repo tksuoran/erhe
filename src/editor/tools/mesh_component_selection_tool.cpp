@@ -3583,6 +3583,107 @@ auto Mesh_component_selection_tool::start_inset_step() -> bool
     return true;
 }
 
+namespace {
+
+// Half the width of the viewport in units of the mesh, at the middle of the vertices that the step moves; 0 behind the camera.
+[[nodiscard]] auto get_visible_size(const Viewport_scene_view& view, const Scalar_topology_step& step) -> float
+{
+    const std::shared_ptr<erhe::scene::Camera>      camera   = view.get_camera();
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = step.after.primitive->render_shape->get_geometry_const();
+    if (!camera || !step.mesh || !geometry || step.inset_vertices.empty()) {
+        return 0.0f;
+    }
+    const glm::mat4  world_from_node = step.mesh->world_from_node();
+    const GEO::Mesh& geo_mesh        = geometry->get_mesh();
+    glm::vec3        middle{0.0f};
+    for (const GEO::index_t vertex : step.inset_vertices) {
+        const GEO::vec3f p = erhe::geometry::get_pointf(geo_mesh.vertices, vertex);
+        middle += glm::vec3{world_from_node * glm::vec4{p.x, p.y, p.z, 1.0f}};
+    }
+    middle /= static_cast<float>(step.inset_vertices.size());
+    const glm::vec3                right = glm::normalize(glm::vec3{camera->world_from_node() * glm::vec4{1.0f, 0.0f, 0.0f, 0.0f}});
+    const std::optional<glm::vec3> a     = view.project_to_viewport(middle);
+    const std::optional<glm::vec3> b     = view.project_to_viewport(middle + right);
+    if (!a.has_value() || !b.has_value()) {
+        return 0.0f;
+    }
+    const float pixels_per_world_unit = glm::length(glm::vec2{b.value()} - glm::vec2{a.value()});
+    const float node_scale            = get_mean_scale(world_from_node);
+    if (!(pixels_per_world_unit > 0.0f) || !(node_scale > 0.0f)) {
+        return 0.0f;
+    }
+    return (0.5f * static_cast<float>(view.get_projection_viewport().width)) / (pixels_per_world_unit * node_scale);
+}
+
+// From 0 to the limit, or to what the view shows where that is less.
+[[nodiscard]] auto make_amount_scale(
+    const char* const          label,
+    const Viewport_scene_view& view,
+    const glm::vec2            pointer,
+    const float                value,
+    const float                limit,
+    const float                visible_size
+) -> Amount_scale
+{
+    const Amount_scale_room room    = get_amount_scale_room(pointer.x, static_cast<float>(view.get_projection_viewport().width));
+    const float             visible = (visible_size > 0.0f) ? visible_size : std::isfinite(limit) ? limit : 1.0f;
+    const float             least   = std::min(limit, visible);
+    const float             end     = (least > 0.0f) ? least : (visible > 0.0f) ? visible : 1.0f;
+    return Amount_scale{Amount_scale_parameters{
+        .label = label, .pointer = pointer, .value = value, .end = end, .greatest = end, .length = room.length, .direction = room.direction
+    }};
+}
+
+[[nodiscard]] auto make_signed_amount_scale(
+    const char* const          label,
+    const Viewport_scene_view& view,
+    const glm::vec2            pointer,
+    const float                value,
+    const float                visible_size
+) -> Amount_scale
+{
+    const Amount_scale_room room = get_signed_amount_scale_room(pointer.x, static_cast<float>(view.get_projection_viewport().width));
+    const float             end  = (visible_size > 0.0f) ? visible_size : 1.0f;
+    return Amount_scale{Amount_scale_parameters{
+        .label = label, .pointer = pointer, .value = value, .end = end, .least = -end, .greatest = end, .length = room.length, .direction = room.direction
+    }};
+}
+
+} // anonymous namespace
+
+auto Mesh_component_selection_tool::get_amount_scale() const -> const Amount_scale*
+{
+    const Amount_scale* const scale = m_bevel.active ? &m_bevel.scale
+        : m_inset.active                             ? &m_inset.scale
+        : (m_context.transform_tool != nullptr)      ? &m_context.transform_tool->get_slide_scale()
+        :                                              nullptr;
+    return ((scale != nullptr) && scale->is_active()) ? scale : nullptr;
+}
+
+auto Mesh_component_selection_tool::get_amount_scale_state() const -> Amount_scale_state
+{
+    Amount_scale_state state{.limit = std::numeric_limits<float>::infinity()};
+    if (m_context.transform_tool == nullptr) {
+        return state;
+    }
+    if (!m_bevel.active && !m_inset.active) {
+        state.value = m_context.transform_tool->get_slide_factor();
+        return state;
+    }
+    const Component_edit_state* const edit_state = m_context.transform_tool->get_component_edit_state();
+    if (edit_state == nullptr) {
+        return state;
+    }
+    if (m_inset.active && m_inset.depth_mode) {
+        state.value = edit_state->depth; // the limit is that of the thickness
+    } else {
+        state.value      = edit_state->value;
+        state.limit      = edit_state->limit.stop;
+        state.limit_text = edit_state->limit_text.c_str();
+    }
+    return state;
+}
+
 void Mesh_component_selection_tool::apply_inset_values()
 {
     if (m_context.transform_tool == nullptr) {
@@ -3592,6 +3693,13 @@ void Mesh_component_selection_tool::apply_inset_values()
     input.factor = m_inset.options.thickness;
     input.depth  = m_inset.options.depth;
     m_context.transform_tool->apply_scalar_edit(input);
+}
+
+void Mesh_component_selection_tool::start_inset_scale(const glm::vec2 pointer)
+{
+    m_inset.scale = m_inset.depth_mode
+        ? make_signed_amount_scale("Depth", *m_inset.view, pointer, m_inset.options.depth, m_inset.visible_size)
+        : make_amount_scale("Inset", *m_inset.view, pointer, m_inset.options.thickness, m_inset.step.limit.stop, m_inset.visible_size);
 }
 
 auto Mesh_component_selection_tool::begin_inset() -> bool
@@ -3621,47 +3729,20 @@ auto Mesh_component_selection_tool::begin_inset() -> bool
     state.active         = true;
     state.options        = erhe::geometry::operation::Inset_faces_options{};
     state.view           = viewport_scene_view;
-    state.press_position = position.value();
-    state.segment_start  = position.value();
     m_inset = std::move(state);
     if (!start_inset_step()) {
         end_inset();
         return true; // the key was for the inset: consumed
     }
 
-    // Mesh units per pixel at the centroid of the inset vertices: one world
-    // unit along the camera's right axis, projected.
-    m_inset.units_per_pixel = 0.0f;
-    const std::shared_ptr<erhe::scene::Camera> camera = viewport_scene_view->get_camera();
-    const std::shared_ptr<erhe::scene::Mesh>&  mesh   = m_inset.step.mesh;
-    const std::shared_ptr<erhe::geometry::Geometry> geometry = m_inset.step.after.primitive->render_shape->get_geometry_const();
-    if (camera && mesh && geometry && !m_inset.step.inset_vertices.empty()) {
-        const glm::mat4  world_from_node = mesh->world_from_node();
-        const GEO::Mesh& geo_mesh        = geometry->get_mesh();
-        glm::vec3 centroid{0.0f};
-        for (const GEO::index_t vertex : m_inset.step.inset_vertices) {
-            const GEO::vec3f p = erhe::geometry::get_pointf(geo_mesh.vertices, vertex);
-            centroid += glm::vec3{world_from_node * glm::vec4{p.x, p.y, p.z, 1.0f}};
-        }
-        centroid /= static_cast<float>(m_inset.step.inset_vertices.size());
-        const glm::vec3 right = glm::normalize(glm::vec3{camera->world_from_node() * glm::vec4{1.0f, 0.0f, 0.0f, 0.0f}});
-        const std::optional<glm::vec3> a = viewport_scene_view->project_to_viewport(centroid);
-        const std::optional<glm::vec3> b = viewport_scene_view->project_to_viewport(centroid + right);
-        if (a.has_value() && b.has_value()) {
-            const float pixels_per_world_unit = glm::length(glm::vec2{b.value()} - glm::vec2{a.value()});
-            // Mesh units per world unit: the inverse of the node's mean scale.
-            const float node_scale = get_mean_scale(world_from_node);
-            if ((pixels_per_world_unit > 0.0f) && (node_scale > 0.0f)) {
-                m_inset.units_per_pixel = 1.0f / (pixels_per_world_unit * node_scale);
-            }
-        }
-    }
+    m_inset.visible_size = get_visible_size(*viewport_scene_view, m_inset.step);
+    start_inset_scale(position.value());
 
     // Ready for the length of the mode: the click commands out-rank the other
     // press commands of their buttons.
     m_modal_confirm_click_command.set_ready();
     m_modal_cancel_click_command.set_ready();
-    log_selection->info("Inset started on '{}': {} facets", mesh->get_name(), m_inset.facets.size());
+    log_selection->info("Inset started on '{}': {} facets", m_inset.step.mesh->get_name(), m_inset.facets.size());
     return true;
 }
 
@@ -3724,21 +3805,15 @@ void Mesh_component_selection_tool::update_inset_drag()
     if (depth_mode != m_inset.depth_mode) {
         // The thickness goes on from where its limit left it.
         const Component_edit_state* const edit_state = transform_tool->get_component_edit_state();
-        m_inset.depth_mode    = depth_mode;
-        m_inset.segment_start = position.value();
-        m_inset.segment_base  = depth_mode ? m_inset.options.depth : (edit_state != nullptr) ? edit_state->value : m_inset.options.thickness;
+        if (depth_mode && (edit_state != nullptr)) {
+            m_inset.options.thickness = edit_state->value;
+        }
+        m_inset.depth_mode = depth_mode;
+        start_inset_scale(position.value());
     }
     m_inset.applied       = true;
     m_inset.last_position = position.value();
-    const float distance_change =
-        glm::length(position.value() - m_inset.press_position) -
-        glm::length(m_inset.segment_start - m_inset.press_position);
-    const float value = m_inset.segment_base + (distance_change * m_inset.units_per_pixel);
-    if (depth_mode) {
-        m_inset.options.depth = value;
-    } else {
-        m_inset.options.thickness = std::max(value, 0.0f);
-    }
+    (depth_mode ? m_inset.options.depth : m_inset.options.thickness) = m_inset.scale.get_value(position.value());
     apply_inset_values();
 }
 
@@ -4160,47 +4235,21 @@ auto Mesh_component_selection_tool::begin_bevel() -> bool
     state.active         = true;
     state.options        = erhe::geometry::operation::Bevel_edges_options{};
     state.view           = viewport_scene_view;
-    state.press_position = position.value();
     m_bevel = std::move(state);
     if (!start_bevel_step()) {
         end_bevel();
         return true; // the key was for the bevel: consumed
     }
 
-    // Mesh units per pixel at the centroid of the boundary vertices: one
-    // world unit along the camera's right axis, projected.
-    m_bevel.units_per_pixel = 0.0f;
-    const std::shared_ptr<erhe::scene::Camera>      camera   = viewport_scene_view->get_camera();
-    const std::shared_ptr<erhe::scene::Mesh>&       mesh     = m_bevel.step.mesh;
-    const std::shared_ptr<erhe::geometry::Geometry> geometry = m_bevel.step.after.primitive->render_shape->get_geometry_const();
-    if (camera && mesh && geometry && !m_bevel.step.inset_vertices.empty()) {
-        const glm::mat4  world_from_node = mesh->world_from_node();
-        const GEO::Mesh& geo_mesh        = geometry->get_mesh();
-        glm::vec3 centroid{0.0f};
-        for (const GEO::index_t vertex : m_bevel.step.inset_vertices) {
-            const GEO::vec3f p = erhe::geometry::get_pointf(geo_mesh.vertices, vertex);
-            centroid += glm::vec3{world_from_node * glm::vec4{p.x, p.y, p.z, 1.0f}};
-        }
-        centroid /= static_cast<float>(m_bevel.step.inset_vertices.size());
-        const glm::vec3 right = glm::normalize(glm::vec3{camera->world_from_node() * glm::vec4{1.0f, 0.0f, 0.0f, 0.0f}});
-        const std::optional<glm::vec3> a = viewport_scene_view->project_to_viewport(centroid);
-        const std::optional<glm::vec3> b = viewport_scene_view->project_to_viewport(centroid + right);
-        if (a.has_value() && b.has_value()) {
-            const float pixels_per_world_unit = glm::length(glm::vec2{b.value()} - glm::vec2{a.value()});
-            // Mesh units per world unit: the inverse of the node's mean scale.
-            const float node_scale = get_mean_scale(world_from_node);
-            if ((pixels_per_world_unit > 0.0f) && (node_scale > 0.0f)) {
-                m_bevel.units_per_pixel = 1.0f / (pixels_per_world_unit * node_scale);
-            }
-        }
-    }
+    const float visible_size = get_visible_size(*viewport_scene_view, m_bevel.step);
+    m_bevel.scale = make_amount_scale("Bevel", *viewport_scene_view, position.value(), 0.0f, m_bevel.step.limit.stop, visible_size);
 
     // Ready for the length of the mode: the click commands out-rank the other
     // press commands of their buttons.
     m_modal_confirm_click_command.set_ready();
     m_modal_cancel_click_command.set_ready();
     m_bevel_wheel_command.set_ready();
-    log_selection->info("Bevel started on '{}': {} edges", mesh->get_name(), m_bevel.edges.size());
+    log_selection->info("Bevel started on '{}': {} edges", m_bevel.step.mesh->get_name(), m_bevel.edges.size());
     return true;
 }
 
@@ -4320,7 +4369,7 @@ void Mesh_component_selection_tool::update_bevel_drag()
     }
     m_bevel.applied        = true;
     m_bevel.last_position  = position.value();
-    m_bevel.options.amount = glm::length(position.value() - m_bevel.press_position) * m_bevel.units_per_pixel;
+    m_bevel.options.amount = m_bevel.scale.get_value(position.value());
     apply_bevel_values();
 }
 
@@ -6565,6 +6614,12 @@ void Mesh_component_selection_tool::draw_gesture_overlay(const Viewport_scene_vi
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
     if (draw_list == nullptr) {
         return;
+    }
+    if (const Amount_scale* const scale = get_amount_scale(); scale != nullptr) {
+        const Viewport_scene_view* const view = m_bevel.active ? m_bevel.view : m_inset.active ? m_inset.view : m_context.transform_tool->get_slide_view();
+        if (view == viewport_scene_view) {
+            draw_amount_scale(*scale, get_amount_scale_state(), *viewport_scene_view);
+        }
     }
     const ImU32 fill_color = IM_COL32(60, 130, 220, 40);
     const ImU32 line_color = IM_COL32(60, 130, 220, 220);
