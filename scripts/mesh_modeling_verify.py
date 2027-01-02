@@ -2368,6 +2368,87 @@ def run_bevel_corner(e):
     e.advance(2)
 
 
+def run_settings_panel(e):
+    """The settings panel of a gesture (doc/editor/mesh_modeling.md "Settings panel"), driven with the pointer: a bevel and an
+    inset changed after their click, as one undo entry each."""
+    cube = "cube"
+    place_in_front_of_camera(e, cube, 1.0)
+    viewport = e.call("get_viewports")["viewports"][0]
+    x = viewport["x"] + (viewport["width"] * 0.5)
+    y = viewport["y"] + (viewport["height"] * 0.5)
+    facet = e.call("get_mesh_attribute_values", {"scene_name": e.scene, "node_name": cube, "domain": "facet", "indices": [0]})["elements"][0]["vertices"]
+    corners = vertex_positions(e, cube, facet)
+    size = distance(corners[facet[0]], corners[facet[1]])
+
+    def adjusted():
+        return e.call("get_transform_state")["adjusted_operation"]
+
+    def panels():
+        return [window["name"] for window in e.call("get_imgui_windows")["windows"] if ("gesture_settings" in window["name"]) and window["active"]]
+
+    def gesture(key, modifiers, share, end="enter"):
+        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
+        e.advance(3)
+        e.key(key, modifiers)
+        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": place_on_scale(e, viewport, share), "y": y, "frame": 0}]})
+        e.advance(3)
+        expect(f"{key}: nothing to change yet during the drag", adjusted(), None)
+        check_true(f"{key}: the panel is there during the drag", len(panels()) == 1, str(panels()))
+        e.key(end, [])
+        wait_idle(e)
+        e.advance(3)
+
+    def click(label):
+        e.call("imgui_click", {"window": panels()[0], "label": label})
+        e.advance(3)
+        wait_idle(e)
+
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "edge"})
+    select_on(e, cube, edges=[[facet[0], facet[1]], [facet[1], facet[2]]])
+    before_undo = undo_count(e)
+    gesture("b", ["ctrl"], 0.2)
+    expect("panel: a bevel can be changed after its end", adjusted(), "Bevel")
+    sharp = geometry_counts(e, cube)
+    click("Round Corners")
+    expect("panel: Round Corners adds a face at the corner", geometry_counts(e, cube)[2], sharp[2] + 1)
+    expect("panel: still one undo entry", undo_count(e), before_undo + 1)
+    expect("panel: it can be changed again", adjusted(), "Bevel")
+    click("Round Corners")
+    expect("panel: and back", geometry_counts(e, cube), sharp)
+    places = vertex_positions(e, cube, range(sharp[0]))
+    rect = e.call("get_imgui_item_rect", {"window": panels()[0], "label": "Amount"})
+    start = [rect["center_x"] - 30.0, rect["center_y"]]
+    e.call("mouse_drag", {"from": start, "to": [start[0] + 60.0, start[1]]})
+    e.advance(3)
+    wait_idle(e)
+    moved = vertex_positions(e, cube, range(sharp[0]))
+    check_true("panel: a drag of Amount moves the bevel", (geometry_counts(e, cube) == sharp) and (max(distance(places[v], moved[v]) for v in places) > 0.02 * size), "not moved")
+    expect("panel: one undo entry after the drag too", undo_count(e), before_undo + 1)
+    undo_and_check(e, "panel: bevel", cube, (8, 12, 6))
+    e.advance(3)
+    expect("panel: an undo ends it", (adjusted(), panels()), (None, []))
+
+    select_on(e, cube, edges=[[facet[0], facet[1]]])
+    gesture("b", ["ctrl"], 0.2, end="escape")
+    expect("panel: a cancelled bevel leaves none", (adjusted(), panels(), geometry_counts(e, cube)), (None, [], (8, 12, 6)))
+
+    select_on(e, cube, mode="face", facets=[0])
+    before_undo = undo_count(e)
+    gesture("i", [], 0.1)
+    expect("panel: an inset can be changed after its end", adjusted(), "Inset")
+    places = vertex_positions(e, cube, range(geometry_counts(e, cube)[0]))
+    click("Outset")
+    moved = vertex_positions(e, cube, range(geometry_counts(e, cube)[0]))
+    check_true("panel: Outset changes the inset", sorted(places.values()) != sorted(moved.values()), "the same places")
+    expect("panel: the inset is one undo entry", undo_count(e), before_undo + 1)
+    undo_and_check(e, "panel: inset", cube, (8, 12, 6))
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    e.call("set_node_transform", {"scene_name": e.scene, "node_name": cube, "translation": [0.0, -420.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
+    e.advance(2)
+
+
 def new_facets_of(e, node_name, half):
     """The facets of a bevelled cube about its origin that lie in none of its six planes."""
     facet_count = geometry_counts(e, node_name)[2]
@@ -4421,6 +4502,7 @@ SECTIONS = {
     "bevel":           run_bevel,
     "bevel_shading":   run_bevel_shading,
     "bevel_corner":    run_bevel_corner,
+    "settings_panel":  run_settings_panel,
     "split":           run_split_rip_separate,
     "knife":           run_knife,
     "fill_connect":    run_fill_connect,

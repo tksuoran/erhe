@@ -21,3 +21,4 @@ Status: in progress
 - Review by Fable (medium effort) before a push, as one unit: the library, its tests, the tool and the node.
 - A choice per corner; a second radius down the third edge; a round join of two bevels that share no face.
 - A grid for four and more bevels at a vertex, and for three that do not turn the same way.
+- Settings panel (`doc/editor/mesh_modeling.md`): a slide and a loop cut that can be changed after their end.

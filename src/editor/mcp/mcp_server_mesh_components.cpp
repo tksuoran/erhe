@@ -3094,6 +3094,8 @@ auto Mcp_server::query_transform_state(const json& args) -> std::string
             {"end_place",  amount_scale->get_place(parameters.end)}
         };
     }
+    const char* const adjusted = (selection_tool != nullptr) ? selection_tool->get_adjusted_operation() : nullptr;
+    result["adjusted_operation"] = (adjusted != nullptr) ? json(adjusted) : json(nullptr);
 
     return make_json_content(result).dump();
 }

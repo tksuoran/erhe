@@ -1,4 +1,5 @@
 #include "tools/mesh_component_selection_tool.hpp"
+#include "tools/gesture_options_imgui.hpp"
 
 #include "tools/mesh_component_selection.hpp"
 
@@ -3834,6 +3835,7 @@ void Mesh_component_selection_tool::confirm_inset()
     update_inset_drag();
     if (m_inset.active && (m_context.transform_tool != nullptr)) {
         log_selection->info("Inset confirmed: thickness {}, depth {}", m_inset.options.thickness, m_inset.options.depth);
+        begin_adjust(Adjusted_operation::inset, m_inset.view, m_inset.target);
         m_context.transform_tool->commit_scalar_edit();
     }
     end_inset();
@@ -3911,7 +3913,6 @@ namespace {
 // The bevel mode's segment count range and profile step (the keys and the
 // wheel).
 constexpr int   c_bevel_min_segments = 1;
-constexpr int   c_bevel_max_segments = 32;
 constexpr float c_bevel_profile_step = 0.05f;
 constexpr float c_bevel_spread_step  = 0.25f;
 
@@ -4483,6 +4484,7 @@ void Mesh_component_selection_tool::confirm_bevel()
     update_bevel_drag();
     if (m_bevel.active && (m_context.transform_tool != nullptr)) {
         log_selection->info("Bevel confirmed: amount {} ({})", m_bevel.options.amount, c_str(m_bevel.options.offset_type));
+        begin_adjust(Adjusted_operation::bevel, m_bevel.view, m_bevel.target);
         m_context.transform_tool->commit_scalar_edit();
     }
     end_bevel();
@@ -4557,6 +4559,196 @@ auto Mesh_component_selection_tool::bevel(
     return true;
 }
 #pragma endregion Bevel
+
+#pragma region Settings panel
+// Before the commit of the running bevel or inset, whose values and limit it takes.
+void Mesh_component_selection_tool::begin_adjust(const Adjusted_operation operation, const Viewport_scene_view* const view, const Mesh_component_target& target)
+{
+    const Component_edit_state* const edit_state = m_context.transform_tool->get_component_edit_state();
+    m_adjust = Adjust_state{};
+    if (edit_state == nullptr) {
+        return;
+    }
+    m_adjust.operation       = operation;
+    m_adjust.view            = view;
+    m_adjust.mesh            = target.mesh;
+    m_adjust.primitive_index = target.primitive_index;
+    m_adjust.geometry        = target.geometry;
+    m_adjust.limit           = edit_state->limit.stop;
+    m_adjust.position_before = m_context.operation_stack->get_position();
+    if (operation == Adjusted_operation::bevel) {
+        m_adjust.edges                = m_bevel.edges;
+        m_adjust.bevel_options        = m_bevel.options;
+        m_adjust.bevel_options.amount = edit_state->value;
+    } else {
+        m_adjust.facets                  = m_inset.facets;
+        m_adjust.inset_options           = m_inset.options;
+        m_adjust.inset_options.thickness = edit_state->value;
+        m_adjust.inset_options.depth     = edit_state->depth;
+    }
+}
+
+auto Mesh_component_selection_tool::get_adjusted_operation() const -> const char*
+{
+    if (!m_adjust.entry.has_value() || is_modal_active()) {
+        return nullptr;
+    }
+    return (m_adjust.operation == Adjusted_operation::bevel) ? "Bevel" : (m_adjust.operation == Adjusted_operation::inset) ? "Inset" : nullptr;
+}
+
+void Mesh_component_selection_tool::update_adjust()
+{
+    if ((m_adjust.operation == Adjusted_operation::none) || is_modal_active() || (m_context.operation_stack->get_queued_count() > 0)) {
+        return;
+    }
+    Operation_stack&  stack    = *m_context.operation_stack;
+    const std::size_t position = stack.get_position();
+    if (!m_adjust.entry.has_value() && (position != m_adjust.position_before)) {
+        m_adjust.entry = position;
+    }
+    // Something else was done or undone, or the operation made no entry.
+    if ((m_adjust.entry != position) || !is_topology_edit_mode(m_mesh_component_selection.get_mode())) {
+        m_adjust = Adjust_state{};
+        return;
+    }
+    if (!m_adjust.is_changed) {
+        return;
+    }
+    m_adjust.is_changed = false;
+    stack.undo();
+    if (stack.get_position() == position) {
+        return; // declined, and the stack says why
+    }
+    const Mesh_component_target target{.mesh = m_adjust.mesh.lock(), .primitive_index = m_adjust.primitive_index, .geometry = m_adjust.geometry.lock()};
+    Scalar_topology_step step;
+    std::string          error;
+    bool                 is_made = false;
+    if (m_adjust.operation == Adjusted_operation::bevel) {
+        erhe::geometry::operation::Bevel_edges_options options = m_adjust.bevel_options;
+        options.overlap = erhe::geometry::operation::Bevel_overlap::clamp;
+        Bevel_result result;
+        is_made = perform_bevel(target, m_adjust.edges, options, step, result, error) && result.changed;
+        if (is_made) {
+            m_adjust.limit                = result.limit.limit;
+            m_adjust.bevel_options.amount = result.amount_used;
+        }
+    } else {
+        erhe::geometry::operation::Inset_faces_options options = m_adjust.inset_options;
+        options.overlap = erhe::geometry::operation::Inset_overlap::clamp;
+        Inset_result result;
+        is_made = perform_inset(target, m_adjust.facets, options, step, result, error) && result.changed;
+        if (is_made) {
+            m_adjust.limit                   = result.limit.limit;
+            m_adjust.inset_options.thickness = result.thickness_used;
+        }
+    }
+    if (!is_made) {
+        stack.redo();
+        stack.set_notice(error.empty() ? "These settings change nothing" : error);
+        m_adjust.entry = stack.get_position();
+        return;
+    }
+    m_adjust.position_before = stack.get_position();
+    m_adjust.entry.reset();
+    stack.queue_applied(
+        std::make_shared<Fork_geometry_operation>(
+            Fork_geometry_operation::Parameters{
+                .mesh            = step.mesh,
+                .primitive_index = step.primitive_index,
+                .before          = step.before,
+                .after           = step.after,
+                .description     = step.description
+            }
+        )
+    );
+}
+
+// At the upper left of the view. While the pointer drives the amount it only shows the settings and their keys; the pointer goes
+// through it.
+void Mesh_component_selection_tool::draw_gesture_settings(const Viewport_scene_view* const viewport_scene_view)
+{
+    const bool is_slide  = is_slide_active();
+    const bool is_drag   = m_bevel.active || m_inset.active || is_slide || m_loop_cut.active;
+    const bool is_adjust = !is_modal_active() && (m_adjust.operation != Adjusted_operation::none);
+    if (!is_drag && !is_adjust) {
+        return;
+    }
+    const Viewport_scene_view* const view =
+        m_bevel.active    ? m_bevel.view                              :
+        m_inset.active    ? m_inset.view                              :
+        is_slide          ? m_context.transform_tool->get_slide_view() :
+        m_loop_cut.active ? ((m_loop_cut_preview.scene_view != nullptr) ? m_loop_cut_preview.scene_view->as_viewport_scene_view() : nullptr) :
+                            m_adjust.view;
+    if ((view == nullptr) || (view != viewport_scene_view)) {
+        return;
+    }
+    const float  margin = 0.5f * ImGui::GetFontSize();
+    const ImVec2 corner = ImGui::GetWindowPos();
+    const bool   is_bevel = is_drag ? m_bevel.active : (m_adjust.operation == Adjusted_operation::bevel);
+    const bool   is_inset = is_drag ? m_inset.active : (m_adjust.operation == Adjusted_operation::inset);
+    const char* const title = is_bevel ? "Bevel###gesture_settings" : is_inset ? "Inset###gesture_settings" : is_slide ? "Slide###gesture_settings" : "Loop Cut###gesture_settings";
+    ImGui::SetNextWindowPos(ImVec2{corner.x + margin, corner.y + margin}, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+    if (is_drag) {
+        flags |= ImGuiWindowFlags_NoInputs;
+    }
+    bool is_open = true;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{margin, margin});
+    if (ImGui::Begin(title, is_drag ? nullptr : &is_open, flags)) {
+        const Option_keys keys = is_drag ? Option_keys::shown : Option_keys::hidden;
+        ImGui::PushItemWidth(8.0f * ImGui::GetFontSize());
+        if (!is_drag) {
+            const bool is_changed = is_bevel
+                ? bevel_options_imgui(m_adjust.bevel_options, m_adjust.limit, keys)
+                : inset_options_imgui(m_adjust.inset_options, m_adjust.limit, keys);
+            m_adjust.is_changed = m_adjust.is_changed || is_changed;
+        } else if (is_bevel || is_inset) {
+            const Component_edit_state* const edit_state = m_context.transform_tool->get_component_edit_state();
+            if (is_bevel) {
+                erhe::geometry::operation::Bevel_edges_options options = m_bevel.options;
+                options.amount = (edit_state != nullptr) ? edit_state->value : options.amount;
+                static_cast<void>(bevel_options_imgui(options, std::numeric_limits<float>::infinity(), keys));
+            } else {
+                erhe::geometry::operation::Inset_faces_options options = m_inset.options;
+                options.thickness = (edit_state != nullptr) ? edit_state->value : options.thickness;
+                static_cast<void>(inset_options_imgui(options, std::numeric_limits<float>::infinity(), keys));
+            }
+        } else if (is_slide) {
+            const Scalar_input input = m_context.transform_tool->get_slide_input();
+            bool even    = input.even;
+            bool flipped = input.flipped;
+            bool clamp   = input.clamp;
+            ImGui::Text("%.1f %%", 100.0f * input.factor);
+            ImGui::Checkbox("Even", &even);
+            option_key_imgui(keys, "E");
+            ImGui::Checkbox("Flipped", &flipped);
+            option_key_imgui(keys, "F");
+            ImGui::Checkbox("Clamp", &clamp);
+            option_key_imgui(keys, "C, Alt");
+        } else {
+            int   cuts       = m_loop_cut.cuts;
+            float smoothness = m_loop_cut.smoothness;
+            ImGui::DragInt("Cuts", &cuts);
+            option_key_imgui(keys, "wheel, digits");
+            ImGui::DragFloat("Smoothness", &smoothness, 0.01f, 0.0f, 0.0f, "%.2f");
+            option_key_imgui(keys, "Alt + wheel");
+        }
+        ImGui::PopItemWidth();
+        if (is_drag) {
+            ImGui::Separator();
+            ImGui::TextDisabled("Click or Enter: done    Right click or Esc: cancel");
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+    if (!is_open) {
+        m_adjust = Adjust_state{};
+    }
+}
+#pragma endregion Settings panel
 
 auto Mesh_component_selection_tool::try_ready() const -> bool
 {
@@ -6281,6 +6473,7 @@ void Mesh_component_selection_tool::gesture_update()
     // The bevel amount follows the pointer (a no-op unless the bevel mode
     // runs and the pointer changed).
     update_bevel_drag();
+    update_adjust();
     // The knife takes many clicks: a press leaves the click commands
     // inactive, so they are re-armed Ready (ranking them above the other
     // press commands of their buttons) for the length of the mode.
@@ -6725,6 +6918,7 @@ void Mesh_component_selection_tool::draw_gesture_overlay(const Viewport_scene_vi
             draw_amount_scale(*scale, get_amount_scale_state(), *viewport_scene_view);
         }
     }
+    draw_gesture_settings(viewport_scene_view);
     const ImU32 fill_color = IM_COL32(60, 130, 220, 40);
     const ImU32 line_color = IM_COL32(60, 130, 220, 220);
 

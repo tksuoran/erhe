@@ -55,10 +55,12 @@
 #include "scene/scene_root.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <exception>
 #include "scene/viewport_scene_views.hpp"
 #include "brushes/reference_frame.hpp"
 #include "tools/mesh_component_selection.hpp"
+#include "tools/gesture_options_imgui.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
 #include "tools/selection_tool.hpp"
 #include "transform/channel_locks.hpp"
@@ -1660,15 +1662,7 @@ void Operations::imgui()
                 ImGui::SetTooltip("Insets the selected faces by the thickness and depth below (I in a viewport runs it interactively)");
             }
             ImGui::PushID("inset");
-            ImGui::DragFloat("Thickness", &m_inset_options.thickness, 0.001f, 0.0f, 1000.0f, "%.4f");
-            ImGui::DragFloat("Depth",     &m_inset_options.depth,     0.001f, -1000.0f, 1000.0f, "%.4f");
-            ImGui::Checkbox ("Boundary",        &m_inset_options.boundary);
-            ImGui::Checkbox ("Even Offset",     &m_inset_options.even_offset);
-            ImGui::Checkbox ("Relative Offset", &m_inset_options.relative_offset);
-            ImGui::Checkbox ("Edge Rail",       &m_inset_options.edge_rail);
-            ImGui::Checkbox ("Outset",          &m_inset_options.outset);
-            ImGui::Checkbox ("Individual",      &m_inset_options.individual);
-            ImGui::Checkbox ("Interpolate",     &m_inset_options.interpolate);
+            static_cast<void>(inset_options_imgui(m_inset_options, std::numeric_limits<float>::infinity(), Option_keys::hidden));
             ImGui::PopID();
         }
         if (visible("Bevel")) {
@@ -1683,39 +1677,7 @@ void Operations::imgui()
                 ImGui::SetTooltip("Bevels the selected edges (point mode: the edges between selected points; face mode: the edges around the selected faces) by the amount below, with the segments and profile below (Ctrl+B in a viewport runs it interactively)");
             }
             ImGui::PushID("bevel");
-            ImGui::DragFloat("Amount", &m_bevel_options.amount, 0.001f, 0.0f, 1000.0f, "%.4f");
-            int offset_type = (m_bevel_options.offset_type == erhe::geometry::operation::Bevel_offset_type::width) ? 1 : 0;
-            if (ImGui::Combo("Offset Type", &offset_type, "Offset\0Width\0")) {
-                m_bevel_options.offset_type = (offset_type == 1)
-                    ? erhe::geometry::operation::Bevel_offset_type::width
-                    : erhe::geometry::operation::Bevel_offset_type::offset;
-            }
-            ImGui::Checkbox("Loop Slide", &m_bevel_options.loop_slide);
-            ImGui::SliderInt("Segments", &m_bevel_options.segments, 1, 32);
-            ImGui::SliderFloat("Profile", &m_bevel_options.profile, 0.0f, 1.0f, "%.2f");
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("0: straight chamfer, 0.5: quarter circle, 1: square corner (segments > 1)");
-            }
-            bool is_smooth = (m_bevel_options.shading == erhe::geometry::operation::Bevel_shading::smooth);
-            if (ImGui::Checkbox("Smooth", &is_smooth)) {
-                m_bevel_options.shading = is_smooth ? erhe::geometry::operation::Bevel_shading::smooth : erhe::geometry::operation::Bevel_shading::flat;
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("On: the bevel looks round, without hard edges, and the faces beside it stay as they are. Off: every new face is flat");
-            }
-            bool is_round = (m_bevel_options.corner == erhe::geometry::operation::Bevel_corner::round);
-            if (ImGui::Checkbox("Round Corners", &is_round)) {
-                m_bevel_options.corner = is_round ? erhe::geometry::operation::Bevel_corner::round : erhe::geometry::operation::Bevel_corner::sharp;
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("On: two bevels that meet at a corner join round. Off: they meet in a crease");
-            }
-            ImGui::BeginDisabled(!is_round);
-            ImGui::DragFloat("Spread", &m_bevel_options.spread, 0.01f, 0.05f, c_bevel_max_spread, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::EndDisabled();
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("How wide a round corner is: 1 begins it as far along the edges as the bevel is wide");
-            }
+            static_cast<void>(bevel_options_imgui(m_bevel_options, std::numeric_limits<float>::infinity(), Option_keys::hidden));
             ImGui::PopID();
         }
         if (visible("Split")) {

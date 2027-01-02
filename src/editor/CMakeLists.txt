@@ -1398,6 +1398,8 @@ erhe_target_sources_grouped(
     tools/material_paint_tool.hpp
     tools/mesh_component_selection.cpp
     tools/mesh_component_selection.hpp
+    tools/gesture_options_imgui.cpp
+    tools/gesture_options_imgui.hpp
     tools/mesh_component_selection_tool.cpp
     tools/mesh_component_selection_tool.hpp
     tools/vertex_walk.hpp

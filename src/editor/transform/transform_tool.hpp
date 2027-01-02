@@ -510,6 +510,7 @@ public:
     // Of the pointer drag of an edge slide; not active otherwise.
     [[nodiscard]] auto get_slide_scale () const -> const Amount_scale&        { return m_scalar_drag.scale; }
     [[nodiscard]] auto get_slide_factor() const -> float                      { return m_scalar_drag.factor; }
+    [[nodiscard]] auto get_slide_input () const -> Scalar_input; // the value and the options of the pointer drag
     [[nodiscard]] auto get_slide_view  () const -> const Viewport_scene_view* { return m_scalar_drag.view; }
     // Cancels the active mesh component or point set edit - the pointer
     // scalar drag, or the edit of a gizmo drag - restoring its start state

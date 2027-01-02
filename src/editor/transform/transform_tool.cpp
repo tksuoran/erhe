@@ -3973,6 +3973,11 @@ void Transform_tool::update_scalar_drag()
     m_component_transform.apply_scalar(m_context, input);
 }
 
+auto Transform_tool::get_slide_input() const -> Scalar_input
+{
+    return Scalar_input{.factor = m_scalar_drag.factor, .even = m_scalar_drag.even, .flipped = m_scalar_drag.flipped, .clamp = m_scalar_drag.last_clamp};
+}
+
 void Transform_tool::confirm_scalar_drag()
 {
     if (!m_scalar_drag.active) {

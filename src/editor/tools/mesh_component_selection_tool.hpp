@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <limits>
 #include <optional>
 #include <set>
 #include <span>
@@ -518,6 +519,7 @@ public:
 
 // The spread of round bevel corners goes up to this.
 inline constexpr float c_bevel_max_spread = 10.0f;
+inline constexpr int   c_bevel_max_segments = 32;
 
 // The options every bevel of the editor starts from: those of the library, with smooth shading.
 [[nodiscard]] auto make_bevel_options() -> erhe::geometry::operation::Bevel_edges_options;
@@ -830,6 +832,9 @@ public:
     // window's ImGui draw list. Called by Viewport_window::imgui().
     void draw_gesture_overlay(const Viewport_scene_view* viewport_scene_view);
 
+    // The operation whose settings panel can be changed after its gesture, by its undo entry; null: none.
+    [[nodiscard]] auto get_adjusted_operation() const -> const char*;
+
 private:
     // Build and submit an id-buffer scan request for the current box rectangle
     // (window coords -> viewport coords via the gesture's scene view).
@@ -1045,6 +1050,36 @@ private:
     // distance from the press position, times mesh units per pixel at the
     // boundary vertices' centroid. segments_wheel: S was pressed, the wheel
     // changes the segment count.
+    // The settings panel (doc/editor/mesh_modeling.md "Settings panel"). After a bevel or an inset of the pointer it stays, and a
+    // change in it undoes the entry and runs the operation again, for as long as that entry is the newest one.
+    enum class Adjusted_operation : unsigned int
+    {
+        none  = 0,
+        bevel = 1,
+        inset = 2
+    };
+    class Adjust_state
+    {
+    public:
+        Adjusted_operation                              operation      {Adjusted_operation::none};
+        const Viewport_scene_view*                      view           {nullptr}; // compared only
+        std::weak_ptr<erhe::scene::Mesh>                mesh           {};
+        std::size_t                                     primitive_index{0};
+        std::weak_ptr<erhe::geometry::Geometry>         geometry       {}; // before the operation
+        std::set<std::pair<GEO::index_t, GEO::index_t>> edges          {};
+        std::set<GEO::index_t>                          facets         {};
+        erhe::geometry::operation::Bevel_edges_options  bevel_options  {};
+        erhe::geometry::operation::Inset_faces_options  inset_options  {};
+        float                                           limit          {std::numeric_limits<float>::infinity()};
+        std::size_t                                     position_before{0};     // of the undo stack
+        std::optional<std::size_t>                      entry          {};      // its position with the entry; not yet recorded: none
+        bool                                            is_changed     {false};
+    };
+    void begin_adjust (Adjusted_operation operation, const Viewport_scene_view* view, const Mesh_component_target& target);
+    void update_adjust();
+    void draw_gesture_settings(const Viewport_scene_view* viewport_scene_view);
+    Adjust_state m_adjust;
+
     class Bevel_state
     {
     public:

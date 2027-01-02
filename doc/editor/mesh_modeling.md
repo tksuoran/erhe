@@ -54,6 +54,28 @@ attribute interpolated by the operation) with the selection of its remap
 (`Scalar_rebuild`) in place of the edited one. The value stops at the limit
 and tells why (`doc/editor/transform.md` "Limit of a drag").
 
+## Settings panel
+
+While a bevel, an inset, a slide or a loop cut runs, a panel at the upper left
+of its view shows every option with its value and its keys
+(`Mesh_component_selection_tool::draw_gesture_settings()`). The pointer drives
+the amount then, so the panel takes no input.
+
+After a bevel or an inset ends with a click or Enter the panel stays and can be
+changed: the amount (up to its limit) and every option. A change undoes the
+entry and runs the operation again on the same edges or faces
+(`update_adjust()`), so there is one undo entry however much is changed. The
+panel goes when another entry is made or undone, when the mode leaves Point,
+Edge and Face, with its close button, and after a cancel. It is known by the
+position of the undo stack (`Operation_stack::get_position()`); a change that
+the operation refuses puts the entry back. A slide and a loop cut are not
+changed afterwards: they follow the vertex and the edge that the pointer chose.
+
+The option rows are those of the Operations window
+(`tools/gesture_options_imgui.hpp`). MCP `get_transform_state` has
+`adjusted_operation` (`Bevel`, `Inset` or null) while the panel can be changed.
+`scripts/mesh_modeling_verify.py --only settings_panel` drives it.
+
 ## Loop cut
 
 Blender's loop cut (`doc/plans/mesh_modeling.md` section 4.5).
