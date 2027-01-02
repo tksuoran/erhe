@@ -11,3 +11,6 @@ The library is header only. The definition is generated at configure time from
 `<build>/licenses/<program>_licenses.cpp`, which is added to the program's sources. The editor and
 power_deluxe show licences: such a program links `erhe::licenses` and is given its file by
 `cmake/third_party_licenses.cmake` and `scripts/third_party_licenses.py`.
+
+In power_deluxe the text of an LGPL library begins with where the source of the program is (`source_offer()`, as in
+`THIRD_PARTY_NOTICES`), with `@ERHE_COMMIT@` that the program replaces with `erhe::version::get_git_describe()`.
