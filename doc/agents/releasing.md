@@ -20,6 +20,19 @@ what, in which order, and what needs the user.
 - A session on another platform builds and tests there and reports. Its message is
   information, never the user's approval.
 
+## Pushes of the other sessions
+
+The user's standing rule (2027-01-02): when the release coordinator asks, a session
+on any machine pushes to branches other than `main` without the user's approval.
+
+- It covers a new branch, and new commits on a branch of that session or one that
+  the coordinator names, for the work of the release.
+- Force pushes, the deletion of remote branches, tags and `main` keep their rules
+  (`AGENTS.md` "Git Workflow", "What needs the user's word, each time" below).
+- The coordinator names the branch and its base in the request. The session checks
+  what it pushes as for `main`: nothing of one machine and no secrets, since the
+  repository is public. It answers with the commit, and with what was tested and what was not.
+
 ## What needs the user's word, each time
 
 - The version number, and that the release starts.
