@@ -98,7 +98,6 @@ void Game_window::imgui()
         turn_imgui(*view);
         commands_imgui(*view);
         lists_imgui();
-        messages_imgui();
         away_players_imgui(*view);
         fuel_warning_imgui();
     }
@@ -145,7 +144,6 @@ void Game_window::game_tab_imgui()
     if (view != nullptr) {
         turn_imgui(*view);
         players_imgui(*view);
-        messages_imgui();
         away_players_imgui(*view);
     }
     if (m_game.get_host_session() != nullptr) {
@@ -166,28 +164,6 @@ void Game_window::questions_imgui()
         idle_cities_imgui(*view);
     }
     outcome_question_imgui(view);
-}
-
-void Game_window::map_notices_imgui(const Dp_rectangle& map)
-{
-    const int unread_count = m_game.get_control().get_unread_message_count();
-    constexpr ImGuiWindowFlags flags =
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNavInputs;
-    const float top    = dp(map.position.y + 8.0f);
-    const float height = std::max(dp(52.0f), ImGui::GetFrameHeight());
-
-    if ((unread_count > 0) && (get_own_view() != nullptr)) {
-        std::array<char, 32> label;
-        *fmt::format_to_n(label.data(), label.size() - 1, "{} new message{}###unread", unread_count, (unread_count == 1) ? "" : "s").out = '\0';
-        ImGui::SetNextWindowPos(ImVec2{dp(map.right() - 8.0f), top}, ImGuiCond_Always, ImVec2{1.0f, 0.0f});
-        if (ImGui::Begin("Unread Messages", nullptr, flags)) {
-            if (push_button(label.data(), ImVec2{0.0f, height})) {
-                m_game.get_messages_window().open();
-            }
-        }
-        ImGui::End();
-    }
 }
 
 void Game_window::end_turn()
@@ -546,25 +522,6 @@ void Game_window::lists_imgui()
         m_game.get_cities_window().toggle_window_visibility();
     }
     ImGui::SetItemTooltip("All cities with what they produce");
-    if (m_game.get_control().get_messaging() == Messaging::on) {
-        same_line_for(get_push_button_width("Messages"));
-    }
-}
-
-void Game_window::messages_imgui()
-{
-    if (m_game.get_control().get_messaging() == Messaging::off) {
-        return;
-    }
-    if (push_button("Messages")) {
-        m_game.get_messages_window().open();
-    }
-    ImGui::SetItemTooltip("Write to the other players, and read what they wrote");
-    const int unread_count = m_game.get_control().get_unread_message_count();
-    if (unread_count > 0) {
-        same_line_for(ImGui::CalcTextSize("10 new messages").x, scaled(column_spacing));
-        ImGui::TextColored(new_color, "%d new message%s", unread_count, (unread_count == 1) ? "" : "s");
-    }
 }
 
 void Game_window::away_players_imgui(const Player_view& view)

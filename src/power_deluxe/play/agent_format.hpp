@@ -44,8 +44,6 @@ private:
 // What a player wrote, in quotes and on one line: nothing in it can end the quotes, break the line or be invisible
 [[nodiscard]] auto quote_name(std::string_view name) -> std::string;
 
-// The same for a message of a player, in which nothing can look like the end of the quotes or like a tag either
-[[nodiscard]] auto quote_message(std::string_view text) -> std::string;
 
 // What an agent wrote, cut to max_length characters of ASCII, for an error about it
 [[nodiscard]] auto echo_text(std::string_view text, std::size_t max_length = 40) -> std::string;

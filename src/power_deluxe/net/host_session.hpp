@@ -121,7 +121,7 @@ public:
     // A new game has a new recording, so the one returned stays as it is for who still holds it.
     [[nodiscard]] auto get_live_recording() const -> std::shared_ptr<const Game_recording>;
 
-    // Called in poll() for each command, note and message that the recording of the running game gets, also while the gate is closed
+    // Called in poll() for each command and note that the recording of the running game gets, also while the gate is closed
     void set_recording_handler(std::function<void()> handler);
 
     [[nodiscard]] auto get_public_status() const -> Public_status;
@@ -144,7 +144,6 @@ public:
     void poll (int timeout_ms) override;
     void close() override;
     [[nodiscard]] auto send_command(const Game_command& command) -> uint32_t override;
-    [[nodiscard]] auto send_message(int receiver, const std::string& text) -> uint32_t override;
     [[nodiscard]] auto get_view    () const -> const Player_view* override;
 
 private:
@@ -164,10 +163,7 @@ private:
         std::vector<Known_event> new_events;                                     // not yet in the view, at most max_view_event_count
         bool                     update_pending{false};
         int                      note_count{0};
-        int                      message_count      {0}; // written in the game (rule R20)
-        int                      turn_message_count{0}; // in this turn, whoever plays it
         int                      turn_order_count  {0}; // accepted ones in this turn, of those with is_free_order()
-        int                      message_number     {0}; // of the last one that the player wrote or got
         bool                     sent_command{false};  // in its current turn, also a refused one
         int                      silent_cutoff_count{0}; // turns in a row that the host ended and in which it sent nothing
         std::deque<Result_message> waiting_results; // behind the pending update, at most max_pending_commands
@@ -195,7 +191,6 @@ private:
     void handle(Peer& peer, const Command_message& message);
     void handle(Peer& peer, const Note_message&    message);
     void handle(Peer& peer, const Alive_message&   message);
-    void handle(Peer& peer, const Send_message_message& message);
 
     void refuse            (Peer& peer, Refusal_reason reason, const std::vector<std::string>& free_names = {});
     void send              (erhe::net::Connection_id connection, std::string_view message);
@@ -215,9 +210,6 @@ private:
     void update_view       (int player);
     void send_results      (int player); // unless its update is pending
     void run_local_commands();
-    void run_local_messages();
-    void deliver_message   (int player, const Recorded_message& message);
-    void resend_messages   (int player); // the newest of the game, to one who comes back
     void run_resignations  ();
     void refuse_late_peers ();
     void keep_alive        ();
@@ -231,7 +223,6 @@ private:
     [[nodiscard]] auto find_refusal    (const Peer& peer, int version) const -> std::optional<Refusal_reason>;
     [[nodiscard]] auto find_seat       (const std::string& token) const -> std::optional<int>;
     [[nodiscard]] auto run_command     (int player, Command_issuer issuer, const Game_command& command) -> Command_result;
-    [[nodiscard]] auto take_message    (int player, const Send_message_message& message) -> Message_result; // records and delivers it
     [[nodiscard]] auto find_peer       (erhe::net::Connection_id connection) -> Peer*;
     [[nodiscard]] auto find_seat       (erhe::net::Connection_id connection) const -> std::optional<int>;
     [[nodiscard]] auto get_seat_state  (int player) const -> Seat_state;
@@ -258,7 +249,6 @@ private:
     std::vector<Seat>           m_seats;
     std::vector<Peer>           m_peers;
     std::deque<Command_message> m_local_commands; // of the host's player, executed by poll()
-    std::deque<Send_message_message> m_local_messages; // the same
     std::vector<int>            m_resigned_players; // by resign_away_player(), executed by poll()
     Program_clock::Time_point   m_next_alive;     // of get_time_of_others()
     int                                   m_clock_turn  {0};  // the turn and the player whose turn the clock counts

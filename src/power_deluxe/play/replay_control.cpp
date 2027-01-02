@@ -41,7 +41,7 @@ constexpr std::size_t live_index_step     = 256; // commands of a live game that
     }
 }
 
-// Of notes or messages, which are in the order of their positions
+// Of the notes, which are in the order of their positions
 template <typename T>
 [[nodiscard]] auto find_first_at(const std::vector<T>& texts, const std::size_t position) -> std::size_t
 {
@@ -102,7 +102,6 @@ void Replay_control::close()
     m_is_scrubbing      = false;
     m_has_stale_reports = false;
     m_note_cursor       = 0;
-    m_message_cursor    = 0;
     m_speed       = Replay_speed::commands_4;
     m_view_player = no_player;
     m_is_playing  = false;
@@ -345,7 +344,6 @@ void Replay_control::rebuild(const std::size_t position, const Step_kind kind)
     const std::size_t start = position - std::min(position, max_report_distance);
     static_cast<void>(m_replay.value().go_to(start));
     m_note_cursor    = find_first_at(m_recording->notes,    start);
-    m_message_cursor = find_first_at(m_recording->messages, start);
     add_texts_up_to(start);
     walk_to(position, kind);
 }
@@ -353,7 +351,6 @@ void Replay_control::rebuild(const std::size_t position, const Step_kind kind)
 void Replay_control::add_texts_up_to(const std::size_t position)
 {
     const std::vector<Recorded_note>&    notes    = m_recording->notes;
-    const std::vector<Recorded_message>& messages = m_recording->messages;
     const Game_state&                    state    = m_replay.value().get_state();
     const auto get_name = [this](const int player) -> const std::string& { return m_recording->header.players[static_cast<std::size_t>(player)].name; };
     const auto add      = [this, &state](std::string&& text, const std::size_t text_position) -> void {
@@ -361,24 +358,10 @@ void Replay_control::add_texts_up_to(const std::size_t position)
             Report{.turn = state.turn, .player = state.current_player, .tone = Report_tone::note, .text = std::move(text), .position = text_position}
         );
     };
-    for (;;) {
-        const bool has_note    = (m_note_cursor    < notes   .size()) && (notes   [m_note_cursor   ].position <= position);
-        const bool has_message = (m_message_cursor < messages.size()) && (messages[m_message_cursor].position <= position);
-        if (has_note && (!has_message || (notes[m_note_cursor].position <= messages[m_message_cursor].position))) {
-            const Recorded_note& note = notes[m_note_cursor++];
-            if (m_view_player == no_player) { // a player does not read the notes of the others
-                add(fmt::format("{} wrote: {}", get_name(note.player), note.text), note.position);
-            }
-        } else if (has_message) {
-            const Recorded_message& message = messages[m_message_cursor++];
-            if ((m_view_player == no_player) || is_message_of(message, m_view_player)) {
-                add(
-                    fmt::format("{} to {}: {}", get_name(message.player), (message.receiver == no_player) ? std::string{"all"} : get_name(message.receiver), message.text),
-                    message.position
-                );
-            }
-        } else {
-            return;
+    while ((m_note_cursor < notes.size()) && (notes[m_note_cursor].position <= position)) {
+        const Recorded_note& note = notes[m_note_cursor++];
+        if (m_view_player == no_player) { // a player does not read the notes of the others
+            add(fmt::format("{} wrote: {}", get_name(note.player), note.text), note.position);
         }
     }
 }

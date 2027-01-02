@@ -5,11 +5,6 @@
 
 namespace power_deluxe {
 
-auto is_message_of(const Recorded_message& message, const int player) -> bool
-{
-    return (message.player == player) || (message.receiver == player) || (message.receiver == no_player);
-}
-
 auto make_recording_header(
     const Tiles&                           tiles,
     const Map&                             map,

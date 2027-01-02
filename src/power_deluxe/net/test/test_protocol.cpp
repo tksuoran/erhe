@@ -500,15 +500,4 @@ TEST(Protocol, the_game_of_a_lobby_is_in_range)
     EXPECT_FALSE(can_start(Public_parameters{}));
 }
 
-TEST(Protocol, a_list_of_messages_is_no_longer_than_the_host_makes_it)
-{
-    const auto is_taken = [](const std::size_t count, const int turn) -> bool {
-        const std::vector<Player_message> messages(count, Player_message{.number = 1, .sender = 0, .turn = turn, .text = "a"});
-        return decode_host_message(encode(Player_messages_message{.messages = messages})).has_value();
-    };
-    EXPECT_TRUE (is_taken(max_resent_messages,     highest_turn));
-    EXPECT_FALSE(is_taken(max_resent_messages + 1, highest_turn));
-    EXPECT_FALSE(is_taken(1,                       highest_turn + 1));
-}
-
 } // namespace power_deluxe::test

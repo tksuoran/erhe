@@ -56,7 +56,6 @@ void Agent_tools::forget_game()
 {
     m_has_played = false;
     if (m_parts) {
-        m_parts->state_text.forget_messages();
     }
 }
 

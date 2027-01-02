@@ -40,7 +40,6 @@ public:
     // For the touch interface, which has its own places for them (doc/power_deluxe.md "Touch interface")
     void game_tab_imgui  (); // all but the commands of the turn
     void questions_imgui (); // the popups, in the window that also calls end_turn()
-    void map_notices_imgui(const Dp_rectangle& map); // a window over the map: unread messages
     void leave_game_imgui(const ImVec2& button_size = ImVec2{0.0f, 0.0f});
     void end_turn        (); // asks first when a city produces nothing
 
@@ -62,7 +61,6 @@ private:
     void end_round_imgui(const Player_view& view); // asks first when a city produces nothing
     [[nodiscard]] auto get_idle_city_count(const Player_view& view) const -> int;
     void lists_imgui   (); // opens the windows of the units and the cities
-    void messages_imgui(); // opens the window of the messages, with how many are not read
     void away_players_imgui(const Player_view& view); // a line for each, with Resign for the host
     void leave_imgui   ();
     void leave_text_imgui();

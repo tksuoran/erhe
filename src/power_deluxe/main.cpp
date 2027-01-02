@@ -73,7 +73,6 @@ auto main(int argc, char** argv) -> int
             ("sound",      "Sound: standard, none, silent (mixed and not played) or missing (as on a computer without a sound device); standard is none with --headless", cxxopts::value<std::string>()->default_value("standard"))
             ("touch",      "Use the touch interface; the mouse is a finger with its left button and two with its wheel, and keys work in text fields only")
             ("tablet",     "Make the window as large as the screen of a tablet, <width>x<height>@<scale>: the size in dp and the pixels for each dp, for example 1280x800@1.5", cxxopts::value<std::string>())
-            ("no-messages", "No messages between the players, as on Android")
             ("turn-dialog", "Touch interface: confirm \"Your turn\" before the recap and the reports, as on Android")
             ("player-colors", "Players have the names of their colors and nobody types one, as on Android")
             ("draw-on-demand", "Draw a frame only when something changes, as on Android")
@@ -98,9 +97,6 @@ auto main(int argc, char** argv) -> int
         }
         if ((result.count("vulkan-disable") != 0) && !erhe::utility::set_env("ERHE_VULKAN_DISABLE", result["vulkan-disable"].as<std::string>().c_str())) {
             throw std::runtime_error{"--vulkan-disable could not be set"};
-        }
-        if (result.count("no-messages") != 0) {
-            run_options.messaging = power_deluxe::Messaging::off;
         }
         if (result.count("turn-dialog") != 0) {
             run_options.turn_dialog = power_deluxe::Turn_dialog::on;

@@ -59,7 +59,7 @@ Menu_window::Menu_window(
         touch_ui.add_page(m_licenses_window);
         for (Page_window* const page : std::initializer_list<Page_window*>{
             this, &m_settings_window, &m_game.get_host_window(), &m_game.get_join_window(), &m_game.get_replays_window(),
-            &m_game.get_messages_window(), &m_game.get_units_window(), &m_game.get_cities_window()
+            &m_game.get_units_window(), &m_game.get_cities_window()
         }) {
             touch_ui.add_page(*page);
         }

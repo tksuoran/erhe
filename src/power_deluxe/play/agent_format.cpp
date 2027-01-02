@@ -236,24 +236,6 @@ auto quote_name(const std::string_view name) -> std::string
     return text;
 }
 
-auto quote_message(const std::string_view text) -> std::string
-{
-    std::string plain;
-    for (std::size_t i = 0; i < text.size();) {
-        uint32_t          character = 0;
-        const std::size_t length    = decode(text.substr(i), character);
-        if ((character == '"') || ((length != 0) && is_in(c_quote_like_characters, character))) {
-            plain += '\'';
-        } else if ((character == '<') || (character == '>')) {
-            plain += (character == '<') ? '(' : ')';
-        } else {
-            plain += text.substr(i, std::max(length, std::size_t{1}));
-        }
-        i += std::max(length, std::size_t{1});
-    }
-    return quote_name(plain);
-}
-
 auto echo_text(const std::string_view text, const std::size_t max_length) -> std::string
 {
     std::string result{'\''};

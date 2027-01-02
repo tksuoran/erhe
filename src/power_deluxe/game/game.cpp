@@ -37,7 +37,6 @@ constexpr float       observer_zoom      = 2.0f; // the land map of the host win
 constexpr const char* c_rejoin_directory = "state/power_deluxe/rejoin";
 constexpr const char* c_unit_order_path = "state/power_deluxe/unit_orders.json";
 constexpr const char* c_host_key_directory = "state/power_deluxe/host_keys";
-constexpr const char* c_read_message_path = "state/power_deluxe/read_messages.json";
 constexpr const char* c_connection_path  = "state/power_deluxe/connection.json";
 constexpr const char* c_view_path        = "state/power_deluxe/view.json";
 constexpr const char* c_recording_path   = "state/power_deluxe/recordings"; // every game of this program is written here
@@ -86,7 +85,6 @@ Game::Game(
     , m_touch_ui        {touch_ui}
     , m_view_settings_store{c_view_path, settings_repair}
     , m_host_key_store  {c_host_key_directory}
-    , m_read_message_store{c_read_message_path}
     , m_rejoin_store    {c_rejoin_directory}
     , m_unit_order_store{c_unit_order_path}
     , m_connection_store{c_connection_path, settings_repair}
@@ -99,7 +97,6 @@ Game::Game(
     , m_replay_window   {imgui_renderer, imgui_windows, m_replay_control, tile_renderer}
     , m_replays_window  {imgui_renderer, imgui_windows, *this, menu_window}
     , m_reports_window  {imgui_renderer, imgui_windows, *this, m_control, map_window}
-    , m_messages_window {imgui_renderer, imgui_windows, m_control}
     , m_units_window    {imgui_renderer, imgui_windows, m_control, tile_renderer}
     , m_cities_window   {imgui_renderer, imgui_windows, m_control, tile_renderer}
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, m_map_presenter.get_fuel_range()}
@@ -113,7 +110,6 @@ Game::Game(
     }
     m_control       .set_first_view_handler([this]() -> void { restore_orders(); });
     m_control       .set_orders_handler([this]() -> void { save_orders(); });
-    m_control       .set_read_handler  ([this](const int number) -> void { on_messages_read(number); });
     m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
     m_recap         .set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -672,8 +668,6 @@ void Game::set_session(std::unique_ptr<Session> session)
     m_client_session = nullptr;
     m_session        = std::move(session);
     m_session->set_change_handler([this]() -> void { report_change(); });
-    m_session->set_message_handler([this](const Player_message& message) -> void { on_message(message); });
-    m_read_mark = 0;
     m_saved_orders = Saved_game_orders{};
     m_next_join.reset();
     m_ticket.reset();
@@ -717,25 +711,6 @@ void Game::save_orders()
     m_new_orders.turn    = view.turn;
     m_new_orders.id      = m_unit_order_store.save(m_new_orders);
     m_saved_orders       = m_new_orders;
-}
-
-void Game::on_message(const Player_message& message)
-{
-    const Lobby_state& lobby = m_session->get_lobby();
-    if (is_game_going_on() && m_read_message_store.has(get_read_mark(lobby.player_names, m_session->get_player(), message))) {
-        m_control.mark_messages_read(message.number);
-    }
-}
-
-void Game::on_messages_read(const int number)
-{
-    for (const Player_message& message : m_session->get_messages()) {
-        if (message.number == number) {
-            const uint64_t mark = get_read_mark(m_session->get_lobby().player_names, m_session->get_player(), message);
-            m_read_message_store.replace(m_read_mark, mark);
-            m_read_mark = mark;
-        }
-    }
 }
 
 void Game::request_host(const Host_settings& settings)
@@ -1158,7 +1133,6 @@ void Game::leave()
     m_replay_window   .stop();
     m_game_window     .hide_window();
     m_reports_window  .hide_window();
-    m_messages_window .stop();
     m_units_window    .hide_window();
     m_cities_window   .hide_window();
     m_selection_window.hide_window();
@@ -1362,9 +1336,8 @@ void Game::start_recap_of_turn()
     }
 }
 
-void Game::set_turn_features(const Messaging messaging, const Turn_dialog turn_dialog)
+void Game::set_turn_dialog(const Turn_dialog turn_dialog)
 {
-    m_control.set_messaging(messaging);
     m_turn_dialog = turn_dialog;
 }
 
@@ -1422,7 +1395,6 @@ void Game::hide_windows()
     m_replay_window   .hide_window();
     m_replays_window  .hide_window();
     m_reports_window  .hide_window();
-    m_messages_window .hide_window();
     m_units_window    .hide_window();
     m_cities_window   .hide_window();
     m_selection_window.hide_window();
@@ -1491,7 +1463,6 @@ void Game::start_play()
         m_hex_info_window .show_window();
     }
     if (is_commanding()) {
-        m_messages_window.start();
     } else {
         m_replay_window.start();
     }
@@ -1595,11 +1566,6 @@ auto Game::get_host_window() -> Host_window&
 auto Game::get_join_window() -> Join_window&
 {
     return m_join_window;
-}
-
-auto Game::get_messages_window() -> Messages_window&
-{
-    return m_messages_window;
 }
 
 auto Game::get_units_window() -> Units_window&

@@ -122,9 +122,7 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
     m_map.reset();
     m_seats.clear();
     m_peers.clear();
-    m_messages.clear();
     m_local_commands.clear();
-    m_local_messages.clear();
     m_resigned_players.clear();
     m_away_players.clear();
     m_clock_player = no_player;
@@ -182,10 +180,6 @@ void Host_session::add_continued_seats()
         // The limits of a whole game go on, those of a turn start again
         for (const Recorded_note& note : game.recording.notes) {
             seat.note_count += (note.player == static_cast<int>(player)) ? 1 : 0;
-        }
-        for (const Recorded_message& message : game.recording.messages) {
-            seat.message_count  += (message.player == static_cast<int>(player)) ? 1 : 0;
-            seat.message_number += is_message_of(message, static_cast<int>(player)) ? 1 : 0;
         }
     }
     m_lobby.turn       = game.state.turn;
@@ -343,7 +337,6 @@ void Host_session::begin_game()
     m_session_state = Session_state::playing;
     for (int player = 0; player < get_player_count(); ++player) {
         send_start(player);
-        resend_messages(player);
         if (!m_away_players.empty() && !is_local(player) && !is_away(player)) {
             send(m_seats[player].connection, encode(Away_message{.away_players = m_away_players}));
         }
@@ -461,7 +454,6 @@ void Host_session::poll(const int timeout_ms)
     }
     run_resignations();
     run_local_commands();
-    run_local_messages();
     m_server.poll(timeout_ms);
     refuse_late_peers();
     keep_alive();
@@ -484,7 +476,6 @@ void Host_session::close()
     }
     m_session_state = Session_state::closed;
     m_local_commands.clear();
-    m_local_messages.clear();
     m_resigned_players.clear();
     const std::string message = encode(Refusal_message{.reason = Refusal_reason::game_ended});
     for (const Peer& peer : m_peers) {
@@ -504,17 +495,6 @@ auto Host_session::send_command(const Game_command& command) -> uint32_t
     }
     ++m_last_request;
     m_local_commands.push_back(Command_message{.request = m_last_request, .command = command});
-    return m_last_request;
-}
-
-auto Host_session::send_message(const int receiver, const std::string& text) -> uint32_t
-{
-    const bool can_send = (m_session_state == Session_state::playing) && (m_player != no_player) && (m_local_messages.size() < static_cast<std::size_t>(max_pending_commands));
-    if (!can_send || !is_valid_player_message(text)) {
-        return no_request;
-    }
-    ++m_last_request;
-    m_local_messages.push_back(Send_message_message{.request = m_last_request, .receiver = receiver, .text = text});
     return m_last_request;
 }
 
@@ -735,7 +715,6 @@ void Host_session::enter_game(const int player, const erhe::net::Connection_id c
     if (m_state.current_player == player) {
         send_turn_limit(player);
     }
-    resend_messages(player);
 }
 
 void Host_session::handle(Peer& peer, const Rejoin_message& message)
@@ -815,113 +794,6 @@ void Host_session::handle(Peer& peer, const Note_message& message)
     ++seat.note_count;
     if (seat.note_count == max_note_count) {
         log_session->warn("{} has written {} notes; the rest is dropped", seat.name, max_note_count);
-    }
-}
-
-void Host_session::handle(Peer& peer, const Send_message_message& message)
-{
-    const std::optional<int> player = find_seat(peer.connection);
-    if (!player.has_value()) {
-        refuse(peer, Refusal_reason::not_joined);
-        return;
-    }
-    if (m_session_state != Session_state::playing) {
-        refuse(peer, Refusal_reason::game_not_running);
-        return;
-    }
-    const Message_result result = take_message(player.value(), message);
-    send(peer.connection, encode(Message_result_message{.request = message.request, .result = result}));
-}
-
-auto Host_session::take_message(const int player, const Send_message_message& message) -> Message_result
-{
-    Seat& seat = m_seats[player];
-    if (!is_valid_player_message(message.text)) {
-        return Message_result::bad_text;
-    }
-    if ((message.receiver < no_player) || (message.receiver >= get_player_count()) || (message.receiver == player)) {
-        return Message_result::bad_receiver;
-    }
-    if (seat.message_count >= max_game_message_count) {
-        return Message_result::game_limit;
-    }
-    if (seat.turn_message_count >= max_turn_message_count) {
-        return Message_result::turn_limit;
-    }
-    ++seat.message_count;
-    ++seat.turn_message_count;
-    const Recorded_message recorded{.player = player, .receiver = message.receiver, .position = m_recording->commands.size(), .text = message.text};
-    m_recording->messages.push_back(recorded);
-    if (m_recording_writer) {
-        m_recording_writer->write_message(recorded);
-        check_recording_writer();
-    }
-    if (m_recording_handler) {
-        m_recording_handler();
-    }
-    for (int other = 0; other < get_player_count(); ++other) {
-        if (is_message_of(recorded, other)) {
-            deliver_message(other, recorded);
-        }
-    }
-    return Message_result::ok;
-}
-
-// One who is away gets it with resend_messages()
-void Host_session::deliver_message(const int player, const Recorded_message& message)
-{
-    Seat& seat = m_seats[player];
-    const Player_message delivered{
-        .number = ++seat.message_number, .sender = message.player, .receiver = message.receiver, .turn = m_state.turn, .text = message.text
-    };
-    if (is_local(player)) {
-        add_message(delivered);
-    } else if (seat.connection != erhe::net::Connection_id::none) {
-        send(seat.connection, encode(Player_messages_message{.messages = {delivered}}));
-    }
-}
-
-void Host_session::resend_messages(const int player)
-{
-    if (is_away(player)) {
-        return;
-    }
-    Player_messages_message message;
-    std::size_t             command = 0;
-    int                     turn    = 1;
-    int                     number  = 0;
-    for (const Recorded_message& recorded : m_recording->messages) {
-        for (; command < recorded.position; ++command) {
-            turn += m_recording->commands[command].state_hash.has_value() ? 1 : 0; // it ended a turn
-        }
-        if (is_message_of(recorded, player)) {
-            message.messages.push_back(
-                Player_message{.number = ++number, .sender = recorded.player, .receiver = recorded.receiver, .turn = std::min(turn, m_state.turn), .text = recorded.text}
-            );
-        }
-    }
-    if (message.messages.empty()) {
-        return;
-    }
-    if (message.messages.size() > max_resent_messages) {
-        message.messages.erase(message.messages.begin(), message.messages.end() - static_cast<std::ptrdiff_t>(max_resent_messages));
-    }
-    if (is_local(player)) {
-        for (const Player_message& entry : message.messages) {
-            add_message(entry);
-        }
-        return;
-    }
-    send(m_seats[player].connection, encode(message));
-}
-
-void Host_session::run_local_messages()
-{
-    const std::size_t count = m_local_messages.size();
-    for (std::size_t i = 0; i < count; ++i) {
-        const Send_message_message message = std::move(m_local_messages.front());
-        m_local_messages.pop_front();
-        report_message_result(message.request, take_message(m_player, message));
     }
 }
 
@@ -1034,7 +906,6 @@ void Host_session::on_turn_changed()
     m_turn_began = m_clock.get_limit_time();
     m_seats[state.current_player].sent_command = false;
     for (Seat& seat : m_seats) {
-        seat.turn_message_count = 0;
         seat.turn_order_count   = 0;
     }
     m_clock_turn   = state.turn;

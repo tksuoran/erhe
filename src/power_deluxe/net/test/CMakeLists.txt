@@ -15,7 +15,6 @@ add_executable(${_target}
     test_lan_search.cpp
     test_listen_address.cpp
     test_lobby.cpp
-    test_messages.cpp
     test_network_game.cpp
     test_observer.cpp
     test_program_clock.cpp

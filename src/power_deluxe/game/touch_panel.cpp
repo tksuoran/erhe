@@ -504,7 +504,6 @@ void Touch_panel::imgui()
         m_selection_window.questions_imgui();
         m_game_window     .questions_imgui();
     }
-    m_game_window     .map_notices_imgui(layout.map_notices);
     rename_imgui();
     drag_imgui();
 }

@@ -84,7 +84,6 @@ public:
     void poll (int timeout_ms) override;
     void close() override;
     [[nodiscard]] auto send_command(const Game_command& command) -> uint32_t override;
-    [[nodiscard]] auto send_message(int receiver, const std::string& text) -> uint32_t override;
     [[nodiscard]] auto get_view    () const -> const Player_view* override;
 
     // Why the session is closed
@@ -127,9 +126,6 @@ private:
     [[nodiscard]] auto handle(const Turn_limit_message& message) -> bool;
     [[nodiscard]] auto handle(const Result_message&     message) -> bool;
     [[nodiscard]] auto handle(const Refusal_message&    message) -> bool;
-    [[nodiscard]] auto handle(const Player_messages_message& message) -> bool;
-    [[nodiscard]] auto handle(const Message_result_message&  message) -> bool;
-    [[nodiscard]] auto has_next_numbers(std::span<const Player_message> messages) const -> bool;
 
     const Program_clock&  m_clock;
     erhe::net::Client     m_client;
@@ -141,7 +137,6 @@ private:
     std::string           m_token;
     Player_view           m_view;
     std::vector<uint32_t> m_pending_requests;
-    std::vector<uint32_t> m_pending_messages;
     Entry                 m_entry  {Entry::join};
     Session_end           m_end    {Session_end::none};
     std::string           m_address; // of the host

@@ -23,12 +23,10 @@ public:
     erhe::window::Window_mode window_mode{erhe::window::Window_mode::windowed};
 #if defined(ERHE_OS_ANDROID)
     erhe::window::Touch_input touch_input{erhe::window::Touch_input::fingers};
-    Messaging                 messaging  {Messaging::off};
     Turn_dialog               turn_dialog{Turn_dialog::on};
     Player_naming             player_naming{Player_naming::by_color};
 #else
     erhe::window::Touch_input touch_input{erhe::window::Touch_input::mouse};
-    Messaging                 messaging  {Messaging::on};
     Turn_dialog               turn_dialog{Turn_dialog::off};
     Player_naming             player_naming{Player_naming::chosen};
 #endif

@@ -227,7 +227,7 @@ public:
         , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), m_touch_ui, m_clock, get_run_kind(options)}
     {
         m_settings.style              = &m_imgui_windows.get_window_imgui_host()->get_imgui_context()->Style;
-        m_menu_window.get_game().set_turn_features(options.messaging, options.turn_dialog);
+        m_menu_window.get_game().set_turn_dialog(options.turn_dialog);
         m_menu_window.get_game().set_player_naming(options.player_naming);
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
         m_settings.imgui.scale_factor = get_ui_scale();

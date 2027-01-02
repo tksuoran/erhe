@@ -27,7 +27,6 @@ void Player_control::set_session(Session* const session)
     if (m_session != nullptr) {
         m_session->set_view_handler({});
         m_session->set_result_handler({});
-        m_session->set_message_result_handler({});
     }
     m_session = session;
     m_odds_calculator.reset();
@@ -51,9 +50,6 @@ void Player_control::set_session(Session* const session)
     m_can_fire        = false;
     m_waiting_count   = 0;
     m_last_answer     = Command_answer{};
-    m_message_answer  = Message_answer{};
-    m_pending_message = no_request;
-    m_read_message_number = 0;
     m_pending_request = no_request;
     m_stepping_unit   = no_unit_id;
     m_wants_to_resign = false;
@@ -63,14 +59,6 @@ void Player_control::set_session(Session* const session)
     if (m_session != nullptr) {
         m_session->set_view_handler  ([this](const Player_view& view) -> void { on_view(view); });
         m_session->set_result_handler([this](const uint32_t request, const Command_result result) -> void { on_result(request, result); });
-        m_session->set_message_result_handler(
-            [this](const uint32_t request, const Message_result result) -> void {
-                if (request == m_pending_message) {
-                    m_pending_message = no_request;
-                    m_message_answer  = Message_answer{.request = request, .result = result};
-                }
-            }
-        );
     }
 }
 
@@ -88,36 +76,6 @@ void Player_control::on_session_closed()
     if (get_view() != nullptr) {
         update_hints();
         notify(Control_change::selection);
-    }
-}
-
-auto Player_control::send_message(const int receiver, const std::string& text) -> uint32_t
-{
-    if ((m_session == nullptr) || (m_messaging == Messaging::off) || is_message_pending()) {
-        return no_request;
-    }
-    m_pending_message = m_session->send_message(receiver, text);
-    return m_pending_message;
-}
-
-void Player_control::set_messaging(const Messaging messaging)
-{
-    m_messaging = messaging;
-}
-
-auto Player_control::get_messaging() const -> Messaging
-{
-    return m_messaging;
-}
-
-void Player_control::mark_messages_read(const int number)
-{
-    if (number <= m_read_message_number) {
-        return;
-    }
-    m_read_message_number = number;
-    if (m_read_handler) {
-        m_read_handler(number);
     }
 }
 
@@ -139,42 +97,6 @@ void Player_control::set_orders_handler(std::function<void()> handler)
 void Player_control::save_orders(std::vector<Saved_order>& out_orders) const
 {
     m_orders.save(m_known.get_state(), get_view()->player, out_orders);
-}
-
-void Player_control::set_read_handler(std::function<void(int number)> handler)
-{
-    m_read_handler = std::move(handler);
-}
-
-auto Player_control::get_messages() const -> std::span<const Player_message>
-{
-    return ((m_session != nullptr) && (m_messaging == Messaging::on)) ? m_session->get_messages() : std::span<const Player_message>{};
-}
-
-auto Player_control::get_read_message_number() const -> int
-{
-    return m_read_message_number;
-}
-
-auto Player_control::get_unread_message_count() const -> int
-{
-    // The numbers grow, so only the unread ones at the end are looked at
-    const std::span<const Player_message> messages = get_messages();
-    int                                   count    = 0;
-    for (std::size_t i = messages.size(); (i > 0) && (messages[i - 1].number > m_read_message_number); --i) {
-        count += (messages[i - 1].sender != m_session->get_player()) ? 1 : 0;
-    }
-    return count;
-}
-
-auto Player_control::is_message_pending() const -> bool
-{
-    return (m_pending_message != no_request) && is_connected(); // a lost connection brings no answer
-}
-
-auto Player_control::get_message_answer() const -> const Message_answer&
-{
-    return m_message_answer;
 }
 
 auto Player_control::get_view() const -> const Player_view*

@@ -53,7 +53,7 @@ public:
     bool                            is_finished{false};    // the file has the end of the game
 };
 
-// Of a whole file or of its text. The first line is the header, then commands, notes, messages, ends of turns and the end of the game.
+// Of a whole file or of its text. The first line is the header, then commands, notes, ends of turns and the end of the game.
 // A last line without a line feed was cut and is dropped; a bad line in the middle refuses the file.
 // The definitions are those in the header; tiles, those of the program, are only for a file without any that tells the same hash.
 [[nodiscard]] auto read_recording_text(const std::shared_ptr<const Tiles>& tiles, std::string_view text) -> Recording_result;
@@ -93,6 +93,9 @@ constexpr const char* c_archive_directory = "archive";
 // <date>_<time>_<names>.jsonl; names are cut to what any file system takes
 [[nodiscard]] auto make_recording_file_name(std::int64_t started, std::span<const Recorded_player> players) -> std::string;
 
+// The lines of a file for the file of a game that goes on: those of the messages, which older files have, are left out
+void copy_without_messages(std::string_view lines, std::string& out_lines);
+
 // Writes a game to a new file as it is played, and holds the lock of the operating system that tells
 // readers that the game is not over; the lock goes with the process, also when it is killed.
 class Recording_writer
@@ -114,7 +117,6 @@ public:
     // The command is the last one of the recording; the state is the one after it. Adds the end of the turn and the end of the game.
     void write_command(const Tiles& tiles, const Game_state& state, std::size_t command_count, const Recorded_command& command);
     void write_note   (const Recorded_note& note);
-    void write_message(const Recorded_message& message);
     void write_lines  (std::string_view lines); // of the file that this game goes on from, each with its line feed
 
     [[nodiscard]] auto has_failed() const -> bool;

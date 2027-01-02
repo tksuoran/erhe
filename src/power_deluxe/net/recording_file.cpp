@@ -613,22 +613,7 @@ public:
             return std::nullopt;
         }
         if (type == "message") {
-            Recorded_message message;
-            message.player   = reader.get_integer("player",   0,         player_count - 1);
-            message.receiver = reader.get_integer("receiver", no_player, player_count - 1);
-            message.position = reader.get_u64("position");
-            message.text     = reader.get_string("text");
-            if (!reader.is_ok() || !is_valid_player_message(message.text) || (message.receiver == message.player)) {
-                return "it is no valid message";
-            }
-            if (message.position != recording.commands.size()) {
-                return "its position is not the number of commands before it";
-            }
-            if (recording.messages.size() >= static_cast<std::size_t>(max_game_message_count) * static_cast<std::size_t>(max_player_count)) {
-                return "the recording has too many messages";
-            }
-            recording.messages.push_back(std::move(message));
-            return std::nullopt;
+            return std::nullopt; // of a file of before: the players had messages, which are read over
         }
         if (type == "turn_end") {
             return check_turn_end(json, recording);
@@ -806,6 +791,22 @@ auto c_str(const Recording_status status) -> const char*
         case Recording_status::rules_version:  return "rules_version";
         case Recording_status::definitions:    return "definitions";
         default:                               return "?";
+    }
+}
+
+void copy_without_messages(const std::string_view lines, std::string& out_lines)
+{
+    out_lines.clear();
+    for (std::size_t begin = 0; begin < lines.size();) {
+        const std::size_t      newline = lines.find('\n', begin);
+        const std::size_t      end     = (newline == std::string_view::npos) ? lines.size() : newline + 1;
+        const std::string_view line    = lines.substr(begin, end - begin);
+        const Json             json    = Json::parse(line, nullptr, false);
+        const Json::const_iterator type = json.is_object() ? json.find("type") : json.end();
+        if ((type == json.end()) || (*type != "message")) {
+            out_lines.append(line);
+        }
+        begin = end;
     }
 }
 
@@ -1218,14 +1219,6 @@ void Recording_writer::write_command(const Tiles& tiles, const Game_state& state
 void Recording_writer::write_note(const Recorded_note& note)
 {
     write_line(to_line(Json{{"type", "note"}, {"player", note.player}, {"position", note.position}, {"text", note.text}}), max_recording_line_size);
-}
-
-void Recording_writer::write_message(const Recorded_message& message)
-{
-    write_line(
-        to_line(Json{{"type", "message"}, {"player", message.player}, {"receiver", message.receiver}, {"position", message.position}, {"text", message.text}}),
-        max_recording_line_size
-    );
 }
 
 auto Recording_writer::has_failed() const -> bool

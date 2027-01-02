@@ -266,10 +266,12 @@ TEST_F(Continue, a_game_that_was_stopped_goes_on_as_the_one_that_was_not)
 {
     ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(5), 2));
     ASSERT_NO_FATAL_FAILURE(play_random(700));
-    ASSERT_NE(clients[0]->send_message(0, "before"), no_request);
-    ASSERT_TRUE(poll_until([this]() -> bool { return host.get_messages().size() == 1; }));
     const std::filesystem::path old_path = stop();
-    const std::string           old_text = read_text(old_path);
+    const std::string           text     = read_text(old_path);
+    // A file of before, when the players had messages: they are read over, and the game that goes on does not copy them
+    const std::string message_line = R"({"type":"message","player":1,"receiver":0,"position":0,"text":"an old one"})" "\n";
+    const std::string old_text     = text.substr(0, text.find('\n') + 1) + message_line + get_lines_behind_header(text) + message_line;
+    std::ofstream{old_path, std::ios::binary | std::ios::trunc} << old_text;
 
     ASSERT_NO_FATAL_FAILURE(open_continued(old_path));
     EXPECT_EQ(host.get_lobby().turn, truth.turn);
@@ -283,20 +285,15 @@ TEST_F(Continue, a_game_that_was_stopped_goes_on_as_the_one_that_was_not)
     set_session(0, &host);
     ASSERT_EQ(host.start_game(), Host_result::ok);
     ASSERT_TRUE(poll_until([this]() -> bool { return has_true_view(0) && has_true_view(1) && has_true_view(2); }));
-    EXPECT_EQ(host.get_messages().size(), 1u) << "the messages are there again";
-    EXPECT_EQ(clients[1]->get_messages()[0].text, "before");
 
     // The truth was never stopped
     ASSERT_NO_FATAL_FAILURE(play_random(700));
     ASSERT_NO_FATAL_FAILURE(end_turn());
-    ASSERT_NE(clients[0]->send_message(0, "after"), no_request);
-    ASSERT_TRUE(poll_until([this]() -> bool { return host.get_messages().size() == 2; }));
-    EXPECT_EQ(host.get_messages()[1].sender, 2);
-    EXPECT_EQ(host.get_messages()[1].number, 2);
     const std::filesystem::path new_path = stop();
     EXPECT_NE(new_path, old_path);
     EXPECT_EQ(read_text(old_path), old_text) << "the old file is not touched";
-    EXPECT_TRUE(get_lines_behind_header(read_text(new_path)).starts_with(get_lines_behind_header(old_text)));
+    EXPECT_TRUE(get_lines_behind_header(read_text(new_path)).starts_with(get_lines_behind_header(text)));
+    EXPECT_EQ(read_text(new_path).find("\"message\""), std::string::npos);
     const Recording_result result = read_recording_file(get_shared_tiles(), new_path);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_EQ(result.recording->commands.size(), static_cast<std::size_t>(command_count));

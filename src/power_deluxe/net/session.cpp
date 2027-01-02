@@ -49,16 +49,6 @@ void Session::set_away_handler(Away_handler handler)
     m_away_handler = std::move(handler);
 }
 
-void Session::set_message_handler(Message_handler handler)
-{
-    m_message_handler = std::move(handler);
-}
-
-void Session::set_message_result_handler(Message_result_handler handler)
-{
-    m_message_result_handler = std::move(handler);
-}
-
 void Session::set_change_handler(std::function<void()> handler)
 {
     m_change_handler = std::move(handler);
@@ -84,11 +74,6 @@ void Session::reset_tiles()
 {
     m_tiles               = m_first_tiles;
     m_has_own_definitions = false;
-}
-
-auto Session::get_messages() const -> std::span<const Player_message>
-{
-    return m_messages;
 }
 
 auto Session::get_session_state() const -> Session_state
@@ -157,23 +142,6 @@ void Session::report_away() const
     report_change();
     if (m_away_handler) {
         m_away_handler(m_away_players);
-    }
-}
-
-void Session::add_message(const Player_message& message)
-{
-    report_change();
-    m_messages.push_back(message);
-    if (m_message_handler) {
-        m_message_handler(message);
-    }
-}
-
-void Session::report_message_result(const uint32_t request, const Message_result result) const
-{
-    report_change();
-    if (m_message_result_handler) {
-        m_message_result_handler(request, result);
     }
 }
 

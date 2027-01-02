@@ -274,9 +274,6 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     if (name == "min_new_reports") {
         return static_cast<int>(control.get_reports().get_new_count()) >= value.get<int>();
     }
-    if (name == "min_messages") {
-        return control.get_messages().size() >= value.get<std::size_t>();
-    }
     if (name == "replay") {
         return replay.is_open() == value.get<bool>();
     }

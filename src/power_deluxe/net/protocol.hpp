@@ -26,9 +26,6 @@ constexpr const char* c_style_by_seed         = "by_seed"; // in the lobby in pl
 constexpr std::size_t max_style_length        = 24;       // bytes
 constexpr std::size_t max_note_length         = 1000;     // bytes
 constexpr int         max_note_count          = 1000;     // of one player in a game; the host drops the rest
-constexpr int         max_turn_message_count  = 10;       // of one player in the turn of anyone (rule R20)
-constexpr int         max_game_message_count  = 1000;     // of one player in a game, so that a recording stays readable
-constexpr std::size_t max_resent_messages     = 200;      // the newest of the game, for a player who comes back
 constexpr std::size_t token_length            = 64;       // digits of Welcome_message::token
 constexpr int         max_turn_limit_seconds  = 24 * 60 * 60;
 constexpr int         no_turn_limit           = -1;       // Turn_limit_message::seconds_left of a seat without a limit
@@ -125,21 +122,12 @@ public:
     std::string text; // see is_valid_note()
 };
 
-// Rule R20: to another player or to all, at any time of the game. The host answers with a Message_result_message.
-class Send_message_message
-{
-public:
-    uint32_t    request {0};
-    int         receiver{no_player}; // no_player: all
-    std::string text;                // not checked by the decoder: the host tells what is wrong with it
-};
-
 // Both ways: nothing but a sign of life (Alive_timing)
 class Alive_message
 {
 };
 
-using Client_message = std::variant<Join_message, Rejoin_message, Command_message, Note_message, Send_message_message, Alive_message>;
+using Client_message = std::variant<Join_message, Rejoin_message, Command_message, Note_message, Alive_message>;
 
 // Host to client
 
@@ -204,43 +192,6 @@ public:
     Command_result result {Command_result::ok};
 };
 
-// Rule R20: one message as its sender and its receivers get it
-class Player_message
-{
-public:
-    int         number  {0};         // from 1, of the messages that this player wrote or got in the game
-    int         sender  {no_player};
-    int         receiver{no_player}; // no_player: all
-    int         turn    {0};         // when it came
-    std::string text;                // see is_valid_player_message()
-
-    auto operator==(const Player_message& other) const -> bool = default;
-};
-
-// New ones, and after a rejoin the newest of the whole game
-class Player_messages_message
-{
-public:
-    std::vector<Player_message> messages;
-};
-
-enum class Message_result : unsigned int {
-    ok = 0,
-    bad_text,
-    bad_receiver, // nobody has the place, or the sender itself
-    turn_limit,   // max_turn_message_count
-    game_limit    // max_game_message_count
-};
-
-[[nodiscard]] auto c_str(Message_result result) -> const char*;
-
-// Follows the message itself, which the sender gets too
-class Message_result_message
-{
-public:
-    uint32_t       request{0};
-    Message_result result {Message_result::ok};
-};
 
 class Refusal_message
 {
@@ -258,8 +209,6 @@ using Host_message = std::variant<
     Away_message,
     Turn_limit_message,
     Result_message,
-    Player_messages_message,
-    Message_result_message,
     Refusal_message,
     Alive_message
 >;
@@ -270,9 +219,6 @@ using Host_message = std::variant<
 [[nodiscard]] auto encode(const Command_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Note_message&       message) -> std::string;
 [[nodiscard]] auto encode(const Alive_message&      message) -> std::string;
-[[nodiscard]] auto encode(const Send_message_message&    message) -> std::string;
-[[nodiscard]] auto encode(const Player_messages_message& message) -> std::string;
-[[nodiscard]] auto encode(const Message_result_message&  message) -> std::string;
 [[nodiscard]] auto encode(const Definitions_message& message) -> std::string;
 [[nodiscard]] auto encode(const Welcome_message&    message) -> std::string;
 [[nodiscard]] auto encode(const Lobby_message&      message) -> std::string;

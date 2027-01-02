@@ -16,6 +16,5 @@ namespace power_deluxe {
 [[nodiscard]] auto count_characters(std::string_view text) -> std::size_t; // of UTF-8
 
 // Rule R20: 1 to max_message_characters characters of UTF-8, no control characters, and not only spaces
-[[nodiscard]] auto is_valid_player_message(std::string_view text) -> bool;
 
 } // namespace power_deluxe

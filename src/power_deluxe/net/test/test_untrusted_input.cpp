@@ -501,38 +501,6 @@ TEST_F(Host_values, parameters_out_of_range_are_refused)
     EXPECT_TRUE(is_closed());
 }
 
-TEST_F(Host_values, a_client_keeps_no_more_messages_than_a_game_can_have)
-{
-    ASSERT_NO_FATAL_FAILURE(connect(fair_parameters, 0));
-    constexpr int batch_size    = static_cast<int>(max_resent_messages);
-    constexpr int message_limit = 2 * max_game_message_count; // of two players
-    for (int first = 1; first <= (message_limit + 1); first += batch_size) {
-        std::vector<Player_message> batch;
-        for (int i = 0; i < batch_size; ++i) {
-            batch.push_back(Player_message{.number = first + i, .sender = 0, .receiver = 1, .turn = 1, .text = std::string(200, 'x')});
-        }
-        const std::size_t count = static_cast<std::size_t>(first + batch_size - 1);
-        ASSERT_EQ(server.send(connection, encode(Player_messages_message{.messages = batch})), erhe::net::Send_result::queued);
-        ASSERT_TRUE(poll_until([this, count]() -> bool { return is_closed() || (client.get_messages().size() >= count); }));
-        EXPECT_EQ(is_closed(), first > message_limit) << first;
-    }
-    EXPECT_EQ(client.get_messages().size(), static_cast<std::size_t>(message_limit));
-    EXPECT_EQ(client.get_end(), Session_end::bad_host);
-}
-
-TEST_F(Host_values, the_numbers_of_messages_rise)
-{
-    const auto make_message = [](const int number) -> Player_message { return Player_message{.number = number, .sender = 0, .receiver = 1, .turn = 1, .text = "x"}; };
-    ASSERT_NO_FATAL_FAILURE(connect(fair_parameters, 0));
-    ASSERT_EQ(server.send(connection, encode(Player_messages_message{.messages = {make_message(5), make_message(7)}})), erhe::net::Send_result::queued);
-    ASSERT_TRUE(poll_until([this]() -> bool { return is_closed() || (client.get_messages().size() == 2); }));
-    ASSERT_FALSE(is_closed());
-    ASSERT_EQ(server.send(connection, encode(Player_messages_message{.messages = {make_message(8), make_message(8)}})), erhe::net::Send_result::queued);
-    ASSERT_TRUE(poll_until([this]() -> bool { return is_closed() || (client.get_messages().size() > 2); }));
-    EXPECT_TRUE(is_closed());
-    EXPECT_EQ(client.get_messages().size(), 2u);
-}
-
 TEST_F(Host_values, a_view_has_no_more_enemy_units_than_a_game_can_have)
 {
     ASSERT_NO_FATAL_FAILURE(connect(fair_parameters, 0));

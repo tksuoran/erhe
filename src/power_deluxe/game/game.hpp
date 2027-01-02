@@ -7,7 +7,6 @@
 #include "game/join_window.hpp"
 #include "game/map_presenter.hpp"
 #include "game/cities_window.hpp"
-#include "game/messages_window.hpp"
 #include "game/replay_window.hpp"
 #include "game/replays_window.hpp"
 #include "game/reports_window.hpp"
@@ -26,7 +25,6 @@
 #include "lan_search.hpp"
 #include "player_control.hpp"
 #include "host_key_store.hpp"
-#include "read_message_store.hpp"
 #include "rejoin_store.hpp"
 #include "unit_order_store.hpp"
 #include "resume_rejoin.hpp"
@@ -215,12 +213,11 @@ public:
     [[nodiscard]] auto get_host_window   () -> Host_window&;
     [[nodiscard]] auto get_join_window   () -> Join_window&;
     [[nodiscard]] auto get_replays_window() -> Replays_window&;
-    [[nodiscard]] auto get_messages_window() -> Messages_window&;
     [[nodiscard]] auto get_units_window   () -> Units_window&;
     [[nodiscard]] auto get_cities_window  () -> Cities_window&;
     [[nodiscard]] auto get_map_presenter () -> Map_presenter&;
 
-    void set_turn_features(Messaging messaging, Turn_dialog turn_dialog);
+    void set_turn_dialog(Turn_dialog turn_dialog);
     [[nodiscard]] auto is_turn_to_confirm() const -> bool;
     void confirm_turn();
     void start_recap_of_turn();
@@ -352,8 +349,6 @@ private:
     void update_lan_search(); // while Join Game is shown without a session
     [[nodiscard]] auto has_others_to_host() const -> bool; // a lobby is open, or a player other than the own bots has a seat
     void rejoin_after_resume();
-    void on_message         (const Player_message& message); // one that was read before the player came back is not new
-    void on_messages_read   (int number);
     void restore_orders     (); // in the first view of a game that goes on
     void save_orders        (); // when they have changed
     [[nodiscard]] auto is_game_going_on() const -> bool; // the session came to it after its start
@@ -421,8 +416,6 @@ private:
     bool                      m_has_restarted_for_bot{false}; // until the bots play again
     Turn_dialog               m_turn_dialog{Turn_dialog::off};
     bool                      m_is_turn_to_confirm{false};
-    Read_message_store        m_read_message_store;
-    uint64_t                  m_read_mark    {0}; // of the session, in the store
     Rejoin_store              m_rejoin_store;
     Unit_order_store          m_unit_order_store;
     Saved_game_orders         m_saved_orders; // of the session, as in the store
@@ -448,7 +441,6 @@ private:
     Replay_window             m_replay_window;
     Replays_window            m_replays_window;
     Reports_window            m_reports_window;
-    Messages_window           m_messages_window;
     Units_window              m_units_window;
     Cities_window             m_cities_window;
     Selection_window          m_selection_window;

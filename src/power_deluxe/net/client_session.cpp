@@ -100,8 +100,6 @@ auto Client_session::open(const std::string& address, const int port, const Entr
     m_is_unanswered     = false;
     m_session_state = Session_state::connecting;
     m_pending_requests.clear();
-    m_pending_messages.clear();
-    m_messages.clear();
     m_away_players.clear();
     m_last_heard.reset();
     const bool is_connecting = key.has_value() ? m_client.connect(address.c_str(), port, key.value()) : m_client.connect(address.c_str(), port);
@@ -161,21 +159,6 @@ auto Client_session::send_note(const std::string& text) -> bool
         (m_session_state == Session_state::playing) &&
         is_valid_note(text) &&
         (m_client.send(encode(Note_message{.text = text})) == erhe::net::Send_result::queued);
-}
-
-auto Client_session::send_message(const int receiver, const std::string& text) -> uint32_t
-{
-    const bool can_send = (m_session_state == Session_state::playing) && (m_pending_messages.size() < static_cast<std::size_t>(max_pending_commands));
-    if (!can_send || !is_valid_player_message(text)) {
-        return no_request;
-    }
-    const uint32_t request = m_last_request + 1;
-    if (m_client.send(encode(Send_message_message{.request = request, .receiver = receiver, .text = text})) != erhe::net::Send_result::queued) {
-        return no_request;
-    }
-    m_last_request = request;
-    m_pending_messages.push_back(request);
-    return request;
 }
 
 auto Client_session::get_view() const -> const Player_view*
@@ -305,7 +288,6 @@ void Client_session::end(const Session_end end)
         m_network_state = erhe::net::get_network_state(m_address);
     }
     m_pending_requests.clear();
-    m_pending_messages.clear();
     m_client.disconnect();
     log_session->info("{}", get_end_text());
     report_change();
@@ -453,51 +435,6 @@ auto Client_session::handle(const Result_message& message) -> bool
     }
     m_pending_requests.erase(i);
     report_result(message.request, message.result);
-    return true;
-}
-
-// Rising, so that m_messages never has more than all players can send in a game
-auto Client_session::has_next_numbers(const std::span<const Player_message> messages) const -> bool
-{
-    const int highest_number = max_game_message_count * static_cast<int>(m_view.players.size());
-    int       last_number    = m_messages.empty() ? 0 : m_messages.back().number;
-    for (const Player_message& entry : messages) {
-        if ((entry.number <= last_number) || (entry.number > highest_number)) {
-            return false;
-        }
-        last_number = entry.number;
-    }
-    return true;
-}
-
-auto Client_session::handle(const Player_messages_message& message) -> bool
-{
-    const int  player_count = static_cast<int>(m_view.players.size());
-    const bool are_valid    = std::all_of(
-        message.messages.begin(),
-        message.messages.end(),
-        [this, player_count](const Player_message& entry) -> bool {
-            const bool is_mine = (entry.sender == m_player) || (entry.receiver == m_player) || (entry.receiver == no_player);
-            return (entry.sender < player_count) && (entry.receiver < player_count) && is_mine;
-        }
-    );
-    if ((m_session_state != Session_state::playing) || !are_valid || !has_next_numbers(message.messages)) {
-        return false;
-    }
-    for (const Player_message& entry : message.messages) {
-        add_message(entry);
-    }
-    return true;
-}
-
-auto Client_session::handle(const Message_result_message& message) -> bool
-{
-    const std::vector<uint32_t>::const_iterator i = std::find(m_pending_messages.begin(), m_pending_messages.end(), message.request);
-    if (i == m_pending_messages.end()) {
-        return false;
-    }
-    m_pending_messages.erase(i);
-    report_message_result(message.request, message.result);
     return true;
 }
 

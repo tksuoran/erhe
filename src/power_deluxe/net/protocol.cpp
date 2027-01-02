@@ -286,21 +286,6 @@ template <typename T>
     return items;
 }
 
-[[nodiscard]] auto read_player_message(Json_reader& reader) -> Player_message
-{
-    Player_message message{
-        .number   = reader.get_integer("number",   1),
-        .sender   = reader.get_integer("sender",   0, max_player_count - 1),
-        .receiver = reader.get_integer("receiver", no_player, max_player_count - 1),
-        .turn     = reader.get_integer("turn",     0, highest_turn),
-        .text     = reader.get_string("text")
-    };
-    if (!is_valid_player_message(message.text)) {
-        reader.fail();
-    }
-    return message;
-}
-
 [[nodiscard]] auto read_view_update(Json_reader& reader) -> View_update
 {
     View_update update;
@@ -364,18 +349,6 @@ auto c_str(const Refusal_reason reason) -> const char*
     }
 }
 
-auto c_str(const Message_result result) -> const char*
-{
-    switch (result) {
-        case Message_result::ok:           return "OK";
-        case Message_result::bad_text:     return "A message has 1 to 200 characters and no line breaks";
-        case Message_result::bad_receiver: return "There is no such other player";
-        case Message_result::turn_limit:   return "You have sent 10 messages in this turn; wait for the next one";
-        case Message_result::game_limit:   return "You have sent 1000 messages in this game, which is the most";
-        default:                           return "?";
-    }
-}
-
 auto encode(const Join_message& message) -> std::string
 {
     return to_text(
@@ -399,25 +372,6 @@ auto encode(const Rejoin_message& message) -> std::string
 auto encode(const Note_message& message) -> std::string
 {
     return to_text(Json{{"type", "note"}, {"text", message.text}});
-}
-
-auto encode(const Send_message_message& message) -> std::string
-{
-    return to_text(Json{{"type", "send_message"}, {"request", message.request}, {"receiver", message.receiver}, {"text", message.text}});
-}
-
-auto encode(const Player_messages_message& message) -> std::string
-{
-    Json messages = Json::array();
-    for (const Player_message& entry : message.messages) {
-        messages.push_back(Json{{"number", entry.number}, {"sender", entry.sender}, {"receiver", entry.receiver}, {"turn", entry.turn}, {"text", entry.text}});
-    }
-    return to_text(Json{{"type", "messages"}, {"messages", std::move(messages)}});
-}
-
-auto encode(const Message_result_message& message) -> std::string
-{
-    return to_text(Json{{"type", "message_result"}, {"request", message.request}, {"result", static_cast<unsigned int>(message.result)}});
 }
 
 auto encode(const Alive_message&) -> std::string
@@ -574,10 +528,6 @@ auto decode_client_message(const std::string_view text) -> std::optional<Client_
         const bool   is_ok = reader.is_ok() && is_valid_note(message.text);
         return is_ok ? std::optional<Client_message>{std::move(message)} : std::nullopt;
     }
-    if (type == "send_message") {
-        Send_message_message message{.request = reader.get_u32("request"), .receiver = reader.get_integer("receiver"), .text = reader.get_string("text")};
-        return reader.is_ok() ? std::optional<Client_message>{std::move(message)} : std::nullopt;
-    }
     if (type == "alive") {
         return Alive_message{};
     }
@@ -664,13 +614,6 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         message = Result_message{
             .request = reader.get_u32("request"),
             .result  = static_cast<Command_result>(reader.get_integer("result", 0, static_cast<int>(Command_result::bad_pause_length)))
-        };
-    } else if (type == "messages") {
-        message = Player_messages_message{.messages = read_list(reader, "messages", read_player_message, max_resent_messages)};
-    } else if (type == "message_result") {
-        message = Message_result_message{
-            .request = reader.get_u32("request"),
-            .result  = static_cast<Message_result>(reader.get_integer("result", 0, static_cast<int>(Message_result::game_limit)))
         };
     } else if (type == "refusal") {
         const std::string name = reader.get_string("reason");

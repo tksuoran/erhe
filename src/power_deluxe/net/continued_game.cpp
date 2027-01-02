@@ -43,7 +43,7 @@ auto load_continued_game(const std::shared_ptr<const Tiles>& tiles, const std::f
     // A host with a seat is a human at the first place
     game->host_role = (players.front().kind == Seat_kind::human) ? game->recording.header.host_role : Host_role::observer;
     const std::size_t begin = text.find('\n') + 1;
-    game->lines = text.substr(begin, (text.rfind('\n') + 1) - begin);
+    copy_without_messages(std::string_view{text}.substr(begin, (text.rfind('\n') + 1) - begin), game->lines);
     return game;
 }
 
