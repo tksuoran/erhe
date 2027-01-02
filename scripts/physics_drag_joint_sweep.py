@@ -17,16 +17,21 @@ Each case drags one ball through one tool with release=false, holds the drag
   - physics_drag (the Physics tool's right-drag path), grabbed off center at
     ball center + (0.047, 0.017, 0.054): the same seven translations and the
     reported drag of Ball 5 to world (0.87, 0.36, -0.22) over 60 frames.
-The seconds are simulated time, 60 frames each. A sampler thread reads get_scene_nodes continuously from the drag start to the
-end of the after-release window, composes the world positions of every
-"Ball N Hinge" (under the ball) and "Ball N Pivot" (under the frame) from the
-parent-local transforms, and records the worst hinge-to-pivot distance of any
-ball; the table also shows how far the dragged ball got from its start
+The script steps the simulation itself (manual clock): each editor frame runs one fixed step of 1/240 s and is read, so
+no step goes unread and a run gives the same numbers on every machine. The goal of a drag moves once in
+STEPS_PER_GOAL steps, as in a frame at 60 frames a second. Every reading composes the world positions of every
+"Ball N Hinge" (under the ball) and "Ball N Pivot" (under the frame) from the parent-local transforms and takes the
+worst hinge-to-pivot distance of any ball; the table also shows how far the dragged ball got from its start
 during the hold (a drag that did not move the ball proves nothing; a ball
-pulled straight down or up along its thread legitimately stays put). A case
-fails when that distance exceeds --threshold-mm during the drag
-and hold, or after the release. Exit code 0 = every case passed, 1 = a case
-exceeded the threshold, 2 = the sweep could not run.
+pulled straight down or up along its thread legitimately stays put).
+
+A case fails when the distance exceeds --threshold-mm in any step that is not of a hit between balls. The cradle swings
+during every case (its left ball starts lifted), and a hit opens a hinge for a few steps: the solver shares its impulse
+between contact and hinges, and Jolt leaves the hinge of a sleeping ball out of the step in which a hit wakes it. The
+ball then moves without its hinge for one step, so a hit may open a hinge by the threshold and the way that
+its change of speed makes in one step, for HIT_STEPS steps. A ball that changes its speed by more than HIT_SPEED in
+one step was hit: gravity and the bounded pull of a drag reach less than half of it. Exit code 0 = every case passed,
+1 = a case failed, 2 = the sweep could not run.
 
 The physics backend is not reported over MCP, so pass --box3d for a Box3D
 editor (the flag picks the cradle's ball gap, see creation 21); --jolt is the
@@ -41,20 +46,21 @@ import math
 import os
 import subprocess
 import sys
-import threading
-import time
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "creations"))
 import editor_build  # noqa: E402
-from erhe_mcp import McpClient  # noqa: E402
 from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 from common import Creation  # noqa: E402
 
 CRADLE_SCRIPT = os.path.join(REPO_ROOT, "scripts", "creations", "creation_21_newtons_cradle.py")
 BALL_COUNT = 5
 GRAB_OFFSET = (0.047, 0.017, 0.054)
+STEP_SECONDS = 1.0 / 240.0
+STEPS_PER_GOAL = 4
+HIT_SPEED = 0.5  # m/s in one step
+HIT_STEPS = 8
 
 TRANSLATIONS = [
     ("far +X 2 m slow",      "Ball 3", {"translation": [2.0, 0.0, 0.0],  "frames": 60}),
@@ -128,9 +134,9 @@ def world_positions(nodes, names):
 
 
 def measure(nodes, ball):
-    """(worst hinge-to-pivot distance, the ball it belongs to) and the world
-    position of the dragged ball."""
-    names = [ball]
+    """(worst hinge-to-pivot distance, the ball it belongs to), the world
+    position of the dragged ball and those of all balls."""
+    names = [f"Ball {index}" for index in range(1, BALL_COUNT + 1)]
     for index in range(1, BALL_COUNT + 1):
         names += [f"Ball {index} Hinge", f"Ball {index} Pivot"]
     positions = world_positions(nodes, names)
@@ -139,53 +145,63 @@ def measure(nodes, ball):
         distance = math.dist(positions[f"Ball {index} Hinge"], positions[f"Ball {index} Pivot"])
         if distance > worst[0]:
             worst = (distance, f"Ball {index}")
-    return worst, positions[ball]
+    return worst, positions[ball], [positions[f"Ball {index}"] for index in range(1, BALL_COUNT + 1)]
 
 
-# ------------------------------------------------------------------- sampling
+# -------------------------------------------------------------------- stepping
 
-class Sampler:
-    """Reads get_scene_nodes in a loop on its own MCP connection and keeps the
-    worst hinge separation per phase ('hold' until the release call returns,
-    then 'after'), and how far the dragged ball got from where it started."""
+class Phase:
+    """The readings of one phase: the worst separation apart from hits, and the worst after a hit."""
 
-    def __init__(self, port, scene, ball, ball_start):
-        self.client = McpClient(port)
-        self.scene = scene
-        self.ball = ball
-        self.ball_start = ball_start
-        self.moved = 0.0
-        self.phase = "hold"
-        self.worst = {"hold": (0.0, ""), "after": (0.0, "")}
-        self.samples = {"hold": 0, "after": 0}
-        self.errors = 0
-        self.first_error = ""
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
+    def __init__(self):
+        self.free = (0.0, "")
+        self.hit = (0.0, "")
+        self.failed_steps = 0
 
-    def start(self):
-        self._thread.start()
+    def add(self, sample, threshold, hit_opening):
+        """hit_opening: how far a hit of the last steps can have opened a hinge, 0 without one."""
+        if hit_opening > 0.0:
+            self.hit = max(self.hit, sample)
+        else:
+            self.free = max(self.free, sample)
+        if sample[0] > threshold + hit_opening:
+            self.failed_steps += 1
 
-    def stop(self):
-        self._stop.set()
-        self._thread.join()
 
-    def _run(self):
-        while not self._stop.is_set():
-            phase = self.phase
-            try:
-                nodes = self.client.call("get_scene_nodes", {"scene_name": self.scene}).get("nodes", [])
-                sample, ball_position = measure(nodes, self.ball)
-            except Exception as error:  # noqa: BLE001 - a busy server skips one sample
-                self.errors += 1
-                if not self.first_error:
-                    self.first_error = str(error)
-                continue
-            self.samples[phase] += 1
-            if sample[0] > self.worst[phase][0]:
-                self.worst[phase] = sample
-            if phase == "hold":
-                self.moved = max(self.moved, math.dist(ball_position, self.ball_start))
+class Hits:
+    """Finds hits in the positions of the balls, one reading per step."""
+
+    def __init__(self, positions):
+        self.positions = positions
+        self.velocities = [[0.0, 0.0, 0.0] for _ in positions]
+        self.recent = []  # (steps left, opening)
+
+    def add(self, positions):
+        velocities = [[(now - before) / STEP_SECONDS for now, before in zip(a, b)] for a, b in zip(positions, self.positions)]
+        change = max(math.dist(now, before) for now, before in zip(velocities, self.velocities))
+        self.positions, self.velocities = positions, velocities
+        self.recent = [(left - 1, opening) for left, opening in self.recent if left > 1]
+        if change > HIT_SPEED:
+            self.recent.append((HIT_STEPS, change * STEP_SECONDS))
+        return max((opening for _, opening in self.recent), default=0.0)
+
+
+def step(c, ball, calls=()):
+    """Runs the calls and one fixed step, and measures the scene in the same frame."""
+    results = c.batch([*calls,
+                       {"tool": "advance_time", "arguments": {"seconds": STEP_SECONDS}},
+                       {"tool": "get_scene_nodes", "arguments": {"scene_name": c.scene}}])
+    return measure(results[-1]["result"]["nodes"], ball)
+
+
+def goal_arguments(tool, drag, grab_point, fraction):
+    """The drag's goal at a fraction of its way, as the tool takes it."""
+    if tool == "physics_drag":
+        end = drag.get("target") or [grab_point[i] + drag["translation"][i] for i in range(3)]
+        return {"target": [grab_point[i] + (end[i] - grab_point[i]) * fraction for i in range(3)]}
+    if "translation" in drag:
+        return {"translation": [value * fraction for value in drag["translation"]]}
+    return {"rotation_axis": drag["rotation_axis"], "rotation_angle_deg": drag["rotation_angle_deg"] * fraction}
 
 
 # ---------------------------------------------------------------------- cases
@@ -199,49 +215,45 @@ def build_cradle(port, backend):
 
 
 def run_case(c, args, tool, label, ball, drag):
+    c.call("advance_time", {"mode": "manual"})  # before the cradle plays, so that it has made no step
     build_cradle(args.port, args.backend)
     c.attach_scene()
     c.settle()
     nodes = c.nodes()
-    baseline, ball_start = measure(nodes, ball)
+    baseline, ball_start, positions = measure(nodes, ball)
     ball_node = next((node for node in nodes if node["name"] == ball and node["type"] == "Mesh"), None)
     if ball_node is None:
         raise RuntimeError(f"'{ball}' mesh not found")
 
-    request = dict(drag)
-    request["release"] = False
+    request = {"frames": 1, "release": False}
+    grab_point = None
     if tool == "drag_selection":
         c.select([ball_node["id"]])
     else:
         center = world_positions(nodes, [ball])[ball]
-        request["scene_name"] = c.scene
-        request["node_name"] = ball
-        request["grab_point"] = [center[i] + GRAB_OFFSET[i] for i in range(3)]
+        grab_point = [center[i] + GRAB_OFFSET[i] for i in range(3)]
+        request.update({"scene_name": c.scene, "node_name": ball, "grab_point": grab_point})
 
-    sampler = Sampler(args.port, c.scene, ball, ball_start)
-    sampler.start()
-    started = time.perf_counter()
-    try:
-        c.mutate(tool, request)
-        c.wait_seconds(args.hold_s)
-        c.mutate(tool, {"action": "release"})
-        hold_seconds = time.perf_counter() - started
-        sampler.phase = "after"
-        if tool == "drag_selection":
-            c.clear_selection()
-        c.wait_seconds(args.after_s)
-        after_seconds = time.perf_counter() - started - hold_seconds
-    finally:
-        sampler.stop()
-    return {
-        "tool": tool, "label": label, "ball": ball,
-        "baseline": baseline, "moved": sampler.moved,
-        "hold": sampler.worst["hold"], "after": sampler.worst["after"],
-        "hold_rate": sampler.samples["hold"] / max(hold_seconds, 1e-6),
-        "after_rate": sampler.samples["after"] / max(after_seconds, 1e-6),
-        "samples": sampler.samples["hold"] + sampler.samples["after"],
-        "errors": sampler.errors, "first_error": sampler.first_error,
-    }
+    threshold = args.threshold_mm / 1000.0
+    hold, after, hits = Phase(), Phase(), Hits(positions)
+    moved = 0.0
+    goal_count = drag["frames"]
+    for index in range(goal_count * STEPS_PER_GOAL + round(args.hold_s / STEP_SECONDS)):
+        calls = []
+        goal = index // STEPS_PER_GOAL
+        if (index % STEPS_PER_GOAL == 0) and (goal < goal_count):
+            arguments = goal_arguments(tool, drag, grab_point, (goal + 1) / goal_count)
+            calls = [{"tool": tool, "arguments": {**arguments, **(request if goal == 0 else {"action": "move"})}}]
+        sample, ball_position, positions = step(c, ball, calls)
+        hold.add(sample, threshold, hits.add(positions))
+        moved = max(moved, math.dist(ball_position, ball_start))
+    c.mutate(tool, {"action": "release"})
+    if tool == "drag_selection":
+        c.clear_selection()
+    for _ in range(round(args.after_s / STEP_SECONDS)):
+        sample, _, positions = step(c, ball)
+        after.add(sample, threshold, hits.add(positions))
+    return {"tool": tool, "label": label, "ball": ball, "baseline": baseline, "moved": moved, "hold": hold, "after": after}
 
 
 def check_backend(backend):
@@ -301,25 +313,22 @@ def sweep(args):
             print(f"{tool} '{label}': sweep failed: {error}", flush=True)
             return 2
         rows.append(row)
-        print(f"{tool:14s} {label:22s} hold {1000.0 * row['hold'][0]:7.3f} mm ({row['hold'][1] or '-'})"
-              f"  after {1000.0 * row['after'][0]:7.3f} mm ({row['after'][1] or '-'})"
-              f"  ball moved {row['moved']:.3f} m  {row['samples']} samples", flush=True)
+        print(f"{tool:14s} {label:22s} {'pass' if row['hold'].failed_steps + row['after'].failed_steps == 0 else 'FAIL'}", flush=True)
+    c.call("advance_time", {"mode": "wall_clock"})
 
-    threshold = args.threshold_mm / 1000.0
     print()
-    print(f"backend {args.backend}, threshold {args.threshold_mm:.3f} mm, hold {args.hold_s} s, after release {args.after_s} s")
-    print(f"{'tool':14s} {'case':22s} {'moved m':>7s} {'start mm':>8s} {'hold mm':>8s} {'ball':6s} {'after mm':>8s} {'ball':6s} {'Hz hold/after':>13s}  result")
+    print(f"backend {args.backend}, threshold {args.threshold_mm:.3f} mm, hold {args.hold_s} s, after release {args.after_s} s; mm: worst step without / after a hit")
+    print(f"{'tool':14s} {'case':22s} {'moved m':>7s} {'start mm':>8s} {'hold':>17s}  {'after release':>17s}  {'failed steps':>12s}  result")
     failed = 0
     for row in rows:
-        passed = (row["hold"][0] <= threshold) and (row["after"][0] <= threshold)
-        failed += 0 if passed else 1
+        hold, after = row["hold"], row["after"]
+        failed_steps = hold.failed_steps + after.failed_steps
+        failed += 1 if failed_steps > 0 else 0
         print(f"{row['tool']:14s} {row['label']:22s} {row['moved']:7.3f} {1000.0 * row['baseline'][0]:8.3f}"
-              f" {1000.0 * row['hold'][0]:8.3f} {row['hold'][1] or '-':6s}"
-              f" {1000.0 * row['after'][0]:8.3f} {row['after'][1] or '-':6s}"
-              f" {row['hold_rate']:6.1f}/{row['after_rate']:<6.1f}  {'pass' if passed else 'FAIL'}"
-              + (f"  ({row['errors']} sample errors: {row['first_error'][:80]})" if row["errors"] else ""))
+              f"   {1000.0 * hold.free[0]:6.3f} / {1000.0 * hold.hit[0]:6.3f}    {1000.0 * after.free[0]:6.3f} / {1000.0 * after.hit[0]:6.3f}"
+              f"  {failed_steps:12d}  {'pass' if failed_steps == 0 else 'FAIL'}")
     print()
-    print(f"{len(rows) - failed} of {len(rows)} cases within {args.threshold_mm:.3f} mm")
+    print(f"{len(rows) - failed} of {len(rows)} cases passed")
     return 1 if failed else 0
 
 
