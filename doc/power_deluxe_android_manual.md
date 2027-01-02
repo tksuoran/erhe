@@ -31,6 +31,7 @@ Power Deluxe starts with the menu:
 - **Settings** changes the size of the text, the marks on the map, the sound, and the vibration.
 - **How to Play** is a short summary of the controls.
 - **Manual** opens this manual.
+- **Open Source Licenses** lists the software and files of others that the game contains, with their licenses.
 
 The arrow at the top left of a page, **Back**, returns to the page before, and so does the back button or gesture of
 Android. During a game, the button with three lines at the top left of the map opens the menu. The game goes on when you

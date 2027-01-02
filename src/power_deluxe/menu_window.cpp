@@ -49,12 +49,14 @@ Menu_window::Menu_window(
     , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer, map_window}
     , m_manual             {run_kind}
     , m_help_window        {commands, imgui_renderer, imgui_windows, m_manual, m_tile_renderer}
+    , m_licenses_window    {imgui_renderer, imgui_windows}
 {
     m_map_window.set_grid(m_game.get_view_settings().grid);
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     if (get_ui_mode() == Ui_mode::touch) {
         m_how_to_play_window = std::make_unique<How_to_play_window>(imgui_renderer, imgui_windows, tile_renderer, tiles);
         touch_ui.add_page(*m_how_to_play_window);
+        touch_ui.add_page(m_licenses_window);
         for (Page_window* const page : std::initializer_list<Page_window*>{
             this, &m_settings_window, &m_game.get_host_window(), &m_game.get_join_window(), &m_game.get_replays_window(),
             &m_game.get_messages_window(), &m_game.get_units_window(), &m_game.get_cities_window()
@@ -113,6 +115,7 @@ void Menu_window::show_menu()
     if (is_page()) { // each page that is open would be shown before this one
         m_settings_window.hide_window();
         m_how_to_play_window->hide_window();
+        m_licenses_window.hide_window();
     }
     show_window();
 }
@@ -176,6 +179,11 @@ auto Menu_window::get_game() -> Game&
 auto Menu_window::get_help_window() -> Help_window&
 {
     return m_help_window;
+}
+
+auto Menu_window::get_licenses_window() -> Licenses_window&
+{
+    return m_licenses_window;
 }
 
 auto Menu_window::get_manual() -> Manual&
@@ -242,6 +250,14 @@ void Menu_window::help_buttons(const ImVec2& button_size)
     }
     if (m_manual.is_there()) {
         manual_button(button_size);
+    }
+    licenses_button(button_size);
+}
+
+void Menu_window::licenses_button(const ImVec2& button_size)
+{
+    if (push_button("Open Source Licenses", button_size)) {
+        m_licenses_window.show_window();
     }
 }
 
@@ -353,6 +369,7 @@ void Menu_window::content_imgui()
         m_settings_window.toggle_window_visibility();
     }
     manual_button(button_size);
+    licenses_button(button_size);
     quit_button(button_size);
 }
 

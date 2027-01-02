@@ -3313,6 +3313,24 @@ def check_upright_commands(view, name):
     check(not moved, f"{name}: each command is at its own place: {moved}")
 
 
+def check_touch_licenses(player, setting):
+    """From the Menu: the libraries and assets, one of them with its licence, and back."""
+    window = "Open Source Licenses"
+    view = player.play(tap(window, window="Menu"))
+    check_item_sizes(view, window, ["Back", "astcenc"], f"{window} page {setting}")
+    player.screenshot("123_touch_licenses")
+    name = next(item["label"] for item in view["item_rects"] if item["window"] == window and item["label"] == "astcenc")
+    view = player.play({"drag_finger": {"item": name, "window": window, "by": [0, -200]}})
+    check("Copy URL" not in item_labels(view, window), f"a drag on a row scrolls and opens nothing {setting}")
+    view = player.play({"drag_finger": {"item": "Dear ImGui", "window": window, "by": [0, 400]}}, tap(name, window=window))
+    check("Copy URL" in item_labels(view, window) and "Dear ImGui" not in item_labels(view, window), f"a tap on a row shows the entry alone {setting}")
+    player.screenshot("123_touch_license_entry")
+    view = player.play({"key": "back"})
+    check("Copy URL" not in item_labels(view, window) and "astcenc" in item_labels(view, window), f"back goes to the list {setting}")
+    go_back(player, window)
+    check(player.view["touch"]["page"] == "Power Deluxe" or "Host Game" in item_labels(player.view, "Menu"), f"and then to the Menu {setting}")
+
+
 def check_touch_upright(player, setting):
     """A screen that is higher than wide: the panel is at the bottom, each page and question has room, and a game goes on when the screen is turned."""
     def scroll_page(way):
@@ -3320,7 +3338,8 @@ def check_touch_upright(player, setting):
         player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.4 * height, "by": [0, way]}})
 
     player.play()
-    check_item_sizes(player.view, "Menu", ["Host Game", "Join Game"], f"Menu page {setting}")
+    check_item_sizes(player.view, "Menu", ["Host Game", "Join Game", "Open Source Licenses"], f"Menu page {setting}")
+    check_touch_licenses(player, setting)
     for button, page in (("Settings", "Settings"), ("How to Play", "How to Play"), ("Join Game", "Join Game"), ("Continue Game", "Replays"), ("Replays", "Replays"), ("Host Game", "Host Game")):
         view = player.play(tap(button, window="Menu"))
         check_item_sizes(view, page, ["Back"], f"{button} page {setting}")
