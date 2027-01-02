@@ -93,6 +93,9 @@ private:
     void parameters_imgui() override {}
 };
 
+// Why an extrusion with cut has side faces instead, and what helps; facet is of the input, or none.
+[[nodiscard]] auto describe_cut_fallback(erhe::geometry::operation::Extrude_cut_state state, GEO::index_t facet) -> std::string;
+
 class Extrude_faces_node : public Selection_consumer_node
 {
 public:
@@ -109,6 +112,7 @@ private:
         float                                   distance {0.1f};
         erhe::geometry::operation::Extrude_mode mode     {erhe::geometry::operation::Extrude_mode::region};
         glm::vec3                               direction{0.0f, 1.0f, 0.0f}; // of Extrude_mode::vector, of any length
+        bool                                    cut      {false};            // Extrude_inward::cut
     };
 
     [[nodiscard]] auto check_values() const -> std::string override;

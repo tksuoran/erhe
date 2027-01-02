@@ -840,14 +840,15 @@ example. A derived class has:
   `geometry` (0) and `selection` (1, several links) and the output; the input pins of its own parameters follow from `c_first_own_input`;
 - its parameters, as every node, and `parameters_imgui()` for their rows;
 - `make(source, taken)`, which gives the new mesh, processed for the graph. `taken.facets` or `taken.edges` is never empty;
-  edges are pairs of vertices for a set such as that of `bevel_edges()`. It returns a refusal when there is no mesh, warnings beside one, and the
+  edges are pairs of vertices for a set such as that of `bevel_edges()`. It returns a refusal when there is no mesh, warnings beside one, `notes`
+  for what it tells of the result with nothing to mend (shown below the count, and `notes` of the node in `get_geometry_graph`), and the
   `normal_style` only if the corner normals fit the new surface. No mesh and no refusal means that the input mesh goes on, with the warnings.
   A mesh that Geogram cannot take (`Geogram_input_error`) the base refuses;
 - `check_values()`, if a value of its own can be wrong: its reason refuses the node, also with a selection that takes nothing;
 - `get_unlinked_selection()`, if an input without links is to be refused, or to take nothing, and not to mean all;
 - `get_empty_selection()`, if `make()` is to run for a selection that takes nothing (`shell`);
 - `get_taken_faces()`, for a node of faces whose result does not begin with the facets of the source in their order: the highlight needs to know.
-  A node whose result has them at other indices in some results alone (`extrude_faces` and `inset_faces` after a weld at their limit) names them in
+  A node whose result has them at other indices in some results alone (`extrude_faces` and `inset_faces` after a weld at their limit, `extrude_faces` after a cut) names them in
   `Made::taken_facets`, which the base keeps for the highlight.
 
 The base does the rest: it refuses an input whose source gives no selection, warns of each tag that no face has and of a selection that takes
@@ -887,7 +888,7 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
 | `bevel_edges` | edges; no link: all but the flat ones | `width` (0.1, over 0), `segments` (1, 1 to 32), `profile` (0.5, 0 to 1), `width_type` (`offset`: the width is how far each new edge is from the bevelled one; `width`: it is the width of the bevel face), `loop_slide` (false) |
 | `inset_faces` | faces; no link: all | `thickness` (0.1, 0 or more), `depth` (0, negative sinks the faces), `mode` (`region`: one rim around the faces together; `individual`: a rim in each face), `even_offset` (true), `relative_offset` (false), `boundary` (true), `edge_rail` (true), `outset` (false); the last three are of `region` alone. `thickness` and `depth` are not both 0 |
 | `delete_faces` | faces; a link is needed, as all faces would be the whole mesh | none |
-| `extrude_faces` | faces; no link: all | `distance` (0.1, not 0; above 0 out of the solid, below 0 into it), `mode` (`region`: along the normals, the faces joined; `individual`: each flat face along its own normal; `vector`: along `direction`, the faces joined), `direction` (0, 1, 0, of any length) |
+| `extrude_faces` | faces; no link: all | `distance` (0.1, not 0; above 0 out of the solid, below 0 into it), `mode` (`region`: along the normals, the faces joined; `individual`: each flat face along its own normal; `vector`: along `direction`, the faces joined), `direction` (0, 1, 0, of any length), `cut` (false; true: faces that move into the solid take what they pass through out of it) |
 | `set_material` | faces; no link: all | `slot` (0, 0 to 15) |
 | `set_crease` | edges; no link: all but the flat ones | `sharpness` (1, 0 to 100; 0 takes the crease away) |
 
@@ -963,8 +964,8 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     sound mesh, the faces stop at 0.999 of the limit and the warning ends with `: the faces stop just short of it`: every face of a box
     sunk by half its size leaves a box of a thousandth of it, a groove whose sides move together stays a thousandth open. A face that moves into the solid
     stops just short of what it reaches, at 0.999 of the way: the far side, another face taken that comes towards it, a side face of
-    another pit (`The distance -2 is limited to -0.999, where face 3 of the input is reached: the faces stop just short of it. A hole
-    through the solid takes a Boolean`). So a panel sunk too deep leaves a thin sound floor; for a hole take `mesh_boolean`. Outward
+    another pit (`The distance -2 is limited to -0.999, where face 3 of the input is reached: the faces stop just short of it. Turn
+    cut on for a hole through the solid`). So a panel sunk too deep leaves a thin sound floor; for a hole turn `cut` on. Outward
     nothing is looked for: parts that meet outside the solid overlap, and `mesh_boolean` unites them. A closed input whose result is
     not closed is refused. A weld renumbers facets and corners: `extrude_faces()` names the facet and the corner of the input that each
     of the result comes from (`Extrude_faces_result::facet_sources`, `corner_sources`), and `Extrude_faces_node::make()` gives the
@@ -976,9 +977,37 @@ operations are those of the mesh tools (`doc/editor/mesh_modeling.md`, `doc/erhe
     corner leaves the solid through the other face of the upright). No distance is right for these, so the limit tells nothing there.
     The node warns with their count: `4 side faces lie on the faces beside them or go through them. Inset the faces
     first`. An inset before the extrusion puts the outline inside the face, where the side faces have room: `inset_faces`, then
-    `extrude_faces` with the faces taken but for the tag `rim` (`select_combine` `without`). For a lower box change the box: the node
-    does not shorten the faces beside the ones taken. In `individual` the warning names the mode `region` where that leaves fewer of
-    them.
+    `extrude_faces` with the faces taken but for the tag `rim` (`select_combine` `without`). For a lower box turn `cut` on: without it
+    the node does not shorten the faces beside the ones taken. In `individual` the warning names the mode `region` where that leaves
+    fewer of them.
+  - **`cut`.** On, the faces that move into the solid take what they pass through out of it (`Extrude_inward::cut`,
+    `doc/erhe/geometry.md` "Extrude cut"): a panel sunk past the far side is a hole through, a pocket that meets a tunnel or an older
+    pit opens into it, and the whole top of a box sunk is a lower box, with shorter sides and no side face. Faces that move out keep
+    their side faces, and a pocket that reaches nothing is the mesh without `cut`. It takes about ten times as long as the side faces.
+    - A piece of a face keeps the tags, the material slot, the texture and the normals of its face, the floor of a pit those of the
+      face taken, and a side face has the tag `side` and the slot of the face it stands at. So the nodes that follow take the pieces
+      by tag: `select_between` of `top` and `side` is the mouth of a pocket in the top, which `bevel_edges` eases.
+    - The highlight and the next selection see the floors that are left: none for a hole through, the half outside for a pocket half
+      in an older pit (`Made::taken_facets`).
+    - The reach is no limit and no warning. The node tells it as a text below its count, and `get_geometry_graph` as `notes` of the
+      node: `Opens through face 3 of the input at 2` when the distance is past it, `... from 2 on` when it is short of it. The room
+      of faces that move together stays a limit, with its warning; side faces on their neighbours are not warned of, since the cut
+      shortens the neighbour or opens the pit to that side.
+    - The shown normals: `make()` gives the source its shown normals as corner normals before the cut, which blends them at the
+      corners it makes (`doc/erhe/geometry.md` "Extrude cut", "Attributes"), and brings the blend to length 1. A round side stays
+      round up to the cut and a flat face flat.
+    - Where no cut can be made the mesh is that of the side faces, with the reason as the first warning and the warnings of the side
+      faces after it; `near face 12 of the input` names the place where the cause has one (`describe_cut_fallback()`):
+
+      | Cause (`Extrude_cut_state`) | Warning, before `: the faces are extruded with side faces` and what helps |
+      |---|---|
+      | `open_source` | `Cut needs a closed mesh, and this one has an open edge or an edge of more than two faces` |
+      | `inside_out_source` | `Cut finds no solid behind the faces`: they face into the mesh, or the mesh is inside out |
+      | `crossing_source` | `Cut needs a solid whose faces do not go through each other or lie on each other, and these do`: unite the parts with `mesh_boolean` first |
+      | `crossing_sweep` | `The way of the faces into the solid goes through itself`: the faces fold, or their side faces twist |
+      | `too_many_volumes` | `Cut takes up to 31 pits that overlap each other, and these are more` |
+      | `nothing_left` | `Cut would take the whole solid`: take a shorter distance |
+      | `unsound` | `Cut left faces that lie on each other`: a distance a little shorter or longer can help |
   - **Folds.** Where the outline of a region crosses a fold whose other face does not stand square to it, the two side faces at each
     end are not flat, without a warning. A vertex between two faces at less than 0.12 degrees stops at 1000 distances, short of the
     planes of its faces, and a vertex at which the normals of the faces taken cancel each other stays; the node warns with the count of each.
@@ -1713,7 +1742,7 @@ of its own has a Graph Mesh with an instance of the file for each.
 | `region_extrude_holes.json` | solids of regions: a plate with a row of holes by `extrude_region`, the same region as a block with a `taper`, a ring by a `lathe` of a rounded square off the axis and a tube with a bore by a `sweep` along a bent path of `formula_points`. Each mesh report is closed with the genus of its holes: the count of `holes` for the plate and the block, 1 for the ring and the tube. A taper at which the holes join (they are 0.2 m apart at the default radius) is refused with the taper that works. | `holes`, `hole radius`, `taper`, `wall` (of the tube and the ring), `bend` (of the tube) | `plate`, `block`, `ring`, `tube`; the volume of each, such as `plate volume` |
 | `tags_and_selection.json` | the facet tags of a solid, made visible. The outline is a rounded rectangle, a circle and a hole whose sources name their edges `wall`, `round` and `bore`; it is extruded along y, its outer top rim is bevelled, and a ball that `tag_faces` names `ball` is cut out of a corner. Left stands the solid; right the faces of each tag as a mesh with a material of its own: `top`, `bevel`, `wall`, `round`, `hole` and `seam`. Each is what a `select_tag` takes, kept by the group Tagged faces, which deletes the faces its selection does not take. `explode` moves them apart. The bottom has no mesh; with it the areas of the reports add up to the area of the solid. | `height`, `hole radius`, `bevel`, `cut` (the radius of the ball), `explode` | `solid`, `top`, `bevel`, `wall`, `round`, `hole`, `seam`; `solid volume`, `solid area` |
 | `selection_bevel_inset.json` | the selections of "Selections" at work on one solid, a polygon with a hole, six times: as it is; the rims of the top bevelled (`select_tag` `top` as edges, so the rim of the hole too); the sides inset (`select_slope` `and` the tag `side`; one `inset_faces` leaves a rim, whose faces have the tag `rim`, and a second one sinks the sides `without` it); the top deleted, an open mesh whose `reverse` shows its inside; the upright edges bevelled (`select_between` of the sides `and` `select_sharp`); and the rims `or` the upright edges bevelled in one node, which makes the corners where three meet, with the inset after it. The selections name no face, so every result follows `sides`: the open mesh has `sides` + 32 boundary edges. The bevels do not slide (`loop_slide` off). | `sides`, `height`, `hole radius`, `width` (of the bevels), `inset`, `depth` | `base`, `bevel rims`, `inset sides`, `open top`, `bevel uprights`, `all three`, `inside`; the volume of each closed one, such as `base volume` |
-| `selection_extrude.json` | Extrude Faces on a block whose top is nine quads. Left the block. In the middle a panel sunk into its top: `inset_faces` leaves a rim, and `extrude_faces` takes the top but for the tag `rim`, so its side faces stand inside the top. Right the top raised in the mode `individual`, which moves the nine quads as one face with side faces at its outline alone. A `sink` above the height of the block stops just short of the bottom, with the warning of the limit. | `rim`, `sink`, `rise` | `block`, `sunk panel`, `raised top`; the volume of each, such as `sunk panel volume` |
+| `selection_extrude.json` | Extrude Faces on a block whose top is nine quads. Left the block. In the middle a panel sunk into its top: `inset_faces` leaves a rim, and `extrude_faces` takes the top but for the tag `rim`, so its side faces stand inside the top. Right the top raised in the mode `individual`, which moves the nine quads as one face with side faces at its outline alone. A `sink` above the height of the block stops just short of the bottom, with the warning of the limit. The fourth solid has `cut` on in three nodes: a panel of the front sunk through the block is a tunnel, a pocket in the top, `depth` deep, opens into it from 0.15 on, and the top around the pocket sunk by `lower` leaves a lower block without side faces, whose tunnel is an open channel from 0.15 on. | `rim`, `sink`, `rise`, `depth`, `lower` | `block`, `sunk panel`, `raised top`, `cut block`; the volume of each, such as `sunk panel volume` |
 | `modifiers.json` | the six modifiers of "Modifiers", each on a mesh that shows what it is for. In the far row stand the meshes they take, as one mesh, and before each what its modifier gives: a block with round corners as a tub (`shell`, which opens the faces of the tag `top`); half a gate as the whole one (`mirror`: the face of the half in the plane goes, and the result is one closed mesh); a post as a crook (`bend`, whose range is the upper half of the post, so the lower half stands and the end goes on straight); a square bar twisted (`twist`, 24 cuts); a pillar as an obelisk (`taper`, without cuts, as its sides stay flat); and a ball with few faces (`decimate`). Every result is closed. An angle of 0 gives the post and the bar as they are, and a ratio of 1 the ball. The volumes show what each keeps: a bend nearly all, a twist less as the angle between two cuts grows. | `thickness` (of the tub), `opening` (of the gate), `bend`, `twist`, `taper` (size of the top as a share of the foot), `ratio` (of the triangles that stay) | `shell`, `mirror`, `bend`, `twist`, `taper`, `decimate`, `sources`; the volume of each result, such as `shell volume` |
 
 `scripts/graph_demo_author.py [name ...]` makes the files, as

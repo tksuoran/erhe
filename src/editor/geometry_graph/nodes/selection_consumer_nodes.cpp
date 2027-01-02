@@ -38,6 +38,8 @@ using erhe::geometry::Selection_form;
 using erhe::geometry::operation::Bevel_between;
 using erhe::geometry::operation::Bevel_offset_type;
 using erhe::geometry::operation::Bevel_overlap;
+using erhe::geometry::operation::Extrude_cut_state;
+using erhe::geometry::operation::Extrude_inward;
 using erhe::geometry::operation::Extrude_mode;
 using erhe::geometry::operation::Extrude_overlap;
 using erhe::geometry::operation::Inset_overlap;
@@ -609,7 +611,51 @@ void keep_shown_normals_of_sources(
     }
 }
 
+// The corners that a cut made have a blend of the normals of their facet: of length 1 again.
+void normalize_normals_of_new_corners(const erhe::geometry::operation::Extrude_faces_result& report, Geometry& result)
+{
+    for (GEO::index_t corner = 0, end = static_cast<GEO::index_t>(report.corner_sources.size()); corner < end; ++corner) {
+        const std::optional<GEO::vec3f> normal = result.get_attributes().corner_normal.try_get(corner);
+        if ((report.corner_sources[corner] == GEO::NO_INDEX) && normal.has_value() && (GEO::length(normal.value()) > 0.0f)) {
+            result.get_attributes().corner_normal.set(corner, GEO::normalize(normal.value()));
+        }
+    }
+}
+
+// Where the first face that moves in leaves the solid.
+[[nodiscard]] auto describe_cut_reach(const erhe::geometry::operation::Extrude_faces_result& report) -> std::string
+{
+    const bool is_open = !(std::abs(report.distance_used) < report.reach);
+    return fmt::format("Opens through face {} of the input {} {:.4g}", report.reach_facet, is_open ? "at" : "from", report.reach) + (is_open ? "" : " on");
+}
+
 } // anonymous namespace
+
+auto describe_cut_fallback(const Extrude_cut_state state, const GEO::index_t facet) -> std::string
+{
+    const std::string place = (facet != GEO::NO_INDEX) ? fmt::format(" near face {} of the input", facet) : std::string{};
+    const char* const walls = "the faces are extruded with side faces";
+    switch (state) {
+        case Extrude_cut_state::open_source:
+            return fmt::format("Cut needs a closed mesh, and this one has an open edge or an edge of more than two faces{}: {}. Close the mesh first; Mesh Report counts such edges", place, walls);
+        case Extrude_cut_state::inside_out_source:
+            return fmt::format("Cut finds no solid behind the faces{}: they face into the mesh, or the mesh is inside out. So {}. Reverse turns the faces of a mesh", place, walls);
+        case Extrude_cut_state::crossing_source:
+            return fmt::format("Cut needs a solid whose faces do not go through each other or lie on each other, and these do{}: {}. Unite the parts with a Mesh Boolean first", place, walls);
+        case Extrude_cut_state::crossing_sweep:
+            return fmt::format("The way of the faces into the solid goes through itself{}: the faces fold, or their side faces twist. So {}. Take a shorter distance, or faces of one plane", place, walls);
+        case Extrude_cut_state::too_many_volumes:
+            return fmt::format("Cut takes up to 31 pits that overlap each other, and these are more: {}. Take a part of the faces here and the rest in a second node", walls);
+        case Extrude_cut_state::unsound:
+            return fmt::format("Cut left faces that lie on each other{}: {}. A distance a little shorter or longer can help", place, walls);
+        case Extrude_cut_state::nothing_left:
+            return fmt::format("Cut would take the whole solid: {}. Take a shorter distance", walls);
+        case Extrude_cut_state::none:
+        case Extrude_cut_state::cut:
+            break;
+    }
+    return {};
+}
 
 auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& taken) const -> Made
 {
@@ -617,12 +663,27 @@ auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& take
     const glm::vec3                 direction = (used.mode == Extrude_mode::vector) ? glm::normalize(used.direction) : glm::vec3{0.0f};
     const std::set<GEO::index_t>    facets{taken.facets.begin(), taken.facets.end()};
     const std::shared_ptr<Geometry> result    = std::make_shared<Geometry>("extrude_faces");
+    const erhe::primitive::Normal_style normal_style = get_input(c_geometry_input).normal_style;
+    // A cut blends the corner normals at the corners it makes: the source has the normals it shows as these.
+    std::optional<Geometry> shown;
+    if (used.cut) {
+        shown.emplace("extrude_faces");
+        shown->copy_with_transform(source, GEO::create_scaling_matrix(1.0f));
+        keep_shown_normals(source, normal_style, shown.value());
+    }
     erhe::geometry::operation::Extrude_faces_result report;
     erhe::geometry::operation::extrude_faces(
-        source, *result, facets,
-        {.mode = used.mode, .distance = used.distance, .direction = GEO::vec3f{direction.x, direction.y, direction.z}, .overlap = Extrude_overlap::clamp},
+        used.cut ? shown.value() : source, *result, facets,
+        {
+            .mode      = used.mode,
+            .distance  = used.distance,
+            .direction = GEO::vec3f{direction.x, direction.y, direction.z},
+            .overlap   = Extrude_overlap::clamp,
+            .inward    = used.cut ? Extrude_inward::cut : Extrude_inward::walls
+        },
         &report
     );
+    const bool is_cut = report.cut_state == Extrude_cut_state::cut;
     Made made;
     if (report.along_facet_count == facets.size()) {
         made.refusal = "Every face taken lies along the direction, so none of them can move. Take another direction";
@@ -643,15 +704,23 @@ auto Extrude_faces_node::make(const Geometry& source, const Taken_elements& take
         return made;
     }
     std::vector<GEO::index_t> taken_now = get_taken_now(report, facets);
-    keep_shown_normals_of_sources(source, get_input(c_geometry_input).normal_style, report, *result);
+    keep_shown_normals_of_sources(source, normal_style, report, *result);
+    if (is_cut) {
+        normalize_normals_of_new_corners(report, *result);
+        if (report.reach_facet != GEO::NO_INDEX) {
+            made.notes.push_back(describe_cut_reach(report));
+        }
+    } else if (report.cut_state != Extrude_cut_state::none) {
+        made.warnings.push_back(describe_cut_fallback(report.cut_state, report.cut_facet));
+    }
     finish_operation_geometry(*result);
     if (is_limited) {
         // At the room the faces that meet are joined where that leaves a sound mesh, else they stop short as at a reach.
         made.warnings.push_back(is_reach
-            ? (describe_limit(limit) + ": the faces stop just short of it. A hole through the solid takes a Boolean")
+            ? (describe_limit(limit) + ": the faces stop just short of it" + (used.cut ? "" : ". Turn cut on for a hole through the solid"))
             : describe_limited(limit, report.distance_used, report.distance_limit));
     }
-    if (report.turned_wall_count > 0) {
+    if ((report.turned_wall_count > 0) && !is_cut) {
         made.warnings.push_back(describe_turned_walls(
             report.turned_wall_count,
             (used.mode == Extrude_mode::individual) ? std::optional<std::size_t>{count_turned_walls_of_region(source, facets, used.distance)} : std::nullopt
@@ -684,7 +753,7 @@ void Extrude_faces_node::parameters_imgui()
 {
     const Fields used = get_used();
     bool is_changed = graph_input_row(get_input_pins()[c_first_own_input], "Distance", m_fields.distance, used.distance, Graph_drag{.speed = c_length_drag_speed, .min_value = -1000.0f, .max_value = 1000.0f});
-    ImGui::SetItemTooltip("%s", "How far the faces move: above 0 out of the solid, below 0 into it.\nMore than there is room for is limited, with a warning that names the most there is room for:\nfaces that move together use each other up, and a sunk face stops just short of the far side");
+    ImGui::SetItemTooltip("%s", "How far the faces move: above 0 out of the solid, below 0 into it.\nMore than there is room for is limited, with a warning that names the most there is room for:\nfaces that move together use each other up, and a sunk face stops just short of the far side, unless cut is on");
     graph_parameter_row("Mode");
     int mode = static_cast<int>(m_fields.mode);
     if (imgui_enum_combo("mode", mode, c_extrude_modes, IM_ARRAYSIZE(c_extrude_modes), content_scale())) {
@@ -695,6 +764,9 @@ void Extrude_faces_node::parameters_imgui()
     const erhe::graph::Pin& direction = get_input_pins()[c_first_own_input + 1];
     is_changed = graph_input_row(direction, &m_fields.direction.x, direction.get_links().empty() ? nullptr : &used.direction.x, 3) || is_changed;
     ImGui::SetItemTooltip("%s", "Where the faces go in the mode vector. Its length does not matter: the distance is how far they move.\nThe other modes do not use it");
+    graph_parameter_row("Cut");
+    is_changed = ImGui::Checkbox("##cut", &m_fields.cut) || is_changed;
+    ImGui::SetItemTooltip("%s", "On: faces that move into the solid take away what they pass through.\nA face sunk past the far side leaves a hole, a pocket that meets another opens into it,\nand a whole top sunk leaves a lower solid. Needs a closed mesh, and takes about ten times as long.\nOff: the faces get side faces and stop just short of what they reach");
     if (is_changed) {
         mark_dirty();
     }
@@ -705,6 +777,7 @@ void Extrude_faces_node::write_parameters(nlohmann::json& out) const
     out["distance"] = m_fields.distance;
     out["mode"]     = c_extrude_modes[static_cast<std::size_t>(m_fields.mode)];
     write_vec3(out, "direction", m_fields.direction);
+    out["cut"] = m_fields.cut;
 }
 
 auto Extrude_faces_node::read_fields(const nlohmann::json& in, Fields& io_fields) -> std::string
@@ -714,6 +787,7 @@ auto Extrude_faces_node::read_fields(const nlohmann::json& in, Fields& io_fields
     reader.read_float("distance",  fields.distance);
     read_choice      (reader, "mode", c_extrude_modes, fields.mode);
     reader.read_vec3 ("direction", fields.direction);
+    reader.read_bool ("cut",       fields.cut);
     std::string refusal = reader.finish();
     if (refusal.empty()) {
         refusal = check_fields(fields);

@@ -48,6 +48,7 @@ public:
     void evaluate             (Geometry_graph& graph) final;
     void imgui                () final;
     void take_evaluation_state(const Geometry_graph_node& from) override;
+    [[nodiscard]] auto get_notes() const -> const std::vector<std::string>& { return m_notes; } // Made::notes of the last evaluation
 
 protected:
     static constexpr std::size_t c_geometry_input  = 0;
@@ -61,6 +62,7 @@ protected:
         erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::point_normals};
         std::string                               refusal;  // why there is no mesh
         std::vector<std::string>                  warnings; // of a mesh that is there
+        std::vector<std::string>                  notes;    // shown below the count; what the result is, with nothing to mend
         std::optional<std::vector<GEO::index_t>>  taken_facets; // of the geometry, ascending, where Taken_faces::keep_index does not hold
     };
 
@@ -85,6 +87,7 @@ private:
     std::size_t                    m_taken_count{0}; // of the last evaluation
     std::size_t                    m_total_count{0};
     std::optional<std::vector<GEO::index_t>> m_taken_facets; // Made::taken_facets of the last evaluation
+    std::vector<std::string>       m_notes;
 };
 
 } // namespace editor

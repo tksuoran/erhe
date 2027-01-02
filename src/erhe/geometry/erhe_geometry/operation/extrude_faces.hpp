@@ -90,7 +90,8 @@ enum class Extrude_cut_state : unsigned int {
     unsound,           // walls: the cut left surfaces on each other, or a piece without a facet it comes from
     inside_out_source, // walls: a facet that moves in has no solid behind it
     crossing_source,   // walls: the solid goes through itself or lies on itself where a swept volume can meet it
-    crossing_sweep     // walls: what the facets that move in sweep goes through itself: the facets fold, or their walls twist
+    crossing_sweep,    // walls: what the facets that move in sweep goes through itself: the facets fold, or their walls twist
+    nothing_left       // walls: the swept volumes take the whole solid
 };
 
 class Extrude_faces_options

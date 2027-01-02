@@ -975,6 +975,16 @@ CUT_CASE(E1_open_mesh)
     expect_same(run.result, walls_of(box, facets_of(box, "p0"), Extrude_mode::region, -0.5));
 }
 
+// The whole top sunk past the bottom would take all of the solid: the result without `cut`, and a state of its own.
+CUT_CASE(nothing_left)
+{
+    const Shape box = placed(make_paneled_box(), placement);
+    for (const double distance : {-2.0, -3.0}) {
+        const Cut_run run = cut_extrude(box, facets_of(box, "top"), {.distance = distance, .state = Extrude_cut_state::nothing_left});
+        expect_same(run.result, walls_of(box, facets_of(box, "top"), Extrude_mode::region, distance));
+    }
+}
+
 // E2: the room of faces that move joined is a limit with `cut` too: every face of a box sunk past its middle stops
 // just short of it, as without `cut`.
 CUT_CASE(E2_room_is_a_limit)

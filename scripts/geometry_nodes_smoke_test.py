@@ -2854,6 +2854,8 @@ def section_selection_consumers():
           f"{geometry_counts(extrude)} {warnings(extrude)} {closed(extrude).get('volume')}")
     for _ in range(3):
         undo()
+    made = node_by_id(get_graph(), extrude)["parameters"]
+    check(S, "the extrusion is as it was made", abs(made["distance"] - 0.1) < 1.0e-6 and made["mode"] == "region" and made["cut"] is False, str(made))
     check(S, "a material and a crease keep the mesh", counts()[4:] == [plain, plain] and warnings(material) == [] and warnings(crease) == [], str(counts()))
     round_mesh = add_node("subdivide")["id"]
     connect(crease, 0, round_mesh, 0)
@@ -2862,12 +2864,53 @@ def section_selection_consumers():
     check(S, "a crease leaves more of the box after a subdivision", creased > closed(round_mesh)["volume"], f"{creased} {closed(round_mesh)['volume']}")
     undo()
     mutate("geometry_graph_remove_node", {"node_id": round_mesh})
+    # With cut the sunk top is a lower box: no side face is left, none is warned of, and the text names where it would open.
+    set_param(extrude, {"distance": -0.5, "cut": True})
+    notes = node_by_id(get_graph(), extrude).get("notes", [])
+    check(S, "cut: a sunk top is a lower box without side faces",
+          warnings(extrude) == [] and geometry_counts(extrude)[1] <= plain[1] and closed(extrude).get("closed") is True and abs(closed(extrude)["volume"] - (volume - 0.5)) < 1.0e-4,
+          f"{warnings(extrude)} {geometry_counts(extrude)} {closed(extrude).get('volume')}")
+    check(S, "cut: the reach is a text and no warning", len(notes) == 1 and notes[0].startswith("Opens through face ") and notes[0].endswith(" of the input from 1 on"), str(notes))
+    set_param(extrude, {"cut": False})
+    check(S, "cut: off gives the side faces and their warning back", warnings(extrude) == [turned] and node_by_id(get_graph(), extrude).get("notes") is None, str(warnings(extrude)))
+    undo(2)
+    # A panel inside the top sunk past the bottom: a hole, which a bevel of its mouth follows.
+    frame, panel, rim_tag, hole, mouth, side_tag, eased = [add_node(name)["id"] for name in ("inset_faces", "select_combine", "select_tag", "extrude_faces", "select_between", "select_tag", "bevel_edges")]
+    set_param(frame, {"thickness": 0.25})
+    set_param(rim_tag, {"tag": "rim"})
+    set_param(side_tag, {"tag": "side"})
+    set_param(panel, {"operation": "without"})
+    set_param(hole, {"distance": -3.0, "cut": True})
+    set_param(eased, {"width": 0.05})
+    for source, target, slot in ((box, frame, 0), (top, frame, 1), (top, panel, 0), (rim_tag, panel, 1), (frame, hole, 0), (panel, hole, 1),
+                                 (top, mouth, 0), (side_tag, mouth, 1), (hole, eased, 0), (mouth, eased, 1)):
+        connect(source, 0, target, slot)
+    report, notes = closed(hole), node_by_id(get_graph(), hole).get("notes", [])
+    check(S, "cut: a panel sunk past the bottom is a hole through the box",
+          warnings(hole) == [] and report.get("closed") is True and report.get("genus") == 1 and abs(report["volume"] - (volume - 0.25)) < 1.0e-4 and len(notes) == 1 and notes[0].endswith(" of the input at 1"),
+          f"{warnings(hole)} {report} {notes}")
+    report = closed(eased)
+    check(S, "cut: the mouth of the hole is bevelled by its tags", warnings(eased) == [] and report.get("closed") is True and volume - 0.26 < report["volume"] < volume - 0.25, f"{warnings(eased)} {report}")
+    set_param(hole, {"cut": False})
+    told = warnings(hole)
+    check(S, "without cut the panel stops short, and the warning names cut",
+          len(told) == 1 and told[0].endswith("the faces stop just short of it. Turn cut on for a hole through the solid") and closed(hole)["volume"] > volume - 0.25, str(told))
+    undo()
+    # A box without its top has no inside: side faces, and the reason first.
+    open_cut = add_node("extrude_faces")["id"]
+    connect(delete, 0, open_cut, 0)
+    connect(sides, 0, open_cut, 1)
+    set_param(open_cut, {"distance": -0.1, "cut": True})
+    told = warnings(open_cut)
+    check(S, "cut: an open mesh gets side faces and the reason", len(told) >= 1 and told[0].startswith("Cut needs a closed mesh") and out_payload(open_cut).get("type") == "geometry", f"{told} {out_payload(open_cut)}")
+    for node_id in (open_cut, eased, mouth, side_tag, hole, rim_tag, panel, frame):
+        mutate("geometry_graph_remove_node", {"node_id": node_id})
 
     edits = {
         bevel: [{"width": 0.02}, {"segments": 3}, {"profile": 0.9}, {"width_type": "width"}, {"loop_slide": True}],
         inset: [{"thickness": 0.02}, {"depth": -0.1}, {"mode": "individual"}, {"even_offset": False}, {"relative_offset": True},
                 {"boundary": False}, {"edge_rail": False}, {"outset": True}],
-        extrude: [{"distance": -0.2}, {"mode": "individual"}, {"mode": "vector"}, {"direction": [1.0, 1.0, 0.0]}],
+        extrude: [{"distance": -0.2}, {"mode": "individual"}, {"mode": "vector"}, {"direction": [1.0, 1.0, 0.0]}, {"cut": True}],
         material: [{"slot": 2}],
         crease: [{"sharpness": 3.5}],
     }
@@ -2890,7 +2933,7 @@ def section_selection_consumers():
         check(S, f"{node_by_id(get_graph(), node_id)['type']}: each parameter with undo and redo", not wrong, str(wrong))
 
     for node_id, parameters in ((bevel, {"width": 0.0}), (bevel, {"segments": 40}), (inset, {"thickness": -1.0}), (delete, {"mode": "x"}),
-                                (extrude, {"distance": 0.0}), (extrude, {"mode": "x"}), (material, {"slot": 99}), (crease, {"sharpness": -1.0})):
+                                (extrude, {"distance": 0.0}), (extrude, {"mode": "x"}), (extrude, {"cut": 1}), (material, {"slot": 99}), (crease, {"sharpness": -1.0})):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": parameters})
         check(S, f"refused: {parameters}", error is not None, str(error))
 
@@ -2908,8 +2951,10 @@ def section_selection_consumers():
     undo()
     undo()
 
+    set_param(extrude, {"distance": -0.25, "cut": True}) # the file has a cut, and the highlight is its floor
     expected = counts()
     parameters = [node_by_id(get_graph(), node_id)["parameters"] for node_id in consumers]
+    check(S, "the extrusion that is saved has its cut", parameters[3]["cut"] is True and expected[3][1] <= plain[1] and warnings(extrude) == [], f"{parameters[3]} {expected[3]} {warnings(extrude)}")
     for k, node_id in enumerate((box, top, sides, *consumers)):
         place(node_id, (k % 3) * 420, (k // 3) * 420)
     mutate("set_window_visibility", {"title": GRAPH_WINDOW, "visible": True, "focus": True})

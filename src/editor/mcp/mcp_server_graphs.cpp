@@ -28,6 +28,7 @@
 #include "geometry_graph/graph_mesh.hpp"
 #include "geometry_graph/nodes/group_nodes.hpp"
 #include "geometry_graph/nodes/sdf_raymarch_node.hpp"
+#include "geometry_graph/nodes/selection_consumer_node.hpp"
 #include "graph/node_properties.hpp"
 #include "graph_editor/graph_link_routing.hpp"
 #include "graph_editor/graph_serialization.hpp"
@@ -395,6 +396,10 @@ public:
     }
     if (!warnings.empty()) {
         result["warnings"] = warnings;
+    }
+    const Selection_consumer_node* selection_consumer = dynamic_cast<const Selection_consumer_node*>(&node);
+    if ((selection_consumer != nullptr) && !selection_consumer->get_notes().empty()) {
+        result["notes"] = selection_consumer->get_notes();
     }
     // Milliseconds of the last evaluation; absent while the node never ran (doc/editor/geometry_nodes.md "Profile").
     if (node.get_evaluate_ms().has_value()) {

@@ -38,6 +38,12 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   taken use each other up and joining them leaves no sound mesh, they stop just short of it: every face of a box sunk leaves a small box
   and no longer "nothing". Side faces that go through another face at one of their ends are counted in the warning. **Inset Faces**
   highlights the faces inside the rims where a limit renumbered them.
+- **Extrude Faces** has **Cut**: faces that move into the solid take what they pass through out of it. A panel sunk past the far side is a
+  hole, a pocket that meets a tunnel or an older pit opens into it, and a whole top sunk leaves a lower solid without side faces. The pieces
+  keep their tags, material slots, textures and normals, so the nodes that follow take them by tag. The node says where the faces leave the
+  solid, and where no cut can be made (an open mesh, a solid that goes through itself) it gives the side faces and the reason. The warning
+  of a face that stops short of the far side names Cut in place of a Boolean. The demonstration graph `selection_extrude.json` has a fourth
+  solid: a block with a tunnel, a pocket that opens into it and a lowered top.
 - **Inset Faces** and the **Inset** tool take a flat face as one face however it is divided: the rim follows its outline, and a triangulated
   side no longer gets a rim in every triangle. The rim has the thickness at corners of any angle, a depth moves every face by the depth
   where two or three faces meet, and outset with a depth moves the faces taken. The node limits a thickness that has no room, with a
@@ -111,7 +117,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   tags and order of the source (`doc/erhe/geometry.md` "Extrude cut"). `Extrude_faces_result::cut_state`
   (`Extrude_cut_state`) says whether the cut was made, and why the walls are given in its place (an open source, a source
   that is inside out or crosses itself, a swept volume that crosses itself, more than 31 swept volumes that overlap, a result
-  that is not sound), and `cut_facet` the facet of the source at the cause; `is_sound_weld()` names the facet at a fault and
+  that is not sound, a cut that would leave nothing of the solid), and `cut_facet` the facet of the source at the cause; `is_sound_weld()` names the facet at a fault and
   takes `Weld_fins`; `reach` and `reach_facet` name the distance at which a face leaves the
   solid, which is no limit of a cut. `surface::carry_attributes()` and `surface::triangulate_facet()`
   (`operation/surface_tools.hpp`) are shared by the operations.

@@ -5,6 +5,7 @@
 #include "geometry_graph/geometry_graph_node_factory.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/selection_consumer_node.hpp"
+#include "geometry_graph/nodes/selection_consumer_nodes.hpp"
 #include "geometry_graph/preview_highlight.hpp"
 #include "geometry_graph/selection_input.hpp"
 #include "level/kit_mesh_builder.hpp"
@@ -21,6 +22,7 @@
 #include "erhe_graph/pin.hpp"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -972,7 +974,7 @@ TEST(Selection_consumers, distance_of_an_extrude_is_limited_by_its_reach)
     Geometry_graph_node& above = test.add("extrude_faces", {{"distance", -2.0f}}, {{"geometry", &box}, {"selection", &top}});
     ASSERT_EQ(test.get_warnings(above).size(), 2u);
     EXPECT_EQ(test.get_warnings(above)[0], fmt::format(
-        "The distance -2 is limited to -0.999, where face {} of the input is reached: the faces stop just short of it. A hole through the solid takes a Boolean",
+        "The distance -2 is limited to -0.999, where face {} of the input is reached: the faces stop just short of it. Turn cut on for a hole through the solid",
         get_facets_with(*source, "bottom").at(0)
     ));
     EXPECT_EQ(test.get_warnings(above)[1], turned);
@@ -1060,6 +1062,332 @@ TEST(Selection_consumers, extrude_that_would_use_up_a_solid_stops_short)
         EXPECT_TRUE(report.closed);
         EXPECT_EQ(report.facet_without_area_count, 0u);
         EXPECT_NEAR(report.volume.value_or(0.0), 1.0e-9, 1.0e-10); // a box of 0.001
+    }
+}
+
+namespace {
+
+// A box of 2 with a panel of 1 x 1 in its front, the tag door, and in its top, the tag hatch; slots 1 top, 2 hatch, 3 front.
+class Paneled_box
+{
+public:
+    explicit Paneled_box(Selection_graph& test)
+        : top  {test.add("select_tag")}
+        , rim  {test.add("select_tag", {{"tag", "rim"}})}
+        , door {test.add("select_tag", {{"tag", "door"}})}
+        , hatch{test.add("select_tag", {{"tag", "hatch"}})}
+    {
+        Geometry_graph_node& box      = test.add("mesh_box", {{"size", {2.0f, 2.0f, 2.0f}}, {"subdivisions", {0, 0, 0}}});
+        Geometry_graph_node& front    = test.add("select_tag", {{"tag", "front"}});
+        Geometry_graph_node& framed   = test.add("inset_faces", {{"thickness", 0.5f}, {"mode", "individual"}}, {{"geometry", &box}, {"selection", &front}, {"selection", &top}});
+        Geometry_graph_node& in_front = test.add("select_combine", {{"operation", "without"}}, {{"a", &front}, {"b", &rim}});
+        Geometry_graph_node& in_top   = test.add("select_combine", {{"operation", "without"}}, {{"a", &top}, {"b", &rim}});
+        Geometry_graph_node& doored   = test.add("tag_faces", {{"tag", "door"}},  {{"geometry", &framed}, {"selection", &in_front}});
+        Geometry_graph_node& hatched  = test.add("tag_faces", {{"tag", "hatch"}}, {{"geometry", &doored}, {"selection", &in_top}});
+        Geometry_graph_node& slot_1   = test.add("set_material", {{"slot", 1}}, {{"geometry", &hatched}, {"selection", &top}});
+        Geometry_graph_node& slot_2   = test.add("set_material", {{"slot", 2}}, {{"geometry", &slot_1},  {"selection", &hatch}});
+        solid = &test.add("set_material", {{"slot", 3}}, {{"geometry", &slot_2}, {"selection", &front}});
+    }
+
+    Geometry_graph_node& top;
+    Geometry_graph_node& rim;
+    Geometry_graph_node& door;
+    Geometry_graph_node& hatch;
+    Geometry_graph_node* solid{nullptr};
+};
+
+[[nodiscard]] auto get_notes(Selection_graph& test, Geometry_graph_node& node) -> Texts
+{
+    test.graph.evaluate();
+    return dynamic_cast<editor::Selection_consumer_node&>(node).get_notes();
+}
+
+void expect_normals_along_axes(const Geometry& mesh)
+{
+    for (const GEO::index_t corner : mesh.get_mesh().facet_corners) {
+        const GEO::vec3f normal = mesh.get_attributes().corner_normal.get(corner);
+        EXPECT_NEAR(std::max({std::abs(normal.x), std::abs(normal.y), std::abs(normal.z)}), 1.0f, 1.0e-5f) << corner;
+    }
+}
+
+} // anonymous namespace
+
+// A1 and A4 of doc/plans/geometry_graph/extrude_cut.md: a panel sunk past the far side is a hole, the whole top sunk a lower box.
+TEST(Selection_consumers, extrude_with_cut_takes_the_swept_volume)
+{
+    Selection_graph test;
+    Paneled_box     box{test};
+    const std::shared_ptr<Geometry> source = test.get_mesh(*box.solid);
+    ASSERT_EQ(test.get_facets(box.door, *source).size(), 1u);
+
+    Geometry_graph_node& hole = test.add("extrude_faces", {{"distance", -3.0f}, {"cut", true}}, {{"geometry", box.solid}, {"selection", &box.door}});
+    EXPECT_EQ(test.get_warnings(hole), Texts{});
+    EXPECT_EQ(get_notes(test, hole), Texts{fmt::format("Opens through face {} of the input at 2", get_facets_with(*source, "back").at(0))});
+    const std::shared_ptr<Geometry>   holed  = test.get_mesh(hole);
+    const erhe::geometry::Mesh_report report = get_report(*holed);
+    EXPECT_TRUE(report.closed);
+    EXPECT_EQ(report.genus.value_or(-1), 1);
+    EXPECT_EQ(report.facet_without_area_count, 0u);
+    EXPECT_NEAR(report.volume.value_or(0.0), 6.0, 1.0e-5);
+    EXPECT_EQ(count_facets(*holed, "door"), 0u); // the floor is outside the solid
+    EXPECT_EQ(count_facets(*holed, "side"), 4u);
+    EXPECT_EQ(hole.get_output(0).normal_style, erhe::primitive::Normal_style::corner_normals);
+    expect_normals_along_axes(*holed);
+    const editor::Preview_highlight gone = Preview_access::make(hole);
+    EXPECT_EQ(gone.facets, std::vector<GEO::index_t>{}); // and no facet that took its index
+    EXPECT_EQ(gone.taken_count, 1u);
+    // Without cut it stops short, and says what makes the hole.
+    Geometry_graph_node& walls = test.add("extrude_faces", {{"distance", -3.0f}}, {{"geometry", box.solid}, {"selection", &box.door}});
+    ASSERT_EQ(test.get_warnings(walls).size(), 1u);
+    EXPECT_TRUE(test.get_warnings(walls)[0].ends_with("is reached: the faces stop just short of it. Turn cut on for a hole through the solid")) << test.get_warnings(walls)[0];
+    EXPECT_EQ(get_notes(test, walls), Texts{});
+
+    // A pocket that reaches nothing is the mesh without cut, and the text names where it would open.
+    Geometry_graph_node& pocket = test.add("extrude_faces", {{"distance", -0.5f}, {"cut", true}}, {{"geometry", box.solid}, {"selection", &box.door}});
+    Geometry_graph_node& pit    = test.add("extrude_faces", {{"distance", -0.5f}},                {{"geometry", box.solid}, {"selection", &box.door}});
+    EXPECT_EQ(test.get_warnings(pocket), Texts{});
+    EXPECT_EQ(get_notes(test, pocket), Texts{fmt::format("Opens through face {} of the input from 2 on", get_facets_with(*source, "back").at(0))});
+    EXPECT_EQ(editor::test::get_mesh_content(*test.get_mesh(pocket)), editor::test::get_mesh_content(*test.get_mesh(pit)));
+    EXPECT_EQ(Preview_access::make(pocket).facets, test.get_facets(box.door, *source));
+
+    // The whole top: no side face is left and none is warned of; the sides are shorter, and the top is the faces taken.
+    Geometry_graph_node& lower = test.add("extrude_faces", {{"distance", -0.5f}, {"cut", true}}, {{"geometry", box.solid}, {"selection", &box.top}});
+    EXPECT_EQ(test.get_warnings(lower), Texts{});
+    const std::shared_ptr<Geometry> low = test.get_mesh(lower);
+    EXPECT_TRUE(get_report(*low).closed);
+    EXPECT_EQ(get_report(*low).genus.value_or(-1), 0);
+    EXPECT_NEAR(get_report(*low).volume.value_or(0.0), 6.0, 1.0e-5);
+    EXPECT_EQ(count_facets(*low, "side"), 0u);
+    EXPECT_EQ(count_facets(*low, "top"), count_facets(*source, "top"));
+    EXPECT_EQ(low->get_mesh().facets.nb() + 1u, source->get_mesh().facets.nb()); // the strip of the front above the door is gone
+    EXPECT_EQ(Preview_access::make(lower).facets, get_facets_with(*low, "top"));
+    EXPECT_EQ(test.get_facets(box.top, *low), get_facets_with(*low, "top")); // the next selection
+    expect_normals_along_axes(*low);
+    for (const GEO::index_t facet : get_facets_with(*low, "top")) {
+        for (const GEO::index_t corner : low->get_mesh().facets.corners(facet)) {
+            EXPECT_GT(low->get_attributes().corner_normal.get(corner).y, 0.5f) << facet;
+            EXPECT_FLOAT_EQ(erhe::geometry::get_pointf(low->get_mesh().vertices, low->get_mesh().facet_corners.vertex(corner)).y, 0.5f) << facet;
+        }
+    }
+    // Faces that move out are as without cut.
+    Geometry_graph_node& up    = test.add("extrude_faces", {{"distance", 0.5f}, {"cut", true}}, {{"geometry", box.solid}, {"selection", &box.top}});
+    Geometry_graph_node& plain = test.add("extrude_faces", {{"distance", 0.5f}},                {{"geometry", box.solid}, {"selection", &box.top}});
+    EXPECT_EQ(test.get_warnings(up), Texts{});
+    EXPECT_EQ(get_notes(test, up), Texts{});
+    EXPECT_EQ(editor::test::get_mesh_content(*test.get_mesh(up)), editor::test::get_mesh_content(*test.get_mesh(plain)));
+}
+
+// E1 and the other causes: no cut gives the mesh and the warnings of the side faces, after the reason.
+TEST(Selection_consumers, extrude_with_cut_falls_back_to_side_faces)
+{
+    Selection_graph test;
+    Paneled_box     box{test};
+    const auto expect_walls = [&test](Geometry_graph_node& solid, Geometry_graph_node& selection, const std::string_view reason) {
+        const Links          links = {{"geometry", &solid}, {"selection", &selection}};
+        Geometry_graph_node& cut   = test.add("extrude_faces", {{"distance", -0.5f}, {"cut", true}}, links);
+        Geometry_graph_node& walls = test.add("extrude_faces", {{"distance", -0.5f}}, links);
+        const Texts          told  = test.get_warnings(cut);
+        // Then what the side faces have to say; cut is on already, so the limit does not name it.
+        Texts expected = test.get_warnings(walls);
+        for (std::string& text : expected) {
+            const std::string_view hint = ". Turn cut on for a hole through the solid";
+            if (text.ends_with(hint)) {
+                text.resize(text.size() - hint.size());
+            }
+        }
+        ASSERT_GE(expected.size(), 1u);
+        EXPECT_TRUE(expected.back().ends_with(" side faces lie on the faces beside them or go through them. Inset the faces first")) << expected.back();
+        ASSERT_EQ(told.size(), expected.size() + 1u);
+        EXPECT_TRUE(told[0].starts_with(reason)) << told[0];
+        EXPECT_NE(told[0].find(" of the input: the faces are extruded with side faces. "), std::string::npos) << told[0];
+        EXPECT_EQ(Texts(told.begin() + 1, told.end()), expected);
+        EXPECT_EQ(cut.get_evaluation_problem(), "");
+        EXPECT_EQ(get_notes(test, cut), Texts{});
+        const std::shared_ptr<Geometry> a = test.get_mesh(cut);
+        const std::shared_ptr<Geometry> b = test.get_mesh(walls);
+        ASSERT_EQ(editor::test::get_mesh_content(*a), editor::test::get_mesh_content(*b));
+        for (const GEO::index_t corner : a->get_mesh().facet_corners) {
+            const GEO::vec3f normal = a->get_attributes().corner_normal.get(corner);
+            const GEO::vec3f other  = b->get_attributes().corner_normal.get(corner);
+            EXPECT_TRUE((normal.x == other.x) && (normal.y == other.y) && (normal.z == other.z)) << corner;
+        }
+        EXPECT_EQ(Preview_access::make(cut).facets, Preview_access::make(walls).facets);
+    };
+    // A box without its bottom has no inside.
+    Geometry_graph_node& bottom = test.add("select_tag", {{"tag", "bottom"}});
+    Geometry_graph_node& open   = test.add("delete_faces", json::object(), {{"geometry", box.solid}, {"selection", &bottom}});
+    expect_walls(open, box.top, "Cut needs a closed mesh, and this one has an open edge or an edge of more than two faces near face ");
+    // Two boxes that go through each other are no solid.
+    Geometry_graph_node& moved  = test.add("transform", {{"translation", {0.5f, 0.25f, 0.25f}}}, {{"in", box.solid}});
+    Geometry_graph_node& both   = test.add("join", json::object(), {{"in", box.solid}, {"in", &moved}});
+    expect_walls(both, box.top, "Cut needs a solid whose faces do not go through each other or lie on each other, and these do near face ");
+
+    // The whole top sunk past the bottom would leave nothing.
+    Geometry_graph_node& whole = test.add("extrude_faces", {{"distance", -3.0f}, {"cut", true}}, {{"geometry", box.solid}, {"selection", &box.top}});
+    ASSERT_EQ(test.get_warnings(whole).size(), 3u);
+    EXPECT_EQ(test.get_warnings(whole)[0], "Cut would take the whole solid: the faces are extruded with side faces. Take a shorter distance");
+    EXPECT_TRUE(test.get_warnings(whole)[1].ends_with(" of the input is reached: the faces stop just short of it")) << test.get_warnings(whole)[1];
+    EXPECT_TRUE(get_report(*test.get_mesh(whole)).closed);
+    EXPECT_NEAR(get_report(*test.get_mesh(whole)).volume.value_or(0.0), 0.008, 1.0e-5); // 0.001 of its height is left
+
+    using erhe::geometry::operation::Extrude_cut_state;
+    const std::string walls = "the faces are extruded with side faces";
+    EXPECT_EQ(editor::describe_cut_fallback(Extrude_cut_state::unsound, 12), "Cut left faces that lie on each other near face 12 of the input: " + walls + ". A distance a little shorter or longer can help");
+    EXPECT_EQ(editor::describe_cut_fallback(Extrude_cut_state::unsound, GEO::NO_INDEX), "Cut left faces that lie on each other: " + walls + ". A distance a little shorter or longer can help");
+    EXPECT_EQ(editor::describe_cut_fallback(Extrude_cut_state::cut, 1), "");
+    EXPECT_EQ(editor::describe_cut_fallback(Extrude_cut_state::none, 1), "");
+    for (const Extrude_cut_state state : {Extrude_cut_state::open_source, Extrude_cut_state::too_many_volumes, Extrude_cut_state::nothing_left, Extrude_cut_state::inside_out_source, Extrude_cut_state::crossing_source, Extrude_cut_state::crossing_sweep}) {
+        EXPECT_NE(editor::describe_cut_fallback(state, GEO::NO_INDEX).find(walls), std::string::npos) << static_cast<unsigned int>(state);
+        EXPECT_EQ(editor::describe_cut_fallback(state, GEO::NO_INDEX).find("near face"), std::string::npos) << static_cast<unsigned int>(state);
+    }
+}
+
+// A2 and A3: a pocket opens into a tunnel, or into an older pit; the slots, the tags and the nodes that follow.
+TEST(Selection_consumers, extrude_with_cut_in_a_chain)
+{
+    Selection_graph test;
+    Paneled_box     box{test};
+    Geometry_graph_node& tunnel = test.add("extrude_faces", {{"distance", -3.0f},  {"cut", true}}, {{"geometry", box.solid}, {"selection", &box.door}});
+    Geometry_graph_node& pocket = test.add("extrude_faces", {{"distance", -0.75f}, {"cut", true}}, {{"geometry", &tunnel},   {"selection", &box.hatch}});
+    EXPECT_EQ(test.get_warnings(pocket), Texts{});
+    ASSERT_EQ(get_notes(test, pocket).size(), 1u);
+    EXPECT_TRUE(get_notes(test, pocket)[0].starts_with("Opens through face ") && get_notes(test, pocket)[0].ends_with(" of the input at 0.5")) << get_notes(test, pocket)[0];
+    const std::shared_ptr<Geometry>   mesh   = test.get_mesh(pocket);
+    const erhe::geometry::Mesh_report report = get_report(*mesh);
+    EXPECT_TRUE(report.closed);
+    EXPECT_EQ(report.genus.value_or(-1), 2);
+    EXPECT_EQ(report.facet_without_area_count, 0u);
+    EXPECT_NEAR(report.volume.value_or(0.0), 5.5, 1.0e-5);
+    EXPECT_EQ(count_facets(*mesh, "hatch"), 0u); // the floor is in the tunnel
+    EXPECT_EQ(count_facets(*mesh, "door"), 0u);
+    EXPECT_EQ(Preview_access::make(pocket).facets, std::vector<GEO::index_t>{});
+    expect_normals_along_axes(*mesh);
+    // A piece has the slot of its face, a side face that of the face it stands at.
+    std::vector<uint32_t> slots;
+    editor::read_kit_facet_slots(mesh->get_mesh(), slots);
+    const uint64_t top   = mesh->get_facet_tag_names().get_mask("top");
+    const uint64_t front = mesh->get_facet_tag_names().get_mask("front");
+    const uint64_t side  = mesh->get_facet_tag_names().get_mask("side");
+    for (const GEO::index_t facet : mesh->get_mesh().facets) {
+        const uint64_t tags = mesh->get_facet_tags()[facet];
+        if ((tags & side) != 0) {
+            EXPECT_EQ(tags, side) << facet;
+            EXPECT_TRUE((slots[facet] == 2u) || (slots[facet] == 3u)) << facet;
+        } else {
+            EXPECT_EQ(slots[facet], ((tags & top) != 0) ? 1u : (((tags & front) != 0) ? 3u : 0u)) << facet;
+        }
+    }
+    EXPECT_EQ(std::ranges::count(slots, 2u), 4); // the sides of the pocket
+    EXPECT_GE(std::ranges::count(slots, 3u), 4 + 4);
+
+    // The mouth of the pocket, by the tags: four edges, which a bevel takes.
+    Geometry_graph_node& walls = test.add("select_tag", {{"tag", "side"}});
+    Geometry_graph_node& mouth = test.add("select_between", json::object(), {{"a", &box.top}, {"b", &walls}});
+    EXPECT_EQ(test.get_edges(mouth, *mesh).size(), 4u);
+    Geometry_graph_node& eased = test.add("bevel_edges", {{"width", 0.05f}}, {{"geometry", &pocket}, {"selection", &mouth}});
+    EXPECT_EQ(test.get_warnings(eased), Texts{});
+    EXPECT_TRUE(get_report(*test.get_mesh(eased)).closed);
+    EXPECT_EQ(get_report(*test.get_mesh(eased)).genus.value_or(-1), 2);
+    EXPECT_EQ(count_facets(*test.get_mesh(eased), "bevel"), 4u);
+    EXPECT_NEAR(get_report(*test.get_mesh(eased)).volume.value_or(0.0), 5.5 - (4.0 * 0.5 * 0.05 * 0.05), 1.0e-3);
+
+    // Into a pit with side faces: the half of the floor outside the pit stays, and is what the highlight and the tag take.
+    Geometry_graph_node& pit  = test.add("extrude_faces", {{"distance", -1.0f}}, {{"geometry", box.solid}, {"selection", &box.door}});
+    Geometry_graph_node& into = test.add("extrude_faces", {{"distance", -0.75f}, {"cut", true}}, {{"geometry", &pit}, {"selection", &box.hatch}});
+    EXPECT_EQ(test.get_warnings(into), Texts{});
+    const std::shared_ptr<Geometry> joined = test.get_mesh(into);
+    EXPECT_TRUE(get_report(*joined).closed);
+    EXPECT_EQ(get_report(*joined).genus.value_or(-1), 1);
+    EXPECT_NEAR(get_report(*joined).volume.value_or(0.0), 6.375, 1.0e-5);
+    const std::vector<GEO::index_t> floor = get_facets_with(*joined, "hatch");
+    ASSERT_FALSE(floor.empty());
+    EXPECT_EQ(Preview_access::make(into).facets, floor);
+    EXPECT_EQ(test.get_facets(box.hatch, *joined), floor);
+    double area = 0.0;
+    for (const GEO::index_t facet : floor) {
+        const GEO::Mesh&   m     = joined->get_mesh();
+        const GEO::vec3f   first = erhe::geometry::get_pointf(m.vertices, m.facets.vertex(facet, 0));
+        for (GEO::index_t i = 2, end = m.facets.nb_vertices(facet); i < end; ++i) { // a convex piece
+            const GEO::vec3f a = erhe::geometry::get_pointf(m.vertices, m.facets.vertex(facet, i - 1)) - first;
+            const GEO::vec3f b = erhe::geometry::get_pointf(m.vertices, m.facets.vertex(facet, i)) - first;
+            area += 0.5 * static_cast<double>(GEO::length(GEO::cross(a, b)));
+        }
+    }
+    EXPECT_NEAR(area, 0.5, 1.0e-5);
+}
+
+// The corners that a cut makes show the normals of the face they are in: round where it is round, flat where it is flat.
+TEST(Selection_consumers, extrude_with_cut_keeps_the_shown_normals)
+{
+    Selection_graph test;
+    const auto get_point = [](const Geometry& mesh, const GEO::index_t corner) -> GEO::vec3f {
+        return erhe::geometry::get_pointf(mesh.get_mesh().vertices, mesh.get_mesh().facet_corners.vertex(corner));
+    };
+    // A hole straight down through a sphere: the faces of the lower half are cut.
+    Geometry_graph_node& sphere = test.add("mesh_sphere", {{"radius", 1.0f}, {"slices", 16}, {"stacks", 8}});
+    Geometry_graph_node& cap    = test.add("select_normal", {{"direction", {0.0f, 1.0f, 0.0f}}, {"tolerance", 30.0f}});
+    Geometry_graph_node& bored  = test.add("extrude_faces", {{"distance", 3.0f}, {"mode", "vector"}, {"direction", {0.0f, -1.0f, 0.0f}}, {"cut", true}}, {{"geometry", &sphere}, {"selection", &cap}});
+    EXPECT_EQ(test.get_warnings(bored), Texts{});
+    const std::shared_ptr<Geometry> ball = test.get_mesh(bored);
+    EXPECT_TRUE(get_report(*ball).closed);
+    EXPECT_EQ(get_report(*ball).genus.value_or(-1), 1);
+    EXPECT_GT(ball->get_mesh().vertices.nb(), test.get_mesh(sphere)->get_mesh().vertices.nb() - 20u); // with the corners of the lower rim
+    const uint64_t side = ball->get_facet_tag_names().get_mask("side");
+    std::size_t    round_count = 0;
+    for (const GEO::index_t facet : ball->get_mesh().facets) {
+        if ((ball->get_facet_tags()[facet] & side) != 0) {
+            continue;
+        }
+        for (const GEO::index_t corner : ball->get_mesh().facets.corners(facet)) {
+            const GEO::vec3f normal = ball->get_attributes().corner_normal.get(corner);
+            EXPECT_NEAR(GEO::length(normal), 1.0f, 1.0e-5f) << facet;
+            EXPECT_GT(GEO::dot(normal, GEO::normalize(get_point(*ball, corner))), 0.999f) << facet;
+            ++round_count;
+        }
+    }
+    EXPECT_GT(round_count, 100u);
+
+    // A cylinder, round at its side and flat at its ends: the top sunk, and a leaning hole from the top out of the side.
+    Geometry_graph_node& circle   = test.add("region_circle",  {{"radius", 1.0f}, {"chord_error", 0.01f}});
+    Geometry_graph_node& solid    = test.add("extrude_region", {{"axis", "y"}, {"front", 2.0f}, {"back", 0.0f}}, {{"region", &circle}});
+    Geometry_graph_node& cylinder = test.add("part_to_geometry", json::object(), {{"part", &solid}});
+    Geometry_graph_node& top      = test.add("select_tag");
+    Geometry_graph_node& rim      = test.add("inset_faces", {{"thickness", 0.5f}}, {{"geometry", &cylinder}, {"selection", &top}});
+    Geometry_graph_node& panel    = test.add("select_combine", {{"operation", "without"}}, {{"a", &top}, {"b", &test.add("select_tag", {{"tag", "rim"}})}});
+    Geometry_graph_node& lower    = test.add("extrude_faces", {{"distance", -0.5f}, {"cut", true}}, {{"geometry", &cylinder}, {"selection", &top}});
+    Geometry_graph_node& leaning  = test.add("extrude_faces", {{"distance", 4.0f}, {"mode", "vector"}, {"direction", {1.0f, -1.0f, 0.0f}}, {"cut", true}}, {{"geometry", &rim}, {"selection", &panel}});
+    const double volume = get_report(*test.get_mesh(cylinder)).volume.value_or(0.0);
+    EXPECT_EQ(test.get_warnings(lower), Texts{});
+    EXPECT_EQ(test.get_warnings(leaning), Texts{});
+    EXPECT_NEAR(get_report(*test.get_mesh(lower)).volume.value_or(0.0), 0.75 * volume, 1.0e-4);
+    EXPECT_EQ(test.get_mesh(lower)->get_mesh().facets.nb(), test.get_mesh(cylinder)->get_mesh().facets.nb());
+    EXPECT_EQ(get_report(*test.get_mesh(leaning)).genus.value_or(-1), 1);
+    for (Geometry_graph_node* const node : {&lower, &leaning}) {
+        const std::shared_ptr<Geometry> mesh = test.get_mesh(*node);
+        EXPECT_TRUE(get_report(*mesh).closed);
+        const uint64_t cap_mask = mesh->get_facet_tag_names().get_mask("cap");
+        std::size_t    side_count = 0;
+        for (const GEO::index_t facet : mesh->get_mesh().facets) {
+            const GEO::vec3f facet_normal = GEO::normalize(erhe::geometry::mesh_facet_normalf(mesh->get_mesh(), facet));
+            const GEO::vec3f center       = erhe::geometry::mesh_facet_centerf(mesh->get_mesh(), facet);
+            const bool       is_cap       = (mesh->get_facet_tags()[facet] & cap_mask) != 0;
+            // A piece of the round side: its plane stands at the radius.
+            const bool       is_round     = !is_cap && (std::abs(facet_normal.y) < 1.0e-4f) && (((facet_normal.x * center.x) + (facet_normal.z * center.z)) > 0.95f);
+            for (const GEO::index_t corner : mesh->get_mesh().facets.corners(facet)) {
+                const GEO::vec3f normal = mesh->get_attributes().corner_normal.get(corner);
+                const GEO::vec3f point  = get_point(*mesh, corner);
+                EXPECT_NEAR(GEO::length(normal), 1.0f, 1.0e-5f) << facet;
+                if (is_cap) {
+                    EXPECT_NEAR(std::abs(normal.y), 1.0f, 1.0e-5f) << facet;
+                } else if (is_round) {
+                    EXPECT_GT(GEO::dot(normal, GEO::normalize(GEO::vec3f{point.x, 0.0f, point.z})), 0.9995f) << facet;
+                    ++side_count;
+                } else {
+                    EXPECT_GT(GEO::dot(normal, facet_normal), 0.9999f) << facet; // a side face of the hole
+                }
+            }
+        }
+        EXPECT_GT(side_count, 40u);
     }
 }
 
@@ -1272,6 +1600,9 @@ TEST(Selection_consumers, wrong_values_are_refused)
     EXPECT_NE(refuse_parameter("extrude_faces", {{"mode", "both"}}),     "");
     EXPECT_EQ(refuse_parameter("extrude_faces", {{"mode", "vector"}, {"direction", {0.0f, 0.0f, 0.0f}}}), "The direction is 0, 0, 0, which is no direction");
     EXPECT_EQ(refuse_parameter("extrude_faces", {{"direction", {0.0f, 0.0f, 0.0f}}}), ""); // not used
+    EXPECT_EQ(refuse_parameter("extrude_faces", {{"cut", true}}), "");
+    EXPECT_NE(refuse_parameter("extrude_faces", {{"cut", 1}}), "");
+    EXPECT_NE(refuse_parameter("extrude_faces", {{"cut", "yes"}}), "");
     EXPECT_NE(refuse_parameter("set_material", {{"slot", 16}}),          "");
     EXPECT_NE(refuse_parameter("set_material", {{"slot", -1}}),          "");
     EXPECT_EQ(refuse_parameter("set_crease",   {{"sharpness", -1.0f}}),  "The sharpness is -1; it takes 0 to 100");

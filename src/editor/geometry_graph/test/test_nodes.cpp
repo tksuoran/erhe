@@ -1047,7 +1047,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"bevel_edges",      {{"width", 0.25f}, {"segments", 3}, {"profile", 0.75f}, {"width_type", "width"}, {"loop_slide", true}}},
         {"inset_faces",      {{"thickness", 0.25f}, {"depth", -0.5f}, {"mode", "individual"}, {"even_offset", false}, {"relative_offset", true}, {"boundary", false}, {"edge_rail", true}, {"outset", true}}},
         {"delete_faces",     nlohmann::json::object()},
-        {"extrude_faces",    {{"distance", -0.25f}, {"mode", "vector"}, {"direction", {1.0f, 2.0f, 3.0f}}}},
+        {"extrude_faces",    {{"distance", -0.25f}, {"mode", "vector"}, {"direction", {1.0f, 2.0f, 3.0f}}, {"cut", true}}},
         {"set_material",     {{"slot", 3}}},
         {"set_crease",       {{"sharpness", 2.5f}}},
         {"shell",            {{"thickness", 0.25f}, {"side", "both"}, {"miter_limit", 2.0f}}},

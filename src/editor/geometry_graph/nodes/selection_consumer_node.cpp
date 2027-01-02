@@ -77,6 +77,7 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
     m_taken_count = 0;
     m_total_count = 0;
     m_taken_facets.reset();
+    m_notes.clear();
     for (std::string refusal : {check_selection(), check_values()}) {
         if (!refusal.empty()) {
             refuse(std::move(refusal));
@@ -113,6 +114,7 @@ void Selection_consumer_node::evaluate(Geometry_graph&)
         return;
     }
     m_taken_facets = std::move(made.taken_facets);
+    m_notes        = std::move(made.notes);
     set_output(0, Geometry_payload{.value = made.geometry, .normal_style = made.normal_style});
 }
 
@@ -161,6 +163,7 @@ void Selection_consumer_node::take_evaluation_state(const Geometry_graph_node& f
     m_taken_count  = node.m_taken_count;
     m_total_count  = node.m_total_count;
     m_taken_facets = node.m_taken_facets;
+    m_notes        = node.m_notes;
 }
 
 void Selection_consumer_node::imgui()
@@ -173,6 +176,9 @@ void Selection_consumer_node::imgui()
     parameters_imgui();
     graph_text_line();
     ImGui::Text("= %zu of %zu %s", m_taken_count, m_total_count, elements);
+    for (const std::string& note : m_notes) {
+        graph_wrapped_text(ImGui::GetStyleColorVec4(ImGuiCol_Text), note.c_str());
+    }
     show_warnings();
 }
 

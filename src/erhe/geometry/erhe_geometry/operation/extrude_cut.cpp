@@ -1298,6 +1298,9 @@ auto cut_extruded(const Extrude_cut_input& input, Geometry& destination, Extrude
         return Extrude_cut_outcome{.state = crossing.is_volume ? Extrude_cut_state::crossing_sweep : Extrude_cut_state::crossing_source, .facet = crossing.facet};
     }
     intersect_operands(cut_mesh, operands.get_expression());
+    if (cut_mesh.facets.nb() == 0) {
+        return Extrude_cut_outcome{.state = Extrude_cut_state::nothing_left};
+    }
 
     Geometry                  rebuilt{input.walls.get_name()};
     std::vector<GEO::index_t> facet_origins;

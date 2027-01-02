@@ -813,6 +813,8 @@ of the result); the cases are `CutCases.*` of `erhe_geometry_tests`, each as bui
   - `crossing_sweep`: two facets of one swept volume go through each other: the facets fold past their room, or the
     walls of a region on a curved solid meet.
   - `too_many_volumes`: more than 31 operands of volumes.
+  - `nothing_left`: the intersection gives no triangle: the swept volumes take the whole solid, as the whole top of a
+    box sunk past its bottom.
   - `unsound`: the result is not closed, fails `is_sound_weld()` for the facets that the cut moved, made or cut, has a
     piece that faces the other way than its facet, keeps a piece of a cap, has a changed facet that lies on another
     facet (a sheet without thickness: the middle of a triangle of one in a triangle of the other), or has a leftover
