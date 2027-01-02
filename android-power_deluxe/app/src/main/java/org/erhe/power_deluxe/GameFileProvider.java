@@ -8,6 +8,7 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.util.Log;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -17,13 +18,42 @@ import java.nio.file.StandardCopyOption;
 
 // Lends the saved games that are sent to another program: only the files of one directory of the cache, only for reading
 public class GameFileProvider extends ContentProvider {
-    private static final String DIRECTORY = "shared_games";
+    private static final String DIRECTORY        = "shared_games";
+    private static final long   KEPT_COPY_MILLIS = 24L * 60L * 60L * 1000L; // a mail program may still read it after a restart
 
+    // One copy at a time: the earlier ones go
     static Uri share(Context context, File file) throws IOException {
         File directory = new File(context.getCacheDir(), DIRECTORY);
+        removeCopies(context, Long.MAX_VALUE);
         Files.createDirectories(directory.toPath());
         Files.copy(file.toPath(), new File(directory, file.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
         return new Uri.Builder().scheme("content").authority(context.getPackageName() + ".games").appendPath(file.getName()).build();
+    }
+
+    static void removeOldCopies(Context context) {
+        removeCopies(context, System.currentTimeMillis() - KEPT_COPY_MILLIS);
+    }
+
+    static void removeCopy(Context context, String name) {
+        delete(new File(new File(context.getCacheDir(), DIRECTORY), name));
+    }
+
+    private static void removeCopies(Context context, long modifiedBefore) {
+        File[] files = new File(context.getCacheDir(), DIRECTORY).listFiles();
+        if (files == null) {
+            return; // nothing was shared yet
+        }
+        for (File file : files) {
+            if (file.lastModified() < modifiedBefore) {
+                delete(file);
+            }
+        }
+    }
+
+    private static void delete(File file) {
+        if (file.exists() && !file.delete()) {
+            Log.w("erhe", "A shared copy of a game could not be removed: " + file);
+        }
     }
 
     private File find(Uri uri) throws FileNotFoundException {

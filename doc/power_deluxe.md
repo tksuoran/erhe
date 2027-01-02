@@ -1770,7 +1770,8 @@ opens a question with Archive, Email, Delete and Cancel; a game that is being pl
 `archive` inside the recordings directory, where `list_recordings()` does not see it; the Archived page lists those files, with Restore in the place
 of Archive, and Back goes from it to the list. Delete asks once more and removes the file. Email gives the file to a mail program, which asks whom it
 goes to: on Android `PowerDeluxeActivity.emailFile()` copies it to the cache and `GameFileProvider` lends that copy, for reading only; elsewhere the
-page says that no mail program can be opened. The file has the names of the players and their messages.
+page says that no mail program can be opened. The file has the names of the players and their messages. The cache holds at most one such copy: the next
+send replaces it, Delete removes the copy of that game, and a start of the app removes a copy that is more than a day old.
 
 ### Open source licenses
 

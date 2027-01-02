@@ -13,6 +13,9 @@ namespace power_deluxe {
 // Opens a mail program with the file attached; the program asks whom it goes to. False where there is none to open.
 [[nodiscard]] auto email_file(const std::string& path) -> bool;
 
+// Removes the copy that email_file() made of the file; nothing elsewhere than on Android
+void remove_shared_file(const std::string& path);
+
 // Shows the manual, the HTML file at an absolute path, over the game; false elsewhere than on Android
 [[nodiscard]] auto show_manual(const std::string& path) -> bool;
 

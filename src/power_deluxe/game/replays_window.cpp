@@ -292,6 +292,8 @@ void Replays_window::manage_question_imgui()
         if (question_button("Delete Game")) {
             if (!delete_recording(m_managed)) {
                 m_message = "The game could not be deleted";
+            } else {
+                remove_shared_file(m_managed.string());
             }
             is_done = true;
         }
