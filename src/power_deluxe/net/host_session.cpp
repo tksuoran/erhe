@@ -1002,10 +1002,10 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
             m_recording_handler();
         }
         add_events();
+        on_turn_changed(); // before the views: a client knows the time limit when it sees its turn
         for (int other = 0; other < get_player_count(); ++other) {
             update_view(other);
         }
-        on_turn_changed();
     }
     return result;
 }
