@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cstddef>
 #include <vector>
 #include <memory>
 #include <mutex>
@@ -138,6 +139,21 @@ public:
     Render_pass_format                               m_format;
     std::unique_ptr<Base_render_pipeline>            m_base;
 };
+
+// A copy of a state may have other padding bytes than its original.
+TEST(Render_pipeline_create_info_hash, padding_bytes_do_not_change_it)
+{
+    constexpr std::size_t padding_offset = offsetof(Rasterization_state, face_cull_enable) + sizeof(bool);
+    static_assert(padding_offset < offsetof(Rasterization_state, cull_face_mode));
+
+    Render_pipeline_create_info create_info;
+    const uint64_t hash = create_info.get_hash();
+    reinterpret_cast<unsigned char*>(&create_info.base.rasterization)[padding_offset] ^= 0xffu;
+    EXPECT_EQ(create_info.get_hash(), hash);
+
+    create_info.base.rasterization.face_cull_enable = !create_info.base.rasterization.face_cull_enable;
+    EXPECT_NE(create_info.get_hash(), hash);
+}
 
 TEST_F(Base_render_pipeline_variants, find_is_null_before_and_equals_get_after)
 {
