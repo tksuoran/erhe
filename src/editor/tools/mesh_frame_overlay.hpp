@@ -66,7 +66,7 @@ enum class Draggable_tips : unsigned int
 // One kind of rings at a time.
 enum class Shown_gizmos : unsigned int
 {
-    transform_gizmo = 0, // the selected normals are lines
+    transform_gizmo = 0,
     frame_gizmos    = 1
 };
 

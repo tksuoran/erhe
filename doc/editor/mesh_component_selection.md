@@ -98,7 +98,7 @@ narrower viewport what does not fit goes to more lines (`doc/erhe/imgui.md`
 | Transform mode combo: Rotate Normals and Rotate Frames, and outside Corner mode the moves, extrudes and slides | Point, Corner, Edge, Face |
 | Snap with Move | Point, Edge, Face |
 | Select menu: All, None, Invert, Linked | Point, Corner, Edge, Face |
-| Vectors menu: which frame vectors are drawn, and their length (section 5) | Point, Corner, Edge, Face |
+| Vectors menu with Rotate Normals and Rotate Frames: which frame vectors are drawn, and their length (section 5) | Point, Corner, Edge, Face |
 | Crease menu: "Loop stops at creases" and the crease sharpness of the selected edges | Edge |
 
 ### Box and paint select
@@ -712,6 +712,10 @@ is -1) of the corners. They are the frames the primitive shows
 `res/shaders/standard.vert` does: the normal with the inverse transpose, the
 tangent with the node's matrix, the bitangent from both and the handedness.
 
+They are drawn while the transform mode is Rotate Normals or Rotate Frames, the modes
+that edit them (Corner mode always has one of the two). In the other transform modes there
+is no vector, no gizmo on one and no tip to drag, and the toolbar has no Vectors menu.
+
 - **One vector for welded corners.** Every vector starts exactly at its point, those of
   separate corners too, in every mode, and is drawn in front of the marks. Tangents that
   differ inside a welded group are drawn apart.
@@ -721,7 +725,7 @@ tangent with the node's matrix, the bitangent from both and the handedness.
   a surface that rises toward the eye would cut it off: the start of a normal's line is moved
   along the view ray toward the eye as a mark is, by the facet at the point that faces the eye most
   (`get_surface_lift()`). Where no facet does, it is not moved, and the surface hides it.
-- **Selected.** In Rotate Normals and Rotate Frames, and for one selected point, the normal of a
+- **Selected.** The normal of a
   selected element has a rotation gizmo beside its line (`doc/editor/transform.md` "Frame
   gizmos"), up to 64 of them, one for a point in Point mode; the lines of its tangent and
   bitangent show the direction that the rings do not. In Corner mode a selected corner of a larger group has its own

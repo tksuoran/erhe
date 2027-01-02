@@ -3771,6 +3771,7 @@ auto Transform_tool::is_frame_value_edit_active(const std::uint64_t serial) cons
 
 void Transform_tool::on_component_transform_mode_changed()
 {
+    m_context.mesh_component_selection_tool->on_frame_vectors_changed(); // the mode says whether they are shown
     m_frame_transform.mark_anchor_stale();
     if (m_frame_transform.is_active()) {
         cancel_component_edit();

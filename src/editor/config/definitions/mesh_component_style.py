@@ -23,9 +23,9 @@ struct("Mesh_component_style",
         # pushed into Debug_renderer::set_line_bias_margin at render time.
         field("edge_depth_bias", Float, added_in=1, default="1024.0f", short_desc="Edge Depth Bias"),
         # The frame vectors (doc/editor/mesh_component_selection.md "Frame vectors").
-        field("show_normals",    Bool,  added_in=3, default="true",    short_desc="Show Normals",    long_desc="Draw the normals of the corners in the component modes"),
-        field("show_tangents",   Bool,  added_in=3, default="false",   short_desc="Show Tangents",   long_desc="Draw the tangents of the corners in the component modes"),
-        field("show_bitangents", Bool,  added_in=3, default="false",   short_desc="Show Bitangents", long_desc="Draw the bitangents of the corners in the component modes"),
+        field("show_normals",    Bool,  added_in=3, default="true",    short_desc="Show Normals",    long_desc="Draw the normals of the corners with Rotate Normals and Rotate Frames"),
+        field("show_tangents",   Bool,  added_in=3, default="false",   short_desc="Show Tangents",   long_desc="Draw the tangents of the corners with Rotate Normals and Rotate Frames"),
+        field("show_bitangents", Bool,  added_in=3, default="false",   short_desc="Show Bitangents", long_desc="Draw the bitangents of the corners with Rotate Normals and Rotate Frames"),
         # Replaces vector_elements of versions 3 and 4, whose default was selected (deleted as vertex_size was).
         field("vectors_of", EnumRef("Mesh_vector_elements"), added_in=5, default="Mesh_vector_elements::all", short_desc="Vectors Of", long_desc="Whose vectors are drawn: the selected elements and the one under the pointer, or also, dimmed, all others of those meshes"),
         field("vector_length",   Float, added_in=3, default="0.5f",    short_desc="Vector Length",   long_desc="Length of the vectors, as a multiple of the mean edge length of the mesh", ui_min="0.05f", ui_max="4.0f"),

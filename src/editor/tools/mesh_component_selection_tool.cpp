@@ -1311,8 +1311,8 @@ auto Mesh_component_selection_tool::has_frame_gizmos() -> bool
 
 auto Mesh_component_selection_tool::get_shown_gizmos() const -> Shown_gizmos
 {
-    // One kind of rings at a time: with several points, an edge or a face the transform gizmo has them.
-    return (is_frame_transform_mode(get_component_transform_mode(m_context)) || m_mesh_component_selection.is_one_point_selected())
+    // One kind of rings at a time.
+    return is_frame_transform_mode(get_component_transform_mode(m_context))
         ? Shown_gizmos::frame_gizmos
         : Shown_gizmos::transform_gizmo;
 }
@@ -5321,7 +5321,9 @@ void Mesh_component_selection_tool::viewport_toolbar()
         transform_toolbar();
         ImGui::Separator();
         select_menu();
-        vectors_menu();
+        if (is_frame_transform_mode(get_component_transform_mode(m_context))) {
+            vectors_menu(); // the other modes show no vectors
+        }
         if (mode == Mesh_component_mode::edge) {
             crease_menu();
         }
@@ -5470,7 +5472,7 @@ void Mesh_component_selection_tool::transform_toolbar()
         }
     }
     if (transform_mode_hovered) {
-        ImGui::SetTooltip("Rotate Normals: turns the normal of every selected corner by the same rotation; tangents stay square to them. Rotate Frames: turns normals and tangents together.%s", is_corner_mode ? "" : " Move: drag moves the selected components. Extrude: drag extrudes them (new faces) then moves. Extrude (Group Normal): extrudes, then each disjoint subset slides along its own average normal by the drag amount. Extrude (Vertex Normal): extrudes, then each vertex slides along its own normal. Edge Slide: the selected edge loops slide along their rails by the drag along the nearest vertex's rail. Vertex Slide: each selected vertex slides toward the neighbour the drag points at. G starts a slide from the pointer in any transform mode (Enter / click confirms, Escape / right click cancels, E even, F flipped, C or Alt unclamped).");
+        ImGui::SetTooltip("Rotate Normals: turns the normal of every selected corner by the same rotation; tangents stay square to them. Rotate Frames: turns normals and tangents together. Both show the normals.%s", is_corner_mode ? "" : " Move: drag moves the selected components. Extrude: drag extrudes them (new faces) then moves. Extrude (Group Normal): extrudes, then each disjoint subset slides along its own average normal by the drag amount. Extrude (Vertex Normal): extrudes, then each vertex slides along its own normal. Edge Slide: the selected edge loops slide along their rails by the drag along the nearest vertex's rail. Vertex Slide: each selected vertex slides toward the neighbour the drag points at. G starts a slide from the pointer in any transform mode (Enter / click confirms, Escape / right click cancels, E even, F flipped, C or Alt unclamped).");
     }
 }
 
@@ -5517,7 +5519,7 @@ void Mesh_component_selection_tool::vectors_menu()
     const bool is_capped = m_frame_overlay.is_capped(get_shown_gizmos());
     const bool is_open   = ImGui::BeginMenu(is_capped ? "Vectors*###vectors" : "Vectors###vectors");
     if (ImGui::IsItemHovered() && !is_open) {
-        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nWith Rotate Normals or Rotate Frames, and for one selected point, a selected normal has a gizmo that grows under the pointer to the length of the line: drag its disc to swing the normal, a ring to turn about the normal (blue), the tangent (red) or the bitangent (green)\nDrag the tip of another line to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that gizmo or vector; Ctrl: snap the angle");
+        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners, shown with Rotate Normals and Rotate Frames\nA selected normal has a gizmo that grows under the pointer to the length of the line: drag its disc to swing the normal, a ring to turn about the normal (blue), the tangent (red) or the bitangent (green)\nDrag the tip of another line to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that gizmo or vector; Ctrl: snap the angle");
     }
     if (!is_open) {
         return;

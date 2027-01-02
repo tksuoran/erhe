@@ -1,4 +1,5 @@
 #include "tools/mesh_frame_overlay.hpp"
+#include "transform/mesh_frame_transform.hpp"
 #include "transform/sphere_aim.hpp"
 
 #include "app_context.hpp"
@@ -698,7 +699,7 @@ void Mesh_frame_overlay::rebuild_lists()
     std::erase_if(m_geometry_data, [](const std::unique_ptr<Geometry_data>& data) { return data->geometry.expired(); });
     const Mesh_component_style& style = m_context.editor_settings->mesh_component_style;
     m_mode  = m_selection.get_mode();
-    m_kinds = is_mesh_component_mode(m_mode) ? get_enabled_kinds(style) : 0;
+    m_kinds = (is_mesh_component_mode(m_mode) && is_frame_transform_mode(get_component_transform_mode(m_context))) ? get_enabled_kinds(style) : 0;
     ++m_list_rebuilds;
     if (m_kinds == 0) {
         m_geometry_data.clear();

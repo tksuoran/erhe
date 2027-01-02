@@ -57,8 +57,8 @@ meshes stay smooth and hand-set normals keep their angle.
   face normals. The optimized build and its levels of detail are dropped at the
   drag start and rebuilt after the commit. No shader reads the smooth normal;
   it is written so that the streams equal a rebuild.
-- The drawn frame vectors of the captured corners follow each step
-  (`doc/editor/mesh_component_selection.md` "Frame vectors").
+- Each step tells the readers of the corner frames
+  (`Mesh_component_selection_tool::on_corner_frames_edited()`).
 - The bytes of one step go out as one scattered upload per vertex stream
   (`Mesh_memory::enqueue_vertex_data_regions()`), with buffers that keep their
   capacity.
@@ -331,8 +331,8 @@ and drags the rings; `Mesh_frame_tip_tool` does the same for the sphere.
 | Transform mode | Selection | Shown |
 |----------------|-----------|-------|
 | Rotate Normals, Rotate Frames | any | Frame gizmos only |
-| The others | one point | Arrows and boxes of the transform gizmo, without its rings, which would turn a point about itself; the frame gizmo |
-| The others | several points, an edge, a face | The transform gizmo with its rings; the selected normals are lines alone, whose tips can be dragged ("Tip drag") |
+| The others | one point | Arrows and boxes of the transform gizmo, without its rings, which would turn a point about itself |
+| The others | several points, an edge, a face | The transform gizmo with its rings |
 
 **One gizmo per normal; in Point mode one per point.** Welded corners share one gizmo. In Point
 mode the gizmo of a point with several normals has the frame of its lowest selected corner and turns

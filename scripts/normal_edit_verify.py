@@ -2049,11 +2049,9 @@ class Vector_mesh:
         return {x for x in result if (x[1] in kinds) and (others or (x[0] == "selected"))}
 
     def expected_gizmos(self, mode, elements, want):
-        """{corners: the group whose normal it stands for} of the gizmos: with a frame transform mode and for one point. In Point
+        """{corners: the group whose normal it stands for} of the gizmos. In Point
         mode one for a point, with the frame of the lowest selected corner."""
         normals = [corners for strength, kind, corners in want if (strength, kind) == ("selected", "normal")]
-        if (self.e.call("get_transform_state")["transform_mode"] not in ("rotate_normals", "rotate_frames")) and not ((mode == "vertex") and (len(elements) == 1)):
-            return {}
         if mode != "vertex":
             return {corners: corners for corners in normals}
         points = {}
@@ -2101,6 +2099,24 @@ def rebuilds(state):
 
 def set_vectors(e, **args):
     e.call("set_mesh_frame_vector_display", args)
+
+
+def vector_transform_modes(e):
+    print("\n[display] the transform modes: vectors with Rotate Normals and Rotate Frames only")
+    window  = e.call("get_viewports")["viewports"][0]["title"]
+    has_menu = lambda: any("###vectors" in (i.get("label") or "") for i in e.call("get_imgui_items", {"window": window, "limit": 500})["items"])
+    for mode, elements in (("vertex", {3}), ("vertex", {0, 5}), ("face", {2})):
+        select(e, VECTOR_BOX, mode, elements)
+        for transform_mode in ("move", "rotate_normals", "extrude", "rotate_frames", "extrude_group_normal", "extrude_vertex_normal", "edge_slide", "vertex_slide"):
+            e.call("set_transform_mode", {"mode": transform_mode})
+            state = vector_state(e, vector_limit=1)
+            shown = (state["vector_count"] > 0, state["gizmo_count"] > 0, has_menu())
+            check_true(f"{transform_mode}, {mode}, {len(elements)} selected: vectors, gizmos and the Vectors menu", shown == ((transform_mode in FRAME_MODES),) * 3, str(shown))
+    e.call("set_transform_mode", {"mode": "move"})
+    select(e, VECTOR_BOX, "corner", {0})
+    check_true("corner mode always shows them", vector_state(e, vector_limit=1)["vector_count"] > 0)
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
 
 
 def vector_modes(e, view, box, ball):
@@ -2152,8 +2168,8 @@ def vector_settings(e, view, box):
     for kinds in (("tangent",), ("bitangent", "normal"), ()):
         set_vectors(e, **{f"{kind}s": kind in kinds for kind in KINDS})
         reply = vector_state(e, vector_limit=1000)
-        shown = {v["kind"] for v in reply["vectors"]} | ({"normal"} if reply["gizmo_count"] else set())
-        check_true(f"kinds {kinds}", (shown == set(kinds)) and (len(reply["vectors"]) + reply["gizmo_count"] == 4 * len(kinds)), str(shown))
+        shown = {v["kind"] for v in reply["vectors"]}
+        check_true(f"kinds {kinds}", (shown == set(kinds)) and (len(reply["vectors"]) == 4 * len(kinds)) and (reply["gizmo_count"] == (4 if "normal" in kinds else 0)), str(shown))
     set_vectors(e, normals=True, tangents=False, bitangents=False, length=1.25)
     box.check("length 1.25", "face", {0}, length=1.25)
     for args in ({"elements": "some"}, {"length": 0.0}):
@@ -2213,24 +2229,31 @@ def vector_updates(e, view, box):
     e.undo()
     changes("mode", lambda: e.call("set_mesh_component_mode", {"mode": "corner"}), "corner", box.topology.named("vertex", {4}))
 
-    print("\n[display] a held vertex drag")
+    print("\n[display] the vectors after a vertex drag and in a held rotation")
     set_vectors(e, elements="all", tangents=True)
-    drag  = Component_drag(e, VECTOR_BOX, "vertex", vertices=[4])
-    drag.step([0.0, 0.0, 0.0])
+    drag = Component_drag(e, VECTOR_BOX, "vertex", vertices=[4])
+    drag.step([0.1, 0.2, 0.0])
+    check_true("a held move shows none", vector_state(e, vector_limit=1)["vector_count"] == 0)
+    drag.commit([0.25, 0.1, 0.15])
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
+    box.check("after the move", "vertex", {4}, KINDS[:2], True)
+    e.undo()
+    box.check("undone", "vertex", {4}, KINDS[:2], True)
+    drag  = Frame_drag(e, VECTOR_BOX, "vertex", "rotate_frames", vertices=[4])
+    drag.step(NO_TURN)
     start = vector_state(e)
-    for step, offset in enumerate(([0.1, 0.2, 0.0], [0.25, 0.1, 0.15])):
-        drag.step(offset)
+    for step, turn in enumerate((quaternion([0.0, 1.0, 0.0], 15.0), TURN)):
+        drag.step(turn)
         held = box.check(f"held step {step}", "vertex", {4}, KINDS[:2], True)
     check_true("the steps rewrite the corners only", (held["list_rebuilds"] == start["list_rebuilds"]) and (held["corner_updates"] == start["corner_updates"] + 2), f"{rebuilds(start)} {rebuilds(held)}")
-    drag.commit([0.25, 0.1, 0.15])
+    drag.commit(TURN)
     committed = box.check("committed", "vertex", {4}, KINDS[:2], True)
     order     = lambda reply: sorted(reply["vectors"], key=lambda v: (v["kind"], v["corners"]))
     largest   = max(math.dist(a[end], b[end]) for a, b in zip(order(held), order(committed)) for end in ("start", "tip"))
     check_true("the held vectors equal the committed ones", largest < 1e-4, f"{largest:.1e}")
     e.undo()
-    box.check("undone", "vertex", {4}, KINDS[:2], True)
-    drag = Component_drag(e, VECTOR_BOX, "vertex", vertices=[4])
-    drag.step([0.1, 0.2, 0.0])
+    drag = Frame_drag(e, VECTOR_BOX, "vertex", "rotate_frames", vertices=[4])
+    drag.step(TURN)
     drag.cancel()
     box.check("cancelled", "vertex", {4}, KINDS[:2], True)
     set_vectors(e, elements="selected", tangents=False)
@@ -2415,7 +2438,8 @@ def vector_marks(e, view, box):
             if end == "release":
                 e.undo()
     view.positions = e.positions(view.node)
-    e.call("set_transform_mode", {"mode": "move"})
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
     e.call("set_gizmo_visibility", {key: gizmo[key] for key in ("translate", "rotate", "scale") if key in gizmo})
 
 
@@ -2429,18 +2453,16 @@ def vector_forks(e, view, box):
     e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
 
     def drawn(reply):
-        """Which, by their points: a rotation splits welded corners and an extrude moves the selection to new ones."""
+        """Which, by their points: a rotation splits welded corners."""
         gizmos = [dict(g, strength="selected", kind="gizmo", start=g["center"]) for g in reply["gizmos"]]
-        return sorted((v["strength"], v["kind"], tuple(round(x, 4) for x in v["start"]) if exact else ()) for v in reply["vectors"] + gizmos if v["node_id"] == ball.node_id)
+        return sorted((v["strength"], v["kind"], tuple(round(x, 4) for x in v["start"])) for v in reply["vectors"] + gizmos if v["node_id"] == ball.node_id)
 
     limits  = {"vector_limit": 1000, "gizmo_limit": 100}
     vectors = {"tool": "get_mesh_frame_vectors", "arguments": limits}
-    for label, mode, transform_mode, step in (("a move", "face", "move", {"translation": [0.0, 0.1, 0.0]}), ("a rotation", "face", "rotate_normals", {"rotation_xyzw": TURN}), ("an extrude", "face", "extrude", {"translation": [0.0, 0.1, 0.0]})):
+    for label, mode, transform_mode, step in (("a rotation", "face", "rotate_normals", {"rotation_xyzw": TURN}),):
         e.call("inject_input_events", {"events": [middle]})
-        exact   = "translation" not in step
         drag    = Component_drag(e, VECTOR_BRUSH, mode, transform_mode, facets=[0])
-        anchor  = drag.start
-        edit    = {"translation": [a + b for a, b in zip(anchor, step["translation"])]} if "translation" in step else {"rotation_xyzw": multiplied(step["rotation_xyzw"], drag.rotation)}
+        edit    = {"rotation_xyzw": multiplied(step["rotation_xyzw"], drag.rotation)}
         before  = drawn(vector_state(e, **limits))
         strengths = {strength for strength, _, _ in before}
         first   = drawn(e.call("batch", {"calls": [{"tool": "transform_selection", "arguments": dict(edit, end_edit=False)}, vectors]})["results"][1]["result"])
@@ -2459,7 +2481,7 @@ def vector_forks(e, view, box):
         e.settle()
     view.leave()
     e.call("clear_mesh_component_selection")
-    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "shared"})
+    e.call("set_transform_mode", {"geometry_edit_mode": "shared"})
     ball.place([0.0, 520.0, 0.0])
     box.place(home, view.rotation)
 
@@ -2493,11 +2515,7 @@ def vector_limit(e, view, dense):
     check_true("with the pointer on the mesh, those around it", (nearest(hovered) < nearest(state)) and (hovered["gizmo_count"] == 1), f"{nearest(hovered):.3f} < {nearest(state):.3f}")
     e.call("select_all_mesh_components", {"scene_name": e.scene, "node_name": VECTOR_DENSE})
     state = vector_state(e)
-    check_true("all selected: selected ones only, up to the limit", (state["counts"]["selected"]["normal"] == limit) and (state["gizmo_count"] == state["gizmos_left_out"] == 0) and (state["left_out"] == {"selected": counts["vertices"] - limit, "other": 0}), str(state["left_out"]))
-    e.call("set_transform_mode", {"mode": "rotate_normals"})
-    state = vector_state(e)
-    e.call("set_transform_mode", {"mode": "move"})
-    check_true("with Rotate Normals some of them have gizmos", (state["counts"]["selected"]["normal"] == limit) and (state["gizmos_left_out"] == limit - state["gizmo_limit"]) and (state["left_out"] == {"selected": counts["vertices"] - limit, "other": 0}), str(state["left_out"]))
+    check_true("all selected: selected ones only, up to the limit, some with gizmos", (state["counts"]["selected"]["normal"] == limit) and (state["gizmos_left_out"] == limit - state["gizmo_limit"]) and (state["left_out"] == {"selected": counts["vertices"] - limit, "other": 0}), str(state["left_out"]))
     set_vectors(e, elements="selected")
 
     print("\n[display] hard edges beyond their limit")
@@ -2538,13 +2556,14 @@ def run_display(e):
     e.settle()
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "vertex"})
-    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "shared"})
+    e.call("set_transform_mode", {"mode": "rotate_normals", "geometry_edit_mode": "shared"})
     view = Corner_view(e, VECTOR_BOX)
     box, ball = Vector_mesh(e, VECTOR_BOX), Vector_mesh(e, VECTOR_BALL)
     ball.place([0.0, 500.0, 0.0])
     box.place(view.translation, view.rotation)
     view.leave()  # another group may have left the pointer over the box, whose hovered vectors are drawn too
     vector_modes(e, view, box, ball)
+    vector_transform_modes(e)
     vector_settings(e, view, box)
     vector_updates(e, view, box)
     vector_marks(e, view, box)
@@ -2554,6 +2573,7 @@ def run_display(e):
     vector_limit(e, view, VECTOR_DENSE)
     e.call("clear_mesh_component_selection")
     e.scene_call("set_node_transform", {"node_name": VECTOR_DENSE, "translation": [0.0, 600.0, 0.0]})
+    e.call("set_transform_mode", {"mode": "move"})
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
@@ -3681,7 +3701,7 @@ def tip_what_turns(e, pointer, view, box):
     named = box.topology.named("vertex", {vertex})
     vector, other = unselected(e, pointer, box, "vertex", {vertex}, corner)
     check_swing(e, "Rotate Frames", pointer, box, vector, (150.0, 110.0), world_turn(box, named, vector, True), named, {"vertex": {vertex}}, name="Rotate Frames", before_selection=other)
-    e.call("set_transform_mode", {"mode": "move"})
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
     set_vectors(e, elements="selected")
 
 
@@ -3726,7 +3746,7 @@ def tip_selection_back(e, pointer, view, box, smooth):
         after = state()
         check_true(f"{mode} mode: a refused start (the mesh is locked) leaves the selection", not (tip and tip["dragged"]) and (after == before), f"{after} {before}"[:400])
         e.call("clear_mesh_component_selection")
-    e.call("set_transform_mode", {"mode": "move"})
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
     set_vectors(e, elements="selected")
 
 
@@ -3984,8 +4004,7 @@ def run_tip(e):
     e.settle()
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "vertex"})
-    # No gizmo of a move in the way; Corner mode and Rotate Frames always show the rings.
-    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+    e.call("set_transform_mode", {"mode": "rotate_normals", "geometry_edit_mode": "fork"})
     gizmo = e.call("set_gizmo_visibility", {})
     e.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
     weld = Weld_mesh(e, TIP_SMOOTH)
@@ -4249,7 +4268,7 @@ def rings_snapped(e, pointer, view, box):
 
 
 def rings_shared_point(e, pointer, view, box):
-    print("\n[frame_gizmo] three normals on one point: one gizmo, with the move gizmo there")
+    print("\n[frame_gizmo] three normals on one point: one gizmo")
     corner = view_corner(view, box.topology)
     vertex = box.topology.corner_vertex[corner]
     named  = box.topology.named("vertex", {vertex})
@@ -4257,7 +4276,7 @@ def rings_shared_point(e, pointer, view, box):
     second = min((v for v in box.topology.all["vertex"] if v != vertex), key=lambda v: math.dist(view.window(view.positions[v]), view.window(view.positions[vertex])))
     set_vectors(e, elements="selected")
     e.call("set_mesh_component_mode", {"mode": "vertex"})
-    for mode in ("rotate_normals", "move"):
+    for mode in FRAME_MODES:
         e.call("set_transform_mode", {"mode": mode})
         gizmo = ring_gizmo(e, pointer, box, "vertex", {vertex}, corner)
         lines = [v["corners"] for v in pointer.vectors(box, kind="normal", strength="selected", has_gizmo=False)]
@@ -4271,29 +4290,6 @@ def rings_shared_point(e, pointer, view, box):
     check_true("two points: a gizmo each", len(pointer.gizmos(box)) == 2)
     check_ring(e, "two points", pointer, box, gizmo, "tangent", box.topology.named("vertex", {vertex, second}), "vertex", {vertex, second}, "rotate_normals", full=False)
     check_ring(e, "two points, Shift", pointer, box, gizmo, "bitangent", named, "vertex", {vertex, second}, "rotate_normals", "shift", full=False)
-    e.call("set_transform_mode", {"mode": "move"})
-    ring_gizmo(e, pointer, box, "vertex", {vertex}, corner)
-    handles = e.call("get_transform_handles")["handles"]
-    arrows  = [h for h in handles if h["handle"].startswith(("Translate", "Scale"))]
-    wrong   = []
-    for h in arrows:
-        pointer.enter(pointer.gizmos(box)[0])
-        pointer.move([h["x"], h["y"]])
-        state = pointer.state()
-        if state["ring"] or state["tip"]:
-            wrong.append(h["handle"])
-    check_true("the move gizmo is there without its rings, and its handles win over the rings and the sphere", (len(arrows) >= 6) and (len(arrows) == len(handles)) and not wrong, f"{len(arrows)} of {len(handles)} handles, {wrong}")
-    start  = Frame_state(e, [box.node])
-    handle = arrows[0]
-    e.call("mouse_drag", {"from": [handle["x"], handle["y"]], "to": [handle["x"] + 40, handle["y"] - 30], "frames": 4, "hold": True})
-    box.read()
-    off   = [math.dist(g["center"], box.world(box.positions[vertex])) for g in pointer.gizmos(box)]
-    moved = start.differences(Frame_state(e, [box.node]))
-    check_true("a move drag takes the gizmo along", bool(moved) and (len(off) == 1) and (max(off) < 1e-4), f"{handle['handle']}: {off}")
-    e.call("key_press", {"key": "escape"})
-    pointer.release()
-    box.read()
-    check_true("and Escape is exact", not start.differences(Frame_state(e, [box.node])))
     e.call("set_transform_mode", {"mode": "rotate_normals"})
 
 
@@ -4826,7 +4822,6 @@ def sphere_drags(e, pointer, view, box, ball):
         ("sphere point, frames", ball, ball.translation, (1.0, 1.0, 1.0),  "vertex", {vertex, second}, group[0], "rotate_frames",  ()),
         ("Shift",                ball, ball.translation, (1.0, 1.0, 1.0),  "vertex", {vertex, second}, group[0], "rotate_normals", ("shift",)),
         ("box point",            box,  front,            (1.0, 1.0, 1.0),  "vertex", {point},          corner,   "rotate_normals", ()),
-        ("box point, Move mode", box,  front,            (1.0, 1.0, 1.0),  "vertex", {point},          corner,   "move",           ()),
         ("box corner",           box,  front,            (1.0, 1.0, 1.0),  "corner", {corner},         corner,   "rotate_normals", ()),
         ("scaled",               box,  back,             (0.8, 1.3, 0.6),  "face",   {facet},          corner,   "rotate_normals", ()),
         ("mirrored",             box,  front,            (-1.1, 0.7, 0.9), "corner", None,             None,     "rotate_frames",  ()),
@@ -4979,8 +4974,8 @@ def sphere_table(e, pointer, view, box):
     cases  = [(mode, *one, False, False, 1, 2) for mode in ("rotate_normals", "rotate_frames")]
     cases += [(mode, *two, False, False, 2, 4) for mode in ("rotate_normals", "rotate_frames")]
     cases += [("rotate_normals", *line, False, False, 4, 0), ("rotate_normals", *face, False, False, 4, 0), ("rotate_frames", *face, False, False, 4, 0)]
-    cases += [(mode, *one, False, True, 1, 2) for mode in ("move", "extrude")]
-    cases += [("move", *two, True, True, 0, 6), ("move", *line, True, True, 0, 4), ("move", *face, True, True, 0, 4), ("extrude", *face, True, True, 0, 4)]
+    cases += [(mode, *one, False, True, 0, 0) for mode in ("move", "extrude")]
+    cases += [("move", *two, True, True, 0, 0), ("move", *line, True, True, 0, 0), ("move", *face, True, True, 0, 0), ("extrude", *face, True, True, 0, 0)]
     set_vectors(e, elements="selected")
     for transform_mode, mode, elements, rings, arrows, gizmos, lines in cases:
         e.call("set_mesh_component_mode", {"mode": mode})
@@ -4992,32 +4987,13 @@ def sphere_table(e, pointer, view, box):
         shown   = (any(h.startswith("Rotate") for h in handles), any(h.startswith("Translate") for h in handles) and any(h.startswith("Scale") for h in handles),
                    state["gizmo_count"], sum(((v["strength"], v["kind"]) == ("selected", "normal")) and not v["has_gizmo"] for v in state["vectors"]))
         check_true(f"{transform_mode}, {mode}, {len(elements)} selected", shown == (rings, arrows, gizmos, lines), f"rings, arrows, gizmos, lines: {shown}")
-        if (transform_mode, mode) == ("move", "face"):
-            view.shot("frame_sphere_table_face_move")
-            box.place([a - 5.0 * b for a, b in zip(view.eye, view.axes[2])], view.rotation)  # whose tips are clear of the handles
-            box.read()
-            for vector in pointer.vectors(box, kind="normal", strength="selected"):
-                if pointer.hover(vector):
-                    named = box.topology.named("face", {facet})
-                    check_swing(e, "the line of a selected normal in Move mode", pointer, box, vector, (-25.0, -25.0), world_turn(box, named, vector), named, {"face": {facet}})
-                    break
-            else:
-                check_true("the tip of a selected line can be grabbed in Move mode", False)
-            box.place(view.translation, view.rotation)
-    e.call("set_transform_mode", {"mode": "move"})
-    select(e, box.node, "vertex", {vertex})
-    set_vectors(e, normals=False)
-    pointer.move(pointer.away)
-    handles = {h["handle"] for h in e.call("get_transform_handles")["handles"]}
-    check_true("one point with the normals off: still no rings, they would turn it about itself", bool(handles) and not any(h.startswith("Rotate") for h in handles), str(sorted(handles)))
-    set_vectors(e, normals=True)
 
 
 def sphere_roots(e, pointer, view, box, ball):
     print("\n[frame_sphere] the root of a tapered line is round")
     ball_in_front(view, ball, box)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
-    e.call("set_transform_mode", {"mode": "move"})
+    e.call("set_transform_mode", {"mode": "rotate_normals"})
     set_vectors(e, elements="all")
     vertex = ball_point(view, ball, 0.7)[0]
     select(e, ball.node, "vertex", {vertex})
