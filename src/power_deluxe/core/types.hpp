@@ -48,6 +48,12 @@ enum class Building : unsigned int {
     demolition // rule R25: the terrain of the hex becomes its damaged version
 };
 
+// What the start cities of the players make in a new game
+enum class Start_production : unsigned int {
+    none = 0,
+    by_site // T.Boat where a ship can leave the city, else Mech Inf
+};
+
 // Rule R22: whether the players see the hit points of the enemy units in sight
 enum class Enemy_health : unsigned int {
     hidden = 0,

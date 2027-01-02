@@ -47,6 +47,7 @@ void read_parameters(const nlohmann::json& json, Game_parameters& parameters)
     parameters.production_factor     = json.value("production_factor",     parameters.production_factor);
     parameters.max_turn_count        = json.value("max_turn_count",        parameters.max_turn_count);
     parameters.enemy_health          = (json.value("enemy_health", static_cast<int>(parameters.enemy_health)) != 0) ? Enemy_health::shown : Enemy_health::hidden;
+    parameters.start_production      = (json.value("start_production", static_cast<int>(parameters.start_production)) != 0) ? Start_production::by_site : Start_production::none;
 }
 
 // The place and the size of each shown window in pixels, so that a picture can be cut to some of them
@@ -103,6 +104,7 @@ auto Input_script::is_ready() -> bool
 auto Input_script::run_step(const nlohmann::json& step) -> Step_state
 {
     if (step.contains("host"      )) { return run_host      (step.at("host"      )); }
+    if (step.contains("host_parameters")) { return run_host_parameters(step.at("host_parameters")); }
     if (step.contains("join"      )) { return run_join      (step.at("join"      )); }
     if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
     if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
@@ -207,11 +209,18 @@ auto Input_script::run_host(const nlohmann::json& arguments) -> Step_state
         host_window.set_start_time(std::chrono::sys_seconds{std::chrono::seconds{arguments.at("start_time").get<std::int64_t>()}});
     }
     if (arguments.contains("parameters")) {
-        Game_parameters parameters = host_window.get_parameters();
-        read_parameters(arguments.at("parameters"), parameters);
-        host_window.set_parameters(parameters);
+        static_cast<void>(run_host_parameters(arguments.at("parameters")));
     }
     host_window.open_lobby();
+    return Step_state::done;
+}
+
+auto Input_script::run_host_parameters(const nlohmann::json& arguments) -> Step_state
+{
+    Host_window&    host_window = m_context.menu_window.get_game().get_host_window();
+    Game_parameters parameters  = host_window.get_parameters();
+    read_parameters(arguments, parameters);
+    host_window.set_parameters(parameters);
     return Step_state::done;
 }
 

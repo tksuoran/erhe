@@ -211,6 +211,8 @@ Rules for cities that PowerBattle does not have ([plans/power_deluxe_features.md
   (`Host_window::change_defaults()`; a number that was changed by hand stays): coastal cities, land cities and starting cities of each player are 9, 13 and 2 at 64x36, 11, 22 and 4 at
   50x50, which is the first choice, 20, 30 and 5 at 96x54 and 36, 53 and 9 at 128x72. The map of the map editor has those of 96x54. At 50x50 the 33 cities fit every one of 100
   generated maps at a distance of 5; 12 and 24 did not fit 3 of them.
+- Start products: in a new game each start city makes T.Boat where a ship can leave it and Mech Inf where none can (`Game_parameters::start_production`,
+  which Host Game sets; a recording without it has start cities that make nothing).
 - Pause (R29): a city can pause for the next 1 to 3 turns of its owner (`Pause_city_command`, `Unit::pause_turns_left`). At the start of each of them it makes nothing and is repaired as a city without a
   product (R5; a siege stops that, R23), and it keeps its product and the progress; then it goes on by itself. Another number replaces the pause and 0 ends it. A city without a product can pause too, and does
   not count as idle meanwhile (`is_idle_city()`): Next and the question of End Turn leave it out. A captured city has no pause. The units in a city are repaired in any case. Bots and agents do not pause.
@@ -1761,8 +1763,6 @@ router, and Replays continues games but does not open them. A question is a popu
 The back button or gesture of Android (`Key_back`, [erhe/window.md](erhe/window.md) "Back button") goes through `Menu_window::go_back()`: it closes the question or list on top, else the top page as its Back button does, else the card
 of the map, else it drops the order that waits. The Menu without a game and a game with nothing on top stay as they are; the program ends with Quit.
 
-### Open source licenses
-
 ### Saved games
 
 A saved game is one file of the recordings directory ("Recordings"). On the Continue Game and Replays pages of the touch interface, Manage of a game
@@ -1771,6 +1771,8 @@ opens a question with Archive, Email, Delete and Cancel; a game that is being pl
 of Archive, and Back goes from it to the list. Delete asks once more and removes the file. Email gives the file to a mail program, which asks whom it
 goes to: on Android `PowerDeluxeActivity.emailFile()` copies it to the cache and `GameFileProvider` lends that copy, for reading only; elsewhere the
 page says that no mail program can be opened. The file has the names of the players and their messages.
+
+### Open source licenses
 
 `Licenses_window` (`licenses_window.hpp`) shows `erhe::licenses::get_entries()` ([erhe/licenses.md](erhe/licenses.md)), the data of
 `cmake/third_party_licenses.json` for what this build of the program contains (`doc/cmake_conventions.md` "Third-party licences"): a list of the libraries
@@ -2081,6 +2083,7 @@ until no command is on its way. Use `paste` for an invitation: the log has the t
 | Step | Does |
 | --- | --- |
 | `{"host": {"name", "port", "player_limit", "parameters"}}` | Fills in Host Game and opens the lobby; `parameters` has fields of `Game_parameters`, `seed`, `max_turn_count` and `enemy_health` (1 is shown) too. Also `require_invitation` and `open_to_internet` (false unless given, whatever is stored), `public_address` (chooses Manual Port Forwarding; the log has the step), `role` (`player`, `observer`), `turn_limit` in seconds, `map` (`map_editor`, `one_land_mass`, `free_form`; without it a player has `map_editor`, an observer `one_land_mass`), `map_size` of One Land Mass and Free Form (`64x36`, `50x50`, `96x54`, `128x72`) and `map_water` of Free Form (`from_seed`, `25`, `40`, `55`) |
+| `{"host_parameters": {...}}` | Sets `parameters` of Host Game as above without opening a lobby, for a game that is then hosted by taps |
 | ... with `shown_place` and `start_time` | For pictures that are always the same: the `addresses` and the `port` that the lobby shows in place of its own, and the start of the game in its recording, in seconds since 1970 |
 | `{"join": {"name", "address", "port"}}` | Fills in Join Game and connects. The buttons of that window all say Join: a script names them `Join` (a game of the network), `Join Your Game` and `Join Address` |
 | `{"wait": {...}}` | Waits for all of: `state` (`connecting`, `lobby`, `playing`, `closed`, `none`), `lobby_players`, `open_seats` (how many players the lobby of a game that goes on waits for), `internet` (the state of "Open to the Internet": `closed`, `asking`, `open`, `failed`, `lost`, `closing`), `updates` (how many the program has from here on), `own_turn`, `current_player` (index), `min_turn`, `min_own_units`, `min_enemy_units`, `min_new_reports`, `min_messages`, `away_players` (how many), `game_over`, `item` (as in `click`), `min_reports`. With a replay the view is the one it shows, and there are `replay` (whether one is open), `replay_playing`, `replay_at_end`, `replay_position`, `min_replay_position`, `min_replay_end` (how many commands are recorded), `min_replay_index` (how many commands the timeline has), `reviewing` (a recording is open), `scrubbing`, `animating` (a slide or an explosion runs), `min_replays` (rows of the Replays window), `replays_message` (text in its message), `recap` (the recap is shown), `recap_holding` (the map holds still while a computer plays), `recap_playing`, `min_recap_position` |

@@ -402,6 +402,8 @@ private:
     out_parameters.production_factor     = reader.get_integer("production_factor");
     out_parameters.max_turn_count        = reader.get_integer("max_turn_count");
     out_parameters.enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1));
+    // A recording of a game from before this parameter does not have it
+    out_parameters.start_production      = reader.has("start_production") ? static_cast<Start_production>(reader.get_integer("start_production", 0, 1)) : Start_production::none;
     return reader.is_ok() && are_in_range(get_public_parameters(out_parameters));
 }
 
@@ -994,8 +996,6 @@ auto list_recordings(const std::shared_ptr<const Tiles>& tiles, const std::files
     return summaries;
 }
 
-auto make_recording_file_name(const std::int64_t started, const std::span<const Recorded_player> players) -> std::string
-{
 namespace {
 
 [[nodiscard]] auto move_recording(const std::filesystem::path& path, const std::filesystem::path& directory) -> bool
@@ -1029,6 +1029,8 @@ auto delete_recording(const std::filesystem::path& path) -> bool
     return std::filesystem::remove(path, error) && !error;
 }
 
+auto make_recording_file_name(const std::int64_t started, const std::span<const Recorded_player> players) -> std::string
+{
     std::string name = make_file_text(started);
     for (const Recorded_player& player : players) {
         name += '_';
@@ -1112,7 +1114,8 @@ auto Recording_writer::open(
             {"technology_factor",     parameters.technology_factor},
             {"production_factor",     parameters.production_factor},
             {"max_turn_count",        parameters.max_turn_count},
-            {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)}
+            {"enemy_health",          static_cast<unsigned int>(parameters.enemy_health)},
+            {"start_production",      static_cast<unsigned int>(parameters.start_production)}
         }},
         {"map", Json{{"width", header.map.width()}, {"height", header.map.height()}, {"tiles", tiles}}},
         {"definitions",     to_json(definitions)}

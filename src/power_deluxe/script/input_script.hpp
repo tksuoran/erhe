@@ -52,6 +52,7 @@ private:
     [[nodiscard]] auto is_ready        () -> bool override; // not while the session is replaced or a command has no result
 
     [[nodiscard]] auto run_host      (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_host_parameters(const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_join      (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_click_hex (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_point_hex (const nlohmann::json& arguments) -> Step_state;

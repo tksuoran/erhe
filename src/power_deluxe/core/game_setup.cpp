@@ -265,11 +265,29 @@ void add_city_terrains(
     }
 }
 
+// The city makes T.Boat when a ship can leave it, else Mech Inf; nothing when the definitions have neither
+[[nodiscard]] auto get_start_product(const Tiles& tiles, const Map& map, const Tile_coordinate location) -> unit_t
+{
+    for (const unit_t type : {Unit_t_boat, Unit_mech_inf}) {
+        if (type >= static_cast<unit_t>(tiles.get_unit_type_count())) {
+            continue;
+        }
+        const Unit_type& product = tiles.get_unit_type(type);
+        if (can_be_produced(product) && (product.tech_level == 0) && can_be_produced_at(tiles, map, product, location)) {
+            return type;
+        }
+    }
+    return Unit_none;
+}
+
 void add_start_units(const Tiles& tiles, const int player, const Tile_coordinate location, const std::string& city_name, Game_state& state)
 {
     const int       city_size = get_terrain_type_at(tiles, state.map, location).city_size;
     const unit_id_t city_id   = state.add_unit(tiles, player, tiles.get_city_unit_type(city_size), location);
     state.find_unit(city_id)->name = city_name;
+    if (state.parameters.start_production == Start_production::by_site) {
+        state.find_unit(city_id)->production = get_start_product(tiles, state.map, location);
+    }
     state.add_unit(tiles, player, tiles.get_start_unit_type(), location);
 }
 

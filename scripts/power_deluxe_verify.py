@@ -114,6 +114,8 @@ REPO_ROOT = editor_build.REPO_ROOT
 GUARD_S = 600
 WAIT_FOR_DRIVER_S = 3600  # how long a process waits for its next steps
 SEED = 14
+# Most checks order the first products, so main() makes the programs host games whose cities start with none
+idle_cities_in_new_games = False
 # Short distances, so that a city is within reach in the first turns
 PARAMETERS = {"seed": SEED, "coastal_city_count": 40, "land_city_count": 50, "minimum_city_distance": 4, "starting_city_count": 3}
 
@@ -362,7 +364,10 @@ class Player:
                            **{CLOCK_VARIABLE: "1", LISTEN_ADDRESS_VARIABLE: LOOPBACK, SEARCH_PORT_VARIABLE: "0", **(environment or {})})
         environment = {name: value for name, value in environment.items() if value is not None}  # None takes a variable away
         is_deterministic = environment.get(CLOCK_VARIABLE, "0") != "0"
-        self._write("steps_0.json", [*([{"random_seed": RANDOM_SEED}] if is_deterministic else []), self._next_steps(1)])  # before a window shows a random number
+        first_steps = [{"random_seed": RANDOM_SEED}] if is_deterministic else []  # before a window shows a random number
+        if idle_cities_in_new_games:
+            first_steps.append({"host_parameters": {"start_production": 0}})
+        self._write("steps_0.json", [*first_steps, self._next_steps(1)])
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
                                             env=environment, stdout=output, stderr=subprocess.STDOUT)
@@ -640,6 +645,16 @@ def open_lobby(host, client, port):
     check(not any(city["name"] in json.dumps(other) for city in cities(view)), "the client is not told the names of the host's cities")
     host.screenshot("03_first_turn")
     client.screenshot("03_waiting")
+
+
+def check_start_products(host, client, players):
+    """A game as the Host Game window makes it: a start city has a product."""
+    port = find_free_port()
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": {**PARAMETERS, "start_production": 1}}}, {"wait": {"state": "lobby"}})
+    client.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    view = host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    products = [city["production"] for city in cities(view)]
+    check(len(products) == 3 and set(products) <= {"Mech Inf", "T.Boat"}, f"the start cities have products: {products}")
 
 
 def check_waiting_player(client):
@@ -3093,6 +3108,7 @@ def check_touch_game(player):
     check(view["touch"]["page"] == "Menu" and "Panel" not in view["windows"], "Leave Game returns to the Menu")
     view = player.play(tap("Continue Game", window="Menu"))
     check_item_sizes(view, "Replays", ["Back", "Refresh", "Continue"], "Continue Game page with a game")
+    check_touch_saved_game(player)
     go_back(player, "Replays")
 
 
@@ -3108,7 +3124,6 @@ def touch_setting(player, name):
         "Fuel Range":                     lambda: view["marks"]["has_fuel_range"],
         "Animate Moves and Battles":      lambda: view["animation"]["is_on"],
         "Pulse Selected Unit":            lambda: view["animation"]["is_pulse"],
-    check_touch_saved_game(player)
         "Play Recap When My Turn Starts": lambda: view["recap"]["is_at_turn_start"],
         "Warn Before Fuel Runs Out":      lambda: view["fuel_warning"],
         "Move Gestures":                  lambda: view["move_gestures"],
@@ -3362,21 +3377,6 @@ def check_touch_licenses(player, setting):
     check(player.view["touch"]["page"] == "Power Deluxe" or "Host Game" in item_labels(player.view, "Menu"), f"and then to the Menu {setting}")
 
 
-def check_touch_upright(player, setting):
-    """A screen that is higher than wide: the panel is at the bottom, each page and question has room, and a game goes on when the screen is turned."""
-    def scroll_page(way):
-        x, y, width, height = (value * player.view["touch"]["scale"] for value in player.view["touch"]["regions"]["wide_page"])
-        player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.4 * height, "by": [0, way]}})
-
-    player.play()
-    check_item_sizes(player.view, "Menu", ["Host Game", "Join Game", "Open Source Licenses"], f"Menu page {setting}")
-    check_touch_licenses(player, setting)
-    for button, page in (("Settings", "Settings"), ("How to Play", "How to Play"), ("Join Game", "Join Game"), ("Continue Game", "Replays"), ("Replays", "Replays"), ("Host Game", "Host Game")):
-        view = player.play(tap(button, window="Menu"))
-        check_item_sizes(view, page, ["Back"], f"{button} page {setting}")
-        if page != "Host Game":
-            go_back(player, page)
-    scroll_page(-3000)
 def check_touch_saved_game(player):
     """On the Continue Game page with one game: Manage archives it, restores it and asks before it is deleted."""
     question = "Saved Game"
@@ -3401,6 +3401,21 @@ def check_touch_saved_game(player):
     check(len(view["replays"]["rows"]) == games, "and Back goes to the list, which has it again")
 
 
+def check_touch_upright(player, setting):
+    """A screen that is higher than wide: the panel is at the bottom, each page and question has room, and a game goes on when the screen is turned."""
+    def scroll_page(way):
+        x, y, width, height = (value * player.view["touch"]["scale"] for value in player.view["touch"]["regions"]["wide_page"])
+        player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.4 * height, "by": [0, way]}})
+
+    player.play()
+    check_item_sizes(player.view, "Menu", ["Host Game", "Join Game", "Open Source Licenses"], f"Menu page {setting}")
+    check_touch_licenses(player, setting)
+    for button, page in (("Settings", "Settings"), ("How to Play", "How to Play"), ("Join Game", "Join Game"), ("Continue Game", "Replays"), ("Replays", "Replays"), ("Host Game", "Host Game")):
+        view = player.play(tap(button, window="Menu"))
+        check_item_sizes(view, page, ["Back"], f"{button} page {setting}")
+        if page != "Host Game":
+            go_back(player, page)
+    scroll_page(-3000)
     player.play(tap("Add Bot", window="Host Game"))
     view = player.play({"wait": {"lobby_players": 2}})
     check_item_sizes(view, "Host Game", ["Close Lobby", "Start"], f"lobby {setting}")
@@ -8161,6 +8176,8 @@ def check_tablet_profile_layer(executable, directory):
 
 
 def main():
+    global idle_cities_in_new_games
+    idle_cities_in_new_games = True
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--power_deluxe", default=default_power_deluxe(), help="executable (repository-root relative or absolute)")
     parser.add_argument("--cwd", help="working directory of the host (default: a new temporary one)")
@@ -8203,6 +8220,7 @@ def main():
     groups = []
     if runs_all or args.only_game:
         groups.append(("power_deluxe_verify", play_games, 2))
+        groups.append(("power_deluxe_verify_start", check_start_products, 2))
     if runs_all or args.only_rejoin:
         groups.append(("power_deluxe_verify_rejoin", play_rejoin_games, 2))
     if runs_all or args.only_players:
