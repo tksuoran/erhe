@@ -9440,6 +9440,37 @@ TEST_F(Mcp_test, operations_buttons_add_and_flip_a_joint)
     EXPECT_NE(scene.local_transform("button_b").dump(), before.dump());
 }
 
+TEST_F(Mcp_test, physics_drag_moves_a_held_drag_in_a_batch)
+{
+    Mcp_env&           env    = Mcp_env::get();
+    Mcp_client&        client = env.client();
+    Physics_play_scene scene{client, env.scene_name()};
+    scene.build("create_shape", json{{"shape", "box"}, {"name", "dragged_box"}, {"position", {0.0, 20.0, 0.0}}, {"motion_mode", "dynamic"}});
+    const auto expect_refused = [&client](const json& arguments, const std::string& reason) {
+        const Mcp_client::Tool_result result = client.call_tool("physics_drag", arguments);
+        EXPECT_TRUE(result.is_error) << arguments.dump();
+        EXPECT_NE(result.text.find(reason), std::string::npos) << result.text;
+    };
+    const json move = json{{"action", "move"}, {"target", {1.0, 21.0, 0.5}}};
+    scene.call("physics_play", json::object());
+    expect_refused(move, "No held physics_drag drag to move");
+
+    scene.call("physics_drag", json{{"node_name", "dragged_box"}, {"translation", {0.0, 0.0, 0.0}}, {"frames", 1}, {"release", false}});
+    expect_refused(json{{"action", "move"}}, "gives the goal as target");
+    expect_refused(json{{"action", "move"}, {"target", {1.0, 21.0}}}, "target must be an array of 3 numbers");
+    expect_refused(json{{"action", "move"}, {"target", {1.0, "21", 0.5}}}, "target must be an array of 3 numbers");
+
+    const Mcp_client::Tool_result batch = client.call_tool("batch", json{{"calls", json::array({json{{"tool", "physics_drag"}, {"arguments", move}}})}});
+    ASSERT_FALSE(batch.is_error) << batch.text;
+    const json moved = batch.payload.at("results").at(0).at("result");
+    EXPECT_EQ(moved.at("moved"), true);
+    EXPECT_EQ(moved.at("state").at("requested_drag_point"), json::array({1.0, 21.0, 0.5}));
+
+    EXPECT_FALSE(client.call_tool("physics_drag", json{{"action", "release"}}).is_error);
+    expect_refused(move, "No held physics_drag drag to move");
+    scene.call("physics_stop", json{{"result", "revert"}});
+}
+
 // A scene simulates exactly while it plays: a new and a loaded one stand still, whatever tool touched their bodies (doc/editor/physics.md "Bodies of a stopped scene").
 TEST_F(Mcp_test, physics_stopped_scenes_stand_still)
 {
