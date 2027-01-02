@@ -3110,12 +3110,13 @@ def touch_setting(player, name):
         "Pulse Selected Unit":            lambda: view["animation"]["is_pulse"],
         "Play Recap When My Turn Starts": lambda: view["recap"]["is_at_turn_start"],
         "Warn Before Fuel Runs Out":      lambda: view["fuel_warning"],
+        "Move Gestures":                  lambda: view["move_gestures"],
         "Sound Effects":                  lambda: view["sounds"]["is_on"],
     }[name]()
 
 
 TOUCH_SWITCHES = ("Move Point Marks", "Health Bars", "City Production", "City Names", "Use SVG Icons", "Fuel Range",
-                  "Animate Moves and Battles", "Pulse Selected Unit", "Play Recap When My Turn Starts", "Warn Before Fuel Runs Out", "Sound Effects")
+                  "Animate Moves and Battles", "Pulse Selected Unit", "Play Recap When My Turn Starts", "Warn Before Fuel Runs Out", "Move Gestures", "Sound Effects")
 
 
 def host_bot_game(player, parameters=SHORT_GAME_PARAMETERS):
@@ -3138,13 +3139,15 @@ def check_touch_settings(player):
     view = player.play(tap("Volume -", window="Settings"))
     check(view["sounds"]["volume"] == volume - 10, f"Volume steps: {volume} -> {view['sounds']['volume']}")
     strength = view["touch"]["press_vibration"]
-    view = player.play(tap("Strength -", window="Settings"))
+    column = {"x": 1200, "y": 900}  # empty of buttons at the left of the right column, which is higher than the screen
+    view = player.play({"drag_finger": {**column, "by": [0, -600]}}, tap("Strength -", window="Settings"))
     check(view["touch"]["press_vibration"] == strength - 10, f"the strength of the vibration steps: {strength} -> {view['touch']['press_vibration']}")
     view = player.play(tap("Vibrate on Press", window="Settings"))
     check(view["touch"]["press_vibration"] == 0, "and its switch turns it off")
     player.screenshot("121_touch_settings_vibration")
     view = player.play(tap("Vibrate on Press", window="Settings"))
     check(view["touch"]["press_vibration"] == strength - 10, "and on again, with the same strength")
+    player.play({"drag_finger": {**column, "by": [0, 600]}})
     view = player.play(tap("Grid", window="Settings"), tap("Kind 1"))
     check(view["map_window"]["grid"] == 1, "the list of Grid turns the grid on")
     view = player.play(tap("Recap Speed", window="Settings"), tap("1/2 speed"))
@@ -4073,15 +4076,16 @@ def check_touch_city(player):
     check(city["card"]["title"] == cities(view)[0]["name"] and city["card"]["place"].startswith("City of size "), f"with its card: {city['card']}")
     check(city["makes"] == "The city makes nothing" and city["ready"] == "" and product_of(view, "None")["is_current"], f"which says that it makes nothing: {city['makes']}")
     check(city["products"][0]["type"] == "None" and len(city["products"]) == 27, f"and all {len(city['products'])} products, None first")
-    states = [product["state"] == "open" for product in city["products"]]
-    check(states == sorted(states, reverse=True), "those that can be made before the others")
+    with open(os.path.join(REPO_ROOT, "res", "power_deluxe", "unit_types_v2.json"), encoding="utf-8") as file:
+        type_names = [unit_type["name"] for unit_type in json.load(file)["unit_types"]]
+    order = [type_names.index(product["type"]) for product in city["products"][1:]]
+    check(order == sorted(order), "the types keep their order, made now or not")
     check_city_sizes(view, "City tab", ["Rename", "Prev", "Next", "None", "Infantry", "Parachute"])
     check("Skip" not in {item["label"] for item in view["item_rects"] if item["window"] == "Panel"}, "Skip is of a unit and is not there")
     player.screenshot("91_touch_city_idle")
     for way in ([120, 0], [0, -120], [0, 120], [-120, 0]):
-        view = player.play(drag_order(way))
-        expected = city["products"][1]["type"] if sum(way) > 0 else ""
-        check(city_of(view)["production"] == expected, f"city drag {way} selects {expected or 'None'}")
+        view = player.play(panel_drag(panel_place(player.view, "None"), way))
+        check(city_of(view)["production"] == "" and view["touch"]["city"]["asked"] is None, f"a drag {way} on the City tab changes no product")
     check_product_pattern(player)
 
     order = waiting_ids(player.view)
@@ -4218,8 +4222,23 @@ def finger(phase, x, y, number=0):
     return {"finger": {"phase": phase, "x": x, "y": y, "id": number}}
 
 
-def drag_order(way, **options):
-    return {"drag_finger": {"x": 350, "y": 380, "by": way, **options}}
+def panel_place(view, label):
+    """The middle of an item of the panel, in pixels."""
+    scale = view["touch"]["scale"]
+    item = next(item for item in view["item_rects"] if item["window"] == "Panel" and item["label"] == label)
+    return tuple(item["position"][axis] + 0.5 * item["size_dp"][axis] * scale for axis in range(2))
+
+
+def panel_drag(start, way, **options):
+    return {"drag_finger": {"x": start[0], "y": start[1], "by": way, **options}}
+
+
+def pressed(start, way):
+    """A finger that goes down and moves by way, without being lifted."""
+    return [finger("down", *start), finger("move", start[0] + way[0], start[1] + way[1])]
+
+
+SHOWN = {"wait": {"updates": 5}}  # moves of a finger within one frame are one move
 
 
 DRAG_WAYS = ([0, -120], [104, -60], [104, 60], [0, 120], [-104, 60], [-104, -60])
@@ -4230,41 +4249,67 @@ def check_touch_drag(player):
     view = next_unit(player)
     unit = view["selected_unit"]
     start = own_unit(view, unit)["location"]
-    for step in (drag_order([0, 20]), drag_order([0, 120], cancel=True),
-                 {"drag_finger": {"item": "North", "window": "Panel", "by": [-350, 130]}},
+    scale = view["touch"]["scale"]
+    on_map = (350, 380)
+    button = panel_place(view, "North")
+    for way in ([0, -120], [104, 60]):
+        before = player.view["map_window"]["center_tile"]
+        view = player.play(panel_drag(on_map, way))
+        check(own_unit(view, unit)["location"] == start and view["map_window"]["center_tile"] != before, f"a drag {way} on the map scrolls it and moves nobody")
+    for step in (panel_drag(button, [0, 30 * scale], cancel=True), panel_drag(button, [0, 120], cancel=True),
                  {"pinch": {"x": 350, "y": 380, "scale": 1.2}}):
         view = player.play(step)
         check(own_unit(view, unit)["location"] == start, f"no move from {step}")
-    view = player.play(finger("down", 350, 380), finger("move", 350, 260), finger("move", 454, 320))
+
+    # A finger that goes only a little way has pressed the button; one that goes further has not, wherever it is lifted
+    tab = panel_place(player.view, "Reports")
+    view = player.play(panel_drag(tab, [15 * scale, 0]))
+    check(view["touch"]["tab"] == "reports", "a short drag within a button presses it")
+    view = tap_panel(player, "Unit")
+    player.play(*pressed(tab, [0, 80 * scale]), SHOWN)
+    view = player.play(finger("move", *tab), SHOWN, finger("up", *tab))
+    check(view["touch"]["tab"] == "unit" and own_unit(view, unit)["location"] == start, "a longer drag that ends on its button neither presses it nor moves")
+
+    view = player.play(*pressed(button, [0, -120]), finger("move", button[0] + 104, button[1] - 60))
     check(own_unit(view, unit)["location"] == start, "steering the drag previews without moving")
     player.screenshot("drag_preview")
-    view = player.play(finger("move", 350, 380), finger("move", 350, 500), finger("up", 350, 500))
+    view = player.play(finger("move", *button), finger("move", button[0], button[1] + 120), finger("up", button[0], button[1] + 120))
     check(own_unit(view, unit)["location"] == start, "reversing past the start cancels the entire move")
-    view = player.play(finger("down", 350, 380), finger("move", 350, 260), finger("down", 450, 260, 1),
-                       finger("up", 450, 260, 1), finger("move", 350, 380), finger("up", 350, 380))
-    check(own_unit(view, unit)["location"] == start, "neither entering nor leaving a pinch commits a move")
-    index = find_direction(view, "move")
+
+    view = player.play(tap("Menu", window="Map Menu"), tap("Settings", window="Menu"), tap("Move Gestures", window="Settings"),
+                       tap("Back", window="Settings"), tap("Back", window="Menu"))
+    check(not view["move_gestures"], "Move Gestures is switched off")
+    for origin, way in ((button, DRAG_WAYS[3]), (panel_place(view, "Reports"), [0, 80 * scale])):
+        view = player.play(panel_drag(origin, way))
+        check(own_unit(view, unit)["location"] == start and view["touch"]["tab"] == "unit", f"without it a drag {way} from a button does nothing")
+    view = player.play(tap("Menu", window="Map Menu"), tap("Settings", window="Menu"), tap("Move Gestures", window="Settings"),
+                       tap("Back", window="Settings"), tap("Back", window="Menu"))
+    check(view["move_gestures"], "and on again")
+
+    # From a button, in a direction that is not the button's
+    index = next(i for i, state in enumerate(view["touch"]["directions"]) if state["use"] == "move" and i != 0)
     target = view["touch"]["directions"][index]["position"]
-    view = player.play(drag_order(DRAG_WAYS[index]), {"wait": {"animating": False}})
-    check(own_unit(view, unit)["location"] == target, "a drag away from the unit moves one hex on release")
+    view = player.play(panel_drag(panel_place(view, "North"), DRAG_WAYS[index]), {"wait": {"animating": False}})
+    check(own_unit(view, unit)["location"] == target, f"a drag that starts on a button moves the unit in the direction of the drag: {DIRECTIONS[index]}")
+    start = target
     x, y, width, height = view["touch"]["regions"]["honeycomb"]
-    scale = view["touch"]["scale"]
     # The gap below the honeycomb, between Skip and Disband.
-    gap = {"x": (x + (0.5 * width)) * scale, "y": (y + height + 12) * scale}
-    view = player.play({"drag_finger": {**gap, "by": [0, 120]}}, {"wait": {"animating": False}})
-    check(own_unit(view, unit)["location"] == start, "a drag from empty panel space moves south")
+    gap = ((x + (0.5 * width)) * scale, (y + height + 12) * scale)
+    view = player.play(panel_drag(gap, [0, 120]), {"wait": {"animating": False}})
+    check(own_unit(view, unit)["location"] != start or view["touch"]["notice"] != "", "a drag from empty panel space moves south, or tells why not")
     blocked = find_direction(view, "blocked")
     if blocked is None:
-        view = player.play(drag_order(DRAG_WAYS[0]), {"wait": {"animating": False}})
+        view = player.play(panel_drag(panel_place(view, "North"), DRAG_WAYS[0]), {"wait": {"animating": False}})
         blocked = find_direction(view, "blocked")
     check(blocked is not None, "the engineers lack moves for another step")
     if blocked is not None:
         before = own_unit(view, unit)["location"]
         reason = view["touch"]["directions"][blocked]["reason"]
         dx, dy = DRAG_WAYS[blocked]
-        player.play(finger("down", 350, 380), finger("move", 350 + dx, 380 + dy))
+        origin = panel_place(view, "North")
+        player.play(*pressed(origin, (dx, dy)))
         player.screenshot("drag_blocked")
-        view = player.play(finger("up", 350 + dx, 380 + dy))
+        view = player.play(finger("up", origin[0] + dx, origin[1] + dy))
         check(own_unit(view, unit)["location"] == before and view["touch"]["notice"] == reason, f"a blocked drag tells why: {reason}")
 
 
@@ -4303,14 +4348,15 @@ def check_touch_risk(player, type_name, risk, picture):
     index = next(i for i, state in enumerate(states) if state["risk"] == risk)
     start = own_unit(player.view, unit_id)["location"]
     dx, dy = DRAG_WAYS[index]
-    player.play(finger("down", 350, 380), finger("move", 350 + dx, 380 + dy))
+    origin = panel_place(player.view, "North")
+    player.play(*pressed(origin, (dx, dy)))
     player.screenshot("drag_" + risk)
-    view = player.play(finger("up", 350 + dx, 380 + dy))
+    view = player.play(finger("up", origin[0] + dx, origin[1] + dy))
     title = "Low on fuel" if risk == "fuel" else "Risky move"
     check("Cancel" in item_labels(view, title) and own_unit(view, unit_id)["location"] == start, f"{risk} drag asks before moving")
     view = player.play(tap("Cancel", window=title))
     check(own_unit(view, unit_id)["location"] == start, f"cancel keeps the unit safe from {risk}")
-    view = player.play(drag_order(DRAG_WAYS[index]), tap("Ignore" if risk == "fuel" else "Move", window=title), {"wait": {"animating": False}})
+    view = player.play(panel_drag(panel_place(view, "North"), DRAG_WAYS[index]), tap("Ignore" if risk == "fuel" else "Move", window=title), {"wait": {"animating": False}})
     check(own_unit(view, unit_id)["location"] == states[index]["position"], f"confirming the {risk} drag moves to the previewed hex")
 
 

@@ -34,6 +34,11 @@ enum class Fuel_warning : unsigned int {
     on
 };
 
+enum class Move_gestures : unsigned int { // of the touch interface
+    off = 0,
+    on
+};
+
 // What happens with the recap when the own turn starts
 enum class Recap_start : unsigned int {
     by_hand = 0,
@@ -91,6 +96,7 @@ public:
     Grid_display    grid{Grid_display::off};
     Mark_display    svg_icons  {Mark_display::on};  // for the units, in place of the images of the tileset
     Fuel_warning    fuel_warning{Fuel_warning::on};
+    Move_gestures   move_gestures{Move_gestures::on};
     Recap_start     recap_start{Recap_start::at_once};
     Recap_speed     recap_speed{Recap_speed::normal};
     float           ui_font_size{default_ui_font_size}; // of all windows, before the scale of the display

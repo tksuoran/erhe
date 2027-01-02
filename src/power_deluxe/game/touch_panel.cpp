@@ -458,6 +458,7 @@ void Touch_panel::imgui()
 {
     const Touch_layout& layout = m_touch_ui.get_layout();
     m_is_direction_hovered = false;
+    const std::optional<direction_t> gesture_direction = panel_drag_imgui(); // before the buttons, which a gesture takes from the finger
     tabs_imgui(layout);
     switch (m_tab) {
         case Touch_tab::unit: {
@@ -485,7 +486,9 @@ void Touch_panel::imgui()
             break;
         }
     }
-    panel_drag_imgui();
+    if (gesture_direction.has_value()) {
+        move_by_gesture(*gesture_direction);
+    }
     if (m_ends_turn) {
         m_ends_turn = false;
         m_game_window.end_turn();

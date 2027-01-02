@@ -32,7 +32,7 @@ public:
 constexpr std::array<Meaning, 5> c_gestures{{
     {"Tap",        "Selects the hex. Tap it again for the next unit there."},
     {"Double tap", "Zooms in one step, and from close up back out."},
-    {"Drag",       "Aim a step or change a city product. Drag back to cancel."},
+    {"Drag",       "On the map it scrolls. On the buttons of a unit it moves the unit; drag back to cancel."},
     {"Pinch",      "Move or zoom the map with two fingers."},
     {"Long press", "Tells about the hex: terrain, units, odds."}
 }};
