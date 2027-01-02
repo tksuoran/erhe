@@ -31,6 +31,7 @@ Power Deluxe starts with the menu:
 - **Settings** changes the size of the text, the marks on the map, the sound, and the vibration.
 - **How to Play** is a short summary of the controls.
 - **Manual** opens this manual.
+- On **Continue Game** and **Replays**, **Manage** beside a game lets you Archive it (out of the list, but kept under **Archived**), Email it as a file with your mail app, or Delete it for good.
 - **Open Source Licenses** lists the software and files of others that the game contains, with their licenses.
 
 The arrow at the top left of a page, **Back**, returns to the page before, and so does the back button or gesture of

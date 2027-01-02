@@ -1750,7 +1750,7 @@ Messages draws the content of its desktop window; Units and Cities draw a table 
 | Units, Cities | Rows of 52 dp under one line of 56 dp at the top of the screen, which has Back and the headers that sort; these pages have no title (`Page_head::table`). A tap on a row selects the unit or city, goes to it on the map, closes the page and shows its tab. A table has the columns that fit without scrolling sideways, two at least, the most useful first (`begin_touch_list()`, `unit_list.hpp`): Units has Unit, HP, Moves, State, Hex, Fuel, Ammo, Exp, Attack, Defense, Range and Vision, Cities has City, Makes, Ready in, Progress, HP, Size, Fields and Hex. All fit at `1280x800@1.5` and `1024x600@1`; with a font size of 24 on the smaller one Range and Vision are left out. A city that makes nothing is tinted. Makes is a button with the product and, during a pause, a bed and the turns that are left. It opens a question with None, the pauses and the products, the hexagons of the City tab (`product_buttons.hpp`): a tap sets the product or the pause and goes back to the table, a product that loses progress needs a second tap, and Cancel changes nothing |
 | Host Game | At the left the name, the number of players, map, size, water, New Seed and the cities that are placed; More Settings opens port, seconds per turn, reach, invitation, the parameters, the seed and Show Enemy Health. At the right the players with their Remove buttons, Add Bot with its style, the addresses in large text and the warning about the background. Under the columns Close Lobby and Open Lobby or Start, which are always in sight. Add Bot also opens the lobby, so that Host Game, Add Bot, Start begin a game against a bot |
 | Join Game | At the left the name and one list of games, each with a Join button: first those to come back to (`Rejoin_ticket`, with the name of the host), then the open ones of the network; a game that is both is there once. At the right, for a game that is not listed, Paste Invitation and Enter Address, which opens the fields with a Join button of their own; Paste Invitation opens them filled in. Why a try failed stands at its game or below the fields. In a lobby the right side has the lobby |
-| Continue Game, Replays | One row for each game, the newest first: date, turn or result, players, and Continue where the game can go on |
+| Continue Game, Replays | One row for each game, the newest first: date, turn or result, players, Continue where the game can go on, and Manage ("Saved games"). Archived opens the page of the archived games |
 | Settings | In groups: UI Font Size with a sample, Tile Set, the items of the View and Options menus as switches, the grid, Recap Speed, Move Gestures, Volume, and the vibration of a pressed button with its strength (`c_mark_options` and the labels in `settings_window.hpp` are those of the menus). It is reached during a game too, and each change acts at once |
 
 The question of End Turn about cities that make nothing lists them in rows of 52 dp; a tap on a row goes to the city and its City tab, and End Anyway and Go Back are below the list.
@@ -1762,6 +1762,15 @@ The back button or gesture of Android (`Key_back`, [erhe/window.md](erhe/window.
 of the map, else it drops the order that waits. The Menu without a game and a game with nothing on top stay as they are; the program ends with Quit.
 
 ### Open source licenses
+
+### Saved games
+
+A saved game is one file of the recordings directory ("Recordings"). On the Continue Game and Replays pages of the touch interface, Manage of a game
+opens a question with Archive, Email, Delete and Cancel; a game that is being played has no Manage. Archive moves the file into the directory
+`archive` inside the recordings directory, where `list_recordings()` does not see it; the Archived page lists those files, with Restore in the place
+of Archive, and Back goes from it to the list. Delete asks once more and removes the file. Email gives the file to a mail program, which asks whom it
+goes to: on Android `PowerDeluxeActivity.emailFile()` copies it to the cache and `GameFileProvider` lends that copy, for reading only; elsewhere the
+page says that no mail program can be opened. The file has the names of the players and their messages.
 
 `Licenses_window` (`licenses_window.hpp`) shows `erhe::licenses::get_entries()` ([erhe/licenses.md](erhe/licenses.md)), the data of
 `cmake/third_party_licenses.json` for what this build of the program contains (`doc/cmake_conventions.md` "Third-party licences"): a list of the libraries

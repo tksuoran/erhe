@@ -1,5 +1,6 @@
 #include "game/replays_window.hpp"
 
+#include "android_activity.hpp"
 #include "bot_style.hpp"
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
@@ -22,6 +23,8 @@
 namespace power_deluxe {
 
 namespace {
+
+constexpr const char* manage_popup = "Saved Game##manage";
 
 constexpr ImGuiTableFlags table_flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV;
 
@@ -70,6 +73,8 @@ auto Replays_window::window_flags() const -> ImGuiWindowFlags
 void Replays_window::open(const Recording_filter filter)
 {
     m_filter = filter;
+    m_place  = Recording_place::current;
+    m_managed.clear();
     m_message.clear();
     refresh();
     show_window();
@@ -77,9 +82,10 @@ void Replays_window::open(const Recording_filter filter)
 
 void Replays_window::refresh()
 {
-    m_summaries        = list_recordings(m_game.get_program_definitions(), m_game.get_recording_directory());
+    const std::filesystem::path directory = (m_place == Recording_place::archived) ? (m_game.get_recording_directory() / c_archive_directory) : m_game.get_recording_directory();
+    m_summaries        = list_recordings(m_game.get_program_definitions(), directory);
     m_unreadable_count = 0;
-    if (m_filter == Recording_filter::unfinished) {
+    if ((m_filter == Recording_filter::unfinished) && (m_place == Recording_place::current)) {
         std::erase_if(
             m_summaries,
             [this](const Recording_summary& summary) -> bool {
@@ -144,12 +150,21 @@ auto Replays_window::get_summaries() const -> const std::vector<Recording_summar
 
 void Replays_window::on_back()
 {
+    if (m_place == Recording_place::archived) {
+        m_place = Recording_place::current;
+        m_message.clear();
+        refresh();
+        return;
+    }
     hide_window();
     m_menu_window.show_menu();
 }
 
 auto Replays_window::get_page_title() const -> const char*
 {
+    if (m_place == Recording_place::archived) {
+        return "Archived Games";
+    }
     return (m_filter == Recording_filter::unfinished) ? "Continue Game" : "Replays";
 }
 
@@ -163,15 +178,23 @@ void Replays_window::page_imgui()
     if (push_button("Refresh", ImVec2{dp(160.0f), 0.0f})) {
         refresh();
     }
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
+    if (m_place == Recording_place::current) {
+        ImGui::SameLine();
+        if (push_button("Archived", ImVec2{dp(160.0f), 0.0f})) {
+            m_place = Recording_place::archived;
+            m_message.clear();
+            refresh();
+        }
+    }
     ImGui::TextDisabled("%d game%s, the newest first", static_cast<int>(m_rows.size()), (m_rows.size() == 1) ? "" : "s");
     if (!m_message.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
         ImGui::TextWrapped("%s", m_message.c_str());
         ImGui::PopStyleColor();
     }
-    if (m_rows.empty()) {
+    if (m_rows.empty() && (m_place == Recording_place::archived)) {
+        ImGui::TextWrapped("No game is archived. Manage puts a game of the list here.");
+    } else if (m_rows.empty()) {
         ImGui::TextWrapped(
             "%s", (m_filter == Recording_filter::unfinished)
                 ? "No game waits to go on. Choose Host Game in the menu: every game that this program hosts is saved while it is played."
@@ -181,7 +204,7 @@ void Replays_window::page_imgui()
     if (m_unreadable_count > 0) {
         ImGui::TextDisabled("%d file%s cannot be read; Replays tells why", m_unreadable_count, (m_unreadable_count == 1) ? "" : "s");
     }
-    const float button_width = std::max(dp(160.0f), get_button_width("Continue"));
+    const float button_width = std::max(dp(120.0f), get_button_width("Continue"));
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
         const Row& row = m_rows[i];
         ImGui::PushID(static_cast<int>(i));
@@ -192,29 +215,95 @@ void Replays_window::page_imgui()
         ImGui::BeginGroup();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + text_width);
         const int turn = std::max(1, m_summaries[i].turn); // 0: no turn has ended
-        if (row.can_continue) {
+        if (row.can_continue && (m_place == Recording_place::current)) {
             ImGui::Text("%s   Turn %d", row.date.empty() ? row.file.c_str() : row.date.c_str(), turn);
         } else {
             ImGui::Text("%s   %s", row.date.empty() ? row.file.c_str() : row.date.c_str(), row.state.c_str());
         }
         ImGui::TextWrapped("%s", row.players.c_str());
-        if (m_filter == Recording_filter::all) {
+        if ((m_filter == Recording_filter::all) || (m_place == Recording_place::archived)) {
             ImGui::TextDisabled("%s", row.result.c_str());
         }
         ImGui::PopTextWrapPos();
         ImGui::EndGroup();
-        const float height = std::max({ImGui::GetItemRectSize().y, dp(56.0f), ImGui::GetFrameHeight()});
-        if (row.can_continue) {
-            const float button_height = std::max(dp(56.0f), ImGui::GetFrameHeight()); // a higher one has long points
-            ImGui::SetCursorScreenPos(ImVec2{start.x + width - button_width, start.y + std::max(0.0f, 0.5f * (height - button_height))});
+        // Continue above Manage at the right; a game that is being played has neither
+        const bool  has_continue  = row.can_continue && (m_place == Recording_place::current);
+        const bool  has_manage    = (m_summaries[i].recording_status != Recording_status::locked);
+        const float button_height = std::max(dp(48.0f), ImGui::GetFrameHeight()); // a higher one has long points
+        const float buttons       = (has_continue ? button_height : 0.0f) + (has_manage ? button_height : 0.0f) + ((has_continue && has_manage) ? ImGui::GetStyle().ItemSpacing.y : 0.0f);
+        const float height        = std::max({ImGui::GetItemRectSize().y, buttons, dp(56.0f)});
+        float       button_y      = start.y + std::max(0.0f, 0.5f * (height - buttons));
+        if (has_continue) {
+            ImGui::SetCursorScreenPos(ImVec2{start.x + width - button_width, button_y});
             if (primary_button("Continue", ImVec2{button_width, button_height})) {
                 m_game.request_continue(m_summaries[i].path, std::nullopt, std::nullopt, std::nullopt, Start_policy::by_hand);
             }
+            button_y += button_height + ImGui::GetStyle().ItemSpacing.y;
+        }
+        bool is_manage_tapped = false;
+        if (has_manage) {
+            ImGui::SetCursorScreenPos(ImVec2{start.x + width - button_width, button_y});
+            is_manage_tapped = push_button("Manage", ImVec2{button_width, button_height});
         }
         ImGui::SetCursorScreenPos(ImVec2{start.x, start.y + height});
         ImGui::Dummy(ImVec2{0.0f, 0.0f});
         ImGui::PopID();
+        if (is_manage_tapped) {
+            m_managed  = m_summaries[i].path;
+            m_question = Game_question::actions;
+            m_message.clear();
+            ImGui::OpenPopup(manage_popup);
+        }
     }
+    manage_question_imgui();
+}
+
+void Replays_window::manage_question_imgui()
+{
+    if (m_managed.empty() || !begin_question(manage_popup)) {
+        return;
+    }
+    bool is_done = false;
+    if (m_question == Game_question::actions) {
+        ImGui::TextWrapped("%s", m_managed.stem().string().c_str());
+        const bool is_archived = (m_place == Recording_place::archived);
+        if (question_button(is_archived ? "Restore" : "Archive")) {
+            const bool is_moved = is_archived ? restore_recording(m_managed) : archive_recording(m_managed);
+            if (!is_moved) {
+                m_message = is_archived ? "The game could not be restored" : "The game could not be archived";
+            }
+            is_done = true;
+        }
+        same_line_for_question_button("Email");
+        if (question_button("Email")) {
+            if (!email_file(std::filesystem::absolute(m_managed).string())) {
+                m_message = "No mail program can be opened here";
+            }
+            is_done = true;
+        }
+        same_line_for_question_button("Delete");
+        if (question_button("Delete")) {
+            m_question = Game_question::erase;
+        }
+        same_line_for_question_button("Cancel");
+        is_done = question_button("Cancel") || is_done;
+    } else {
+        ImGui::TextWrapped("Delete this game for good? It cannot be brought back.");
+        if (question_button("Delete Game")) {
+            if (!delete_recording(m_managed)) {
+                m_message = "The game could not be deleted";
+            }
+            is_done = true;
+        }
+        same_line_for_question_button("Keep");
+        is_done = question_button("Keep") || is_done;
+    }
+    if (is_done) {
+        m_managed.clear();
+        ImGui::CloseCurrentPopup();
+        refresh();
+    }
+    end_question();
 }
 
 void Replays_window::content_imgui()

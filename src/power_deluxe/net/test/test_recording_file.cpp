@@ -9,6 +9,7 @@
 #include "rule_helpers.hpp"
 #include "state_hash.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -1036,6 +1037,33 @@ TEST_F(Recorded_host, a_turn_has_a_limited_number_of_orders)
     ASSERT_TRUE(poll_until([this]() -> bool { return clients[0]->get_view()->current_player == 0; }));
     ASSERT_NO_FATAL_FAILURE(send_and_wait(*clients[0], rename, 1));
     EXPECT_EQ(results.back(), Command_result::ok);
+}
+
+TEST(Recording_file, a_game_is_archived_restored_and_deleted_and_no_file_is_overwritten)
+{
+    const std::filesystem::path directory = std::filesystem::temp_directory_path() / ("power_deluxe_archive_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const std::filesystem::path file      = directory / "game.jsonl";
+    const std::filesystem::path archived  = directory / c_archive_directory / "game.jsonl";
+    std::filesystem::create_directories(directory);
+    write_text(file, "first");
+
+    EXPECT_FALSE(restore_recording(file)) << "it is not in the archive";
+    ASSERT_TRUE(archive_recording(file));
+    EXPECT_FALSE(std::filesystem::exists(file));
+    EXPECT_EQ(read_text(archived), "first");
+
+    write_text(file, "second");
+    EXPECT_FALSE(archive_recording(file));
+    EXPECT_FALSE(restore_recording(archived));
+    EXPECT_EQ(read_text(file), "second");
+    EXPECT_EQ(read_text(archived), "first");
+
+    ASSERT_TRUE(delete_recording(file));
+    EXPECT_FALSE(delete_recording(file));
+    ASSERT_TRUE(restore_recording(archived));
+    EXPECT_EQ(read_text(file), "first");
+
+    std::filesystem::remove_all(directory);
 }
 
 } // namespace power_deluxe::test

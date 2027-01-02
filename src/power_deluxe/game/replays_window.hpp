@@ -19,6 +19,18 @@ enum class Recording_filter : unsigned int {
     unfinished // the games without a winner, which can go on
 };
 
+// Which of the two directories the list is of
+enum class Recording_place : unsigned int {
+    current = 0,
+    archived
+};
+
+// What the question about one game of the page is at
+enum class Game_question : unsigned int {
+    actions = 0, // Archive or Restore, Email, Delete
+    erase        // Delete for good
+};
+
 // The recordings directory, newest first; as Replays or as Continue Game. It is read when the window opens and with Refresh, not while it is drawn.
 class Replays_window : public Page_window
 {
@@ -63,10 +75,14 @@ private:
     void unfinished_imgui      ();
     void date_and_players_imgui(const Row& row);
     void continue_button       (std::size_t row);
+    void manage_question_imgui ();
 
     Game&                          m_game;
     Menu_window&                   m_menu_window;
     Recording_filter               m_filter{Recording_filter::all};
+    Recording_place                m_place {Recording_place::current};
+    std::filesystem::path          m_managed;  // the file that the question is about, empty: none
+    Game_question                  m_question{Game_question::actions};
     int                            m_unreadable_count{0}; // files that are not in the list of unfinished games
     std::vector<Recording_summary> m_summaries;           // of the rows
     std::vector<Row>               m_rows;

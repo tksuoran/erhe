@@ -82,6 +82,14 @@ public:
 // The files of the directory that end in .jsonl, newest first; empty when there is none
 [[nodiscard]] auto list_recordings(const std::shared_ptr<const Tiles>& tiles, const std::filesystem::path& directory) -> std::vector<Recording_summary>;
 
+// A game that is put away is in this directory inside the one of the recordings; list_recordings() of that one does not list it
+constexpr const char* c_archive_directory = "archive";
+
+// Each is false, and changes nothing, when the file can not be moved or removed or another one has its name there
+[[nodiscard]] auto archive_recording(const std::filesystem::path& path) -> bool; // into c_archive_directory beside it
+[[nodiscard]] auto restore_recording(const std::filesystem::path& path) -> bool; // out of c_archive_directory
+[[nodiscard]] auto delete_recording (const std::filesystem::path& path) -> bool;
+
 // <date>_<time>_<names>.jsonl; names are cut to what any file system takes
 [[nodiscard]] auto make_recording_file_name(std::int64_t started, std::span<const Recorded_player> players) -> std::string;
 
