@@ -441,6 +441,7 @@ flowchart TD
 - [agents/orchestration_harness.md](agents/orchestration_harness.md) (stable): Orchestrator / coder / scout roles and brief format for delegated coding work
 - [agents/quest.md](agents/quest.md) (stable): Quest / Android sessions: skills, launch protocol, validation, MCP over adb
 - [agents/quest_renderdoc_capture.md](agents/quest_renderdoc_capture.md) (mostly stable): RenderDoc Meta Fork capture workflow on Quest
+- [agents/releasing.md](agents/releasing.md) (experimental): How one session coordinates a release: roles, order of work, what needs the user
 - [agents/renderdoc_fork.md](agents/renderdoc_fork.md) (mostly stable): Desktop GPU-debugging workflow with the RenderDoc fork MCP server
 - [agents/semantic_cpp_mcp_setup_xmp4_lsai.md](agents/semantic_cpp_mcp_setup_xmp4_lsai.md) (mostly stable): Semantic C++ code intelligence for Claude Code: xmp4 + LSAI
 - [agents/usd_survey_gap_loop.md](agents/usd_survey_gap_loop.md) (stable): How the USD-WG asset survey is driven to zero gaps
